@@ -57,9 +57,23 @@ void OptionsListScreen::build() {
                                         icon_font,
                                         tok,
                                         entries_[i].swatch);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+        lv_obj_add_event_cb(row, on_row_clicked, LV_EVENT_CLICKED, this);
         rows_.push_back(row);
     }
     refresh();
+}
+
+void OptionsListScreen::on_row_clicked(lv_event_t* event) {
+    auto* self = static_cast<OptionsListScreen*>(lv_event_get_user_data(event));
+    auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+    if (!self || !row) return;
+    const auto index = static_cast<int>(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(row)));
+    if (index < 0 || index >= static_cast<int>(self->entries_.size())) return;
+    self->selected_ = index;
+    self->refresh();
+    self->activate();
 }
 
 void OptionsListScreen::refresh() {

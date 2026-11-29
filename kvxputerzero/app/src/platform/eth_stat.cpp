@@ -2,12 +2,15 @@
 
 #include "net_info.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace platform {
 namespace {
@@ -66,19 +69,35 @@ std::string first_dns() {
 } // namespace
 
 std::string pick_eth_iface(const std::string& override_name) {
-    std::string err;
-    const auto ifaces = list_net_ifaces(err);
-    if (!override_name.empty()) {
-        for (const auto& i : ifaces)
-            if (i.name == override_name) return override_name;
+    namespace fs = std::filesystem;
+    // Enumerate real wired NICs straight from /sys/class/net so a port with no
+    // IP yet (link down, 802.1X, waiting on DHCP) still shows up.
+    std::vector<std::string> wired;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator("/sys/class/net", ec)) {
+        const std::string n = e.path().filename().string();
+        if (n == "lo") continue;
+        if (n.rfind("wl", 0) == 0 || n.rfind("p2p", 0) == 0) continue;
+        if (fs::exists(e.path() / "wireless")) continue;       // Wi-Fi
+        if (!fs::exists(e.path() / "device")) continue;        // skip virtual (veth, docker, ...)
+        wired.push_back(n);
     }
-    std::string first_eth;
-    for (const auto& i : ifaces) {
-        if (i.kind != "ethernet") continue;
-        if (first_eth.empty()) first_eth = i.name;
-        if (i.up) return i.name;  // prefer an interface that is up
+    if (!override_name.empty() &&
+        std::find(wired.begin(), wired.end(), override_name) != wired.end())
+        return override_name;
+    // en*/eth* first, then the rest; among equals prefer a carrier that is up.
+    auto rank = [](const std::string& n) { return (n.rfind("en", 0) == 0 || n.rfind("eth", 0) == 0) ? 0 : 1; };
+    std::sort(wired.begin(), wired.end(), [&](const std::string& a, const std::string& b) {
+        return rank(a) < rank(b);
+    });
+    std::string first;
+    for (const auto& n : wired) {
+        if (first.empty()) first = n;
+        std::ifstream c("/sys/class/net/" + n + "/carrier");
+        std::string v;
+        if (c && std::getline(c, v) && v == "1") return n;  // prefer a live link
     }
-    return first_eth;
+    return first;
 }
 
 EthStat read_eth_stat(const std::string& iface, long flap_base) {

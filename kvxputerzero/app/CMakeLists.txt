@@ -913,6 +913,13 @@ add_executable(${PROJECT_NAME}-wifimon
     src/helpers/wifimon_main.cpp
 )
 
+# Privileged Ethernet diagnostics helper for the Network Analyzer (LLDP/CDP/EAPOL
+# sniff, DHCP discover, ARP sweep, VLAN). File capabilities, not setuid.
+add_executable(${PROJECT_NAME}-netdiag
+    src/helpers/netdiag_main.cpp
+)
+target_include_directories(${PROJECT_NAME}-netdiag PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/helpers")
+
 # Privileged BLE advert helper (raw AD payload for Wall of Flipper / AirTag).
 add_executable(${PROJECT_NAME}-blescan
     src/helpers/blescan_main.cpp

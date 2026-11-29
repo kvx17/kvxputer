@@ -32,6 +32,7 @@ protected:
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
 private:
+    static void on_row_clicked(lv_event_t* event);
     void refresh();
     void move_selection(int delta);
     void activate();

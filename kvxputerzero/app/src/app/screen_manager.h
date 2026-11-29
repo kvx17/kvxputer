@@ -19,6 +19,9 @@ public:
 
     void start();
     void request_page(model::AppPage page);
+    // Rebuild the screen that is already showing. show_page() of the current
+    // page does not, because the page subject only notifies when it changes.
+    void reload_current();
     void flush_requested_page();
     lv_obj_t* current_screen() const;
 

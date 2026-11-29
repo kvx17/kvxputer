@@ -32,7 +32,8 @@ const char* setcap_path() {
 std::vector<std::string> installed_net_helpers() {
     std::vector<std::string> out;
     for (const char* p : {"/usr/lib/kvxputerzero/kvxputerzero-wifimon",
-                          "/usr/lib/kvxputerzero/kvxputerzero-blescan"}) {
+                          "/usr/lib/kvxputerzero/kvxputerzero-blescan",
+                          "/usr/lib/kvxputerzero/kvxputerzero-netdiag"}) {
         if (::access(p, X_OK) == 0) out.emplace_back(p);
     }
     return out;

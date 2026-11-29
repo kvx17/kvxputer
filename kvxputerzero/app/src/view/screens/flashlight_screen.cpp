@@ -27,10 +27,12 @@ constexpr int kSwatchGap = 14;
 FlashlightScreen::FlashlightScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
     int32_t cur = -1;
-    if (platform::read_brightness_percent(cur)) {
+    if (platform::user_brightness_percent(cur)) {
         prev_brightness_ = cur;
         brightness_saved_ = true;
     }
+    // The lamp owns the backlight; idle blanking must not dim it.
+    platform::set_idle_blank_suspended(true);
     init();
 }
 
@@ -39,6 +41,8 @@ FlashlightScreen::~FlashlightScreen() {
     if (brightness_saved_) {
         (void)platform::write_brightness_percent(prev_brightness_);
     }
+    platform::set_idle_blank_suspended(false);
+    platform::note_user_activity();
 }
 
 void FlashlightScreen::build() {

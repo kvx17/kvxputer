@@ -1,5 +1,7 @@
 #include "linux_input.h"
 
+#include "backlight.h"
+
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -202,6 +204,8 @@ void ensure_long_press_timer() {
 void route_key_state(uint32_t key, bool pressed) {
     const bool new_hold = pressed && (!last_key_pressed || pressed_key != key);
     if (new_hold) {
+        // Wake a dimmed or blanked panel before the key reaches the screen.
+        note_user_activity();
         pressed_key = key;
         press_started_at = lv_tick_get();
         long_press_sent = false;

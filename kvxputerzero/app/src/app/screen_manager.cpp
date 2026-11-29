@@ -157,6 +157,14 @@ void ScreenManager::request_page(model::AppPage page) {
     page_switch_scheduled_ = lv_async_call(flush_requested_page_async, this) == LV_RESULT_OK;
 }
 
+void ScreenManager::reload_current() {
+    if (!has_loaded_page_) return;
+    force_reload_ = true;
+    requested_page_ = loaded_page_;
+    if (page_switch_scheduled_) return;
+    page_switch_scheduled_ = lv_async_call(flush_requested_page_async, this) == LV_RESULT_OK;
+}
+
 void ScreenManager::flush_requested_page() {
     page_switch_scheduled_ = false;
     if (has_loaded_page_ && requested_page_ == loaded_page_ && !force_reload_) return;
@@ -647,7 +655,12 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                                view_model_.go_home();
                            }, view::ICON_MENU_RESET});
         entries.push_back({"Brightness", [this]() { view_model_.open_brightness(); }, view::ICON_SUN});
-        entries.push_back({"Dim time", [this]() { view_model_.open_dim_time(); }, view::ICON_MOON});
+        {
+            const int dim = view_model_.model().dim_seconds();
+            const std::string dim_label =
+                dim <= 0 ? "Dim time: Off" : "Dim time: " + std::to_string(dim) + "s";
+            entries.push_back({dim_label, [this]() { view_model_.open_dim_time(); }, view::ICON_MOON});
+        }
         entries.push_back({"Sound", [this]() { view_model_.open_sound_menu(); }, view::ICON_CH_FM});
         entries.push_back({"Power", [this]() { view_model_.open_power_menu(); }, view::ICON_CH_CHARGE});
         entries.push_back({"Shortcuts", [this]() { view_model_.open_shortcut_menu(); }, view::ICON_CH_CONFIG});
@@ -832,17 +845,30 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::DimTime: {
         const int cur = view_model_.model().dim_seconds();
+        // Idle time before the panel dims; it turns off 5 seconds after that.
+        static constexpr int kChoices[] = {0, 15, 30, 60};
         auto label = [](int s) -> std::string {
             if (s == 0) return "Off";
             return std::to_string(s) + "s";
         };
+        int selected = 0;
+        for (int i = 0; i < 4; ++i) {
+            if (kChoices[i] == cur) selected = i;
+        }
+        // OptionsListScreen restores the highlight from this key. Point it at
+        // the saved choice so confirming a row lands on that row after reload.
+        view_model_.set_menu_cursor(
+            "page:" + std::to_string(static_cast<int>(model::AppPage::DimTime)) + ":Dim time",
+            selected);
         std::vector<MenuEntry> entries;
-        for (int s : {0, 15, 30, 60}) {
+        for (int s : kChoices) {
             const std::string mark = (s == cur) ? " *" : "";
             entries.push_back({label(s) + mark, [this, s]() {
                                    view_model_.model().set_dim_seconds(s);
                                    view_model_.model().save_user_config();
-                                   view_model_.show_page(model::AppPage::DimTime);
+                                   // Same page: show_page() would not rebuild, so the
+                                   // asterisk would stay on the previous choice.
+                                   reload_current();
                                }});
         }
         entries.push_back({"Back", [this]() { view_model_.go_back(); }});

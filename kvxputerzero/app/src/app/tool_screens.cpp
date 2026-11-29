@@ -36,6 +36,7 @@
 #include "doc_screen.h"
 #include "dtmf_dialer_screen.h"
 #include "info_screen.h"
+#include "net_analyzer_screen.h"
 #include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -5098,6 +5099,12 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     // --- Net -----------------------------------------------------------------------------
     case ToolId::NetToolkit: return make_net_toolkit(vm, assets, st);
     case ToolId::ScanHosts: return make_run(vm, assets, "Scan Hosts", scan_hosts_worker(param));
+    case ToolId::NetAnalyzer:
+        // "ask_caps" (sent by the STAT tab's K key) runs the net-caps password
+        // prompt first; the tool otherwise opens degraded and elevates on demand.
+        if (param == "ask_caps" && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, "");
+        return std::make_unique<screen::NetAnalyzerScreen>(vm, assets);
     case ToolId::ListenTcp:
     case ToolId::ClientTcp:
     case ToolId::Telnet: return make_tcp_tool(vm, assets, id, st);

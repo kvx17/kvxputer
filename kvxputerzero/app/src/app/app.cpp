@@ -166,6 +166,7 @@ private:
     }
 
     void show_modal(const tools::pda::Alarm& due) {
+        platform::note_user_activity();
         modal_ = lv_obj_create(lv_layer_top());
         lv_obj_remove_style_all(modal_);
         lv_obj_set_size(modal_, view::kScreenWidth, view::kScreenHeight);
@@ -750,8 +751,10 @@ private:
 
     void engage_pocket() {
         int32_t current = 0;
-        if (platform::read_brightness_percent(current) && current > 0) saved_brightness_ = current;
+        if (platform::user_brightness_percent(current) && current > 0) saved_brightness_ = current;
         else saved_brightness_ = 70;
+        // Hold the idle blanker so it does not raise the backlight over the lock.
+        platform::set_idle_blank_suspended(true);
         platform::write_brightness_percent(0);
         if (help_popup_) help_popup_->hide();
         if (toast_) toast_->hide();
@@ -774,6 +777,7 @@ private:
         pocket_ = Pocket::Off;
         wake_keys_ = 0;
         pocket_armed_ = false;
+        platform::set_idle_blank_suspended(false);
         // Stay captured until the key that finished the hold is released.
         clear_capture_on_release_ = true;
         pocket_ui_.hide();
@@ -1322,6 +1326,14 @@ int Application::run() {
 #if USE_DESKTOP
         if (ui_script) ui_script->tick();
 #endif
+        for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev; indev = lv_indev_get_next(indev)) {
+            if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER &&
+                lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
+                platform::note_user_activity();
+                break;
+            }
+        }
+        platform::tick_idle_display(view_model.model().dim_seconds());
         if (auto_shot_frames > 0) {
             --auto_shot_frames;
             if (auto_shot_frames == 0) {
@@ -1351,6 +1363,7 @@ int Application::run() {
         lv_observer_remove(dark_mode_observer);
     }
 
+    platform::restore_idle_display();
     return 0;
 }
 
