@@ -6,9 +6,11 @@
 #include "calc_lib.h"
 #include "combo_lib.h"
 #include "eng_calc_lib.h"
+#include "mass_storage.h"
 #include "passgen_lib.h"
 #include "pda_lib.h"
 #include "qr_lib.h"
+#include "sam_tts.h"
 #include "totp_lib.h"
 
 #include <chrono>
@@ -384,6 +386,50 @@ int run_morse(const std::vector<std::string>& args, std::atomic<bool>&, const Li
     return 0;
 }
 
+int run_text2sam(const std::vector<std::string>& args, std::atomic<bool>&, const LineFn& line) {
+    if (args.empty()) return emit_error(line, "need: <text>");
+    std::string text;
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (i) text.push_back(' ');
+        text += args[i];
+    }
+    tools::SamVoice voice = tools::sam_presets().empty() ? tools::SamVoice{}
+                                                         : tools::sam_presets()[0].voice;
+    std::vector<int16_t> pcm;
+    std::string err;
+    if (!tools::sam_render(text, voice, pcm, err)) return emit_error(line, err.empty() ? "render failed" : err);
+    if (line) {
+        line("SAM: " + text);
+        line("rendered " + std::to_string(pcm.size()) + " samples (" +
+             std::to_string(pcm.size() / static_cast<size_t>(tools::kSamSampleRate)) + "s @ 22050 Hz)");
+    }
+    const std::string path = ensure_config_subdir("text2sam") + "/cli.wav";
+    if (!platform::write_wav(path, pcm, tools::kSamSampleRate, err)) return emit_error(line, err);
+    if (!platform::play_wav(path, err)) {
+        if (line) line("saved " + path + " (playback: " + err + ")");
+        return 0;
+    }
+    return emit_ok(line, "spoke and saved " + path);
+}
+
+int run_usb_mass_storage(const std::vector<std::string>& args, std::atomic<bool>&, const LineFn& line) {
+    const std::string cmd = args.empty() ? "list" : args[0];
+    if (cmd == "list") {
+        const auto items = platform::massstorage::discover();
+        if (items.empty()) return emit_ok(line, "(nothing shareable; create an image first)");
+        for (const auto& b : items) {
+            if (line) line(b.label + "  —  " + b.detail + (b.read_only ? "  [ro]" : ""));
+        }
+        return 0;
+    }
+    if (cmd == "status") {
+        const auto st = platform::massstorage::status();
+        return emit_ok(line, std::string(st.bound ? "bound · " : "idle · ") +
+                                 platform::massstorage::link_state_label(st.state));
+    }
+    return emit_error(line, "usage: usb_mass_storage [list|status]  (sharing is driven from the GUI)");
+}
+
 int run_microphone(const std::vector<std::string>& args, std::atomic<bool>& cancel, const LineFn& line) {
     int ms = 1000;
     if (!args.empty()) ms = std::atoi(args[0].c_str());
@@ -396,7 +442,7 @@ int run_microphone(const std::vector<std::string>& args, std::atomic<bool>& canc
         return emit_error(line, err.empty() ? "capture failed" : err);
     }
     if (line) line("captured " + std::to_string(samples.size()) + " samples");
-    const std::string path = ensure_config_subdir("mic") + "/cli.wav";
+    const std::string path = tools::data_dir("mic") + "/cli.wav";
     if (!platform::write_wav(path, samples, 16000, err)) return emit_error(line, err);
     return emit_ok(line, "saved " + path);
 }
@@ -435,6 +481,8 @@ RunFn tools_timer() { return run_timer; }
 RunFn tools_media_player() { return run_media; }
 RunFn tools_dtmf() { return run_dtmf; }
 RunFn tools_morse() { return run_morse; }
+RunFn tools_text2sam() { return run_text2sam; }
+RunFn tools_usb_mass_storage() { return run_usb_mass_storage; }
 RunFn tools_microphone() { return run_microphone; }
 RunFn tools_mqtt() { return run_mqtt; }
 RunFn tools_llm_chat() { return run_llm; }

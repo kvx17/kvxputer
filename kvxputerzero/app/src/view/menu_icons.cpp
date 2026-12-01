@@ -59,6 +59,7 @@ const char* channel_icon(const char* id) {
     if (std::strcmp(id, "charge") == 0) return ICON_CH_CHARGE;
     if (std::strcmp(id, "level") == 0) return ICON_COMPASS;
     if (std::strcmp(id, "weather") == 0) return ICON_WEATHER;
+    if (std::strcmp(id, "pda") == 0) return ICON_CH_PDA;
     if (std::strcmp(id, "others") == 0) return ICON_CH_TOOLS;
     if (std::strcmp(id, "modules") == 0) return ICON_CH_MODULES;
     if (std::strcmp(id, "config") == 0) return ICON_CH_CONFIG;
@@ -76,6 +77,7 @@ const char* tool_icon(model::ToolId id) {
         return ICON_STOP;
     case model::ToolId::Dtmf:
     case model::ToolId::Morse:
+    case model::ToolId::TextToSam:
     case model::ToolId::Microphone:
     case model::ToolId::FmSpectrum:
     case model::ToolId::RfSpectrum:
@@ -104,6 +106,7 @@ const char* tool_icon(model::ToolId id) {
     case model::ToolId::GpsFolder:
         return ICON_CH_FILES;
     case model::ToolId::HidRemote:
+    case model::ToolId::UsbMassStorage:
         return ICON_CH_USB;
     case model::ToolId::Roku:
     case model::ToolId::TvBGone:

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "camera_backend.h"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -7,16 +9,9 @@
 
 namespace platform {
 
-// One full-sensor still, packed as I420 (Y, then U, then V) at `stride`.
-struct SensorStill {
-    int width{0};
-    int height{0};
-    int stride{0};
-    std::vector<uint8_t> i420;
-    std::vector<uint8_t> rgb888;
-};
-
-// Thin CSI preview wrapper. Built when KVX_HAVE_LIBCAMERA=1; otherwise start() fails.
+// Thin CSI preview wrapper. It loads the libcamera plugin (libkvxputerzero-camera.so)
+// at runtime and forwards to it; when the plugin is missing or a different libcamera
+// version is installed, start() fails cleanly and the rest of the app keeps running.
 class LibcameraPreview {
 public:
     LibcameraPreview();

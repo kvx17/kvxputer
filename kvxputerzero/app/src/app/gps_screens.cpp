@@ -159,14 +159,16 @@ std::string gps_file(const char* name) { return (fs::path(gps_dir()) / name).str
 std::string captures_dir() {
     const std::string saved = trim(read_text_file(tools::config_file("captures_path.txt")));
     if (!saved.empty()) return saved;
-    const fs::path p = fs::path(tools::config_dir()) / "captures";
+    // Wardrive/GPS captures are user artifacts -> ~/kvxputer/gps/captures. Settings
+    // (source/baud/nmea) stay in the config-based gps_dir() above.
+    const fs::path p = fs::path(tools::data_dir("gps")) / "captures";
     std::error_code ec;
     fs::create_directories(p, ec);
     return p.string();
 }
 
 std::string tracks_dir() {
-    const fs::path p = fs::path(gps_dir()) / "tracks";
+    const fs::path p = fs::path(tools::data_dir("gps")) / "tracks";
     std::error_code ec;
     fs::create_directories(p, ec);
     return p.string();

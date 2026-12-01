@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=kvxputerzero
+Comment=kvxputer toolkit shell for Cardputer Zero
+Exec=/usr/bin/kvxputerzero
+Icon=share/images/kvxputerzero.png
+Terminal=false
+Categories=Utility;
+StartupNotify=false

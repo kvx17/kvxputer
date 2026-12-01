@@ -241,7 +241,9 @@ void push_sony_bits(std::vector<uint32_t>& pulses, uint32_t value, int nbits) {
 } // namespace
 
 std::string ir_dir() {
-    return (fs::path(tools::config_dir()) / "ir").string();
+    // Captured/saved IR signals are user artifacts -> ~/kvxputer/ir. The optional
+    // external-library pointer (ir_library.txt) stays in the config dir.
+    return tools::data_dir("ir");
 }
 
 bool ensure_dir(std::string& error) {

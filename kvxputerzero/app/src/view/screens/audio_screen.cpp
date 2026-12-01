@@ -317,7 +317,7 @@ void AudioScreen::start_record() {
         std::string status;
         if (ok && !pcm.empty()) {
             namespace fs = std::filesystem;
-            const std::string dir = tools::config_dir() + "/recordings";
+            const std::string dir = tools::data_dir("audio");
             std::error_code ec;
             fs::create_directories(dir, ec);
             char name[64];

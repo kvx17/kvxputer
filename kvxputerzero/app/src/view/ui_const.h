@@ -73,6 +73,7 @@ constexpr const char* ICON_CH_FILES     = "\uE256"; // folder-open
 constexpr const char* ICON_CH_CAMERA    = "\uE10E"; // camera-fill
 constexpr const char* ICON_CH_GALLERY   = "\uE836"; // images-fill
 constexpr const char* ICON_CH_SCRIPTS   = "\uEAE8"; // terminal-window
+constexpr const char* ICON_CH_PDA       = "\uE63E"; // notepad (PDA organizer)
 constexpr const char* ICON_CH_CLOCK     = "\uE19A"; // clock
 constexpr const char* ICON_CH_CHARGE    = "\uE0BC"; // battery-charging
 constexpr const char* ICON_CH_TOOLS     = "\uECA0"; // toolbox

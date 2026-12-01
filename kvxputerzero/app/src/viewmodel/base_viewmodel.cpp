@@ -204,7 +204,12 @@ void BaseViewModel::go_back() {
         show_page(model::AppPage::ConfigMenu);
         break;
     case model::AppPage::PdaHub:
-        show_page(model::AppPage::ChannelMenu);
+        // PDA is both a main-menu channel and a Tools entry; return to whichever.
+        if (model_.current_channel().kind == model::ChannelKind::PdaFill) {
+            show_page(model::AppPage::ChannelGrid);
+        } else {
+            show_page(model::AppPage::ChannelMenu);
+        }
         break;
     case model::AppPage::ClockSubMenu:
         show_page(model::AppPage::ClockFace);
@@ -344,6 +349,9 @@ void BaseViewModel::open_selected_channel() {
         break;
     case model::ChannelKind::WeatherFill:
         show_page(model::AppPage::Weather);
+        break;
+    case model::ChannelKind::PdaFill:
+        open_pda_hub();
         break;
     case model::ChannelKind::ComingSoon:
     case model::ChannelKind::UseStock:

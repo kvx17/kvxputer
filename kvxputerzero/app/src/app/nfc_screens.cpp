@@ -1146,7 +1146,7 @@ std::unique_ptr<screen::KvxScreen> make_nfc_tool_screen(viewmodel::BaseViewModel
         case ToolId::NfcLoad: return make_load(vm, assets, st);
         case ToolId::NfcSave:
             return make_info(vm, assets, "Save",
-                             "Read/Scan auto-save under ~/.config/kvxputerzero/nfc/. "
+                             "Read/Scan auto-save under ~/kvxputer/nfc/. "
                              "Use NDEF tools → Save as file for named .nfc/.rfid.");
         case ToolId::NfcErase: return make_erase(vm, assets);
 

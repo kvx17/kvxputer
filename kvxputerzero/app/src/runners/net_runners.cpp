@@ -382,7 +382,7 @@ RunFn net_wireguard() {
 
 RunFn net_dead_drop() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
-        return emit_ok(line, "Dead Drop root: " + ensure_config_subdir("dead-drop"));
+        return emit_ok(line, "Dead Drop root: " + tools::data_dir("dead-drop"));
     };
 }
 
@@ -481,7 +481,7 @@ RunFn net_ap_detail() {
 
 RunFn net_loot_console() {
     return [](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
-        return list_dir(ensure_config_subdir("loot"), cancel, line);
+        return list_dir(tools::data_dir("loot"), cancel, line);
     };
 }
 
@@ -493,7 +493,7 @@ RunFn net_check_handshakes() {
 
 RunFn net_ntlm_clean() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
-        return emit_ok(line, "NTLM files under ~/.config/kvxputerzero/loot — use GUI for clean");
+        return emit_ok(line, "NTLM files under ~/kvxputer/loot — use GUI for clean");
     };
 }
 

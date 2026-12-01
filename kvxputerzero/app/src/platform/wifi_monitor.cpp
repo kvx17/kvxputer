@@ -1,6 +1,7 @@
 #include "wifi_monitor.h"
 
 #include "shell_util.h"
+#include "user_paths.h"
 
 #include <algorithm>
 #include <cctype>
@@ -665,7 +666,10 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
     gmtime_r(&t, &tmv);
     char stamp[32];
     std::strftime(stamp, sizeof(stamp), "%Y%m%dT%H%M%SZ", &tmv);
-    path_out = (std::filesystem::path(config_dir()) / (std::string("wifi.analyzer-") + stamp + ".csv")).string();
+    // Wardrive/Wi-Fi-analyzer capture exports are artifacts -> ~/kvxputer/wifi-analyzer.
+    path_out =
+        (std::filesystem::path(tools::data_dir("wifi-analyzer")) / (std::string("wifi.analyzer-") + stamp + ".csv"))
+            .string();
     std::ofstream out(path_out);
     if (!out) {
         error = "cannot write CSV";

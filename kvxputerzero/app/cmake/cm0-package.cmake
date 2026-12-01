@@ -7,7 +7,7 @@
 include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
-set(APP_DEBIAN_REVISION "rev11" CACHE STRING "Debian package revision/vendor suffix")
+set(APP_DEBIAN_REVISION "rev13" CACHE STRING "Debian package revision/vendor suffix")
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
@@ -47,9 +47,21 @@ install(TARGETS ${PROJECT_NAME}-blescan
 install(TARGETS ${PROJECT_NAME}-hidgadget
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
+install(TARGETS ${PROJECT_NAME}-msgadget
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+)
 install(TARGETS ${PROJECT_NAME}-netdiag
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
+
+# The dlopen'd libcamera plugins (one per libcamera major.minor that was available
+# at build time). Installed beside the helpers, matching the loader's search path in
+# src/platform/camera_libcamera.cpp (/usr/lib/kvxputerzero/).
+if(KVX_CAMERA_PLUGIN_TARGETS)
+    install(TARGETS ${KVX_CAMERA_PLUGIN_TARGETS}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+    )
+endif()
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/kvxputerzero.conf"
     DESTINATION "/etc"
@@ -122,10 +134,14 @@ set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${APP_DEBIAN_ARCHITECTURE}")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${APP_MAINTAINER}")
 set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-# Same model as FXCam App Center packages: soft OR-chain so apt accepts the
-# libcamera already on the Cardputer (do not force a mismatched IPA). Stock
-# images already ship libcamera0.x + libcamera-ipa — no extra user installs.
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, libcamera0.8 | libcamera0.7 | libcamera0.6 | libcamera0.5 | libcamera0.4 | libcamera0.3 | libcamera0.2 | libcamera0, libcamera-ipa")
+# NOTE: no libcamera dependency on purpose. The main binary does not link
+# libcamera — the CSI backend is a plugin (libkvxputerzero-camera.so) loaded with
+# dlopen at runtime. Hard-depending on a specific libcamera package pinned its
+# matching libcamera-ipa version, which collides as Raspberry Pi OS migrates
+# 0.7 -> 0.8. libcamera is instead a Recommends: apt pulls whatever is current,
+# the plugin uses it if the soname matches, and the app runs regardless.
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, dosfstools, mtools")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcamera0.8 | libcamera0.7 | libcamera0.6 | libcamera0.5 | libcamera0.4 | libcamera0.3 | libcamera0.2 | libcamera0.1 | libcamera0")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()

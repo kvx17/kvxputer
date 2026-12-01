@@ -20,7 +20,8 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string pda_root() {
-    return (fs::path(tools::config_dir()) / "pda").string();
+    // PDA notes/contacts/calendar are the user's own data -> ~/kvxputer/pda.
+    return tools::data_dir("pda");
 }
 
 std::string subdir(const char* name) {

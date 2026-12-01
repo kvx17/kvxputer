@@ -113,7 +113,8 @@ std::string build_pix(const std::string& key, const std::string& amount, std::st
 }
 
 std::string storage_path() {
-    return tools::config_file("qrcodes.json");
+    // Saved QR codes are user data -> ~/kvxputer/qr/qrcodes.json.
+    return tools::data_dir("qr") + "/qrcodes.json";
 }
 
 bool load_saved(std::vector<SavedEntry>& entries, std::string& error) {

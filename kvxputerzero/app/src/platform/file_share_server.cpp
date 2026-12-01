@@ -719,6 +719,11 @@ void Server::handle(int fd) {
         if (!clv.empty()) content_length = static_cast<size_t>(std::strtoull(clv.c_str(), nullptr, 10));
     }
 
+    // The web UI opts in to hidden (dot) files/folders with ?hidden=1 on any API
+    // call. Off by default so a casual share doesn't expose dotfiles; on, the user
+    // can list, open and navigate them (still confined to the shared root).
+    const bool want_hidden = query_param(raw_target, "hidden") == "1";
+
     auto authed = [&]() {
         if (!require_auth_) return true;
         const std::string tok = cookie_token(head);
@@ -735,7 +740,7 @@ void Server::handle(int fd) {
             return false;
         }
         const std::string rel = normalize_rel(url_path);
-        if (has_hidden_component(rel)) {
+        if (!want_hidden && has_hidden_component(rel)) {
             err_out = "forbidden";
             return false;
         }
@@ -808,7 +813,7 @@ void Server::handle(int fd) {
         bool first = true;
         for (const auto& de : fs::directory_iterator(abs, ec)) {
             const std::string name = de.path().filename().string();
-            if (name.empty() || name[0] == '.') continue;
+            if (name.empty() || (!want_hidden && name[0] == '.')) continue;
             std::error_code ec2;
             const bool is_dir = de.is_directory(ec2);
             uint64_t size = 0;

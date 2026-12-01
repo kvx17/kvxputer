@@ -408,10 +408,21 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, LV_PART_CURSOR);
     lv_obj_set_style_bg_color(ta, tokens.accent, LV_PART_CURSOR);
     lv_obj_set_style_bg_color(ta, tokens.accent, LV_PART_CURSOR | LV_STATE_FOCUSED);
+    // Theme cursor border is DPI-scaled and taller than this row.
+    lv_obj_set_style_border_width(ta, 1, LV_PART_CURSOR);
+    lv_obj_set_style_pad_all(ta, 0, LV_PART_CURSOR);
 
     // one_line replaces any height with LV_SIZE_CONTENT. Set the row height after.
+    // The inner row must stay at least one font tall. If it is shorter, LVGL
+    // animates a vertical scroll on every key (the glyphs bounce) and the
+    // theme draws a faint scrollbar on the right edge of the field.
+    // kBorderSlack covers a caller that thickens the border after this returns
+    // (the password field uses a 2px border).
+    constexpr int kBorderSlack = 2;
     lv_textarea_set_one_line(ta, true);
-    lv_obj_set_height(ta, line + kPadV * 2 + kBorder * 2);
+    lv_obj_set_height(ta, line + kPadV * 2 + kBorder * 2 + kBorderSlack);
+    lv_obj_set_scrollbar_mode(ta, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_scroll_dir(ta, LV_DIR_HOR);
     lv_obj_add_state(ta, LV_STATE_FOCUSED);
 
     const uint32_t children = lv_obj_get_child_count(ta);

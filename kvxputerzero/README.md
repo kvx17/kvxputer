@@ -432,14 +432,16 @@ The package is `dist/kvxputerzero_<version>_revN_arm64.deb`.
 Copy and install (replace the user and address):
 
 ```bash
-scp dist/kvxputerzero_*_arm64.deb kvx@192.168.50.153:~/
-ssh kvx@192.168.50.153 'sudo apt install -y ~/kvxputerzero_*_arm64.deb'
+scp dist/kvxputerzero_*_arm64.deb user@192.168.1.10:~/
+ssh user@192.168.1.10 'sudo apt install -y ~/kvxputerzero_*_arm64.deb'
 ```
+
+The colon after the host is required. Without it, `scp` writes a local file named `user@host` instead of copying to the device.
 
 Or from `kvxputerzero/app`:
 
 ```bash
-REMOTE_USER=kvx REMOTE_HOST=192.168.50.153 ./deploy.sh
+REMOTE_USER=pi REMOTE_HOST=192.168.1.10 ./deploy.sh
 ```
 
 `deploy.sh` only copies the package. It does not publish to the App Store.

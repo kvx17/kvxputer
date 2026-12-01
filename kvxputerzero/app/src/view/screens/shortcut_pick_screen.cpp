@@ -42,7 +42,6 @@ void ShortcutPickScreen::build() {
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
     lv_textarea_set_placeholder_text(input_, "Type to filter");
     lv_textarea_set_text(input_, "");
-    lv_obj_set_height(input_, 18);
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
     lv_obj_update_layout(input_);
 

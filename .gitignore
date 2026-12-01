@@ -13,6 +13,9 @@ tmp/
 releases/
 dist/
 *.deb
+# `scp pkg user@host` with no colon writes a local file named user@host.
+# That file is a .deb and the name is a LAN address.
+*@*.*.*.*
 
 # PlatformIO / IDE
 .pio/

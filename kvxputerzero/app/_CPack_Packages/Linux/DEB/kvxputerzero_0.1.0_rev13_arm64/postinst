@@ -1,0 +1,9 @@
+#!/bin/sh
+# Reload units shipped by this package. Does not change ownership or modes.
+set -e
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload 2>/dev/null || true
+fi
+
+exit 0

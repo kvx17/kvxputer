@@ -571,6 +571,14 @@ int run_vlan_watch(const char* iface) {
     uint8_t buf[2048];
     char cbuf[256];
     while (!g_stop) {
+        // Poll with a timeout so g_stop/SIGTERM is honored even with no frames
+        // (a blocking recvmsg under SA_RESTART would hang the parent's stop()).
+        pollfd pfd{fd, POLLIN, 0};
+        const int pr = ::poll(&pfd, 1, 500);
+        if (pr <= 0) {
+            if (now_ms() - last_emit > 1000.0) last_emit = now_ms();
+            continue;
+        }
         iovec iov{buf, sizeof(buf)};
         msghdr msg{};
         msg.msg_iov = &iov;

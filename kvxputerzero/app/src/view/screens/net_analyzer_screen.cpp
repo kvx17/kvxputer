@@ -166,17 +166,14 @@ void NetAnalyzerScreen::set_tab(int tab) {
     if (tab_underline_) lv_obj_set_x(tab_underline_, tab_ * cell_w + 5);
     if ((tab_ == Ping || tab_ == Port || tab_ == Net) && host_.empty())
         host_ = stat_.gateway.empty() ? "" : stat_.gateway;
-    // The passive listeners hold raw sockets; run each only on its tab.
-    if (tab_ == Stat) {
-        if (platform::net_helpers_ready() && stat_.present && !neighbor_.running()) {
-            std::string e;
-            neighbor_.start(iface_, e);
-        }
-    } else {
-        neighbor_.stop();
+    // The passive listeners keep running once started, so their captured data
+    // stays live when the user leaves and returns to the tab (they are only
+    // stopped in the destructor).
+    if (tab_ == Stat && platform::net_helpers_ready() && stat_.present && !neighbor_.running()) {
+        std::string e;
+        neighbor_.start(iface_, e);
     }
     if (tab_ == Vlan) start_vlan_watch();
-    else stop_vlan_watch();
     if (tab_ != Port) port_edit_ = false;
     rebuild_body();
 }
@@ -334,7 +331,7 @@ void NetAnalyzerScreen::build_ping() {
     lv_label_set_long_mode(tgt, LV_LABEL_LONG_DOT);
     lv_obj_set_width(tgt, view::kScreenWidth - 16);
     char t[80];
-    std::snprintf(t, sizeof(t), "Target %s   (e edit, Enter ping)", host_.empty() ? "-" : host_.c_str());
+    std::snprintf(t, sizeof(t), "%s  e edit  S run/stop  R restart  C clear", host_.empty() ? "-" : host_.c_str());
     lv_label_set_text(tgt, t);
 
     ping_w_ = view::kScreenWidth - 16;
@@ -620,8 +617,8 @@ void NetAnalyzerScreen::start_vlan_watch() {
     vlan_cancel_ = false;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        vlan_map_.clear();
-        vlan_status_ = "listening on trunk...";
+        // Keep any previously seen VLANs (persist across tab switches).
+        if (vlan_map_.empty()) vlan_status_ = "listening on trunk...";
     }
     const std::string iface = base_iface_;
     vlan_worker_ = std::thread([this, iface]() {
@@ -722,7 +719,7 @@ void NetAnalyzerScreen::do_vlan_leave() {
 }
 
 void NetAnalyzerScreen::append_log_row(const std::string& note) {
-    const std::string path = tools::config_file("netlog.csv");
+    const std::string path = tools::data_dir("net-analyzer") + "/netlog.csv";
     std::ifstream probe(path);
     const bool fresh = !probe.good() || probe.peek() == std::ifstream::traits_type::eof();
     probe.close();
@@ -761,7 +758,7 @@ void NetAnalyzerScreen::build_log() {
     // Tail of the CSV (last few rows).
     std::vector<std::string> lines;
     {
-        std::ifstream in(tools::config_file("netlog.csv"));
+        std::ifstream in(tools::data_dir("net-analyzer") + "/netlog.csv");
         std::string l;
         while (std::getline(in, l)) lines.push_back(l);
     }
@@ -889,10 +886,9 @@ void NetAnalyzerScreen::start_probe() {
     }
     {
         std::lock_guard<std::mutex> lock(mu_);
-        ping_rtts_.clear();
-        ping_recv_ = ping_lost_ = 0;
-        ping_sum_ = ping_max_ = 0.f;
-        ping_min_ = 1e9f;
+        // PING keeps its history across S (pause/resume) and tab switches; only
+        // R (restart) and C (clear) wipe it.
+        if (tab == Ping && ping_rtts_.empty()) ping_min_ = 1e9f;
         if (tab == Port) port_state_vec_.assign(ports_.size(), 0);
     }
     update_chip();
@@ -1193,7 +1189,7 @@ void NetAnalyzerScreen::prompt_save_on_exit() {
 }
 
 void NetAnalyzerScreen::save_sessions() {
-    std::ofstream out(tools::config_file("netscans.txt"), std::ios::app);
+    std::ofstream out(tools::data_dir("net-analyzer") + "/netscans.txt", std::ios::app);
     if (!out) return;
     std::time_t t = std::time(nullptr);
     char ts[32];
@@ -1285,9 +1281,39 @@ bool NetAnalyzerScreen::handle_key(uint32_t key) {
         set_tab(tab_ + 1);
         return true;
     }
-    // S always starts a NEW, independent scan (stopping any running one).
+    // PING: S pauses/resumes (keeps history), R restarts, C clears.
+    if (tab_ == Ping) {
+        auto clear_ping = [this]() {
+            std::lock_guard<std::mutex> lock(mu_);
+            ping_rtts_.clear();
+            ping_recv_ = ping_lost_ = 0;
+            ping_sum_ = ping_max_ = 0.f;
+            ping_min_ = 1e9f;
+        };
+        if (key == 's' || key == 'S') {
+            if (running_) stop_probe();  // pause (keep graph)
+            else start_probe();          // resume (append)
+            update_chip();
+            return true;
+        }
+        if (key == 'r' || key == 'R') {  // restart from zero
+            stop_probe();
+            clear_ping();
+            start_probe();
+            update_chip();
+            return true;
+        }
+        if (key == 'c' || key == 'C') {  // clear the display
+            stop_probe();
+            clear_ping();
+            build_ping();
+            update_chip();
+            return true;
+        }
+    }
+    // S starts a NEW, independent scan on the other scannable tabs.
     if ((key == 's' || key == 'S') &&
-        (tab_ == Arp || tab_ == Dhcp || tab_ == Net || tab_ == Ping || tab_ == Port)) {
+        (tab_ == Arp || tab_ == Dhcp || tab_ == Net || tab_ == Port)) {
         if ((tab_ == Dhcp || tab_ == Arp) && !platform::net_helpers_ready())
             view_model().open_tool(model::ToolId::NetAnalyzer, "ask_caps");
         else

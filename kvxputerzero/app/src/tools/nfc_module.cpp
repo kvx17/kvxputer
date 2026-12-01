@@ -19,7 +19,9 @@ std::string trim(std::string s) {
 } // namespace
 
 std::string nfc_dir() {
-    const auto p = std::filesystem::path(config_dir()) / "nfc";
+    // Card dumps, scans, keys and the module pref live together under the user's
+    // visible home dir (~/kvxputer/nfc) rather than the hidden config dir.
+    const auto p = std::filesystem::path(data_dir("nfc"));
     std::error_code ec;
     std::filesystem::create_directories(p, ec);
     return p.string();

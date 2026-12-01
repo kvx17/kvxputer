@@ -13,7 +13,7 @@ struct Entry {
     uint16_t command{0};
 };
 
-// ~/.config/kvxputerzero/ir
+// ~/kvxputer/ir  (captured/saved IR signals; user-facing artifacts)
 std::string ir_dir();
 bool ensure_dir(std::string& error);
 

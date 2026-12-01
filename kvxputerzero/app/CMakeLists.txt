@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.31)
 
 project(kvxputerzero VERSION 0.1.0 LANGUAGES C CXX)
 
-# libcamera 0.8 (Cardputer / App Center) uses std::span in public headers.
+# C++20: the app uses std::span. The device libcamera is 0.7 and uses libcamera::Span.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -275,59 +275,62 @@ else()
     endif()
     cm0_add_imported_library(CM0::JPEG "${JPEG_LIBRARY}" "${JPEG_INCLUDE_DIR}")
 
-    # CSI camera via libcamera — same as FXCam: link libcamera into the app.
-    # App Center users only need packages already on Cardputer (libcamera0.x +
-    # libcamera-ipa). The optional device-libcamera cache is for developers so
-    # the ELF NEEDED soname matches the Zero OS (currently 0.8).
+    # CSI camera via libcamera. libcamera is NOT linked into the main binary; it is
+    # built as one dlopen'd plugin per libcamera major.minor (see the plugin targets
+    # further down), so a single package works across the Raspberry Pi OS libcamera
+    # migration (0.7, 0.8, ...). Every libcamera "tree" found here becomes a plugin.
+    #
+    # A tree is "tag|include_dir|libcamera.so|libcamera-base.so|std_span". Sources:
+    #   * the BSP sysroot (whatever libcamera.so.0.N it ships), and
+    #   * any extra tree dropped under .cache/libcamera/<ver>/ (e.g. pulled 0.8 libs
+    #     via scripts/fetch_libcamera.sh) so you can target a newer device image.
     set(KVX_HAVE_LIBCAMERA 0)
-    set(KVX_DEVICE_LIBCAMERA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.cache/device-libcamera/root")
-    set(KVX_DEVICE_LIBCAMERA_LIBDIR
-        "${KVX_DEVICE_LIBCAMERA_ROOT}/usr/lib/aarch64-linux-gnu")
-    unset(LIBCAMERA_INCLUDE_DIR CACHE)
-    unset(LIBCAMERA_LIBRARY CACHE)
-    unset(LIBCAMERA_BASE_LIBRARY CACHE)
-    if(EXISTS "${KVX_DEVICE_LIBCAMERA_LIBDIR}/libcamera.so.0.8")
-        # Pin to device 0.8 so the packaged ELF NEEDs libcamera.so.0.8 (App Center /
-        # stock Cardputer). Do not let the cross sysroot redirect to BSP 0.7.
-        # Debian -dev layout: include/libcamera/libcamera/camera.h
-        if(EXISTS "${KVX_DEVICE_LIBCAMERA_ROOT}/usr/include/libcamera/libcamera/camera.h")
-            set(LIBCAMERA_INCLUDE_DIR "${KVX_DEVICE_LIBCAMERA_ROOT}/usr/include/libcamera")
-        elseif(EXISTS "${KVX_DEVICE_LIBCAMERA_ROOT}/usr/include/libcamera/camera.h")
-            set(LIBCAMERA_INCLUDE_DIR "${KVX_DEVICE_LIBCAMERA_ROOT}/usr/include")
-        else()
-            set(LIBCAMERA_INCLUDE_DIR "${CM0_SYSROOT}/usr/include")
+    set(KVX_LIBCAMERA_TREES "")
+
+    # Collect candidate roots: the BSP sysroot first, then every .cache/libcamera/* dir.
+    set(_kvx_cam_roots "${CM0_SYSROOT}")
+    file(GLOB _kvx_cam_extra LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/.cache/libcamera/*")
+    foreach(_root IN LISTS _kvx_cam_extra)
+        if(IS_DIRECTORY "${_root}")
+            list(APPEND _kvx_cam_roots "${_root}")
         endif()
-        set(LIBCAMERA_LIBRARY "${KVX_DEVICE_LIBCAMERA_LIBDIR}/libcamera.so.0.8")
-        set(LIBCAMERA_BASE_LIBRARY "${KVX_DEVICE_LIBCAMERA_LIBDIR}/libcamera-base.so.0.8")
-        message(STATUS "Using device-pulled libcamera 0.8 from ${KVX_DEVICE_LIBCAMERA_ROOT}")
-    else()
-        set(LIBCAMERA_SEARCH_INC "${CM0_SYSROOT}/usr/include")
-        set(LIBCAMERA_SEARCH_LIB ${CM0_LIBRARY_HINTS})
-        message(STATUS "Device libcamera 0.8 cache missing — using BSP (run scripts/pull_device_libcamera.sh)")
-        find_path(LIBCAMERA_INCLUDE_DIR
-            NAMES libcamera/camera.h
-            HINTS ${LIBCAMERA_SEARCH_INC}
-            NO_DEFAULT_PATH
-        )
-        find_library(LIBCAMERA_LIBRARY
-            NAMES camera libcamera.so
-            HINTS ${LIBCAMERA_SEARCH_LIB}
-            NO_DEFAULT_PATH
-        )
-        find_library(LIBCAMERA_BASE_LIBRARY
-            NAMES camera-base libcamera-base.so
-            HINTS ${LIBCAMERA_SEARCH_LIB}
-            NO_DEFAULT_PATH
-        )
-    endif()
-    if(LIBCAMERA_INCLUDE_DIR AND LIBCAMERA_LIBRARY AND LIBCAMERA_BASE_LIBRARY
-       AND EXISTS "${LIBCAMERA_LIBRARY}" AND EXISTS "${LIBCAMERA_BASE_LIBRARY}")
-        set(KVX_HAVE_LIBCAMERA 1)
-        cm0_add_imported_library(CM0::libcamera "${LIBCAMERA_LIBRARY}" "${LIBCAMERA_INCLUDE_DIR}")
-        cm0_add_imported_library(CM0::libcamera_base "${LIBCAMERA_BASE_LIBRARY}" "${LIBCAMERA_INCLUDE_DIR}")
-        message(STATUS "libcamera enabled: ${LIBCAMERA_LIBRARY}")
-    else()
-        message(STATUS "libcamera not found — CSI camera backend disabled")
+    endforeach()
+
+    foreach(_root IN LISTS _kvx_cam_roots)
+        set(_libdir "${_root}/usr/lib/${CM0_MULTIARCH}")
+        # Pick the real versioned soname file (libcamera.so.0.N), not the .so/.so.0.N.0 symlinks.
+        file(GLOB _cands "${_libdir}/libcamera.so.[0-9].[0-9]" "${_libdir}/libcamera.so.[0-9][0-9].[0-9]")
+        foreach(_lib IN LISTS _cands)
+            string(REGEX MATCH "libcamera\\.so\\.([0-9]+\\.[0-9]+)$" _m "${_lib}")
+            if(NOT _m)
+                continue()
+            endif()
+            set(_ver "${CMAKE_MATCH_1}")
+            set(_base "${_libdir}/libcamera-base.so.${_ver}")
+            # Header layout differs: BSP keeps camera.h under usr/include/libcamera/;
+            # upstream -dev keeps it under usr/include/libcamera/libcamera/.
+            set(_inc "")
+            if(EXISTS "${_root}/usr/include/libcamera/libcamera/camera.h")
+                set(_inc "${_root}/usr/include/libcamera")
+            elseif(EXISTS "${_root}/usr/include/libcamera/camera.h")
+                set(_inc "${_root}/usr/include")
+            endif()
+            if(_inc AND EXISTS "${_lib}" AND EXISTS "${_base}")
+                # libcamera dropped its own Span for std::span at 0.8.
+                set(_stdspan 0)
+                if(_ver VERSION_GREATER_EQUAL "0.8")
+                    set(_stdspan 1)
+                endif()
+                list(APPEND KVX_LIBCAMERA_TREES "${_ver}|${_inc}|${_lib}|${_base}|${_stdspan}")
+                set(KVX_HAVE_LIBCAMERA 1)
+                message(STATUS "libcamera plugin tree: ${_ver} (${_lib})")
+            endif()
+        endforeach()
+    endforeach()
+
+    list(REMOVE_DUPLICATES KVX_LIBCAMERA_TREES)
+    if(NOT KVX_HAVE_LIBCAMERA)
+        message(STATUS "no libcamera found (BSP or .cache/libcamera) — CSI camera backend disabled")
     endif()
 
     cm0_find_header(ZLIB_INCLUDE_DIR zlib.h
@@ -464,6 +467,10 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
 )
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/linux_input\\.cpp$")
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/screenshot_service\\.cpp$")
+# The libcamera backend is built as a separate dlopen'd plugin, never into the
+# main binary (see the kvxputerzero-camera target below), so the executable has
+# no NEEDED libcamera entry and always starts.
+list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/camera_backend_libcamera\\.cpp$")
 # Raw ESP32/Arduino sources not yet adapted for Zero Linux. They pull in
 # Arduino.h / root/storage/paths.h / menu/others/audio.h / scan_hosts.h, which
 # do not exist in this port, so the GLOB would break the build. Each needs a
@@ -678,23 +685,41 @@ else()
             CM0::PNG
             CM0::JPEG
     )
-    if(KVX_HAVE_LIBCAMERA)
-        target_link_libraries(${PROJECT_NAME}_platform
-            PUBLIC
-                CM0::libcamera
-                CM0::libcamera_base
+endif()
+# The camera loader dlopen's the libcamera plugin; it needs libdl (a no-op on
+# glibc >= 2.34 where dl is folded into libc). libcamera itself is NOT linked here.
+target_link_libraries(${PROJECT_NAME}_platform PUBLIC ${CMAKE_DL_LIBS})
+
+# libcamera plugins: the only objects that link libcamera. One plugin per libcamera
+# major.minor found above, named libkvxputerzero-camera-<ver>.so, loaded at runtime by
+# src/platform/camera_libcamera.cpp. Each plugin's libcamera NEEDED entries stay inside
+# that .so, so a device can install and run the app no matter which (or no) libcamera it
+# has — the loader picks the plugin whose libcamera soname the device can actually load.
+#
+# SHARED (not MODULE): the cross toolchain only adds the sysroot rpath-link/-L search
+# flags to EXE and SHARED link steps. No VERSION/SOVERSION keeps the output name exact.
+set(KVX_CAMERA_PLUGIN_TARGETS "")
+if(KVX_HAVE_LIBCAMERA)
+    foreach(_tree IN LISTS KVX_LIBCAMERA_TREES)
+        string(REPLACE "|" ";" _parts "${_tree}")
+        list(GET _parts 0 _ver)
+        list(GET _parts 1 _inc)
+        list(GET _parts 2 _lib)
+        list(GET _parts 3 _base)
+        list(GET _parts 4 _stdspan)
+        set(_tgt "${PROJECT_NAME}-camera-${_ver}")
+        add_library(${_tgt} SHARED
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/camera_backend_libcamera.cpp"
         )
-        # Force -I ahead of the BSP sysroot's libcamera 0.7 headers so we
-        # compile against the same 0.8 API we link (FXCam/App Center path).
-        target_include_directories(${PROJECT_NAME}_platform
-            BEFORE PUBLIC
-                "${LIBCAMERA_INCLUDE_DIR}"
-        )
-        target_compile_options(${PROJECT_NAME}_platform
-            PUBLIC
-                "-I${LIBCAMERA_INCLUDE_DIR}"
-        )
-    endif()
+        set_target_properties(${_tgt} PROPERTIES PREFIX "lib" OUTPUT_NAME "${_tgt}")
+        target_include_directories(${_tgt} BEFORE PRIVATE "${_inc}")
+        target_include_directories(${_tgt} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/platform")
+        target_link_libraries(${_tgt} PRIVATE "${_lib}" "${_base}")
+        if(_stdspan)
+            target_compile_definitions(${_tgt} PRIVATE KVX_LIBCAMERA_STD_SPAN=1)
+        endif()
+        list(APPEND KVX_CAMERA_PLUGIN_TARGETS ${_tgt})
+    endforeach()
 endif()
 
 file(GLOB_RECURSE UI_SOURCES CONFIGURE_DEPENDS
@@ -935,6 +960,12 @@ add_executable(${PROJECT_NAME}-hidgadget
     src/tools/user_paths.cpp
 )
 target_include_directories(${PROJECT_NAME}-hidgadget PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/tools")
+
+# Privileged USB mass-storage gadget helper (configfs; builds the mass_storage
+# function and (un)mounts backing block devices). Standalone — just libc.
+add_executable(${PROJECT_NAME}-msgadget
+    src/helpers/msgadget_main.cpp
+)
 
 # SSH / TTY CLI — no LVGL, SDL, view, or core.
 file(GLOB_RECURSE CLI_SOURCES CONFIGURE_DEPENDS

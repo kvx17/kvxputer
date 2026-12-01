@@ -35,6 +35,7 @@
 #include "recon_scan.h"
 #include "doc_screen.h"
 #include "dtmf_dialer_screen.h"
+#include "sam_screen.h"
 #include "info_screen.h"
 #include "net_analyzer_screen.h"
 #include "menu_icons.h"
@@ -55,6 +56,7 @@
 #include "file_share_server.h"
 #include "roku_screen.h"
 #include "hid_remote_screen.h"
+#include "mass_storage_screen.h"
 #include "jam_detect_screen.h"
 #include "radio_screen.h"
 #include "usb_probe.h"
@@ -201,10 +203,9 @@ std::string home_dir() {
 }
 
 std::string ensure_subdir(const std::string& name) {
-    const fs::path p = fs::path(tools::config_dir()) / name;
-    std::error_code ec;
-    fs::create_directories(p, ec);
-    return p.string();
+    // User-facing generated files (captures, mic recordings, scripts, media, loot,
+    // dead-drop, pcconnect) live under ~/kvxputer/<name>, not the hidden config dir.
+    return tools::data_dir(name.c_str());
 }
 
 std::string shell_quote(const std::string& s) {
@@ -2309,6 +2310,10 @@ Screen make_dtmf(VM& vm, AssetManager& assets, const Stage& st) {
     return make_options(vm, assets, "Tone Dialer", std::move(e));
 }
 
+Screen make_text2sam(VM& vm, AssetManager& assets) {
+    return std::make_unique<screen::SamScreen>(vm, assets);
+}
+
 const char* morse_code(char c) {
     static const char* kLetters[26] = {".-",   "-...", "-.-.", "-..",  ".",   "..-.", "--.",  "....", "..",
                                        ".---", "-.-",  ".-..", "--",   "-.",  "---",  ".--.", "--.-", ".-.",
@@ -2492,7 +2497,7 @@ Worker mic_spectrum_worker() {
 }
 
 std::string newest_recording() {
-    const fs::path dir = fs::path(tools::config_dir()) / "mic";
+    const fs::path dir = fs::path(tools::data_dir("mic"));
     std::string best;
     std::error_code ec;
     for (const auto& de : fs::directory_iterator(dir, ec)) {
@@ -3395,7 +3400,7 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
         for (const auto& de : fs::directory_iterator(dir, ec)) {
             if (ec) break;
             const std::string name = de.path().filename().string();
-            if (name.empty() || name[0] == '.') continue;
+            if (name.empty()) continue;  // hidden dotfiles/folders are shown by default
             std::error_code ec2;
             Row r;
             r.name = name;
@@ -5119,6 +5124,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         return make_run(vm, assets, "WiFi Dead Drop", http_share_worker(ensure_subdir("dead-drop"), true, "Dead Drop"));
     case ToolId::Roku: return make_roku(vm, assets, st);
     case ToolId::HidRemote: return std::make_unique<screen::HidRemoteScreen>(vm, assets);
+    case ToolId::UsbMassStorage: return std::make_unique<screen::MassStorageScreen>(vm, assets);
     case ToolId::WireGuard: return make_wireguard(vm, assets, st);
     case ToolId::Printer: return make_printer(vm, assets, st);
     case ToolId::UpnpList: return make_run(vm, assets, "UPnP list", upnp_worker());
@@ -5168,6 +5174,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
 
     // --- Tools leftovers -----------------------------------------------------------------
     case ToolId::Dtmf: return make_dtmf(vm, assets, st);
+    case ToolId::TextToSam: return make_text2sam(vm, assets);
     case ToolId::Morse: return make_morse(vm, assets, st);
     case ToolId::Microphone: return make_microphone(vm, assets, st);
     case ToolId::Mqtt: return make_mqtt(vm, assets, st);

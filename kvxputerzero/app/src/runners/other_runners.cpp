@@ -53,7 +53,7 @@ void emit_cap(const platform::CapInfo& c, const LineFn& line) {
 
 RunFn scripts_runner() {
     return [](const std::vector<std::string>& args, std::atomic<bool>& cancel, const LineFn& line) {
-        const std::string dir = ensure_config_subdir("scripts");
+        const std::string dir = tools::data_dir("scripts");
         if (args.empty()) return list_dir(dir, cancel, line);
         const fs::path path = fs::path(dir) / args[0];
         std::string out;
@@ -90,7 +90,7 @@ RunFn pcconnect_scripts() {
 }
 RunFn pcconnect_export() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
-        const std::string dest = ensure_config_subdir("pcconnect");
+        const std::string dest = tools::data_dir("pcconnect");
         std::string out;
         platform::run_shell("cp -a /usr/share/kvxputerzero/pcconnect/. " + dest + " 2>&1 || true", out);
         return emit_ok(line, "exported to " + dest);
@@ -114,14 +114,14 @@ RunFn ir_learn() {
 }
 RunFn ir_browse() {
     return [](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
-        return list_dir(ensure_config_subdir("infrared"), cancel, line);
+        return list_dir(tools::data_dir("ir"), cancel, line);
     };
 }
 RunFn ir_read() { return ir_learn(); }
 RunFn ir_favorites() { return ir_browse(); }
 RunFn ir_config() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
-        return emit_ok(line, "IR TX GPIO12 / RX GPIO13 — library under ~/.config/kvxputerzero/infrared");
+        return emit_ok(line, "IR TX GPIO12 / RX GPIO13 — library under ~/kvxputer/ir");
     };
 }
 RunFn ir_tv_b_gone() {
@@ -207,7 +207,7 @@ RunFn gps_config_leaf(const char* leaf) {
 
 RunFn gps_captures() {
     return [](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
-        return list_dir(ensure_config_subdir("gps"), cancel, line);
+        return list_dir(tools::data_dir("gps"), cancel, line);
     };
 }
 RunFn gps_tracker() { return gps_live("tracker"); }
@@ -272,7 +272,7 @@ RunFn modules_ibutton() {
 RunFn modules_companion_bins() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
         namespace fs = std::filesystem;
-        const fs::path dir = fs::path(tools::config_dir()) / "companions";
+        const fs::path dir = fs::path(tools::data_dir("companions"));
         std::error_code ec;
         fs::create_directories(dir, ec);
         int n = 0;
@@ -443,7 +443,7 @@ RunFn rfid_tool(const char* key) {
     return [k](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
         emit_cap(platform::detect_st25r3916(), line);
         emit_cap(platform::detect_pn532(), line);
-        if (k == "rfid_load" || k == "rfid_save") return list_dir(ensure_config_subdir("rfid"), cancel, line);
+        if (k == "rfid_load" || k == "rfid_save") return list_dir(tools::data_dir("rfid"), cancel, line);
         for (int i = 0; i < 8; ++i) {
             if (cancelled(cancel)) return 130;
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -461,9 +461,9 @@ RunFn nfc_tool(const char* key) {
         if (k == "nfc_wiring") {
             return emit_ok(line, "Cap NFC ST25 SPI CE1 soft-CS GPIO22 IRQ GPIO23; or I2C PN532");
         }
-        if (k == "nfc_save") return emit_ok(line, "Dumps auto-save under ~/.config/kvxputerzero/nfc/");
+        if (k == "nfc_save") return emit_ok(line, "Dumps auto-save under ~/kvxputer/nfc/");
         if (k == "nfc_load" || k == "nfc_save_as_file" || k == "nfc_compare" || k == "nfc_apdu_script") {
-            return list_dir(ensure_config_subdir("nfc"), cancel, line);
+            return list_dir(tools::data_dir("nfc"), cancel, line);
         }
         if (k == "nfc_module" || k == "nfc_add_key") {
             if (args.empty()) return emit_error(line, "need: <value>");

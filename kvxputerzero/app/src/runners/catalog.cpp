@@ -58,6 +58,8 @@ std::vector<Entry> build() {
                        {{"digits", "0-9*#", true}}));
     out.push_back(make("tools", "morse", "Morse", Tid::Morse, Kind::Log, tools_morse(), false, false,
                        {{"text", "message", true}}));
+    out.push_back(make("tools", "text2sam", "Text to SAM", Tid::TextToSam, Kind::Log, tools_text2sam(), false,
+                       false, {{"text", "phrase", true}}));
     out.push_back(make("tools", "microphone", "Microphone", Tid::Microphone, Kind::Log, tools_microphone()));
     out.push_back(make("tools", "mqtt", "MQTT", Tid::Mqtt, Kind::Log, tools_mqtt(), false, false,
                        {{"host", "broker", true}, {"topic", "topic", true}}));
@@ -182,6 +184,8 @@ std::vector<Entry> build() {
 
     out.push_back(make("usb", "hid_remote", "kvxkeyboard HID", Tid::HidRemote, Kind::Info,
                        tools_info("kvxkeyboard HID runs in the screen app (USB / BLE).")));
+    out.push_back(make("usb", "usb_mass_storage", "USB Mass Storage", Tid::UsbMassStorage, Kind::Log,
+                       tools_usb_mass_storage()));
     out.push_back(make("usb", "badusb_hunter", "BadUSB Hunter", Tid::BadUsbHunter, Kind::Log,
                        net_badusb_hunter()));
 
@@ -424,6 +428,7 @@ std::vector<Entry> build() {
     // Registry leftovers that live under "others" channel id
     out.push_back(make("others", "dtmf", "Tone Dialer", Tid::Dtmf, Kind::Log, tools_dtmf()));
     out.push_back(make("others", "morse", "Morse", Tid::Morse, Kind::Log, tools_morse()));
+    out.push_back(make("others", "text2sam", "Text to SAM", Tid::TextToSam, Kind::Log, tools_text2sam()));
     out.push_back(make("others", "microphone", "Microphone", Tid::Microphone, Kind::Log, tools_microphone()));
     out.push_back(make("others", "mqtt", "MQTT", Tid::Mqtt, Kind::Log, tools_mqtt()));
     out.push_back(make("others", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat()));

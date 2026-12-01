@@ -50,6 +50,7 @@ enum class ToolId {
     BleDisconnect,
     HidRemote,
     BadUsbHunter,
+    UsbMassStorage,
     NinebotStatus,
     AmiiboStatus,
     Pn532Status,
@@ -61,6 +62,7 @@ enum class ToolId {
     Mqtt,
     LlmChat,
     DroneId,
+    TextToSam,
     // Everyday apps
     Calculator,
     MediaPlayer,
@@ -288,6 +290,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::NetAnalyzer, "net_analyzer", "Network Analyzer", "ethernet"},
 
     {ToolId::HidRemote, "hid_remote", "kvxkeyboard HID", "usb"},
+    {ToolId::UsbMassStorage, "usb_mass_storage", "USB Mass Storage", "usb"},
     {ToolId::BadUsbHunter, "badusb_hunter", "BadUSB Hunter", "usb"},
 
     {ToolId::GpsWardrivingMenu, "gps_wardriving", "Wardriving", "gps"},
@@ -423,6 +426,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::Mqtt, "mqtt", "MQTT", "others"},
     {ToolId::LlmChat, "llm_chat", "LLM Chat", "others"},
     {ToolId::DroneId, "drone_id", "Drone ID", "others"},
+    {ToolId::TextToSam, "text2sam", "Text to SAM", "others"},
     {ToolId::Calculator, "calculator", "Calculator", "others"},
     {ToolId::MediaPlayer, "media_player", "Media Player", "others"},
     {ToolId::IButtonHint, "ibutton", "iButton", "others"},

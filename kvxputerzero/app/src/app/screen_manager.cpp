@@ -230,6 +230,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                            view::tool_icon(model::ToolId::Dtmf)});
         entries.push_back({"Morse", [this]() { view_model_.open_tool(model::ToolId::Morse); },
                            view::tool_icon(model::ToolId::Morse)});
+        entries.push_back({"Text to SAM", [this]() { view_model_.open_tool(model::ToolId::TextToSam); },
+                           view::tool_icon(model::ToolId::TextToSam)});
         entries.push_back({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
                            view::tool_icon(model::ToolId::Microphone)});
         entries.push_back({"MQTT", [this]() { view_model_.open_tool(model::ToolId::Mqtt); },

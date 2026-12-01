@@ -115,6 +115,11 @@ if(_CP0_GCC_RUNTIME_DIRS)
     set(CMAKE_SHARED_LINKER_FLAGS_INIT "${CMAKE_SHARED_LINKER_FLAGS_INIT} ${_CP0_SYSROOT_LINK_FLAGS}")
 endif()
 
+# CMake's C++20 module scan compiles this cross-compiler's own std.cc (GCC 16).
+# The flags below force the BSP's GCC 14 libstdc++, which does not provide the
+# headers that file includes. The app does not use C++ modules.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 # Arch Linux (and similar) aarch64-linux-gnu toolchains are configured with
 # --with-sysroot=/usr/aarch64-linux-gnu. Passing CMAKE_SYSROOT=<BSP> then still
 # pulls host cross C/C++ headers from /usr/aarch64-linux-gnu/include while the

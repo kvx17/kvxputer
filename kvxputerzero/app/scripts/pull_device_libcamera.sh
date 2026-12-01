@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Developer-only: pull Cardputer Zero libcamera runtime libs for cross-linking.
-# End users / App Center never run this — the shipped .deb links libcamera
-# directly (same as FXCam) and Depends on packages already on the device.
+# Developer-only. The package build does not use this cache: CMake links the
+# BSP's libcamera.so.0.7. End users never run this script.
 set -euo pipefail
 
-HOST="${1:-kvx@192.168.50.153}"
+HOST="${1:-}"
+if [[ -z "${HOST}" ]]; then
+  echo "Usage: $0 user@host" >&2
+  echo "Example: $0 pi@192.168.1.10" >&2
+  exit 1
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="${ROOT}/.cache/device-libcamera/root"
 BSP_INC="${ROOT}/.cache/sdk_bsp-src/usr/include/libcamera"
@@ -27,14 +31,13 @@ SCP=(scp -F /dev/null -o StrictHostKeyChecking=accept-new)
   "${HOST}:/usr/lib/aarch64-linux-gnu/libcamera-base.so"* \
   "${DEST}/usr/lib/aarch64-linux-gnu/"
 
-# Prefer soname 0.8 (current Cardputer OS). Drop older copies so the linker
-# cannot pick libcamera.so.0.4 by accident.
+# Current Cardputer OS is libcamera 0.7. Drop other sonames in this cache.
 LIBDIR="${DEST}/usr/lib/aarch64-linux-gnu"
-if [[ -e "${LIBDIR}/libcamera.so.0.8" ]]; then
-  ln -sfn libcamera.so.0.8 "${LIBDIR}/libcamera.so"
-  ln -sfn libcamera-base.so.0.8 "${LIBDIR}/libcamera-base.so"
+if [[ -e "${LIBDIR}/libcamera.so.0.7" ]]; then
+  ln -sfn libcamera.so.0.7 "${LIBDIR}/libcamera.so"
+  ln -sfn libcamera-base.so.0.7 "${LIBDIR}/libcamera-base.so"
   rm -f "${LIBDIR}"/libcamera.so.0.4* "${LIBDIR}"/libcamera-base.so.0.4* \
-        "${LIBDIR}"/libcamera.so.0.7* "${LIBDIR}"/libcamera-base.so.0.7* || true
+        "${LIBDIR}"/libcamera.so.0.8* "${LIBDIR}"/libcamera-base.so.0.8* || true
 fi
 
 # Headers: prefer device libcamera-dev; else matching -dev .deb from RPi archive.
@@ -42,7 +45,7 @@ rm -rf "${DEST}/usr/include/libcamera"
 if "${SSH[@]}" "${HOST}" 'test -f /usr/include/libcamera/libcamera/camera.h || test -f /usr/include/libcamera/camera.h'; then
   "${SCP[@]}" -pr "${HOST}:/usr/include/libcamera" "${DEST}/usr/include/"
 else
-  VER="$("${SSH[@]}" "${HOST}" "dpkg-query -W -f='\${Version}' libcamera0.8 2>/dev/null || true")"
+  VER="$("${SSH[@]}" "${HOST}" "dpkg-query -W -f='\${Version}' libcamera0.7 2>/dev/null || true")"
   DEB_CACHE="$(cd "$(dirname "$0")/.." && pwd)/.cache/device-libcamera/debs"
   mkdir -p "${DEB_CACHE}"
   DEV_DEB="${DEB_CACHE}/libcamera-dev_${VER}_arm64.deb"
@@ -61,7 +64,7 @@ else
     cp -a "${TMP}/usr/include/libcamera" "${DEST}/usr/include/"
     rm -rf "${TMP}"
   elif [[ -f "${BSP_INC}/camera.h" ]]; then
-    echo "WARNING: falling back to BSP headers (ABI may not match 0.8)" >&2
+    echo "WARNING: falling back to BSP headers (libcamera 0.7)" >&2
     cp -a "${BSP_INC}" "${DEST}/usr/include/libcamera"
   else
     echo "ERROR: no libcamera headers available" >&2

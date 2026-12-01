@@ -145,6 +145,8 @@ header .meta{color:var(--muted);font-size:.78rem}
           <option value="grid">Gallery</option>
           <option value="list">List</option>
         </select>
+        <label style="display:flex;align-items:center;gap:5px;color:var(--muted);font-size:.85rem;white-space:nowrap;cursor:pointer">
+          <input type="checkbox" id="showHidden"> Show hidden files</label>
         <button id="refreshBtn">Refresh</button>
       </div>
       <div id="list" class="grid"></div>
@@ -161,7 +163,11 @@ header .meta{color:var(--muted);font-size:.78rem}
 <script>
 const $=id=>document.getElementById(id);
 let path='/', items=[], selected=new Set(), clipboard={mode:null,paths:[]}, writable=true;
-let statusTimer=0;
+let statusTimer=0, showHidden=false;
+
+// Append ?hidden=1 (or &hidden=1) when the "Show hidden files" box is ticked, so
+// the server lists and serves dot-files/folders for this request.
+function hq(url){ if(!showHidden) return url; return url+(url.includes('?')?'&':'?')+'hidden=1'; }
 
 function toast(msg){
   const el=$('status'); el.textContent=msg; el.classList.add('on');
@@ -182,7 +188,7 @@ function kindOf(name,isDir){
 function isPreviewable(it){ return it && (it.kind==='image'||it.kind==='text') }
 
 async function api(url, opts){
-  const r=await fetch(url, opts||{});
+  const r=await fetch(hq(url), opts||{});
   if(r.status===401){ showLogin(); throw new Error('auth'); }
   return r;
 }
@@ -269,7 +275,7 @@ function render(){
     el.dataset.path=full;
     const icon=it.dir?'DIR':(it.kind==='image'?'IMG':(it.kind==='text'?'TXT':'FILE'));
     const thumb=it.kind==='image'
-      ? '<img loading="lazy" src="/api/raw?path='+encodeURIComponent(full)+'" alt="">'
+      ? '<img loading="lazy" src="'+hq('/api/raw?path='+encodeURIComponent(full))+'" alt="">'
       : icon;
     if(view==='grid'){
       el.innerHTML='<input class="check" type="checkbox" '+(selected.has(full)?'checked':'')+'>'
@@ -336,7 +342,7 @@ async function previewSelection(){
   if(it.kind==='image'){
     frame.innerHTML='';
     const img=document.createElement('img');
-    img.src='/api/raw?path='+encodeURIComponent(it.path);
+    img.src=hq('/api/raw?path='+encodeURIComponent(it.path));
     img.alt=it.name;
     frame.appendChild(img);
   } else {
@@ -353,7 +359,7 @@ async function previewSelection(){
 async function downloadPaths(paths){
   for(const p of paths){
     const a=document.createElement('a');
-    a.href='/api/download?path='+encodeURIComponent(p);
+    a.href=hq('/api/download?path='+encodeURIComponent(p));
     a.download=basename(p);
     a.rel='noopener';
     document.body.appendChild(a); a.click(); a.remove();
@@ -421,6 +427,7 @@ $('loginBtn').onclick=doLogin;
 $('pwd').addEventListener('keydown',e=>{ if(e.key==='Enter') doLogin(); });
 $('logoutBtn').onclick=doLogout;
 $('refreshBtn').onclick=()=>loadList();
+$('showHidden').onchange=e=>{ showHidden=e.target.checked; loadList(); };
 $('search').oninput=()=>render();
 $('sort').onchange=()=>render();
 $('view').onchange=()=>render();

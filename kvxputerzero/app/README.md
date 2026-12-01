@@ -41,7 +41,7 @@ Letters are bare keys. **Shift** is uppercase, **Sym** is the blue symbol, **Fn*
 
 | Channel | What you get |
 | --- | --- |
-| **Tools** | **Calculator** (scientific), Calculators (engineering), **Vendor MAC Search**, Codec / Hash, Passgen, TOTP, Combo, QR / Barcode, **PDA**, Media Player, Timer, **Matrix**, DTMF, Morse, Microphone, MQTT, LLM Chat, Drone ID (BLE), iButton hint |
+| **Tools** | **Calculator** (scientific), Calculators (engineering), **Vendor MAC Search**, Codec / Hash, Passgen, TOTP, Combo, QR / Barcode, **PDA**, Media Player, Timer, **Matrix**, DTMF, Morse, **Text to SAM** (SAM speech synth; type a phrase, Enter speaks, Fn+F/X change voice), Microphone, MQTT, LLM Chat, Drone ID (BLE), iButton hint |
 | **WiFi / NetOps** | **WiFi Analyzer** (Adv-style channel bars + SSIDs; onboard scan, optional USB monitor), Monitor adapter, Connect, Disconnect, **Start WiFi AP**, AP info, **Jam Detect**, **Deauth IDS**, Net Toolkit (Help + port scan/banner/ping/dig/trace/curl), Scan Hosts, Listen/Client TCP, SOCKS4, Telnet, File Share, Dead Drop, LAN Watch, PineAP Hunter, open networks, AP detail, **Roku Remote** (device grid → D-pad: F/X/Z/C arrows, Enter Select, Bksp Back; 4 Vol− / 5 Rew / 6 Play / 7 FF / 8 Vol+; Esc tap Remote↔Keyboard, hold Esc exit; S Search; Q Home; M Mute; I Info; G Replay; A Apps; B audio status; P Power; R FindRemote; D devices; H help), WireGuard, Printer, UPnP list, HoneyPot; Loot Console, Check Handshakes, NTLM Clean; SMB Status, SIP OPTIONS, LDAP Read (shared tools; NetOps also has UART Shell) |
 | **BLE** | Scan, Hunter, Sniffer UI, Wall Of Flipper / Airtag (raw AD via `kvxputerzero-blescan`, same matchers as Cardputer), Skimmer Detector, Disconnect; Ninebot / Amiibolink / PN532 / Chameleon status (connect/read only) |
 | **Ethernet** | Link status, Scan Hosts (onboard NIC) |
@@ -50,26 +50,26 @@ Letters are bare keys. **Shift** is uppercase, **Sym** is the blue symbol, **Fn*
 | **Camera** | Live filtered preview (desktop: labeled Simulation; device: V4L2 / CSI when present). Cycle filters, brightness, framing guides (grid / diamond / lines), stills to `~/Pictures/DCIM/Camera`, MJPEG AVI to `~/Videos/Camera`. Keys: left/right or H/J filter, up/down brightness, Enter/6 shutter, R record, G guides, 1 hide chrome, 8 open Gallery |
 | **Gallery** | Recursive stills under `~/Pictures` (JPEG/PNG). Enter opens detail with zoom/pan; 1 hides chrome; 8 resets zoom. Esc backs out |
 | **GPS** | ADV menu: **Wardriving** (Wi-Fi / BLE / Both → live table + WiGLE CSV; View Captures; WD Config; Master stub), **Site Survey**, **GPS Tracker** (GPX), **Config** (hardware Cap vs Unit GPS v1.1 / source / NMEA path / baud / live Status / captures folder). Prefs under `~/.config/kvxputerzero/gps/` (`hardware.txt`: `unit_v11` or `cap_lora`). Both use `/dev/serial0` @ 115200; Unit enables Grove UART+5V (and prefers NMEA over gpsd), Cap enables `ext_5v_out`. Disable `scrolld` grove-setup if Unit GPS shares the Grove port. Desktop shows “No GPS on desktop” |
-| **Scripts** | Local allowlist runner under `~/.config/kvxputerzero/scripts/`; PC Connect script browser + how-to |
-| **PC Connect** | How to use / what you need; browse bundled host scripts; export to `~/.config/kvxputerzero/pcconnect/` (for a Cardputer running kvxputer PC Connect — not on Zero) |
+| **Scripts** | Local allowlist runner under `~/kvxputer/scripts/`; PC Connect script browser + how-to |
+| **PC Connect** | How to use / what you need; browse bundled host scripts; export to `~/kvxputer/pcconnect/` (for a Cardputer running kvxputer PC Connect — not on Zero) |
 | **Modules** | Cap Probe, Bus / I2C scan, Unit Scroll, UART Shell, PaHub scan, Companion bins, iButton, PN532Killer UART, UART LLM, Joystick presence |
 | **RF** | Cap-CC1101 status, spectrum, listen, record `.sub`, library / replay, test TX (no jammer/bruteforce) |
 | **NRF24** | Info, status, spectrum, listen, send payload (no MouseJack / jammer) |
 | **LoRa** | Cap-SX1262 status, chat, antenna check, frequency / username; Meshtastic Nodes/Chat over USB CDC PhoneAPI (or TEXTMSG when `lora/mesh_mode.txt` is `text`), else one clear “no mesh serial API” row |
 | **RFID** | Cap ST25 / PN532 status, read/scan UID, load/save dumps |
-| **NFC** | ADV menu parity: Read/Scan/Load/Erase; Classic (dict/magic/dump editor; Detect Reader/MFKey stubs); Tags (ISO15693/DESFire/FeliCa/forced type; UL-C stub); NDEF write/emulate/records/save-as/memory/chip/lock/password/format/APDU; Lab (APDU script, compare, field poll); Parsers; Companions (EMV on PN532, SRIX gate, BLE/UART status links); Config (Auto/ST25/PN532, wiring, MIF keys). Dumps under `~/.config/kvxputerzero/nfc/` (`.nfc` / `.rfid`) |
+| **NFC** | ADV menu parity: Read/Scan/Load/Erase; Classic (dict/magic/dump editor; Detect Reader/MFKey stubs); Tags (ISO15693/DESFire/FeliCa/forced type; UL-C stub); NDEF write/emulate/records/save-as/memory/chip/lock/password/format/APDU; Lab (APDU script, compare, field poll); Parsers; Companions (EMV on PN532, SRIX gate, BLE/UART status links); Config (Auto/ST25/PN532, wiring, MIF keys). Dumps under `~/kvxputer/nfc/` (`.nfc` / `.rfid`) |
 | **FM** | Si4713 status, broadcast, stop, spectrum (no TA hijack) |
 | **Discovery** | Discovery tools (BLE scan, walls, spectrum, wardrive), same set as ADV |
 | **Clock** | Live face (digital / charge-style); Enter → Timer |
 | **Charge** | Charge-style face, color cycle, backlight steps |
 | **Config** | Colors, brightness, dim time, sound, power (reboot / off), shortcuts, About (intro, repo / GitHub / coffee links with QR codes, then host, OS, CPU, memory, disk, battery, and network). Shortcuts bind a free letter to an app: tap, or hold for 3 seconds. 4–8, F/X/Z/C, Ok, Esc, Space, and Tab cannot be bound |
-| **USB** | **kvxkeyboard HID**: keyboard, mouse, presenter, media remote, clicker, jigglers, push-to-talk and system shortcuts over USB (Host/Slave switch on Slave, USB-C2) or Bluetooth LE (6 host slots). Also under BLE. **BadUSB Hunter**: host-side USB device list with HID keyboard flags. Desktop emulator adds a **Simulator** transport that logs reports to stderr. Keys: see the USB section of [`../README.md`](../README.md) |
+| **USB** | **kvxkeyboard HID**: keyboard, mouse, presenter, media remote, clicker, jigglers, push-to-talk and system shortcuts over USB (Host/Slave switch on Slave, USB-C2) or Bluetooth LE (6 host slots). Also under BLE. **USB Mass Storage**: present the Cardputer to a host PC as a removable USB drive — tick any of the SD card and disk images / bootable ISOs kept on internal storage or the SD card, then plug USB-C2 into the computer (switch on Slave). Create new FAT images in-app and copy files or whole folders into them with `mcopy` (no mount, no root) so the Cardputer's own files show up on the PC — the straightforward way to file-share over USB. The running root filesystem is never offered (a live journaling fs can't be mounted by a host). Backspace deletes a highlighted image (double-confirm); a writable block device is unmounted locally while shared and remounted on Stop. Backend: Linux USB-gadget `mass_storage` via `/usr/lib/kvxputerzero/kvxputerzero-msgadget`; needs `mtools` + `dosfstools`. **BadUSB Hunter**: host-side USB device list with HID keyboard flags. Desktop emulator adds a **Simulator** transport that logs reports to stderr. Keys: see the USB section of [`../README.md`](../README.md) |
 
 Optional Cap SPI/I2C paths: `~/.config/kvxputerzero/spi_cc1101.txt`, `spi_nrf24.txt`, `spi_sx1262.txt`, `i2c_si4713.txt`, `i2c_pn532.txt`. Cap radios default to **`/dev/spidev0.1`** (CE1). Cap-CC1101 NFC is **ST25R3916** on the same SPI (mode 1, 5 MHz) with soft-CS **GPIO22** / IRQ **GPIO23** on Zero (Cap docs Adv map is G6/G4). Card Emulation is NFC-A Passive Target on the Cap PCB coil (not the RP-SMA). Bring-up enables `/sys/class/leds/ext_5v_out`, GPIO26 POWER_EN/RST, CC1101 RF_SW0 (GPIO14), and Cap-LoRa PI4IOE@0x43 antenna (P0). Keep the user in `spi`/`i2c`/`gpio`. Do not hot-plug Caps.
 
 Meshtastic serial prefs (under `~/.config/kvxputerzero/lora/`): `mesh_port.txt` (e.g. `/dev/ttyACM0`), optional `mesh_baud.txt`, and `mesh_mode.txt`=`text` for TEXTMSG line mode. Cap-LoRa GPS UART (`/dev/serial0`) is not used as a mesh API.
 
-Theme colors, PDA prefs, and tool data live under `~/.config/kvxputerzero/` (on device or desktop). Network / BLE / audio helpers need the matching host tools (`nmcli`, `bluetoothctl`, `aplay`/`arecord`, …); desktop builds show a clear error instead of hanging.
+Settings and secrets (theme colors, IPs, auth tokens, TOTP, passwords, VPN config, caches) live under `~/.config/kvxputerzero/`. User-facing generated files and data — captures, recordings, NFC/IR/RFID dumps, PDA notes, saved QR codes, disk images, scan logs — go to `~/kvxputer/<app>/` (on device or desktop). The Camera is the exception: it saves to the XDG Pictures/Videos folders. Network / BLE / audio helpers need the matching host tools (`nmcli`, `bluetoothctl`, `aplay`/`arecord`, …); desktop builds show a clear error instead of hanging.
 
 **WiFi Analyzer** (`WiFi → WiFi Analyzer`) always opens: channel bars + SSID list using the **onboard** radio via `nmcli` scan by default. Optional **WiFi → Monitor adapter**: pick a USB stick with monitor mode for real airtime hopping (Host switch toward the hub; drivers already installed). Saved as `~/.config/kvxputerzero/wifi_monitor_iface` (`onboard` or iface name). USB capture uses `/usr/lib/kvxputerzero/kvxputerzero-wifimon`.
 
@@ -79,15 +79,15 @@ Keys: **F/X** select channel, **Z/C** dwell, **Enter** AP list for channel, **L*
 
 ### Tools briefly
 
-1. Open **Tools** → pick Calculator, Calculators, Vendor MAC Search, Codec / Hash, Passgen, TOTP, Combo, QRCodes, Barcode, PDA, Media Player, Timer, Matrix, DTMF, Morse, Microphone, MQTT, LLM, or Drone ID. Matrix plays the boot rain for 5 seconds; any key leaves it early.
+1. Open **Tools** → pick Calculator, Calculators, Vendor MAC Search, Codec / Hash, Passgen, TOTP, Combo, QRCodes, Barcode, PDA, Media Player, Timer, Matrix, DTMF, Morse, Text to SAM, Microphone, MQTT, LLM, or Drone ID. Matrix plays the boot rain for 5 seconds; any key leaves it early.
 2. **Calculator**: type an expression (`sin(90)`, `2^10`, `ans*2`). **Enter** evaluates; DEG/RAD chip sets angle mode. PDA → Calc opens the same screen. **Tab** opens calculator help (hold Tab still locks the screen).
 3. On Codec/Combo work screens: type input in the field, press **Enter** to run, **Esc** to go back to that tool’s menu (then Esc again to Tools).
 4. **Calculator / Calculators:** labeled fields with **F/X** to move, **Z/C** to change mode when a mode chip exists, ops strip inserts punctuation (**↑** focuses it). **Tab** opens per-calc help; click the info icon on the hint bar for the same modal. Favorites (list icon) live under `~/.config/kvxputerzero/calc/`. After **Enter**, **F/X** scroll the result. Vendor MAC Search is also under Calculators → Cyber and uses the packaged OUI table.
 5. **Passgen**: **Z/C** length, **F/X** count, **Enter** / **Sym+G** generate, **Sym+U/L/D/C** charsets, **Sym+S** append to `~/.config/kvxputerzero/passwords.txt`.
 6. **TOTP**: accounts stored plaintext in `~/.config/kvxputerzero/totp.json` (mode 0600). Needs correct system time. **Z/C** switch accounts.
 7. **QR / Barcode**: Enter on the work screen draws the glyph; **Space** inverts QR; Esc returns to the tool menu. Type **B** for `.` in URLs / IPs.
-8. **PDA**: 4×2 hub (Notes, Memos, To-Do, Calendar, Contacts, Alarms, World Clock, Calculator). **F/X/Z/C** move; Enter opens; keys **1–8** open the bound channel; **9** rebinds. Calculator tile opens the in-app scientific Calculator. Data lives under `~/.config/kvxputerzero/pda/` (notes/, memos.txt, todo.txt, calendar/events.txt, contacts.txt, alarms.txt). Lists: **Del** deletes; **8** / **Sym+N** new. Calendar: **Z/C** day, **F/X** week, **L/M** month, **-/+** (bare R/T) year. World Clock: **Z/C** cycle faces; Enter sets app TZ offset (not OS timezone); **Sym+Y** toggles 12/24h. Alarms fire only while this app is open (about every 15s); any key dismisses.
-9. **Run screens** (scans, shares, BLE, UART, IR, media, …): Esc cancels the worker and returns. Optional save writes under `~/.config/kvxputerzero/scans/`.
+8. **PDA**: 4×2 hub (Notes, Memos, To-Do, Calendar, Contacts, Alarms, World Clock, Calculator). **F/X/Z/C** move; Enter opens; keys **1–8** open the bound channel; **9** rebinds. Calculator tile opens the in-app scientific Calculator. Data lives under `~/kvxputer/pda/` (notes/, memos.txt, todo.txt, calendar/events.txt, contacts.txt, alarms.txt). Lists: **Del** deletes; **8** / **Sym+N** new. Calendar: **Z/C** day, **F/X** week, **L/M** month, **-/+** (bare R/T) year. World Clock: **Z/C** cycle faces; Enter sets app TZ offset (not OS timezone); **Sym+Y** toggles 12/24h. Alarms fire only while this app is open (about every 15s); any key dismisses.
+9. **Run screens** (scans, shares, BLE, UART, IR, media, …): Esc cancels the worker and returns. Optional save writes under `~/kvxputer/<app>/`.
 
 ---
 
@@ -174,7 +174,7 @@ cmake --build --preset cp0-cross-rel --target package
 The Debian package appears as:
 
 ```text
-dist/kvxputerzero_0.1.0_rev11_arm64.deb
+dist/kvxputerzero_0.1.0_rev12_arm64.deb
 ```
 
 ### 3. Copy the package to the device

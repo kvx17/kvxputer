@@ -686,7 +686,7 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
         id != ToolId::RfidLoad && id != ToolId::RfidSave) {
         return nullptr;
     }
-    const std::string dir = ensure_subdir("rfid");
+    const std::string dir = tools::data_dir("rfid");
 
     if (id == ToolId::RfidStatus) {
         return make_info_card(vm, assets, "RFID Status", [](Cancel&, screen::InfoScreen::Fields& fields,
@@ -797,12 +797,12 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
 
 Screen make_companion_bins(VM& vm, AssetManager& assets) {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::path(tools::config_dir()) / "companions";
+    const fs::path dir = fs::path(tools::data_dir("companions"));
     std::error_code ec;
     fs::create_directories(dir, ec);
     std::vector<std::string> lines;
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) {
-        lines.push_back("Create ~/.config/kvxputerzero/companions/");
+        lines.push_back("Create ~/kvxputer/companions/");
         lines.push_back("Put .bin files there.");
         lines.push_back("Flash from a PC (pio companion-*).");
         return make_results(vm, assets, "Companion bins", std::move(lines));
@@ -866,7 +866,7 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                 std::string id;
                 if (platform::read_w1_id_file(d.path, id, err)) {
                     log(d.id + " -> " + id);
-                    const std::string path = ensure_subdir("ibutton") + "/" + d.id + ".txt";
+                    const std::string path = tools::data_dir("ibutton") + "/" + d.id + ".txt";
                     platform::save_ibutton(path, id, err);
                 }
             }

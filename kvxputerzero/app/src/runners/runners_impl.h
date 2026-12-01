@@ -20,6 +20,8 @@ RunFn tools_timer();
 RunFn tools_media_player();
 RunFn tools_dtmf();
 RunFn tools_morse();
+RunFn tools_text2sam();
+RunFn tools_usb_mass_storage();
 RunFn tools_microphone();
 RunFn tools_mqtt();
 RunFn tools_llm_chat();
