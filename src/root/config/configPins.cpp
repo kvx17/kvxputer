@@ -1,6 +1,7 @@
 #include "root/config/configPins.h"
 #include "esp_mac.h"
 #include "root/storage/sd_functions.h"
+#include "root/storage/paths.h"
 #include <globals.h>
 String getMacAddress() {
     uint8_t mac[6];
@@ -290,15 +291,22 @@ void KvxputerConfigPins::toJson(JsonObject obj) const {
 }
 
 void KvxputerConfigPins::loadFile(JsonDocument &jsonDoc, bool checkFS) {
-    FS *fs;
-    if (checkFS) {
+    FS *fs = nullptr;
+
+    // The LittleFS copy is the canonical one: saveFile() always writes it first
+    // and that write is reliable. The SD mirror can silently go stale (its write
+    // can fail when the SD SPI bus is contended by the radio), so prefer LittleFS
+    // and only fall back to the SD mirror when LittleFS has no copy yet.
+    if (LittleFS.exists(filepath)) {
+        fs = &LittleFS;
+    } else if (checkFS) {
         if (!getFsStorage(fs)) return;
     } else {
         if (checkLittleFsSize()) fs = &LittleFS;
         else return;
     }
 
-    if (!fs->exists(filepath)) return createFile();
+    if (!fs || !fs->exists(filepath)) return createFile();
 
     File file;
     file = fs->open(filepath, FILE_READ);
@@ -309,6 +317,7 @@ void KvxputerConfigPins::loadFile(JsonDocument &jsonDoc, bool checkFS) {
 
     if (deserializeJson(jsonDoc, file)) {
         log_e("Failed to read config pins file, using default configuration");
+        file.close();
         return;
     }
     file.close();
@@ -324,29 +333,37 @@ void KvxputerConfigPins::fromFile(bool checkFS) {
     jsonDoc.clear();
 }
 
+// Writes the serialized pin config to the given filesystem at `filepath`,
+// creating any missing parent directories first. Used for both the LittleFS
+// canonical copy and the SD mirror, so both end up at the SAME path
+// (/root/kvxputer_pins.conf) and the boot loader's SD-first read can find it.
+static bool writePinsConfigFile(FS &fs, const JsonDocument &jsonDoc, const char *filepath) {
+    kvx::paths::ensureParentDirs(fs, filepath);
+    File file = fs.open(filepath, FILE_WRITE);
+    if (!file) {
+        log_e("Failed to open config file on %s", filepath);
+        return false;
+    }
+    bool ok = serializeJsonPretty(jsonDoc, file) >= 5;
+    file.close();
+    return ok;
+}
+
 void KvxputerConfigPins::createFile() {
     JsonDocument jsonDoc;
     toJson(jsonDoc.to<JsonObject>());
     serializeJsonPretty(jsonDoc, Serial);
 
-    // Open file for writing
-    FS *fs = &LittleFS;
-    File file = fs->open(filepath, FILE_WRITE);
-    if (!file) {
-        log_e("Failed to open config file");
-        file.close();
-        return;
-    };
+    if (writePinsConfigFile(LittleFS, jsonDoc, filepath)) log_i("config file written to LittleFS");
+    else log_e("Failed to write config file to LittleFS");
 
-    // Serialize JSON to file
-    if (serializeJsonPretty(jsonDoc, file) < 5) log_e("Failed to write config file");
-    else log_i("config file written successfully");
+    // Mirror to SD only if it was already mounted; never remount it here.
+    if (sdcardMounted) {
+        if (writePinsConfigFile(SD, jsonDoc, filepath)) log_i("config file written to SD");
+        else log_e("Failed to write config file to SD");
+    }
 
-    file.close();
     jsonDoc.clear();
-
-    // don't try to mount SD Card if not previously mounted
-    if (sdcardMounted) copyToFs(LittleFS, SD, filepath, false);
 }
 
 void KvxputerConfigPins::saveFile() {
@@ -358,22 +375,16 @@ void KvxputerConfigPins::saveFile() {
     jsonDoc.remove(getMacAddress());
     toJson(jsonDoc.as<JsonObject>());
 
-    // Open file for writing
-    FS *fs = &LittleFS;
-    File file = fs->open(filepath, FILE_WRITE);
-    if (!file) {
-        log_e("Failed to open config file");
-        return;
-    };
+    if (writePinsConfigFile(LittleFS, jsonDoc, filepath)) log_i("config file written to LittleFS");
+    else log_e("Failed to write config file to LittleFS");
 
-    // Serialize JSON to file
-    if (serializeJsonPretty(jsonDoc, file) < 5) log_e("Failed to write config file");
-    else log_i("config file written successfully");
+    // Mirror to SD only if it was already mounted; never remount it here.
+    if (sdcardMounted) {
+        if (writePinsConfigFile(SD, jsonDoc, filepath)) log_i("config file written to SD");
+        else log_e("Failed to write config file to SD");
+    }
 
-    file.close();
     jsonDoc.clear();
-    // don't try to mount SD Card if not previously mounted
-    if (sdcardMounted) copyToFs(LittleFS, SD, filepath, false);
 }
 
 void KvxputerConfigPins::factoryReset() {

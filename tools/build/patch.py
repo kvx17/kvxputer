@@ -25,7 +25,8 @@ if not isfile(join(FRAMEWORK_DIR,mcu, "lib", ".patched")):
         FRAMEWORK_DIR, mcu, "lib", "libnet80211.a.patched"
     )
 
-    if mcu=="esp32c5" or mcu=="esp32c6" :
+    riscv_mcus = ("esp32c2", "esp32c3", "esp32c5", "esp32c6", "esp32c61", "esp32h2")
+    if mcu in riscv_mcus:
         env.Execute(
             "pio pkg exec -p toolchain-riscv32-esp -- riscv32-esp-elf-objcopy  --weaken-symbol=ieee80211_raw_frame_sanity_check %s %s"
             % (original_file, patched_file)
@@ -33,9 +34,11 @@ if not isfile(join(FRAMEWORK_DIR,mcu, "lib", ".patched")):
     elif mcu=="esp32p4":
         """Do nothing"""
     else:
+        # Xtensa toolchain package/binary use the unified "xtensa-esp-elf" name
+        # (esp32 / esp32s2 / esp32s3), not "xtensa-<mcu>-elf".
         env.Execute(
-            "pio pkg exec -p toolchain-xtensa-%s -- xtensa-%s-elf-objcopy  --weaken-symbol=ieee80211_raw_frame_sanity_check %s %s"
-            % (mcu, mcu, original_file, patched_file)
+            "pio pkg exec -p toolchain-xtensa-esp-elf -- xtensa-esp-elf-objcopy  --weaken-symbol=ieee80211_raw_frame_sanity_check %s %s"
+            % (original_file, patched_file)
         )
 
     if isfile("%s.old" % (original_file)):
