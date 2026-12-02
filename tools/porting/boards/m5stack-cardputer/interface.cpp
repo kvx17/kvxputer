@@ -239,17 +239,26 @@ void _post_setup_gpio() {
     kvxConfigPins.gpsBaudrate = 115200;
 #endif
 
-    kvxConfigPins.CC1101_bus.sck = (gpio_num_t)40;
-    kvxConfigPins.CC1101_bus.miso = (gpio_num_t)39;
-    kvxConfigPins.CC1101_bus.mosi = (gpio_num_t)14;
-    kvxConfigPins.CC1101_bus.cs = (gpio_num_t)13;
-    kvxConfigPins.CC1101_bus.io0 = (gpio_num_t)5;
+    // ADV board RF default pins. Apply them ONLY on first boot (no saved config),
+    // then persist them. Previously this block ran unconditionally on every boot,
+    // silently overwriting whatever the user chose in Config → Set device pins,
+    // which made NRF24/CC1101 pin changes appear to "reset to defaults" after a
+    // reboot. Once a config file exists, the values loaded from it win.
+    if (!LittleFS.exists(kvxConfigPins.filepath)) {
+        kvxConfigPins.CC1101_bus.sck = (gpio_num_t)40;
+        kvxConfigPins.CC1101_bus.miso = (gpio_num_t)39;
+        kvxConfigPins.CC1101_bus.mosi = (gpio_num_t)14;
+        kvxConfigPins.CC1101_bus.cs = (gpio_num_t)13;
+        kvxConfigPins.CC1101_bus.io0 = (gpio_num_t)5;
 
-    kvxConfigPins.NRF24_bus.sck = (gpio_num_t)40;
-    kvxConfigPins.NRF24_bus.miso = (gpio_num_t)39;
-    kvxConfigPins.NRF24_bus.mosi = (gpio_num_t)14;
-    kvxConfigPins.NRF24_bus.cs = (gpio_num_t)6;
-    kvxConfigPins.NRF24_bus.io0 = (gpio_num_t)4;
+        kvxConfigPins.NRF24_bus.sck = (gpio_num_t)40;
+        kvxConfigPins.NRF24_bus.miso = (gpio_num_t)39;
+        kvxConfigPins.NRF24_bus.mosi = (gpio_num_t)14;
+        kvxConfigPins.NRF24_bus.cs = (gpio_num_t)6;
+        kvxConfigPins.NRF24_bus.io0 = (gpio_num_t)4;
+
+        kvxConfigPins.saveFile();
+    }
 
     pinMode(kvxConfigPins.NRF24_bus.cs, OUTPUT);
     pinMode(kvxConfigPins.CC1101_bus.cs, OUTPUT);
