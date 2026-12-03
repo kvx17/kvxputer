@@ -50,7 +50,12 @@ public:
     using RowMenuFn = std::function<std::vector<view::widgets::ContextAction>(const WardriveRow&)>;
     void set_row_menu(RowMenuFn fn) { row_menu_ = std::move(fn); }
     // Hide the channel ("CH") column for scans where it is meaningless (BLE-only).
-    void set_show_channel(bool show) { show_channel_ = show; }
+    // Rebuilds the table chrome when called after construction.
+    void set_show_channel(bool show);
+    // Hide the RSSI ("dBm") column when signal strength has no meaning.
+    void set_show_rssi(bool show);
+    // Optional header words for the CH / dBm / Type columns (empty keeps defaults).
+    void set_column_headers(std::string channel_header, std::string rssi_header, std::string mark_header);
     // Expand the current selection to the read-only detail panel (for a row menu's
     // "Details" action, so item-open looks the same as everywhere else).
     void show_details();
@@ -85,6 +90,7 @@ private:
     void do_exit(bool home);
     void save_csv();
     void stop_worker();
+    void rebuild_table_chrome();  // recreate header + row widgets from column flags
     void arm_display_blank();
     void cancel_display_blank();
     void blank_display();
@@ -114,6 +120,10 @@ private:
     std::string save_slug_;
     RowMenuFn row_menu_;
     bool show_channel_{true};
+    bool show_rssi_{true};
+    std::string channel_header_;  // empty → "CH"
+    std::string rssi_header_;     // empty → "dBm"
+    std::string mark_header_;     // empty → "Type" / "Sec" from title
 
     std::atomic<bool> cancel_{false};
     std::thread worker_thread_;

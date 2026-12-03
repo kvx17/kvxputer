@@ -557,6 +557,37 @@ void wifi_analyzer_ingest_frame(WifiAnalyzerState& st, const uint8_t* frame, siz
     if (ie_avail > 0) parse_ies(ap, frame + ie_off, static_cast<uint8_t>(ie_avail));
 }
 
+bool wifi_sta_from_data_frame(const uint8_t* frame, size_t len, const uint8_t bssid[6],
+                              uint8_t sta_out[6]) {
+    if (!frame || !bssid || !sta_out || len < 24) return false;
+    // Data frame type = 2 (bits 2-3 of FC0). Ignore QoS/null variants via type only.
+    if ((frame[0] & 0x0c) != 0x08) return false;
+    const bool to_ds = (frame[1] & 0x01) != 0;
+    const bool from_ds = (frame[1] & 0x02) != 0;
+    const uint8_t* addr1 = frame + 4;
+    const uint8_t* addr2 = frame + 10;
+    const uint8_t* addr3 = frame + 16;
+    if (to_ds && !from_ds) {
+        // STA → AP: Addr1 = BSSID, Addr2 = STA
+        if (std::memcmp(addr1, bssid, 6) != 0) return false;
+        std::memcpy(sta_out, addr2, 6);
+        return true;
+    }
+    if (!to_ds && from_ds) {
+        // AP → STA: Addr2 = BSSID, Addr1 = STA
+        if (std::memcmp(addr2, bssid, 6) != 0) return false;
+        std::memcpy(sta_out, addr1, 6);
+        return true;
+    }
+    if (!to_ds && !from_ds) {
+        // IBSS: Addr3 = BSSID; treat Addr2 as station
+        if (std::memcmp(addr3, bssid, 6) != 0) return false;
+        std::memcpy(sta_out, addr2, 6);
+        return true;
+    }
+    return false;
+}
+
 bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int8_t& rssi_dbm,
                          uint8_t& channel) {
     header_len = 0;

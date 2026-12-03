@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 
 namespace screen {
@@ -104,21 +105,67 @@ void LevelScreen::build() {
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
-    auto* big = assets().load_standard_font(30);
-    big_ = view::widgets::make_readout(root, big, tok);
-    lv_obj_set_width(big_, 170);
-    lv_obj_set_pos(big_, 146, 42);
+    // Right column (x=146, w=170): compact readout + caption + 2 hint rows that
+    // clear the action bar (pad_bottom). Hints use a smaller font / zero gap.
+    constexpr int col_x = 146;
+    constexpr int col_w = 170;
+    constexpr int col_top = 40;
+    constexpr int gap = 1;
+    constexpr int pad_bottom = 4;
+    const lv_font_t* big_font = assets().load_standard_font(24);
+    const lv_font_t* use_font = font ? font : &lv_font_montserrat_12;
+    const lv_font_t* hint_font = assets().load_standard_font(10);
+    const lv_font_t* use_hint = hint_font ? hint_font : use_font;
+    const int big_lh = lv_font_get_line_height(big_font ? big_font : &lv_font_montserrat_28);
+    const int cap_lh = lv_font_get_line_height(use_font);
+    const int hint_lh = lv_font_get_line_height(use_hint);
 
-    cap_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_set_width(cap_, 170);
-    lv_obj_set_pos(cap_, 146, 74);
+    // Two hint rows, no gap between them, above the action bar.
+    const int hint_block = hint_lh * 2;
+    int y = col_top;
 
-    // Controls live in the right column next to the readout, not a bottom bar that
-    // would overlap the left instrument canvas.
-    hint_ = view::widgets::make_hint_bar(root, "", font, tok);
-    lv_obj_set_width(hint_, 170);
-    lv_label_set_long_mode(hint_, LV_LABEL_LONG_WRAP);
-    lv_obj_align(hint_, LV_ALIGN_TOP_LEFT, 146, 110);
+    big_ = view::widgets::make_readout(root, big_font ? big_font : use_font, tok);
+    lv_obj_set_width(big_, col_w);
+    lv_obj_set_pos(big_, col_x, y);
+    y += big_lh + gap;
+
+    const int hints_top = view::kContentHeight - pad_bottom - hint_block;
+    const int cap_budget = std::max(cap_lh, hints_top - gap - y);
+    cap_ = view::widgets::make_caption(root, use_font, tok);
+    lv_obj_set_width(cap_, col_w);
+    lv_label_set_long_mode(cap_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(cap_, col_x, y);
+    lv_obj_set_height(cap_, std::min(cap_lh * 2, cap_budget));
+
+    int hint_y = hints_top;
+    if (hint_y < y + cap_lh) hint_y = y + cap_lh;
+
+    hint_mode_ = lv_label_create(root);
+    lv_obj_set_style_text_font(hint_mode_, use_hint, 0);
+    lv_obj_set_style_text_color(hint_mode_, tok.ink_dim, 0);
+    lv_obj_set_style_pad_all(hint_mode_, 0, 0);
+    lv_label_set_text(hint_mode_, "L/R mode");
+    lv_obj_set_pos(hint_mode_, col_x, hint_y);
+
+    hint_ud_ = lv_label_create(root);
+    lv_obj_set_style_text_font(hint_ud_, use_hint, 0);
+    lv_obj_set_style_text_color(hint_ud_, tok.ink_dim, 0);
+    lv_obj_set_style_pad_all(hint_ud_, 0, 0);
+    lv_label_set_text(hint_ud_, "U/D 45\xC2\xB0");
+    // Side-by-side on the first hint row (~6px/char at 10pt).
+    constexpr int kAvgPx = 6;
+    const int mode_w = static_cast<int>(std::strlen("L/R mode  ")) * kAvgPx;
+    lv_obj_set_pos(hint_ud_, col_x + mode_w, hint_y);
+    hint_y += hint_lh;
+
+    hint_keys_ = lv_label_create(root);
+    lv_obj_set_style_text_font(hint_keys_, use_hint, 0);
+    lv_obj_set_style_text_color(hint_keys_, tok.ink_dim, 0);
+    lv_obj_set_style_pad_all(hint_keys_, 0, 0);
+    lv_label_set_text(hint_keys_, "Enter hold  Tab zero");
+    lv_obj_set_width(hint_keys_, col_w);
+    lv_label_set_long_mode(hint_keys_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(hint_keys_, col_x, hint_y);
     update_hint();
 
     bubx_.reset(0.f);
@@ -436,11 +483,16 @@ bool LevelScreen::handle_key(uint32_t key) {
 }
 
 void LevelScreen::update_hint() {
-    if (!hint_) return;
-    if (hold_)
-        lv_label_set_text(hint_, "HELD\nEnter resume");
-    else
-        lv_label_set_text_fmt(hint_, "L/R mode   U/D %d\xC2\xB0\nEnter hold   Tab zero", orient_threshold_);
+    if (!hint_mode_ || !hint_ud_ || !hint_keys_) return;
+    if (hold_) {
+        lv_label_set_text(hint_mode_, "HELD");
+        lv_label_set_text(hint_ud_, "");
+        lv_label_set_text(hint_keys_, "Enter resume");
+    } else {
+        lv_label_set_text(hint_mode_, "L/R mode");
+        lv_label_set_text_fmt(hint_ud_, "U/D %d\xC2\xB0", orient_threshold_);
+        lv_label_set_text(hint_keys_, "Enter hold   Tab zero");
+    }
 }
 
 void LevelScreen::load_threshold() {

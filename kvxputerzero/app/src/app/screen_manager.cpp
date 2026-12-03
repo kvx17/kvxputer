@@ -8,6 +8,7 @@
 #include "channel_grid_screen.h"
 #include "channel_registry.h"
 #include "clock_face_screen.h"
+#include "clock_world_screen.h"
 #include "gallery_screen.h"
 #include "codec_lib.h"
 #include "about_screen.h"
@@ -48,6 +49,7 @@
 #include "power_ctrl.h"
 #include "preset_links.h"
 #include "qr_lib.h"
+#include "chronometer_screen.h"
 #include "timer_screen.h"
 #include "tool_screens.h"
 #include "totp_lib.h"
@@ -418,6 +420,9 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
     case model::AppPage::Timer:
         return std::make_unique<screen::TimerScreen>(view_model_, assets_);
 
+    case model::AppPage::Chronometer:
+        return std::make_unique<screen::ChronometerScreen>(view_model_, assets_);
+
     case model::AppPage::ClockFace:
         return std::make_unique<screen::ClockFaceScreen>(view_model_, assets_, false);
 
@@ -432,10 +437,16 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::ClockSubMenu: {
         std::vector<MenuEntry> entries;
+        entries.push_back({"World Clock", [this]() { view_model_.open_clock_world(); }, view::ICON_CH_CLOCK});
         entries.push_back({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER});
+        entries.push_back({"Chronometer", [this]() { view_model_.open_chronometer(model::AppPage::ClockSubMenu); },
+                          view::ICON_MENU_TIMER});
         entries.push_back({"Exit", [this]() { view_model_.go_home(); }, view::ICON_SIGN_OUT});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Clock", std::move(entries));
     }
+
+    case model::AppPage::ClockWorld:
+        return std::make_unique<screen::ClockWorldScreen>(view_model_, assets_);
 
     case model::AppPage::Matrix:
         return std::make_unique<screen::MatrixScreen>(view_model_, assets_);

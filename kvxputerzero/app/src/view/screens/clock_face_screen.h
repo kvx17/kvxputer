@@ -2,10 +2,12 @@
 
 #include "action_bar.h"
 #include "kvx_screen.h"
+#include "weather.h"
 
 #include <array>
 #include <cstdint>
 #include <ctime>
+#include <string>
 
 namespace screen {
 
@@ -25,6 +27,7 @@ private:
     void redraw(bool full);
     void draw_digital();
     void draw_charge_style();
+    void ensure_weather_cache();
     void toggle_face();
     void cycle_color(int delta);
     void step_brightness(int delta);
@@ -42,6 +45,11 @@ private:
     lv_obj_t* body_{nullptr};
     lv_timer_t* tick_{nullptr};
     char last_key_[64]{};
+
+    bool weather_loaded_{false};
+    std::string weather_city_;
+    bool weather_celsius_{true};
+    platform::Weather weather_{};
 };
 
 } // namespace screen

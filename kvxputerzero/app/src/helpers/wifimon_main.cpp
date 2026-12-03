@@ -105,9 +105,28 @@ bool phy_has_monitor(const std::string& phy) {
     return false;
 }
 
-std::string iface_phy(const std::string& ifname) {
+bool iface_exists(const std::string& ifname) {
+    char path[256];
+    std::snprintf(path, sizeof(path), "/sys/class/net/%s", ifname.c_str());
+    return ::access(path, F_OK) == 0;
+}
+
+// Prefer sysfs — file caps on this helper do not pass to `iw` children.
+std::string iface_phy_sysfs(const std::string& ifname) {
+    char path[256];
+    std::snprintf(path, sizeof(path), "/sys/class/net/%s/phy80211", ifname.c_str());
+    char link[512];
+    const ssize_t n = ::readlink(path, link, sizeof(link) - 1);
+    if (n <= 0) return {};
+    link[n] = 0;
+    const char* slash = std::strrchr(link, '/');
+    const char* name = slash ? slash + 1 : link;
+    if (std::strncmp(name, "phy", 3) == 0) return name;
+    return {};
+}
+
+std::string iface_phy_iw(const std::string& ifname) {
     const std::string out = read_cmd("iw dev " + shell_quote(ifname) + " info 2>/dev/null");
-    // "wiphy 1" or look for phy#
     const auto p = out.find("wiphy ");
     if (p != std::string::npos) {
         int n = 0;
@@ -116,6 +135,12 @@ std::string iface_phy(const std::string& ifname) {
         }
     }
     return {};
+}
+
+std::string iface_phy(const std::string& ifname) {
+    std::string phy = iface_phy_sysfs(ifname);
+    if (!phy.empty()) return phy;
+    return iface_phy_iw(ifname);
 }
 
 struct Session {
@@ -148,6 +173,10 @@ void restore(Session& s) {
 }
 
 bool setup(Session& s, std::string& err) {
+    if (!iface_exists(s.requested)) {
+        err = "interface " + s.requested + " not found";
+        return false;
+    }
     const std::string driver = sysfs_driver(s.requested);
     if (driver == "brcmfmac") {
         err = "onboard brcmfmac blocked";
@@ -155,11 +184,11 @@ bool setup(Session& s, std::string& err) {
     }
     s.phy = iface_phy(s.requested);
     if (s.phy.empty()) {
-        err = "cannot resolve phy";
+        err = "cannot resolve phy for " + s.requested;
         return false;
     }
     if (!phy_has_monitor(s.phy)) {
-        err = "phy lacks monitor mode";
+        err = "phy lacks monitor mode (" + s.phy + " on " + s.requested + ")";
         return false;
     }
 

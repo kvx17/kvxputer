@@ -183,6 +183,7 @@ private:
     std::future<std::pair<std::unique_ptr<platform::hid::Session>, std::string>> usb_retry_;
     std::string usb_rows_sig_;
     std::string last_live_addr_;
+    bool last_hosts_ready_{false};  // rebuild action bar when Ready flips on Hosts
     bool forget_all_armed_{false};
 
     // Edit

@@ -35,6 +35,7 @@
 #include "recon_scan.h"
 #include "doc_screen.h"
 #include "dtmf_dialer_screen.h"
+#include "file_text_screen.h"
 #include "sam_screen.h"
 #include "info_screen.h"
 #include "net_analyzer_screen.h"
@@ -68,12 +69,14 @@
 #include "wifi_scan.h"
 
 #include <arpa/inet.h>
+#include <csignal>
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -391,6 +394,11 @@ Screen make_info_card(VM& vm, AssetManager& assets, const std::string& title,
 Screen make_info_card(VM& vm, AssetManager& assets, const std::string& title,
                       screen::InfoScreen::WorkerFn worker) {
     return std::make_unique<screen::InfoScreen>(vm, assets, title, std::move(worker));
+}
+
+Screen make_info_card(VM& vm, AssetManager& assets, const std::string& title,
+                      screen::InfoScreen::LiveWorkerFn live_worker) {
+    return std::make_unique<screen::InfoScreen>(vm, assets, title, std::move(live_worker));
 }
 
 // Prompt then continue to `next_stage` with the typed value as arg.
@@ -789,33 +797,47 @@ std::vector<uint16_t> parse_port_list(const std::string& spec) {
     return out;
 }
 
-Worker port_scan_worker(std::string arg) {
-    return [arg](Cancel& cancel, const Log& log, const Status& status) {
-        const auto toks = split_ws(arg);
-        if (toks.empty() || !valid_host(toks[0])) {
-            log("usage: host [ports e.g. 22,80,443 or 1-1024]");
-            return;
-        }
-        const auto ports = parse_port_list(toks.size() > 1 ? toks[1] : "");
-        if (ports.empty()) {
-            log("no valid ports");
-            return;
-        }
-        log(sfmt("scanning %s (%zu ports)", toks[0].c_str(), ports.size()));
-        int open = 0;
-        for (size_t i = 0; i < ports.size() && !cancel; ++i) {
-            status(sfmt("port %u  (%zu/%zu)", ports[i], i + 1, ports.size()));
-            const auto r = platform::tcp_probe(toks[0], ports[i], 400, false);
-            if (r.open) {
-                ++open;
-                log(sfmt("%u open", ports[i]));
-            } else if (i == 0 && !r.error.empty() && r.error.find("resolve") != std::string::npos) {
-                log("error: " + r.error);
+Screen make_port_scan(VM& vm, AssetManager& assets, const std::string& arg) {
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Port Scan", "Port",
+        [arg](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+              const screen::WardriveScreen::StatusFn& status) {
+            const auto toks = split_ws(arg);
+            if (toks.empty() || !valid_host(toks[0])) {
+                status("usage: host [ports e.g. 22,80,443 or 1-1024]");
                 return;
             }
-        }
-        log(sfmt("done: %d open", open));
-    };
+            const auto ports = parse_port_list(toks.size() > 1 ? toks[1] : "");
+            if (ports.empty()) {
+                status("no valid ports");
+                return;
+            }
+            status(sfmt("scanning %s (%zu ports)", toks[0].c_str(), ports.size()));
+            std::vector<screen::WardriveRow> rows;
+            int open = 0;
+            for (size_t i = 0; i < ports.size() && !cancel; ++i) {
+                status(sfmt("port %u  (%zu/%zu)", ports[i], i + 1, ports.size()));
+                const auto r = platform::tcp_probe(toks[0], ports[i], 400, false);
+                if (r.open) {
+                    ++open;
+                    screen::WardriveRow row;
+                    row.key = std::to_string(ports[i]);
+                    row.name = std::to_string(ports[i]);
+                    row.channel = std::to_string(ports[i]);
+                    row.mark = "OPEN";
+                    row.details = {{"Port", std::to_string(ports[i])}, {"Host", toks[0]}};
+                    rows.push_back(std::move(row));
+                    set_rows(rows);
+                } else if (i == 0 && !r.error.empty() && r.error.find("resolve") != std::string::npos) {
+                    status("error: " + r.error);
+                    return;
+                }
+            }
+            status(sfmt("done: %d open", open));
+        });
+    scr->set_show_rssi(false);
+    scr->set_column_headers("Port", "", "State");
+    return scr;
 }
 
 Worker banner_worker(std::string arg) {
@@ -968,7 +990,7 @@ Screen make_net_toolkit(VM& vm, AssetManager& assets, const Stage& st) {
         return ask_then(vm, assets, id, "Dig", "name [A|AAAA|MX|TXT|CNAME] [resolver]", "", "dig");
     if (st.name == "ask_trace") return ask_then(vm, assets, id, "Trace", "host or IP", "", "trace");
     if (st.name == "ask_curl") return ask_then(vm, assets, id, "Curl-lite", "URL", "http://", "curl");
-    if (st.name == "scan") return make_run(vm, assets, "Port Scan", port_scan_worker(st.arg));
+    if (st.name == "scan") return make_port_scan(vm, assets, st.arg);
     if (st.name == "banner") return make_run(vm, assets, "Banner Grab", banner_worker(st.arg));
     if (st.name == "ping") return make_run(vm, assets, "Ping", ping_worker(st.arg));
     if (st.name == "dig") return make_run(vm, assets, "Dig", dig_worker(st.arg));
@@ -981,36 +1003,44 @@ Screen make_net_toolkit(VM& vm, AssetManager& assets, const Stage& st) {
 // Recon: Web Crawler + CCTV sweep (authorized enumeration)
 // ---------------------------------------------------------------------------------------------
 
-Worker web_crawler_worker(std::string base) {
-    return [base](Cancel& cancel, const Log& log, const Status& status) {
-        auto paths = platform::read_path_list(tools::config_file("crawler_wordlist.txt"));
-        if (paths.empty()) {
-            log("no crawler_wordlist.txt, using built-in list");
-            paths = platform::default_crawler_paths();
-        }
-        status("crawling " + std::to_string(paths.size()) + " path(s)");
-        const auto r = platform::web_crawl(
-            base, paths, [&](const std::string& s) { log(printable(s)); }, [&]() { return cancel.load(); });
-        status(sfmt("tried %d  hits %d", r.tried, r.hits));
-    };
-}
-
-Worker cctv_worker(std::string seed) {
-    return [seed](Cancel& cancel, const Log& log, const Status& status) {
-        auto paths = platform::read_path_list(tools::config_file("cctv_paths.txt"));
-        if (paths.empty()) paths = platform::default_cctv_paths();
-        status("sweeping " + seed + "/24");
-        const auto r = platform::http_sweep(
-            seed, paths, [&](const std::string& s) { log(printable(s)); }, [&]() { return cancel.load(); });
-        status(sfmt("tried %d  hosts %d", r.tried, r.hits));
-    };
-}
-
 Screen make_web_crawler(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WebCrawler;
     if (st.name.empty())
         return ask_then(vm, assets, id, "Web Crawler", "IP/host[:port] or URL", "http://", "run");
-    if (st.name == "run") return make_run(vm, assets, "Web Crawler", web_crawler_worker(st.arg));
+    if (st.name == "run") {
+        const std::string base = st.arg;
+        auto scr = std::make_unique<screen::WardriveScreen>(
+            vm, assets, "Web Crawler", "Path",
+            [base](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                   const screen::WardriveScreen::StatusFn& status) {
+                auto paths = platform::read_path_list(tools::config_file("crawler_wordlist.txt"));
+                if (paths.empty()) paths = platform::default_crawler_paths();
+                status("crawling " + std::to_string(paths.size()) + " path(s)");
+                std::vector<screen::WardriveRow> rows;
+                const auto r = platform::web_crawl(
+                    base, paths,
+                    [&](const std::string& s) {
+                        const std::string line = printable(s);
+                        if (line.rfind("base ", 0) == 0) return;
+                        // "<status> <path>"
+                        const auto sp = line.find(' ');
+                        const std::string code = sp == std::string::npos ? "?" : line.substr(0, sp);
+                        const std::string path = sp == std::string::npos ? line : line.substr(sp + 1);
+                        screen::WardriveRow row;
+                        row.key = path;
+                        row.name = path;
+                        row.mark = code;
+                        row.details = {{"Path", path}, {"Status", code}, {"URL", base + path}};
+                        rows.push_back(std::move(row));
+                        set_rows(rows);
+                    },
+                    [&]() { return cancel.load(); });
+                status(sfmt("tried %d  hits %d", r.tried, r.hits));
+            });
+        scr->set_show_channel(false);
+        scr->set_show_rssi(false);
+        return scr;
+    }
     return make_info(vm, assets, "Web Crawler", "Unknown step");
 }
 
@@ -1022,7 +1052,45 @@ Screen make_cctv(VM& vm, AssetManager& assets, const Stage& st) {
         const std::string seed = !iface.gateway.empty() ? iface.gateway : iface.ipv4;
         return ask_then(vm, assets, id, "CCTV Scan", "seed IP (sweeps its /24)", seed, "run");
     }
-    if (st.name == "run") return make_run(vm, assets, "CCTV Scan", cctv_worker(st.arg));
+    if (st.name == "run") {
+        const std::string seed = st.arg;
+        auto scr = std::make_unique<screen::WardriveScreen>(
+            vm, assets, "CCTV Scan", "IP",
+            [seed](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                   const screen::WardriveScreen::StatusFn& status) {
+                auto paths = platform::read_path_list(tools::config_file("cctv_paths.txt"));
+                if (paths.empty()) paths = platform::default_cctv_paths();
+                status("sweeping " + seed + "/24");
+                std::vector<screen::WardriveRow> rows;
+                const auto r = platform::http_sweep(
+                    seed, paths,
+                    [&](const std::string& s) {
+                        const std::string line = printable(s);
+                        // "<ip>  HTTP <status>  [camera?]"
+                        const auto sp = line.find(' ');
+                        const std::string ip = sp == std::string::npos ? line : line.substr(0, sp);
+                        const bool camera = line.find("camera") != std::string::npos;
+                        std::string http_status = "?";
+                        const auto http = line.find("HTTP ");
+                        if (http != std::string::npos) {
+                            const auto end = line.find_first_not_of("0123456789", http + 5);
+                            http_status = line.substr(http + 5, (end == std::string::npos ? line.size() : end) - (http + 5));
+                        }
+                        screen::WardriveRow row;
+                        row.key = ip;
+                        row.name = ip;
+                        row.mark = camera ? "CAMERA" : "HTTP";
+                        row.details = {{"IP", ip}, {"Status", http_status}, {"Seed", seed}, {"Hit", line}};
+                        rows.push_back(std::move(row));
+                        set_rows(rows);
+                    },
+                    [&]() { return cancel.load(); });
+                status(sfmt("tried %d  hosts %d", r.tried, r.hits));
+            });
+        scr->set_show_channel(false);
+        scr->set_show_rssi(false);
+        return scr;
+    }
     return make_info(vm, assets, "CCTV Scan", "Unknown step");
 }
 
@@ -1038,93 +1106,141 @@ std::string neigh_mac(const std::string& line) {
     return {};
 }
 
-Worker scan_hosts_worker(std::string param) {
-    return [param](Cancel& cancel, const Log& log, const Status& status) {
-        std::string err;
-        platform::NetIface pick;
-        const std::string want = trim(param);
-        if (!want.empty()) {
-            pick = platform::find_iface(want, err);
-        } else {
-            pick = platform::default_route_iface(err);
-            if (pick.name.empty()) {
-                for (const auto& i : platform::list_net_ifaces(err)) {
-                    if (i.up && !i.ipv4.empty() && i.name != "lo") {
-                        pick = i;
-                        break;
+Screen make_scan_hosts(VM& vm, AssetManager& assets, const std::string& param) {
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Scan Hosts", "IP",
+        [param](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                const screen::WardriveScreen::StatusFn& status) {
+            std::string err;
+            platform::NetIface pick;
+            const std::string want = trim(param);
+            if (!want.empty()) {
+                pick = platform::find_iface(want, err);
+            } else {
+                pick = platform::default_route_iface(err);
+                if (pick.name.empty()) {
+                    for (const auto& i : platform::list_net_ifaces(err)) {
+                        if (i.up && !i.ipv4.empty() && i.name != "lo") {
+                            pick = i;
+                            break;
+                        }
                     }
                 }
             }
-        }
-        if (pick.name.empty() || !valid_host(pick.name)) {
-            log("no usable interface" + (err.empty() ? std::string() : ": " + err));
-            return;
-        }
-        log(sfmt("iface %s (%s) %s/%d", pick.name.c_str(), pick.kind.c_str(), pick.ipv4.c_str(), pick.prefix));
-        if (pick.ipv4.empty()) {
-            log("interface has no IPv4 address");
-            return;
-        }
-
-        std::string out;
-        status("reading neighbour table");
-        platform::run_shell("ip neigh show dev " + pick.name + " 2>&1", out);
-        for (const auto& l : split_lines(out)) {
-            if (!l.empty() && l.find("FAILED") == std::string::npos) log("known " + printable(l));
-        }
-
-        in_addr ia{};
-        if (inet_pton(AF_INET, pick.ipv4.c_str(), &ia) != 1) {
-            log("bad local address");
-            return;
-        }
-        int prefix = pick.prefix > 0 ? pick.prefix : 24;
-        if (prefix < 24) prefix = 24; // cap sweep at /24
-        if (prefix >= 31) {
-            log("subnet too small to sweep");
-            return;
-        }
-        const uint32_t ip = ntohl(ia.s_addr);
-        const uint32_t mask = ~((1u << (32 - prefix)) - 1u);
-        const uint32_t net = ip & mask;
-        const uint32_t count = 1u << (32 - prefix);
-        std::vector<std::string> targets;
-        for (uint32_t h = 1; h + 1 < count && targets.size() < 254; ++h) {
-            const uint32_t a = net + h;
-            if (a == ip) continue;
-            in_addr t{};
-            t.s_addr = htonl(a);
-            char buf[INET_ADDRSTRLEN];
-            inet_ntop(AF_INET, &t, buf, sizeof(buf));
-            targets.emplace_back(buf);
-        }
-        log(sfmt("sweeping %zu hosts", targets.size()));
-        constexpr size_t kBatch = 24;
-        int alive = 0;
-        for (size_t i = 0; i < targets.size() && !cancel; i += kBatch) {
-            std::string cmd = "for ip in";
-            for (size_t j = i; j < std::min(i + kBatch, targets.size()); ++j) cmd += " " + targets[j];
-            cmd += "; do (ping -n -c 1 -W 1 $ip >/dev/null 2>&1 && echo $ip) & done; wait";
-            status(sfmt("sweep %zu/%zu", std::min(i + kBatch, targets.size()), targets.size()));
-            platform::run_shell(cmd, out);
-            for (const auto& l : split_lines(out)) {
-                if (!trim(l).empty()) {
-                    ++alive;
-                    log("alive " + trim(l));
-                }
+            if (pick.name.empty() || !valid_host(pick.name)) {
+                status("no usable interface" + (err.empty() ? std::string() : ": " + err));
+                return;
             }
-        }
-        if (cancel) return;
-        platform::run_shell("ip neigh show dev " + pick.name + " 2>&1", out);
-        log("--- neighbours ---");
-        for (const auto& l : split_lines(out)) {
-            if (l.empty() || l.find("FAILED") != std::string::npos || l.find("INCOMPLETE") != std::string::npos) continue;
-            const auto toks = split_ws(l);
-            const std::string mac = neigh_mac(l);
-            log(sfmt("%s %s", toks.empty() ? "?" : toks[0].c_str(), mac.empty() ? "-" : mac.c_str()));
-        }
-        status(sfmt("done: %d alive", alive));
-    };
+            if (pick.ipv4.empty()) {
+                status("interface has no IPv4 address");
+                return;
+            }
+
+            struct Host {
+                std::string ip;
+                std::string mac;
+                std::string raw;
+                std::string mark;
+            };
+            std::map<std::string, Host> hosts;
+
+            auto publish = [&]() {
+                std::vector<screen::WardriveRow> rows;
+                for (const auto& kv : hosts) {
+                    const Host& h = kv.second;
+                    screen::WardriveRow row;
+                    row.key = h.ip;
+                    row.name = h.ip;
+                    row.mark = h.mark;
+                    row.details = {{"IP", h.ip},
+                                   {"MAC", h.mac.empty() ? "-" : h.mac},
+                                   {"Iface", pick.name},
+                                   {"Neigh", h.raw.empty() ? "-" : h.raw}};
+                    rows.push_back(std::move(row));
+                }
+                std::sort(rows.begin(), rows.end(),
+                          [](const screen::WardriveRow& a, const screen::WardriveRow& b) { return a.name < b.name; });
+                set_rows(std::move(rows));
+            };
+
+            std::string out;
+            status("reading neighbour table");
+            platform::run_shell("ip neigh show dev " + pick.name + " 2>&1", out);
+            for (const auto& l : split_lines(out)) {
+                if (l.empty() || l.find("FAILED") != std::string::npos) continue;
+                const auto toks = split_ws(l);
+                if (toks.empty()) continue;
+                Host& h = hosts[toks[0]];
+                h.ip = toks[0];
+                h.mac = neigh_mac(l);
+                h.raw = printable(l);
+                h.mark = "NEIGH";
+            }
+            publish();
+
+            in_addr ia{};
+            if (inet_pton(AF_INET, pick.ipv4.c_str(), &ia) != 1) {
+                status("bad local address");
+                return;
+            }
+            int prefix = pick.prefix > 0 ? pick.prefix : 24;
+            if (prefix < 24) prefix = 24;
+            if (prefix >= 31) {
+                status("subnet too small to sweep");
+                return;
+            }
+            const uint32_t ip = ntohl(ia.s_addr);
+            const uint32_t mask = ~((1u << (32 - prefix)) - 1u);
+            const uint32_t net = ip & mask;
+            const uint32_t count = 1u << (32 - prefix);
+            std::vector<std::string> targets;
+            for (uint32_t h = 1; h + 1 < count && targets.size() < 254; ++h) {
+                const uint32_t a = net + h;
+                if (a == ip) continue;
+                in_addr t{};
+                t.s_addr = htonl(a);
+                char buf[INET_ADDRSTRLEN];
+                inet_ntop(AF_INET, &t, buf, sizeof(buf));
+                targets.emplace_back(buf);
+            }
+            constexpr size_t kBatch = 24;
+            int alive = 0;
+            for (size_t i = 0; i < targets.size() && !cancel; i += kBatch) {
+                std::string cmd = "for ip in";
+                for (size_t j = i; j < std::min(i + kBatch, targets.size()); ++j) cmd += " " + targets[j];
+                cmd += "; do (ping -n -c 1 -W 1 $ip >/dev/null 2>&1 && echo $ip) & done; wait";
+                status(sfmt("sweep %zu/%zu", std::min(i + kBatch, targets.size()), targets.size()));
+                platform::run_shell(cmd, out);
+                for (const auto& l : split_lines(out)) {
+                    const std::string tip = trim(l);
+                    if (tip.empty()) continue;
+                    ++alive;
+                    Host& h = hosts[tip];
+                    h.ip = tip;
+                    if (h.mark.empty()) h.mark = "ALIVE";
+                    else if (h.mark == "NEIGH") h.mark = "ALIVE";
+                }
+                publish();
+            }
+            if (cancel) return;
+            platform::run_shell("ip neigh show dev " + pick.name + " 2>&1", out);
+            for (const auto& l : split_lines(out)) {
+                if (l.empty() || l.find("FAILED") != std::string::npos || l.find("INCOMPLETE") != std::string::npos)
+                    continue;
+                const auto toks = split_ws(l);
+                if (toks.empty()) continue;
+                Host& h = hosts[toks[0]];
+                h.ip = toks[0];
+                h.mac = neigh_mac(l);
+                h.raw = printable(l);
+                if (h.mark.empty()) h.mark = "NEIGH";
+            }
+            publish();
+            status(sfmt("done: %d alive, %zu neighbours", alive, hosts.size()));
+        });
+    scr->set_show_channel(false);
+    scr->set_show_rssi(false);
+    return scr;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1314,52 +1430,169 @@ Worker socks4_worker(std::string param) {
     };
 }
 
+std::string find_honeypot_helper() {
+    const char* candidates[] = {
+        "/usr/lib/kvxputerzero/kvxputerzero-honeypot",
+        "/usr/libexec/kvxputerzero/kvxputerzero-honeypot",
+        "/usr/bin/kvxputerzero-honeypot",
+    };
+    for (const char* c : candidates) {
+        if (::access(c, X_OK) == 0) return c;
+    }
+    char self[4096];
+    const ssize_t n = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n > 0) {
+        self[n] = 0;
+        std::string sibling = self;
+        const auto slash = sibling.rfind('/');
+        if (slash != std::string::npos) {
+            sibling = sibling.substr(0, slash + 1) + "kvxputerzero-honeypot";
+            if (::access(sibling.c_str(), X_OK) == 0) return sibling;
+        }
+    }
+    return {};
+}
+
 Worker honeypot_worker() {
     return [](Cancel& cancel, const Log& log, const Status& status) {
-        const uint16_t ports[] = {22, 23, 80};
-        std::vector<std::pair<int, uint16_t>> ls;
-        for (uint16_t p : ports) {
-            std::string err;
-            const int fd = listen_on("0.0.0.0", p, err);
-            if (fd < 0) log(sfmt("bind %u failed: %s", p, err.c_str()));
-            else ls.emplace_back(fd, p);
-        }
-        if (ls.empty()) {
-            log("no ports bound (ports <1024 need root/CAP_NET_BIND_SERVICE)");
+        const std::string helper = find_honeypot_helper();
+        if (helper.empty()) {
+            log("kvxputerzero-honeypot missing (reinstall kvxputerzero package)");
             status("error");
             return;
         }
-        std::string plist;
-        for (auto& l : ls) plist += (plist.empty() ? "" : ",") + std::to_string(l.second);
-        log("honeypot on " + plist);
-        status("listening " + plist);
-        int hits = 0;
+
+        int out_pipe[2]{-1, -1};
+        int in_pipe[2]{-1, -1};
+        if (::pipe(out_pipe) != 0 || ::pipe(in_pipe) != 0) {
+            log("pipe failed");
+            status("error");
+            return;
+        }
+        const pid_t pid = ::fork();
+        if (pid < 0) {
+            log("fork failed");
+            ::close(out_pipe[0]);
+            ::close(out_pipe[1]);
+            ::close(in_pipe[0]);
+            ::close(in_pipe[1]);
+            status("error");
+            return;
+        }
+        if (pid == 0) {
+            ::dup2(in_pipe[0], STDIN_FILENO);
+            ::dup2(out_pipe[1], STDOUT_FILENO);
+            ::close(in_pipe[0]);
+            ::close(in_pipe[1]);
+            ::close(out_pipe[0]);
+            ::close(out_pipe[1]);
+            ::execl(helper.c_str(), "kvxputerzero-honeypot", static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        ::close(in_pipe[0]);
+        ::close(out_pipe[1]);
+        const int stdin_fd = in_pipe[1];
+        const int stdout_fd = out_pipe[0];
+        ::fcntl(stdout_fd, F_SETFL, ::fcntl(stdout_fd, F_GETFL, 0) | O_NONBLOCK);
+
+        status("starting honeypot");
+        std::string buf;
+        bool ok_seen = false;
         while (!cancel) {
-            std::vector<pollfd> pfds;
-            for (auto& l : ls) pfds.push_back({l.first, POLLIN, 0});
-            if (::poll(pfds.data(), pfds.size(), 250) <= 0) continue;
-            for (size_t i = 0; i < pfds.size(); ++i) {
-                if (!(pfds[i].revents & POLLIN)) continue;
-                sockaddr_in sa{};
-                socklen_t len = sizeof(sa);
-                int cfd = ::accept(ls[i].first, reinterpret_cast<sockaddr*>(&sa), &len);
-                if (cfd < 0) continue;
-                ++hits;
-                std::string first;
-                pollfd cp{cfd, POLLIN, 0};
-                if (::poll(&cp, 1, 250) > 0) {
-                    char buf[64];
-                    const ssize_t n = ::recv(cfd, buf, sizeof(buf), MSG_DONTWAIT);
-                    if (n > 0) first.assign(buf, static_cast<size_t>(n));
+            pollfd pfd{};
+            pfd.fd = stdout_fd;
+            pfd.events = POLLIN;
+            const int pr = ::poll(&pfd, 1, 200);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                log("poll failed");
+                break;
+            }
+            if (pr == 0) continue;
+            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+
+            char chunk[512];
+            const ssize_t n = ::read(stdout_fd, chunk, sizeof(chunk));
+            if (n == 0) break;
+            if (n < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK) continue;
+                log("read failed");
+                break;
+            }
+            buf.append(chunk, chunk + n);
+            size_t pos;
+            while ((pos = buf.find('\n')) != std::string::npos) {
+                std::string line = buf.substr(0, pos);
+                buf.erase(0, pos + 1);
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                if (line.empty()) continue;
+                if (!ok_seen) {
+                    if (line.rfind("ERR ", 0) == 0) {
+                        log(line.substr(4));
+                        status("error");
+                        cancel = true;
+                        break;
+                    }
+                    if (line == "OK") {
+                        ok_seen = true;
+                        continue;
+                    }
+                    // Pre-OK bind failures (one line per port).
+                    log(line);
+                    continue;
                 }
-                send_all(cfd, std::string("honeypot\n"));
-                ::close(cfd);
-                log(sfmt("%s -> :%u %s", peer_string(sa).c_str(), ls[i].second, shorten(printable(first), 24).c_str()));
-                status(sfmt("%d hit(s)", hits));
+                if (line.rfind("listening ", 0) == 0) {
+                    status(line);
+                    log(line);
+                } else if (line.rfind("hits ", 0) == 0) {
+                    status(line);
+                } else {
+                    log(line);
+                }
             }
         }
-        for (auto& l : ls) close_fd(l.first);
+
+        const char q = 'Q';
+        (void)::write(stdin_fd, &q, 1);
+        ::close(stdin_fd);
+        ::close(stdout_fd);
+        ::kill(pid, SIGTERM);
+        int wstatus = 0;
+        ::waitpid(pid, &wstatus, 0);
+        if (!ok_seen) status("error");
+        else status("stopped");
     };
+}
+
+Screen make_honeypot(VM& vm, AssetManager& assets, const Stage& st) {
+    const ToolId id = ToolId::HoneyPot;
+    if (st.name == "help") {
+        return make_info(
+            vm, assets, "HoneyPot Help",
+            "Listens on TCP ports 22 (SSH), 23 (Telnet), and 80 (HTTP).\n"
+            "When something connects, it reads a short banner, replies "
+            "\"honeypot\", closes the socket, and logs the peer.\n\n"
+            "How to use:\n"
+            "1. Open HoneyPot → Start.\n"
+            "2. Enter your administrator password once if asked "
+            "(grants CAP_NET_BIND_SERVICE on the helper).\n"
+            "3. Watch the log for hits. Esc stops.\n\n"
+            "Notes:\n"
+            "- Port 22 is often already used by sshd. That is normal — "
+            "the app keeps listening on the ports that bind successfully "
+            "(typically 23 and 80).\n"
+            "- This is a detect-only decoy. It does not forward traffic "
+            "or store payloads.\n"
+            "- Needs the kvxputerzero-honeypot helper from the package.");
+    }
+    if (st.name == "run") {
+        if (!platform::honeypot_helper_ready()) return ask_net_caps(vm, assets, id, "run");
+        return make_run(vm, assets, "HoneyPot", honeypot_worker());
+    }
+    std::vector<MenuEntry> e;
+    e.push_back(stage_entry(vm, id, "Start", "run"));
+    e.push_back(stage_entry(vm, id, "Help", "help"));
+    return make_options(vm, assets, "HoneyPot", std::move(e));
 }
 
 Screen make_tcp_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
@@ -1420,19 +1653,21 @@ Worker lan_watch_worker() {
     };
 }
 
-Worker pineap_worker() {
-    return [](Cancel& cancel, const Log& log, const Status& status) {
+screen::WardriveScreen::WorkerFn pineap_table_worker() {
+    return [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+              const screen::WardriveScreen::StatusFn& status) {
         std::map<std::string, std::set<std::string>> ssids_by_bssid;
         std::map<std::string, std::set<std::string>> bssids_by_ssid;
-        std::set<std::string> reported;
+        std::map<std::string, platform::WifiAp> latest;  // bssid → last sighting
         int scans = 0;
         bool ever_ok = false;
+        status("scanning...");
         while (!cancel) {
             std::string err;
             const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
             if (aps.empty() && !err.empty()) {
                 if (cancel) break;
-                log("scan error: " + err);
+                status("scan error: " + err);
                 if (!ever_ok) return;
                 sleep_cancel(cancel, 3000);
                 continue;
@@ -1443,24 +1678,62 @@ Worker pineap_worker() {
                 if (ap.ssid.empty() || ap.bssid.empty()) continue;
                 ssids_by_bssid[ap.bssid].insert(ap.ssid);
                 bssids_by_ssid[ap.ssid].insert(ap.bssid);
+                latest[ap.bssid] = ap;
             }
+            std::vector<screen::WardriveRow> rows;
             for (const auto& kv : ssids_by_bssid) {
                 if (kv.second.size() < 2) continue;
-                const std::string key = "b" + kv.first + std::to_string(kv.second.size());
-                if (!reported.insert(key).second) continue;
-                log(sfmt("PINEAP? %s sends %zu SSIDs", kv.first.c_str(), kv.second.size()));
-                for (const auto& s : kv.second) log("  " + shorten(s, 30));
+                screen::WardriveRow row;
+                row.key = "b:" + kv.first;
+                row.name = kv.first;
+                row.radio = "wifi";
+                row.mark = "PINEAP";
+                const auto it = latest.find(kv.first);
+                if (it != latest.end()) {
+                    row.channel = it->second.channel < 0 ? "-" : std::to_string(it->second.channel);
+                    row.rssi = std::to_string(it->second.rssi);
+                }
+                row.details.push_back({"BSSID", kv.first});
+                row.details.push_back({"SSIDs", std::to_string(kv.second.size())});
+                for (const auto& s : kv.second) row.details.push_back({"SSID", s});
+                rows.push_back(std::move(row));
             }
             for (const auto& kv : bssids_by_ssid) {
                 if (kv.second.size() < 2) continue;
-                const std::string key = "s" + kv.first + std::to_string(kv.second.size());
-                if (!reported.insert(key).second) continue;
-                log(sfmt("MULTI-BSSID \"%s\" x%zu (mesh or twin)", shorten(kv.first, 20).c_str(), kv.second.size()));
+                screen::WardriveRow row;
+                row.key = "s:" + kv.first;
+                row.name = kv.first;
+                row.radio = "wifi";
+                row.mark = "MULTI";
+                // Prefer the strongest sighting among the BSSIDs for this SSID.
+                int best = -999;
+                for (const auto& b : kv.second) {
+                    const auto it = latest.find(b);
+                    if (it == latest.end()) continue;
+                    if (it->second.rssi > best) {
+                        best = it->second.rssi;
+                        row.channel = it->second.channel < 0 ? "-" : std::to_string(it->second.channel);
+                        row.rssi = std::to_string(it->second.rssi);
+                    }
+                }
+                row.details.push_back({"SSID", kv.first});
+                row.details.push_back({"BSSIDs", std::to_string(kv.second.size())});
+                for (const auto& b : kv.second) row.details.push_back({"BSSID", b});
+                rows.push_back(std::move(row));
             }
-            status(sfmt("scan %d: %zu APs, %zu flagged", scans, aps.size(), reported.size()));
+            std::sort(rows.begin(), rows.end(), [](const screen::WardriveRow& a, const screen::WardriveRow& b) {
+                return a.name < b.name;
+            });
+            const size_t flagged = rows.size();
+            set_rows(std::move(rows));
+            status(sfmt("scan %d: %zu APs, %zu flagged", scans, aps.size(), flagged));
             sleep_cancel(cancel, 3000);
         }
     };
+}
+
+Screen make_pineap_hunter(VM& vm, AssetManager& assets) {
+    return std::make_unique<screen::WardriveScreen>(vm, assets, "PineAP Hunter", "Name", pineap_table_worker());
 }
 
 struct WifiCache {
@@ -1529,40 +1802,151 @@ Worker wifi_connect_worker(std::string ssid) {
 
 Screen make_open_networks(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::OpenNetworks;
-    if (st.name == "scan") return make_run(vm, assets, "Open networks", wifi_scan_worker(true));
     if (st.name == "connect") return make_run(vm, assets, "Connect", wifi_connect_worker(st.arg));
-    std::vector<MenuEntry> e;
-    e.push_back(stage_entry(vm, id, "Scan open networks", "scan"));
-    for (const auto& ap : cached_aps(true)) {
-        if (ap.ssid.empty()) continue;
-        e.push_back(stage_entry(vm, id, "Join " + ap_summary(ap), "connect", ap.ssid));
-    }
-    return make_options(vm, assets, "Open networks", std::move(e));
+
+    // Live table of open APs only — same chrome as Wi-Fi Connect. Enter opens
+    // Connect / Details. No scan-then-reopen step.
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Open networks", "SSID",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            struct Seen {
+                int rssi{-127};
+                int hits{0};
+                screen::WardriveRow row;
+            };
+            std::map<std::string, Seen> seen;
+            int scans = 0;
+            bool ever = false;
+            auto shown = [](const std::string& s) { return s.empty() ? std::string("\xE2\x80\x94") : s; };
+            status("scanning...");
+            while (!cancel) {
+                std::string err;
+                const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                if (cancel) break;
+                if (!aps.empty()) ever = true;
+                ++scans;
+                for (const auto& ap : aps) {
+                    if (!ap.open || ap.ssid.empty()) continue;
+                    const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
+                    Seen& s = seen["w:" + id];
+                    ++s.hits;
+                    s.rssi = ap.rssi;
+                    const auto tag = platform::classify_wifi(ap);
+                    screen::WardriveRow row;
+                    row.key = "w:" + id;
+                    row.name = ap.ssid;
+                    row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
+                    row.rssi = std::to_string(ap.rssi);
+                    row.mark = tag.tag.empty() ? "OPN" : tag.tag;
+                    row.radio = "wifi";
+                    row.details = {
+                        {"Type", tag.label},
+                        {"Vendor", shown(tag.vendor)},
+                        {"SSID", ap.ssid},
+                        {"BSSID", shown(ap.bssid)},
+                        {"Channel", row.channel},
+                        {"RSSI", sfmt("%d dBm", ap.rssi)},
+                        {"Security", "open"},
+                        {"Open", "yes"},
+                        {"Seen", std::to_string(s.hits)},
+                    };
+                    s.row = std::move(row);
+                }
+                std::vector<const Seen*> order;
+                for (const auto& kv : seen) order.push_back(&kv.second);
+                std::sort(order.begin(), order.end(), [](const Seen* a, const Seen* b) {
+                    if (a->rssi != b->rssi) return a->rssi > b->rssi;
+                    return a->row.name < b->row.name;
+                });
+                std::vector<screen::WardriveRow> rows;
+                for (const Seen* s : order) rows.push_back(s->row);
+                set_rows(std::move(rows));
+                status(ever ? sfmt("%zu open  %d scans", seen.size(), scans)
+                            : (err.empty() ? "scanning..." : ("Wi-Fi: " + err)));
+                if (!sleep_cancel(cancel, 1500)) break;
+            }
+        });
+    auto* raw = scr.get();
+    scr->set_row_menu([&vm, id, raw](const screen::WardriveRow& row) -> std::vector<view::widgets::ContextAction> {
+        std::string ssid;
+        for (const auto& kv : row.details) {
+            if (kv.first == "SSID") ssid = kv.second;
+        }
+        std::vector<view::widgets::ContextAction> acts;
+        if (!ssid.empty()) {
+            acts.push_back({"Connect", view::ICON_CH_WIFI,
+                            [&vm, id, ssid]() { nav(vm, id, "connect", ssid); }});
+        }
+        acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+        return acts;
+    });
+    return scr;
 }
 
-Screen make_ap_detail(VM& vm, AssetManager& assets, const Stage& st) {
-    const ToolId id = ToolId::ApDetail;
-    if (st.name == "scan") return make_run(vm, assets, "AP scan", wifi_scan_worker(false));
-    if (st.name == "detail") {
-        const auto aps = cached_aps(false);
-        const size_t idx = static_cast<size_t>(std::strtoul(st.arg.c_str(), nullptr, 10));
-        if (idx >= aps.size()) return make_info(vm, assets, "AP detail", "AP no longer in cache");
-        const auto& ap = aps[idx];
-        std::vector<std::string> lines = {
-            "SSID: " + (ap.ssid.empty() ? std::string("<hidden>") : ap.ssid),
-            "BSSID: " + ap.bssid,
-            sfmt("Channel: %d", ap.channel),
-            sfmt("RSSI: %d dBm", ap.rssi),
-            "Security: " + ap.security,
-            std::string("Open: ") + (ap.open ? "yes" : "no"),
-        };
-        return make_results(vm, assets, "AP detail", std::move(lines));
-    }
-    std::vector<MenuEntry> e;
-    e.push_back(stage_entry(vm, id, "Scan APs", "scan"));
-    const auto aps = cached_aps(false);
-    for (size_t i = 0; i < aps.size(); ++i) e.push_back(stage_entry(vm, id, ap_summary(aps[i]), "detail", std::to_string(i)));
-    return make_options(vm, assets, "AP detail", std::move(e));
+Screen make_ap_detail(VM& vm, AssetManager& assets, const Stage&) {
+    // Live AP table; Enter expands the detail panel (no options menu / ResultList).
+    return std::make_unique<screen::WardriveScreen>(
+        vm, assets, "AP detail", "SSID",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            struct Seen {
+                int rssi{-127};
+                int hits{0};
+                screen::WardriveRow row;
+            };
+            std::map<std::string, Seen> seen;
+            int scans = 0;
+            bool ever = false;
+            auto shown = [](const std::string& s) { return s.empty() ? std::string("\xE2\x80\x94") : s; };
+            status("scanning...");
+            while (!cancel) {
+                std::string err;
+                const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                if (cancel) break;
+                if (!aps.empty()) ever = true;
+                ++scans;
+                for (const auto& ap : aps) {
+                    const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
+                    if (id.empty()) continue;
+                    Seen& s = seen["w:" + id];
+                    ++s.hits;
+                    s.rssi = ap.rssi;
+                    const auto tag = platform::classify_wifi(ap);
+                    const std::string sec =
+                        ap.open ? "open" : (ap.security_raw.empty() ? ap.security : ap.security_raw);
+                    screen::WardriveRow row;
+                    row.key = "w:" + id;
+                    row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                    row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
+                    row.rssi = std::to_string(ap.rssi);
+                    row.mark = tag.tag;
+                    row.radio = "wifi";
+                    row.details = {
+                        {"SSID", row.name},
+                        {"BSSID", shown(ap.bssid)},
+                        {"Channel", row.channel},
+                        {"RSSI", sfmt("%d dBm", ap.rssi)},
+                        {"Security", sec},
+                        {"Open", ap.open ? "yes" : "no"},
+                        {"Seen", std::to_string(s.hits)},
+                    };
+                    s.row = std::move(row);
+                }
+                std::vector<const Seen*> order;
+                for (const auto& kv : seen) order.push_back(&kv.second);
+                std::sort(order.begin(), order.end(), [](const Seen* a, const Seen* b) {
+                    if (a->rssi != b->rssi) return a->rssi > b->rssi;
+                    return a->row.name < b->row.name;
+                });
+                std::vector<screen::WardriveRow> rows;
+                for (const Seen* s : order) rows.push_back(s->row);
+                set_rows(std::move(rows));
+                status(ever ? sfmt("%zu APs  %d scans", seen.size(), scans)
+                            : (err.empty() ? "scanning..." : ("Wi-Fi: " + err)));
+                if (!sleep_cancel(cancel, 1500)) break;
+            }
+        });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1864,20 +2248,36 @@ Screen make_wireguard(VM& vm, AssetManager& assets, const Stage& st) {
     return make_options(vm, assets, "WireGuard", std::move(e));
 }
 
-Worker printer_ports_worker(std::string ip) {
-    return [ip](Cancel& cancel, const Log& log, const Status& status) {
-        struct P {
-            uint16_t port;
-            const char* name;
-        };
-        static const P kPorts[] = {{9100, "JetDirect/RAW"}, {515, "LPD"}, {631, "IPP"}, {80, "HTTP"}, {443, "HTTPS"}};
-        for (const auto& p : kPorts) {
-            if (cancel) return;
-            status(sfmt("probing %u", p.port));
-            const auto r = platform::tcp_probe(ip, p.port, 1000, false);
-            log(sfmt("%u %-13s %s", p.port, p.name, r.open ? "OPEN" : "closed"));
-        }
-    };
+Screen make_printer_ports(VM& vm, AssetManager& assets, const std::string& ip) {
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Printer ports", "Service",
+        [ip](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+             const screen::WardriveScreen::StatusFn& status) {
+            struct P {
+                uint16_t port;
+                const char* name;
+            };
+            static const P kPorts[] = {
+                {9100, "JetDirect/RAW"}, {515, "LPD"}, {631, "IPP"}, {80, "HTTP"}, {443, "HTTPS"}};
+            std::vector<screen::WardriveRow> rows;
+            for (const auto& p : kPorts) {
+                if (cancel) break;
+                status(sfmt("probing %u", p.port));
+                const auto r = platform::tcp_probe(ip, p.port, 1000, false);
+                screen::WardriveRow row;
+                row.key = std::to_string(p.port);
+                row.name = p.name;
+                row.channel = std::to_string(p.port);
+                row.mark = r.open ? "OPEN" : "closed";
+                row.details = {{"Port", std::to_string(p.port)}, {"Host", ip}, {"Service", p.name}};
+                rows.push_back(std::move(row));
+                set_rows(rows);
+            }
+            status(cancel ? "cancelled" : "done");
+        });
+    scr->set_show_rssi(false);
+    scr->set_column_headers("Port", "", "State");
+    return scr;
 }
 
 Worker printer_send_worker(std::string ip, std::string path) {
@@ -1937,7 +2337,7 @@ Screen make_printer(VM& vm, AssetManager& assets, const Stage& st) {
         e.push_back(stage_entry(vm, id, "Send file", "askfile", ip));
         return make_options(vm, assets, "Printer " + ip, std::move(e));
     }
-    if (st.name == "ports") return make_run(vm, assets, "Printer ports", printer_ports_worker(st.arg));
+    if (st.name == "ports") return make_printer_ports(vm, assets, st.arg);
     if (st.name == "askfile") {
         const std::string ip = st.arg;
         return make_prompt(vm, assets, "Send file", "path under home -> " + ip + ":9100", "", [&vm, id, ip](const std::string& v) {
@@ -1952,23 +2352,39 @@ Screen make_printer(VM& vm, AssetManager& assets, const Stage& st) {
     return make_info(vm, assets, "Printer", "Unknown step");
 }
 
-Worker upnp_worker() {
-    return [](Cancel& cancel, const Log& log, const Status& status) {
-        status("M-SEARCH ssdp:all ...");
-        std::string err;
-        const auto hits = ssdp_search("ssdp:all", 4000, cancel, err);
-        if (!err.empty()) {
-            log("ssdp error: " + err);
-            return;
-        }
-        if (hits.empty()) log("no UPnP devices answered");
-        std::set<std::string> seen;
-        for (const auto& h : hits) {
-            const std::string loc = h.location.empty() ? ("(" + h.from + ")") : h.location;
-            if (seen.insert(loc).second) log(shorten(loc, 60));
-        }
-        status(sfmt("%zu location(s)", seen.size()));
-    };
+Screen make_upnp_list(VM& vm, AssetManager& assets) {
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "UPnP list", "Location",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            status("M-SEARCH ssdp:all ...");
+            std::string err;
+            const auto hits = ssdp_search("ssdp:all", 4000, cancel, err);
+            if (!err.empty()) {
+                status("ssdp error: " + err);
+                return;
+            }
+            std::vector<screen::WardriveRow> rows;
+            std::set<std::string> seen;
+            for (const auto& h : hits) {
+                const std::string loc = h.location.empty() ? ("(" + h.from + ")") : h.location;
+                if (!seen.insert(loc).second) continue;
+                screen::WardriveRow row;
+                row.key = loc;
+                row.name = shorten(loc, 40);
+                row.mark = "UPNP";
+                row.details = {{"Location", loc.empty() ? "-" : loc},
+                               {"From", h.from.empty() ? "-" : h.from},
+                               {"Server", h.server.empty() ? "-" : h.server},
+                               {"ST", h.st.empty() ? "-" : h.st}};
+                rows.push_back(std::move(row));
+            }
+            set_rows(std::move(rows));
+            status(hits.empty() ? "no UPnP devices answered" : sfmt("%zu location(s)", seen.size()));
+        });
+    scr->set_show_channel(false);
+    scr->set_show_rssi(false);
+    return scr;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2299,9 +2715,10 @@ screen::WardriveScreen::WorkerFn ble_wall_worker(BleMode mode) {
                 else if (mode == BleMode::DroneId) badge = mtag.empty() ? cls.tag : "DRONE";
                 else badge = cls.tag;  // Scan — full auto-classification
 
+                const std::string clean_name = (d.name.empty() || d.name == "(unknown)") ? std::string() : d.name;
                 screen::WardriveRow row;
                 row.key = d.address;
-                row.name = (d.name.empty() || d.name == "(unknown)") ? d.address : d.name;
+                row.name = clean_name.empty() ? d.address : clean_name;
                 row.channel = "-";
                 row.rssi = std::to_string(d.rssi);
                 row.mark = badge;
@@ -2310,7 +2727,7 @@ screen::WardriveScreen::WorkerFn ble_wall_worker(BleMode mode) {
                     {"Type", cls.label},
                     {"Vendor", shown(cls.vendor)},
                     {"Confidence", std::to_string(cls.confidence) + "%"},
-                    {"Name", shown(d.name)},
+                    {"Name", clean_name.empty() ? std::string("(no name)") : clean_name},
                     {"Address", d.address},
                     {"RSSI", sfmt("%d dBm", d.rssi)},
                     {"Est. distance", est_distance_str(d.rssi)},
@@ -3457,18 +3874,61 @@ bool looks_binary(const std::string& data) {
     return false;
 }
 
+// In-memory file clipboard for the Files browser (paths only — not tools::clipboard).
+struct FileClip {
+    bool has{false};
+    bool cut{false};
+    std::string root;
+    std::string rel;
+};
+FileClip& file_clip() {
+    static FileClip c;
+    return c;
+}
+
+std::string base_name(const std::string& rel) {
+    if (rel.empty()) return {};
+    const auto slash = rel.find_last_of('/');
+    if (slash == std::string::npos) return rel;
+    return rel.substr(slash + 1);
+}
+
+bool path_is_under_path(const std::string& parent, const std::string& child) {
+    if (parent.empty() || child.empty()) return false;
+    if (child == parent) return true;
+    const std::string prefix = parent.back() == '/' ? parent : parent + "/";
+    return child.size() > prefix.size() && child.compare(0, prefix.size(), prefix) == 0;
+}
+
 Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::FilesBrowser;
 
-    if (st.name == "preview" || st.name == "file" || st.name == "confirmdel" || st.name == "dodel") {
+    if (st.name == "preview" || st.name == "file" || st.name == "confirmdel" || st.name == "dodel" ||
+        st.name == "edit" || st.name == "rename" || st.name == "dorename" || st.name == "props" ||
+        st.name == "paste") {
         std::string root, rel;
-        if (!split_root_rel(st.arg, root, rel) || rel.empty()) {
+        // dorename / paste carry "root:rel|extra"
+        std::string arg = st.arg;
+        std::string extra;
+        if (st.name == "dorename" || st.name == "paste") {
+            const auto bar = arg.find('|');
+            if (bar != std::string::npos) {
+                extra = arg.substr(bar + 1);
+                arg = arg.substr(0, bar);
+            }
+        }
+        if (!split_root_rel(arg, root, rel)) {
+            return make_info(vm, assets, "Files", "Bad path");
+        }
+        // paste into current directory may have empty rel (root itself)
+        if (rel.empty() && st.name != "paste") {
             return make_info(vm, assets, "Files", "Bad path");
         }
         std::string err;
         const std::string path = platform::resolve_under_root(root, rel, err);
         if (path.empty() || !platform::path_is_under_root(root, path)) {
-            return make_info(vm, assets, "Files", "Path rejected: " + (err.empty() ? std::string("escapes root") : err));
+            return make_info(vm, assets, "Files",
+                             "Path rejected: " + (err.empty() ? std::string("escapes root") : err));
         }
 
         if (st.name == "preview") {
@@ -3483,7 +3943,151 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
             return make_info(vm, assets, shorten(rel, 28), data);
         }
 
+        if (st.name == "edit") {
+            std::error_code ec;
+            if (!fs::is_regular_file(path, ec)) {
+                return make_info(vm, assets, "Edit", "Not a file");
+            }
+            const auto sz = fs::file_size(path, ec);
+            if (ec || sz == 0) return make_info(vm, assets, "Edit", "Empty or unreadable");
+            if (sz > screen::FileTextScreen::kMaxBytes) {
+                return make_info(vm, assets, "Edit", "File too large (max 32 KiB)");
+            }
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return make_info(vm, assets, "Edit", "Cannot open");
+            std::string data(static_cast<size_t>(sz), '\0');
+            in.read(data.data(), static_cast<std::streamsize>(data.size()));
+            data.resize(static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())));
+            if (data.empty() || looks_binary(data)) {
+                return make_info(vm, assets, "Edit", "Binary or empty");
+            }
+            return std::make_unique<screen::FileTextScreen>(vm, assets, root, rel, std::move(data));
+        }
+
+        if (st.name == "rename") {
+            const std::string cur = base_name(rel);
+            return make_prompt(vm, assets, "Rename", "new name (one line)", cur,
+                               [&vm, id, root, rel](const std::string& v) {
+                                   const std::string name = trim(v);
+                                   if (name.empty() || name.find('/') != std::string::npos || name == "." ||
+                                       name == "..") {
+                                       nav_info(vm, "Invalid name");
+                                       return;
+                                   }
+                                   nav(vm, id, "dorename", join_root_rel(root, rel) + "|" + name);
+                               });
+        }
+
+        if (st.name == "dorename") {
+            const std::string newname = trim(extra);
+            if (newname.empty() || newname.find('/') != std::string::npos) {
+                return make_info(vm, assets, "Rename", "Invalid name");
+            }
+            const std::string dest_rel = parent_rel(rel).empty() ? newname : (parent_rel(rel) + "/" + newname);
+            std::string derr;
+            const std::string dest = platform::resolve_under_root(root, dest_rel, derr);
+            if (dest.empty() || !platform::path_is_under_root(root, dest)) {
+                return make_info(vm, assets, "Rename",
+                                 "Path rejected: " + (derr.empty() ? std::string("escapes root") : derr));
+            }
+            std::error_code ec;
+            if (fs::exists(dest, ec)) return make_info(vm, assets, "Rename", "Already exists");
+            fs::rename(path, dest, ec);
+            if (ec) return make_info(vm, assets, "Rename", "Failed: " + ec.message());
+            return make_files_browser(vm, assets, Stage{"browse", join_root_rel(root, parent_rel(rel))});
+        }
+
+        if (st.name == "paste") {
+            auto& clip = file_clip();
+            if (!clip.has) return make_info(vm, assets, "Paste", "Clipboard empty");
+            std::string serr;
+            const std::string src = platform::resolve_under_root(clip.root, clip.rel, serr);
+            if (src.empty() || !platform::path_is_under_root(clip.root, src)) {
+                clip.has = false;
+                return make_info(vm, assets, "Paste", "Source rejected");
+            }
+            const std::string name = base_name(clip.rel);
+            if (name.empty()) return make_info(vm, assets, "Paste", "Bad source name");
+            const std::string dest_rel = rel.empty() ? name : (rel + "/" + name);
+            std::string derr;
+            const std::string dest = platform::resolve_under_root(root, dest_rel, derr);
+            if (dest.empty() || !platform::path_is_under_root(root, dest)) {
+                return make_info(vm, assets, "Paste",
+                                 "Dest rejected: " + (derr.empty() ? std::string("escapes root") : derr));
+            }
+            std::error_code ec;
+            if (fs::exists(dest, ec)) return make_info(vm, assets, "Paste", "Already exists");
+            if (path_is_under_path(src, dest)) {
+                return make_info(vm, assets, "Paste", "Cannot paste into itself");
+            }
+            if (clip.cut) {
+                fs::rename(src, dest, ec);
+                if (ec) {
+                    // Cross-device rename may fail; fall back to copy+remove.
+                    fs::copy(src, dest, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                    if (ec) return make_info(vm, assets, "Paste", "Move failed: " + ec.message());
+                    fs::remove_all(src, ec);
+                }
+                clip.has = false;
+            } else {
+                fs::copy(src, dest, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                if (ec) return make_info(vm, assets, "Paste", "Copy failed: " + ec.message());
+            }
+            return make_files_browser(vm, assets, Stage{"browse", join_root_rel(root, rel)});
+        }
+
+        if (st.name == "props") {
+            std::error_code ec;
+            const bool is_dir = fs::is_directory(path, ec);
+            const std::string name = base_name(rel);
+            if (!is_dir) {
+                uintmax_t sz = fs::file_size(path, ec);
+                screen::InfoScreen::Fields fields = {
+                    {"Name", name},
+                    {"Path", shorten(rel, 40)},
+                    {"Type", "File"},
+                    {"Size", fmt_bytes(ec ? 0 : sz)},
+                };
+                return make_info_card(vm, assets, "Properties", std::move(fields));
+            }
+            // Folder totals off the UI thread, capped so a deep tree does not freeze.
+            return make_info_card(vm, assets, "Properties",
+                                  [path, name, rel](Cancel& cancel, screen::InfoScreen::Fields& out,
+                                                    std::string& status, view::StatusPillKind& kind) {
+                                      size_t files = 0;
+                                      size_t folders = 0;
+                                      size_t seen = 0;
+                                      constexpr size_t kCap = 4096;
+                                      bool partial = false;
+                                      std::error_code ec;
+                                      for (auto it = fs::recursive_directory_iterator(
+                                               path, fs::directory_options::skip_permission_denied, ec);
+                                           it != fs::recursive_directory_iterator(); ++it) {
+                                          if (cancel) break;
+                                          if (ec) break;
+                                          ++seen;
+                                          if (seen > kCap) {
+                                              partial = true;
+                                              break;
+                                          }
+                                          std::error_code ec2;
+                                          if (it->is_directory(ec2)) ++folders;
+                                          else ++files;
+                                      }
+                                      out = {
+                                          {"Name", name},
+                                          {"Path", shorten(rel, 40)},
+                                          {"Type", "Folder"},
+                                          {"Files", std::to_string(files) + (partial ? "+" : "")},
+                                          {"Folders", std::to_string(folders) + (partial ? "+" : "")},
+                                      };
+                                      status = partial ? "partial" : "OK";
+                                      kind = view::StatusPillKind::Ok;
+                                  });
+        }
+
         if (st.name == "file") {
+            // Legacy file options page — keep for any stale navigation.
             std::vector<MenuEntry> e;
             e.push_back(stage_entry(vm, id, "Preview", "preview", join_root_rel(root, rel)));
             e.push_back(stage_entry(vm, id, "Delete...", "confirmdel", join_root_rel(root, rel)));
@@ -3503,7 +4107,7 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
             std::error_code ec;
             fs::remove_all(path, ec);
             if (ec) return make_info(vm, assets, "Delete", "Failed: " + ec.message());
-            return make_info(vm, assets, "Delete", "Deleted " + rel);
+            return make_files_browser(vm, assets, Stage{"browse", join_root_rel(root, parent_rel(rel))});
         }
     }
 
@@ -3513,7 +4117,8 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
         std::string err;
         const std::string dir = platform::resolve_under_root(root, rel, err);
         if (dir.empty() || !platform::path_is_under_root(root, dir)) {
-            return make_info(vm, assets, "Files", "Path rejected: " + (err.empty() ? std::string("escapes root") : err));
+            return make_info(vm, assets, "Files",
+                             "Path rejected: " + (err.empty() ? std::string("escapes root") : err));
         }
         std::error_code ec;
         if (!fs::is_directory(dir, ec)) return make_info(vm, assets, "Files", "Not a directory");
@@ -3543,22 +4148,79 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
             return lower(a.name) < lower(b.name);
         });
 
+        struct Meta {
+            bool item{false};  // false = header / nav row (no Tab menu)
+            bool is_dir{false};
+            std::string child_rel;
+            std::string label;
+        };
         std::vector<MenuEntry> e;
+        std::vector<Meta> meta;
         e.push_back({"Root: " + shorten(root, 40), [&vm]() { vm.go_back(); }});
+        meta.push_back({false, false, {}, {}});
         if (!rel.empty()) {
             e.push_back(stage_entry(vm, id, "../", "browse", join_root_rel(root, parent_rel(rel))));
+            meta.push_back({false, false, {}, {}});
         } else {
             e.push_back(stage_entry(vm, id, "Change root...", "roots"));
+            meta.push_back({false, false, {}, {}});
         }
         for (const auto& r : rows) {
             const std::string child = rel.empty() ? r.name : (rel + "/" + r.name);
             if (r.is_dir) {
                 e.push_back(stage_entry(vm, id, r.name + "/", "browse", join_root_rel(root, child)));
+                meta.push_back({true, true, child, r.name + "/"});
             } else {
-                e.push_back(stage_entry(vm, id, r.name + "  " + fmt_bytes(r.size), "file", join_root_rel(root, child)));
+                e.push_back(
+                    stage_entry(vm, id, r.name + "  " + fmt_bytes(r.size), "preview", join_root_rel(root, child)));
+                meta.push_back({true, false, child, r.name});
             }
         }
-        return make_options(vm, assets, "Browse", std::move(e));
+
+        auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, "Browse", std::move(e));
+        const bool can_paste = file_clip().has;
+        scr->set_tab_menu([&vm, id, root, rel, meta, can_paste](int i) -> std::vector<view::widgets::ContextAction> {
+            if (i < 0 || i >= static_cast<int>(meta.size()) || !meta[static_cast<size_t>(i)].item) {
+                return {};
+            }
+            const Meta& m = meta[static_cast<size_t>(i)];
+            const std::string joined = join_root_rel(root, m.child_rel);
+            std::vector<view::widgets::ContextAction> acts;
+            acts.push_back({"Open", view::ICON_CHECK, [&vm, id, joined, is_dir = m.is_dir]() {
+                                nav(vm, id, is_dir ? "browse" : "preview", joined);
+                            }});
+            acts.push_back({"Copy", view::ICON_INFO, [root, child = m.child_rel]() {
+                                auto& c = file_clip();
+                                c.has = true;
+                                c.cut = false;
+                                c.root = root;
+                                c.rel = child;
+                            }});
+            acts.push_back({"Cut", view::ICON_MINUS,
+                            [root, child = m.child_rel]() {
+                                auto& c = file_clip();
+                                c.has = true;
+                                c.cut = true;
+                                c.root = root;
+                                c.rel = child;
+                            },
+                            true});
+            acts.push_back({"Paste", view::ICON_PLUS,
+                            [&vm, id, root, rel]() { nav(vm, id, "paste", join_root_rel(root, rel)); }, false,
+                            can_paste});
+            acts.push_back({"Rename", view::ICON_PDA_NOTES,
+                            [&vm, id, joined]() { nav(vm, id, "rename", joined); }});
+            if (!m.is_dir) {
+                acts.push_back(
+                    {"Edit", view::ICON_PDA_NOTES, [&vm, id, joined]() { nav(vm, id, "edit", joined); }});
+            }
+            acts.push_back({"Delete", view::ICON_MINUS,
+                            [&vm, id, joined]() { nav(vm, id, "confirmdel", joined); }, true});
+            acts.push_back(
+                {"Properties", view::ICON_INFO, [&vm, id, joined]() { nav(vm, id, "props", joined); }});
+            return acts;
+        });
+        return scr;
     }
 
     // roots (default)
@@ -3826,23 +4488,29 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
         std::vector<tools::ir::Signal> signals;
         std::string err;
         if (!load(file, signals, err)) return make_info(vm, assets, "IR Use", err.empty() ? "Cannot load" : err);
+        // Holder so a button's send action can toast on the screen (set after build).
+        auto self = std::make_shared<screen::OptionsListScreen*>(nullptr);
         std::vector<MenuEntry> e;
         for (const auto& sig : signals) {
-            e.push_back({shorten(sig.name, 16) + "  " + ir_signal_desc(sig), [&vm, sig]() {
+            e.push_back({shorten(sig.name, 16) + "  " + ir_signal_desc(sig), [self, sig]() {
                              std::vector<uint32_t> pulses;
                              uint32_t hz = 38000;
                              std::string serr;
+                             std::string msg;
                              if (!tools::ir::encode_signal(sig, pulses, hz, serr)) {
-                                 nav_info(vm, "Encode failed: " + serr);
-                                 return;
+                                 msg = "Encode failed: " + serr;
+                             } else {
+                                 const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
+                                 msg = r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error);
                              }
-                             const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
-                             nav_info(vm, r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error));
+                             // Floating toast; stay in the remote's menu (no navigation).
+                             if (*self) (*self)->show_toast(msg);
                          }});
         }
         if (signals.empty()) e.push_back({"(empty remote) \xE2\x80\x94 Tab to edit", [&vm]() {}});
         auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, shorten(file, 22) + "  (Tab=edit)",
                                                               std::move(e));
+        *self = scr.get();
         const bool can_paste = ir_sig_clip().has;
         scr->set_tab_menu([&vm, id, file, can_paste](int i) -> std::vector<view::widgets::ContextAction> {
             const std::string fi = file + "|" + std::to_string(i);
@@ -3864,19 +4532,10 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
         return scr;
     }
 
-    // --- default: list remotes (.ir) + legacy remotes.txt buttons ---
+    // --- default: list the saved remotes (.ir only). Tab edits the selected one. ---
     std::string err;
-    std::vector<MenuEntry> e;
-    for (const auto& f : tools::ir::list_learned_remotes(err)) {
-        e.push_back(stage_entry(vm, id, shorten(f, 26), "open", f));
-    }
-    std::vector<tools::ir::Entry> legacy;
-    std::string lerr;
-    if (tools::ir::list_all_entries(legacy, lerr)) {
-        for (const auto& ent : legacy)
-            e.push_back({ir_entry_label(ent), [&vm, ent]() { ir_send_entry(vm, ent); }});
-    }
-    if (e.empty()) {
+    const auto files = tools::ir::list_learned_remotes(err);
+    if (files.empty()) {
         const auto tx = platform::read_sender_info();
         return make_info_card(vm, assets, "IR Use",
                               {{"learned", "none"},
@@ -3885,7 +4544,19 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
                               tx.present ? "empty" : "missing",
                               tx.present ? view::StatusPillKind::Idle : view::StatusPillKind::Missing);
     }
-    return make_options(vm, assets, "IR Use", std::move(e));
+    std::vector<MenuEntry> e;
+    for (const auto& f : files) e.push_back(stage_entry(vm, id, shorten(f, 26), "open", f));
+    auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, "IR Use  (Tab=edit)", std::move(e));
+    scr->set_tab_menu([&vm, id, files](int i) -> std::vector<view::widgets::ContextAction> {
+        if (i < 0 || i >= static_cast<int>(files.size())) return {};
+        const std::string f = files[static_cast<size_t>(i)];
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Open", view::ICON_CHECK, [&vm, id, f]() { nav(vm, id, "open", f); }});
+        acts.push_back({"Rename remote", view::ICON_PDA_NOTES, [&vm, id, f]() { nav(vm, id, "renremote", f); }});
+        acts.push_back({"Delete remote", view::ICON_MINUS, [&vm, id, f]() { nav(vm, id, "delremote", f); }, true});
+        return acts;
+    });
+    return scr;
 }
 
 // Capture a single signal (NEC or raw) into the learn state, then return so the
@@ -3970,18 +4641,22 @@ Screen make_ir_learn(VM& vm, AssetManager& assets, const Stage& st) {
             cap = S.capture;
         }
         if (!have) return make_ir_learn(vm, assets, Stage{});
+        auto self = std::make_shared<screen::OptionsListScreen*>(nullptr);
         std::vector<MenuEntry> e;
         e.push_back(stage_entry(vm, id, "Use this button \xE2\x86\x92 name", "namebtn"));
-        e.push_back({"Test (send it now)", [&vm, cap]() {
+        e.push_back({"Test (send it now)", [self, cap]() {
                          std::vector<uint32_t> pulses;
                          uint32_t hz = 38000;
                          std::string err;
+                         std::string msg;
                          if (tools::ir::encode_signal(cap, pulses, hz, err)) {
                              const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
-                             nav_info(vm, r.ok ? "Sent test" : ("Send failed: " + r.error));
+                             msg = r.ok ? "Sent test" : ("Send failed: " + r.error);
                          } else {
-                             nav_info(vm, "Cannot encode: " + err);
+                             msg = "Cannot encode: " + err;
                          }
+                         // Floating toast; stay on the confirm menu.
+                         if (*self) (*self)->show_toast(msg);
                      }});
         e.push_back({"Redo scan", [&vm, id]() {
                          auto& s = ir_learn_state();
@@ -3999,7 +4674,10 @@ Screen make_ir_learn(VM& vm, AssetManager& assets, const Stage& st) {
                          }
                          nav(vm, id, "");
                      }});
-        return make_options(vm, assets, "Captured: " + ir_signal_desc(cap), std::move(e));
+        auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, "Captured: " + ir_signal_desc(cap),
+                                                              std::move(e));
+        *self = scr.get();
+        return scr;
     }
 
     // Name the captured button.
@@ -4886,10 +5564,14 @@ Worker wifi_start_ap_worker(std::string ssid, std::string psk) {
         std::string err;
         if (platform::wifi_start_hotspot(ssid, psk, err)) {
             write_text_file(tools::config_file("wifi_ap_ssid.txt"), ssid + "\n");
+            status("hotspot up");
             log("hotspot up: " + ssid);
             log("password: " + psk);
         } else {
-            log("hotspot failed: " + err);
+            status("hotspot failed");
+            // Full nmcli text goes to the log (RunScreen splits/wraps); status stays short.
+            if (err.empty()) log("hotspot failed");
+            else log(err);
         }
     };
 }
@@ -5016,41 +5698,144 @@ Screen make_badusb_hunter(VM& vm, AssetManager& assets) {
                           });
 }
 
-std::string wifi_active_ssid() {
-    std::string out;
-    platform::run_shell("nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}'", out);
-    return trim(out);
+bool parse_bssid_bytes(const std::string& text, uint8_t out[6]) {
+    unsigned v[6] = {};
+    if (std::sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
+        return false;
+    for (int i = 0; i < 6; ++i) out[i] = static_cast<uint8_t>(v[i] & 0xff);
+    return true;
 }
 
 Screen make_wifi_ap_info(VM& vm, AssetManager& assets) {
-    return make_info_card(vm, assets, "AP info", [](Cancel&, screen::InfoScreen::Fields& fields,
-                                                    std::string& status, view::StatusPillKind& kind) {
-        std::string err;
-        const auto iface = platform::default_route_iface(err);
-        if (!err.empty() && iface.name.empty()) {
-            fields.push_back({"error", err});
-            status = "error";
-            kind = view::StatusPillKind::Error;
-            return;
-        }
-        const std::string ssid = wifi_active_ssid();
-        if (!ssid.empty()) fields.push_back({"SSID", ssid});
-        fields.push_back({"iface", iface.name.empty() ? "(none)" : iface.name});
-        fields.push_back({"kind", iface.kind});
-        fields.push_back({"state", iface.state});
-        fields.push_back({"ipv4", iface.ipv4.empty() ? "-" : iface.ipv4});
-        if (iface.prefix >= 0) fields.push_back({"prefix", std::to_string(iface.prefix)});
-        fields.push_back({"gateway", iface.gateway.empty() ? "-" : iface.gateway});
-        fields.push_back({"dns", iface.dns.empty() ? "-" : iface.dns});
-        fields.push_back({"hw", iface.hw_address.empty() ? "-" : iface.hw_address});
-        std::string list_err;
-        const auto all = platform::list_net_ifaces(list_err);
-        for (const auto& i : all) {
-            fields.push_back({i.name, (i.ipv4.empty() ? "-" : i.ipv4) + "  " + i.kind});
-        }
-        status = iface.state.empty() ? "ok" : iface.state;
-        kind = view::StatusPillKind::Ok;
-    });
+    return make_info_card(
+        vm, assets, "AP info",
+        [](Cancel& cancel, const screen::InfoScreen::PublishFn& publish) {
+            using Fields = screen::InfoScreen::Fields;
+            auto build_base = [](Fields& fields, std::string& status, view::StatusPillKind& kind,
+                                 platform::WifiLinkInfo& link) {
+                fields.clear();
+                std::string err;
+                const auto iface = platform::default_route_iface(err);
+                link = platform::wifi_active_link();
+
+                if (link.associated) {
+                    if (!link.ssid.empty()) fields.push_back({"SSID", link.ssid});
+                    if (!link.bssid.empty()) fields.push_back({"BSSID", link.bssid});
+                    if (link.channel > 0) fields.push_back({"channel", std::to_string(link.channel)});
+                    if (link.frequency_mhz > 0)
+                        fields.push_back({"freq", std::to_string(link.frequency_mhz) + " MHz"});
+                    if (link.signal >= 0) fields.push_back({"signal", std::to_string(link.signal) + "%"});
+                    if (!link.security.empty()) fields.push_back({"security", link.security});
+                    if (!link.bitrate.empty()) fields.push_back({"bitrate", link.bitrate});
+                    if (!link.mode.empty()) fields.push_back({"mode", link.mode});
+                    const std::string psk = platform::wifi_connection_psk(link.connection);
+                    if (!psk.empty()) fields.push_back({"password", psk});
+                } else {
+                    fields.push_back({"SSID", "(not associated)"});
+                }
+
+                fields.push_back({"iface", iface.name.empty() ? "(none)" : iface.name});
+                fields.push_back({"kind", iface.kind.empty() ? "-" : iface.kind});
+                fields.push_back({"state", iface.state.empty() ? "-" : iface.state});
+                fields.push_back({"ipv4", iface.ipv4.empty() ? "-" : iface.ipv4});
+                if (iface.prefix >= 0) fields.push_back({"prefix", std::to_string(iface.prefix)});
+                fields.push_back({"gateway", iface.gateway.empty() ? "-" : iface.gateway});
+                fields.push_back({"dns", iface.dns.empty() ? "-" : iface.dns});
+                if (!iface.hw_address.empty()) fields.push_back({"hw", iface.hw_address});
+
+                status = link.associated ? (link.ssid.empty() ? "associated" : link.ssid)
+                                         : (iface.state.empty() ? "ok" : iface.state);
+                kind = view::StatusPillKind::Ok;
+            };
+
+            Fields fields;
+            std::string status;
+            view::StatusPillKind kind = view::StatusPillKind::Ok;
+            platform::WifiLinkInfo link;
+            build_base(fields, status, kind, link);
+
+            const std::string mon = platform::load_monitor_iface();
+            const bool have_mon = !platform::monitor_iface_is_onboard(mon);
+            if (!have_mon) {
+                fields.push_back({"clients", "need USB monitor adapter"});
+                publish(fields, status, kind);
+                while (!cancel) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                return;
+            }
+
+            if (!link.associated || link.channel < 1 || link.channel > 11 || link.bssid.empty()) {
+                fields.push_back({"clients", "associate first (ch 1-11)"});
+                publish(fields, status, kind);
+                while (!cancel) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                return;
+            }
+
+            uint8_t bssid[6]{};
+            if (!parse_bssid_bytes(link.bssid, bssid)) {
+                fields.push_back({"clients", "bad BSSID"});
+                publish(fields, status, kind);
+                while (!cancel) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                return;
+            }
+
+            const Fields base = fields; // iface/AP rows without clients
+            platform::WifiMonitorSession session;
+            std::string mon_err;
+            if (!session.start(mon, mon_err)) {
+                fields = base;
+                fields.push_back({"clients", mon_err.empty() ? "monitor failed" : mon_err});
+                kind = view::StatusPillKind::Error;
+                publish(fields, status, kind);
+                while (!cancel) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                return;
+            }
+            session.set_channel(static_cast<uint8_t>(link.channel));
+
+            std::map<std::string, int> sta_rssi; // MAC → last rssi
+            auto publish_clients = [&]() {
+                Fields out = base;
+                out.push_back({"clients", sfmt("%zu on ch%d", sta_rssi.size(), link.channel)});
+                int n = 0;
+                for (const auto& kv : sta_rssi) {
+                    out.push_back(
+                        {sfmt("sta%d", n++), kv.first + "  " + std::to_string(kv.second) + "dBm"});
+                    if (n >= 12) break;
+                }
+                publish(out, status, kind);
+            };
+            publish_clients();
+
+            std::vector<uint8_t> frame;
+            uint32_t last_pub = 0;
+            while (!cancel) {
+                std::string ferr;
+                if (!session.read_frame(frame, 200, ferr)) {
+                    if (!ferr.empty() && ferr != "timeout") break;
+                    continue;
+                }
+                size_t hdr = 0;
+                int8_t rssi = -128;
+                uint8_t ch = 0;
+                if (!platform::wifi_parse_radiotap(frame.data(), frame.size(), hdr, rssi, ch)) continue;
+                if (hdr >= frame.size()) continue;
+                uint8_t sta[6]{};
+                if (!platform::wifi_sta_from_data_frame(frame.data() + hdr, frame.size() - hdr, bssid,
+                                                       sta))
+                    continue;
+                const std::string mac = platform::wifi_ap_mac_str(sta);
+                sta_rssi[mac] = rssi;
+                const uint32_t now = static_cast<uint32_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                        .count());
+                if (now - last_pub > 500) {
+                    last_pub = now;
+                    publish_clients();
+                }
+            }
+            session.stop();
+            publish_clients();
+        });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -5669,7 +6454,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::WifiRadio: return std::make_unique<screen::RadioScreen>(vm, assets);
     // --- Net -----------------------------------------------------------------------------
     case ToolId::NetToolkit: return make_net_toolkit(vm, assets, st);
-    case ToolId::ScanHosts: return make_run(vm, assets, "Scan Hosts", scan_hosts_worker(param));
+    case ToolId::ScanHosts: return make_scan_hosts(vm, assets, param);
     case ToolId::NetAnalyzer:
         // "ask_caps" (sent by the STAT tab's K key) runs the net-caps password
         // prompt first; the tool otherwise opens degraded and elevates on demand.
@@ -5681,7 +6466,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::Telnet: return make_tcp_tool(vm, assets, id, st);
     case ToolId::Socks4: return make_run(vm, assets, "SOCKS4 Proxy", socks4_worker(param));
     case ToolId::LanWatch: return make_run(vm, assets, "LAN Watch", lan_watch_worker());
-    case ToolId::PineapHunter: return make_run(vm, assets, "PineAP Hunter", pineap_worker());
+    case ToolId::PineapHunter: return make_pineap_hunter(vm, assets);
     case ToolId::OpenNetworks: return make_open_networks(vm, assets, st);
     case ToolId::ApDetail: return make_ap_detail(vm, assets, st);
     case ToolId::FileShare:
@@ -5693,8 +6478,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::UsbMassStorage: return std::make_unique<screen::MassStorageScreen>(vm, assets);
     case ToolId::WireGuard: return make_wireguard(vm, assets, st);
     case ToolId::Printer: return make_printer(vm, assets, st);
-    case ToolId::UpnpList: return make_run(vm, assets, "UPnP list", upnp_worker());
-    case ToolId::HoneyPot: return make_run(vm, assets, "HoneyPot", honeypot_worker());
+    case ToolId::UpnpList: return make_upnp_list(vm, assets);
+    case ToolId::HoneyPot: return make_honeypot(vm, assets, st);
     case ToolId::SshHint: return make_info(vm, assets, "SSH", "Use the launcher SSH client");
     case ToolId::LootConsole: return make_loot_console(vm, assets, st);
     case ToolId::CheckHandshakes: return make_check_handshakes(vm, assets, st);
@@ -5711,10 +6496,12 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         return make_ble_wall(vm, assets, BleMode::Scan, "BLE Scan", "ble-scan");
     case ToolId::BleHunter:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "BLE Hunter", ble_worker(BleMode::Hunter, param));
+        // Unified device list (same table as Scan / Wall / Recon): names or MAC,
+        // type badge, OUI vendor in the detail, sorted by signal (closest first).
+        return make_ble_wall(vm, assets, BleMode::Hunter, "BLE Hunter", "ble-hunter");
     case ToolId::BleSniffer:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "BLE Sniffer", ble_worker(BleMode::Sniffer, ""));
+        return make_ble_wall(vm, assets, BleMode::Sniffer, "BLE Sniffer", "ble-sniffer");
     case ToolId::WallOfFlipper:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
         return make_ble_wall(vm, assets, BleMode::Flipper, "Wall Of Flipper", "ble-flipper");
@@ -5771,7 +6558,11 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::WifiConnect: return make_wifi_connect(vm, assets, st);
     case ToolId::WifiDisconnect: return make_wifi_disconnect(vm, assets, st);
     case ToolId::WifiAp: return make_wifi_ap(vm, assets, st);
-    case ToolId::WifiApInfo: return make_wifi_ap_info(vm, assets);
+    case ToolId::WifiApInfo:
+        // Client scan needs the wifimon helper when a USB monitor adapter is selected.
+        if (monitor_adapter_selected() && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, param);
+        return make_wifi_ap_info(vm, assets);
     case ToolId::WifiJamDetect:
         return make_jam_detect(vm, assets);
     case ToolId::WifiDeauthIds:

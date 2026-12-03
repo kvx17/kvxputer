@@ -2,9 +2,13 @@
 
 #include "kvx_screen.h"
 #include "mass_storage.h"
+#include "mountable_catalog.h"
 
+#include <atomic>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace screen {
@@ -28,7 +32,7 @@ protected:
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
 private:
-    enum class Phase { Menu, Prereq, Active, Edit, Browse, CopyTarget };
+    enum class Phase { Menu, Prereq, Active, Edit, Browse, CopyTarget, Catalog, ConfirmDl, Downloading };
 
     struct Row {
         std::string text;
@@ -83,6 +87,16 @@ private:
     void refresh_edit();
     void begin_create_image();
 
+    // Mountable ISO catalog (s0liton) — list / confirm / curl download.
+    void begin_download_iso();
+    void build_catalog();
+    void build_confirm_dl();
+    void build_downloading();
+    void catalog_pick(size_t index);
+    void confirm_download();
+    void cancel_download();
+    void finish_download(bool ok, const std::string& err);
+
     Phase phase_{Phase::Menu};
     lv_obj_t* body_{nullptr};
     lv_obj_t* status_lbl_{nullptr};
@@ -129,6 +143,19 @@ private:
     // Backspace-to-delete: arm on first press, delete after two confirmations.
     std::string delete_path_;
     int delete_confirm_{0};
+
+    // Download ISO
+    std::vector<platform::massstorage::CatalogImage> catalog_;
+    std::string catalog_note_;
+    int catalog_sel_{0};
+    platform::massstorage::CatalogImage pending_dl_;
+    std::atomic<bool> dl_cancel_{false};
+    std::thread dl_thread_;
+    std::mutex dl_mu_;
+    std::string dl_progress_;
+    bool dl_done_{false};
+    bool dl_ok_{false};
+    std::string dl_error_;
 };
 
 } // namespace screen

@@ -914,34 +914,61 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
         }
         const std::string path = (fs::path(dir) / st.arg).string();
         if (is_wigle_csv(path)) {
-            std::ifstream in(path);
-            std::string line;
-            std::map<std::string, std::vector<std::string>> unique;
-            bool skip = true;
-            while (std::getline(in, line)) {
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                if (skip) {
-                    if (line.find("WigleWifi") != std::string::npos) continue;
-                    if (line.find("MAC,SSID") != std::string::npos) {
-                        skip = false;
-                        continue;
+            const std::string title = st.arg;
+            auto scr = std::make_unique<screen::WardriveScreen>(
+                vm, assets, title, "SSID",
+                [path](Cancel&, const screen::WardriveScreen::RowsFn& set_rows,
+                       const screen::WardriveScreen::StatusFn& status) {
+                    std::ifstream in(path);
+                    std::string line;
+                    std::map<std::string, std::vector<std::string>> unique;
+                    bool skip = true;
+                    while (std::getline(in, line)) {
+                        if (!line.empty() && line.back() == '\r') line.pop_back();
+                        if (skip) {
+                            if (line.find("WigleWifi") != std::string::npos) continue;
+                            if (line.find("MAC,SSID") != std::string::npos) {
+                                skip = false;
+                                continue;
+                            }
+                        }
+                        auto cols = split_csv_line(line);
+                        if (cols.size() < 7) continue;
+                        if (cols.size() > 13 && cols[13] == "FLAG") continue;
+                        if (!unique.count(cols[0])) unique[cols[0]] = std::move(cols);
                     }
-                }
-                auto cols = split_csv_line(line);
-                if (cols.size() < 7) continue;
-                if (cols.size() > 13 && cols[13] == "FLAG") continue;
-                if (!unique.count(cols[0])) unique[cols[0]] = cols;
-            }
-            std::vector<MenuEntry> e;
-            for (const auto& kv : unique) {
-                const auto& c = kv.second;
-                const std::string label = (c.size() > 1 ? c[1] : kv.first) + "  " + kv.first;
-                const std::string file = st.arg;
-                const std::string key = kv.first;
-                e.push_back({label, [&vm, file, key]() { nav(vm, ToolId::GpsCaptures, "detail", file + "|" + key); }});
-            }
-            if (e.empty()) e.push_back({"(no networks)", [&vm]() { vm.go_back(); }});
-            return make_options(vm, assets, st.arg, std::move(e));
+                    std::vector<screen::WardriveRow> rows;
+                    rows.reserve(unique.size());
+                    for (const auto& kv : unique) {
+                        const auto& c = kv.second;
+                        auto col = [&](size_t i) -> std::string {
+                            return c.size() > i ? c[i] : std::string();
+                        };
+                        screen::WardriveRow row;
+                        row.key = kv.first;
+                        row.name = col(1).empty() ? kv.first : col(1);
+                        row.channel = col(4);
+                        row.rssi = col(6);
+                        row.mark = col(13);
+                        row.radio = "wifi";
+                        row.details = {
+                            {"SSID", row.name},
+                            {"BSSID", col(0)},
+                            {"Auth", col(2)},
+                            {"FirstSeen", col(3)},
+                            {"Channel", col(4)},
+                            {"RSSI", col(6)},
+                            {"Lat", col(7)},
+                            {"Lon", col(8)},
+                            {"Type", col(13)},
+                        };
+                        rows.push_back(std::move(row));
+                    }
+                    const size_t n = rows.size();
+                    set_rows(std::move(rows));
+                    status(n == 0 ? "(no networks)" : (std::to_string(n) + " networks"));
+                });
+            return scr;
         }
         std::ifstream in(path);
         std::vector<std::string> lines;

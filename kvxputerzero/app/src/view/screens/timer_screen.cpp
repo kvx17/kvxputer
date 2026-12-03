@@ -33,7 +33,7 @@ void TimerScreen::build() {
 
     auto* hint = lv_label_create(content());
     auto* hint_font = assets().load_standard_font(11);
-    lv_label_set_text(hint, "Enter start/stop   +/- 10s");
+    lv_label_set_text(hint, "Enter start/stop   +/- 10s   C chrono");
     lv_obj_set_style_text_font(hint, hint_font ? hint_font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tokens().ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -4);
@@ -100,6 +100,10 @@ bool TimerScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_LEFT || key == '-') {
         adjust(-10);
+        return true;
+    }
+    if (key == 'c' || key == 'C') {
+        view_model().open_chronometer(model::AppPage::Timer);
         return true;
     }
     return KvxScreen::handle_key(key);

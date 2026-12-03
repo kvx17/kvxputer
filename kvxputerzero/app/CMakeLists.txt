@@ -467,6 +467,30 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
 )
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/linux_input\\.cpp$")
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/screenshot_service\\.cpp$")
+
+# Embed the Mountable ISO catalog (s0liton/Mountable) as a C++ string for offline use.
+set(_MOUNTABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/mountable_catalog.json")
+set(_MOUNTABLE_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(_MOUNTABLE_GEN_CPP "${_MOUNTABLE_GEN_DIR}/mountable_catalog_data.cpp")
+file(MAKE_DIRECTORY "${_MOUNTABLE_GEN_DIR}")
+if(EXISTS "${_MOUNTABLE_JSON}")
+    file(READ "${_MOUNTABLE_JSON}" _MOUNTABLE_BODY)
+    # `extern` is required: namespace-scope const has internal linkage in C++ otherwise.
+    file(WRITE "${_MOUNTABLE_GEN_CPP}"
+"namespace platform::massstorage {
+extern const char kMountableCatalogJson[] = R\"KVXCATALOG(${_MOUNTABLE_BODY})KVXCATALOG\";
+extern const unsigned kMountableCatalogJsonLen = sizeof(kMountableCatalogJson) - 1;
+}
+")
+else()
+    file(WRITE "${_MOUNTABLE_GEN_CPP}"
+"namespace platform::massstorage {
+extern const char kMountableCatalogJson[] = \"{}\";
+extern const unsigned kMountableCatalogJsonLen = 2;
+}
+")
+endif()
+list(APPEND PLATFORM_SOURCES "${_MOUNTABLE_GEN_CPP}")
 # The libcamera backend is built as a separate dlopen'd plugin, never into the
 # main binary (see the kvxputerzero-camera target below), so the executable has
 # no NEEDED libcamera entry and always starts.
@@ -948,6 +972,11 @@ target_include_directories(${PROJECT_NAME}-netdiag PRIVATE "${CMAKE_CURRENT_SOUR
 # Privileged BLE advert helper (raw AD payload for Wall of Flipper / AirTag).
 add_executable(${PROJECT_NAME}-blescan
     src/helpers/blescan_main.cpp
+)
+
+# Privileged honeypot helper (low ports; file capability cap_net_bind_service).
+add_executable(${PROJECT_NAME}-honeypot
+    src/helpers/honeypot_main.cpp
 )
 target_include_directories(${PROJECT_NAME}-blescan PRIVATE "${BLUEZ_INCLUDE_DIR}")
 target_link_libraries(${PROJECT_NAME}-blescan PRIVATE ${BLUEZ_LIBRARY})

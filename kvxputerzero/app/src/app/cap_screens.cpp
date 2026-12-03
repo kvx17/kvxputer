@@ -29,6 +29,7 @@
 #include "uart_session.h"
 #include "user_paths.h"
 #include "w1_ibutton.h"
+#include "wardrive_screen.h"
 
 #include <atomic>
 #include <cctype>
@@ -111,23 +112,6 @@ Screen make_info_card(VM& vm, AssetManager& assets, const std::string& title,
 Screen make_run(VM& vm, AssetManager& assets, const std::string& title, Worker worker,
                 screen::RunScreen::DoneFn on_done = {}) {
     return std::make_unique<screen::RunScreen>(vm, assets, title, std::move(worker), std::move(on_done));
-}
-
-std::string mesh_node_line(const platform::MeshNode& n) {
-    char id[16];
-    std::snprintf(id, sizeof(id), "!%08x", static_cast<unsigned>(n.num));
-    std::ostringstream oss;
-    oss << id;
-    if (!n.short_name.empty()) oss << "  " << n.short_name;
-    if (!n.long_name.empty()) oss << "  " << n.long_name;
-    if (n.last_heard != 0) oss << "  heard " << n.last_heard;
-    if (n.has_snr) {
-        char snr[16];
-        std::snprintf(snr, sizeof(snr), "  snr %.1f", static_cast<double>(n.snr));
-        oss << snr;
-    }
-    if (n.has_rssi) oss << "  rssi " << n.rssi;
-    return oss.str();
 }
 
 std::string mesh_chat_line(const platform::MeshChatLine& m) {
@@ -496,34 +480,62 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                                [&vm](const std::string& v) { nav(vm, ToolId::LoraMeshHint, "portset", trim(v)); });
         }
         if (st.name == "nodes") {
-            return make_run(vm, assets, "Mesh Nodes", [](Cancel& cancel, const Log& log, const Status& status) {
-                const auto info = platform::probe_meshtastic_serial(&cancel);
-                if (!info.present) {
-                    log(info.error.empty() ? "No mesh serial API" : info.error);
-                    return;
-                }
-                platform::MeshtasticSerial mesh;
-                std::string err;
-                if (!mesh.open(info, err)) {
-                    log(err);
-                    return;
-                }
-                status(info.path);
-                if (info.mode == platform::MeshSerialMode::Text) {
-                    log("TEXTMSG has no node table");
+            auto scr = std::make_unique<screen::WardriveScreen>(
+                vm, assets, "Mesh Nodes", "Node",
+                [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                   const screen::WardriveScreen::StatusFn& status) {
+                    const auto info = platform::probe_meshtastic_serial(&cancel);
+                    if (!info.present) {
+                        status(info.error.empty() ? "No mesh serial API" : info.error);
+                        return;
+                    }
+                    platform::MeshtasticSerial mesh;
+                    std::string err;
+                    if (!mesh.open(info, err)) {
+                        status(err);
+                        return;
+                    }
+                    status(info.path);
+                    if (info.mode == platform::MeshSerialMode::Text) {
+                        status("TEXTMSG has no node table");
+                        mesh.close();
+                        return;
+                    }
+                    std::vector<platform::MeshNode> nodes;
+                    if (!mesh.list_nodes(nodes, err, &cancel)) {
+                        status(err.empty() ? "node list failed" : err);
+                        mesh.close();
+                        return;
+                    }
+                    std::vector<screen::WardriveRow> rows;
+                    rows.reserve(nodes.size());
+                    for (const auto& n : nodes) {
+                        char id[16];
+                        std::snprintf(id, sizeof(id), "!%08x", static_cast<unsigned>(n.num));
+                        screen::WardriveRow row;
+                        row.key = id;
+                        row.name = n.short_name.empty() ? id : n.short_name;
+                        if (n.has_rssi) row.rssi = std::to_string(n.rssi);
+                        row.mark = "MESH";
+                        row.details.push_back({"ID", id});
+                        if (!n.long_name.empty()) row.details.push_back({"Long name", n.long_name});
+                        if (n.has_snr) {
+                            char snr[16];
+                            std::snprintf(snr, sizeof(snr), "%.1f", static_cast<double>(n.snr));
+                            row.details.push_back({"SNR", snr});
+                        }
+                        if (n.last_heard != 0) {
+                            row.details.push_back({"Last heard", std::to_string(n.last_heard)});
+                        }
+                        rows.push_back(std::move(row));
+                    }
+                    set_rows(std::move(rows));
+                    status(nodes.empty() ? "(no nodes yet)"
+                                         : (std::to_string(nodes.size()) + " nodes"));
                     mesh.close();
-                    return;
-                }
-                std::vector<platform::MeshNode> nodes;
-                if (!mesh.list_nodes(nodes, err, &cancel)) {
-                    log(err.empty() ? "node list failed" : err);
-                    mesh.close();
-                    return;
-                }
-                if (nodes.empty()) log("(no nodes yet)");
-                for (const auto& n : nodes) log(mesh_node_line(n));
-                mesh.close();
-            });
+                });
+            scr->set_show_channel(false);
+            return scr;
         }
         if (st.name == "chat") {
             std::vector<MenuEntry> e;
@@ -831,46 +843,78 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
     if (id == ToolId::CapProbe) return make_cap_probe(vm, assets);
     if (id == ToolId::CompanionBins) return make_companion_bins(vm, assets);
     if (id == ToolId::PahubScan) {
-        return make_run(vm, assets, "PaHub Scan", [](Cancel&, const Log& log, const Status& status) {
-            status("scanning");
-            std::vector<platform::PahubChannelHit> hits;
-            std::string err;
-            if (!platform::pahub_scan(1, 0x70, hits, err)) {
-                log(err);
-                return;
-            }
-            for (const auto& h : hits) {
-                if (h.addresses.empty()) {
-                    log("ch" + std::to_string(h.channel) + ": (empty)");
-                    continue;
+        auto scr = std::make_unique<screen::WardriveScreen>(
+            vm, assets, "PaHub Scan", "Channel",
+            [](Cancel&, const screen::WardriveScreen::RowsFn& set_rows,
+               const screen::WardriveScreen::StatusFn& status) {
+                status("scanning");
+                std::vector<platform::PahubChannelHit> hits;
+                std::string err;
+                if (!platform::pahub_scan(1, 0x70, hits, err)) {
+                    status(err);
+                    return;
                 }
-                std::string line = "ch" + std::to_string(h.channel) + ":";
-                for (uint8_t a : h.addresses) {
-                    char b[8];
-                    std::snprintf(b, sizeof(b), " 0x%02X", a);
-                    line += b;
+                std::vector<screen::WardriveRow> rows;
+                rows.reserve(hits.size());
+                for (const auto& h : hits) {
+                    const std::string ch = "ch" + std::to_string(h.channel);
+                    screen::WardriveRow row;
+                    row.key = ch;
+                    row.name = ch;
+                    row.channel = ch;
+                    if (h.addresses.empty()) {
+                        row.mark = "empty";
+                    } else {
+                        row.mark = std::to_string(h.addresses.size());
+                        std::string addrs;
+                        for (uint8_t a : h.addresses) {
+                            char b[8];
+                            std::snprintf(b, sizeof(b), "0x%02X", a);
+                            if (!addrs.empty()) addrs += " ";
+                            addrs += b;
+                        }
+                        row.details.push_back({"Addresses", addrs});
+                    }
+                    rows.push_back(std::move(row));
                 }
-                log(line);
-            }
-        });
+                set_rows(std::move(rows));
+                status(std::to_string(hits.size()) + " channels");
+            });
+        scr->set_show_rssi(false);
+        return scr;
     }
     if (id == ToolId::IButtonRead) {
-        return make_run(vm, assets, "iButton", [](Cancel&, const Log& log, const Status&) {
-            std::string err;
-            const auto devs = platform::list_w1_devices(err);
-            if (devs.empty()) {
-                log(err.empty() ? "no 1-Wire devices" : err);
-                return;
-            }
-            for (const auto& d : devs) {
-                std::string id;
-                if (platform::read_w1_id_file(d.path, id, err)) {
-                    log(d.id + " -> " + id);
-                    const std::string path = tools::data_dir("ibutton") + "/" + d.id + ".txt";
-                    platform::save_ibutton(path, id, err);
+        auto scr = std::make_unique<screen::WardriveScreen>(
+            vm, assets, "iButton", "ROM",
+            [](Cancel&, const screen::WardriveScreen::RowsFn& set_rows,
+               const screen::WardriveScreen::StatusFn& status) {
+                std::string err;
+                const auto devs = platform::list_w1_devices(err);
+                if (devs.empty()) {
+                    status(err.empty() ? "no 1-Wire devices" : err);
+                    return;
                 }
-            }
-        });
+                std::vector<screen::WardriveRow> rows;
+                for (const auto& d : devs) {
+                    std::string rom;
+                    if (!platform::read_w1_id_file(d.path, rom, err)) continue;
+                    const std::string path = tools::data_dir("ibutton") + "/" + d.id + ".txt";
+                    platform::save_ibutton(path, rom, err);
+                    screen::WardriveRow row;
+                    row.key = d.id;
+                    row.name = rom.empty() ? d.id : rom;
+                    row.mark = "1WIRE";
+                    row.details.push_back({"Sysfs", d.id});
+                    row.details.push_back({"Saved", path});
+                    rows.push_back(std::move(row));
+                }
+                set_rows(std::move(rows));
+                status(rows.empty() ? (err.empty() ? "no 1-Wire devices" : err)
+                                    : (std::to_string(rows.size()) + " devices"));
+            });
+        scr->set_show_channel(false);
+        scr->set_show_rssi(false);
+        return scr;
     }
     if (id == ToolId::Pn532KillerUart) {
         return make_run(vm, assets, "PN532Killer", [](Cancel& cancel, const Log& log, const Status& status) {

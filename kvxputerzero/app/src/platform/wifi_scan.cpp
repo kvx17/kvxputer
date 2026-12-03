@@ -229,10 +229,190 @@ bool wifi_start_hotspot(const std::string& ssid, const std::string& psk, std::st
         error = "password min 8 chars";
         return false;
     }
-    // Creates/activates a connection named "Hotspot" by default.
-    const std::string cmd = "nmcli device wifi hotspot ssid " + shell_quote(ssid) + " password " +
-                            shell_quote(psk) + " 2>&1";
-    return nmcli_ok(cmd, error);
+
+    // Radio must be on before hotspot create.
+    std::string radio = run_capture("nmcli -t radio wifi 2>/dev/null");
+    while (!radio.empty() && (radio.back() == '\n' || radio.back() == '\r')) radio.pop_back();
+    if (radio == "disabled" || radio == "off") {
+        std::string radio_err;
+        if (!nmcli_ok("nmcli radio wifi on 2>&1", radio_err)) {
+            error = radio_err.empty() ? "wifi radio off" : radio_err;
+            return false;
+        }
+    }
+
+    // Prefer an explicit wifi ifname so nmcli does not pick a busy device.
+    const std::string status = run_capture("nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null");
+    std::string wifi_dev;
+    std::string wifi_state;
+    {
+        std::istringstream iss(status);
+        std::string line;
+        while (std::getline(iss, line)) {
+            std::string device, type, state;
+            std::string cur;
+            int field = 0;
+            for (size_t i = 0; i < line.size(); ++i) {
+                if (line[i] == ':') {
+                    if (field == 0) device = cur;
+                    else if (field == 1) type = cur;
+                    else if (field == 2) state = cur;
+                    cur.clear();
+                    ++field;
+                } else {
+                    cur.push_back(line[i]);
+                }
+            }
+            if (field == 2) state = cur;
+            if (type != "wifi") continue;
+            wifi_dev = device;
+            wifi_state = state;
+            if (state.find("connected") != std::string::npos) break;
+        }
+    }
+    if (wifi_dev.empty()) {
+        error = "no Wi-Fi device";
+        return false;
+    }
+
+    // Soft-AP needs the radio; an active STA on the same iface blocks hotspot.
+    if (wifi_state.find("connected") != std::string::npos) {
+        std::string disc_err;
+        (void)nmcli_ok("nmcli device disconnect " + shell_quote(wifi_dev) + " 2>&1", disc_err);
+    }
+
+    // Delete any leftover Hotspot profile — a stale shared subnet often causes
+    // "IP configuration could not be reserved".
+    {
+        std::string ignore;
+        (void)nmcli_ok("nmcli -w 8 connection down Hotspot 2>&1", ignore);
+        ignore.clear();
+        (void)nmcli_ok("nmcli connection delete Hotspot 2>&1", ignore);
+    }
+
+    // Build AP connection with an explicit shared subnet. NM's one-shot
+    // `device wifi hotspot` often fails IP reservation when 10.42.0.0/24 is
+    // already claimed; try that subnet first, then 10.43.0.0/24.
+    const char* subnets[] = {"10.42.0.1/24", "10.43.0.1/24"};
+    std::string last_err;
+    for (const char* addr : subnets) {
+        std::string ignore;
+        (void)nmcli_ok("nmcli connection delete Hotspot 2>&1", ignore);
+
+        const std::string add =
+            "nmcli connection add type wifi ifname " + shell_quote(wifi_dev) +
+            " con-name Hotspot autoconnect no ssid " + shell_quote(ssid) + " 2>&1";
+        if (!nmcli_ok(add, last_err)) continue;
+
+        const std::string mod =
+            "nmcli connection modify Hotspot "
+            "802-11-wireless.mode ap 802-11-wireless.band bg "
+            "wifi-sec.key-mgmt wpa-psk wifi-sec.psk " +
+            shell_quote(psk) + " ipv4.method shared ipv4.addresses " + addr +
+            " ipv6.method ignore 2>&1";
+        if (!nmcli_ok(mod, last_err)) {
+            (void)nmcli_ok("nmcli connection delete Hotspot 2>&1", ignore);
+            continue;
+        }
+
+        std::string up_err;
+        if (nmcli_ok("nmcli -w 20 connection up Hotspot 2>&1", up_err)) {
+            error.clear();
+            return true;
+        }
+        last_err = up_err.empty() ? last_err : up_err;
+        (void)nmcli_ok("nmcli connection delete Hotspot 2>&1", ignore);
+    }
+
+    // Last resort: NM's built-in hotspot helper (creates its own profile).
+    {
+        std::string ignore;
+        (void)nmcli_ok("nmcli connection delete Hotspot 2>&1", ignore);
+    }
+    const std::string cmd = "nmcli device wifi hotspot ifname " + shell_quote(wifi_dev) + " ssid " +
+                            shell_quote(ssid) + " password " + shell_quote(psk) + " 2>&1";
+    if (nmcli_ok(cmd, error)) return true;
+    if (error.empty()) error = last_err.empty() ? "hotspot failed" : last_err;
+    return false;
+}
+
+WifiLinkInfo wifi_active_link() {
+    WifiLinkInfo info;
+    // ACTIVE:SSID:BSSID:CHAN:FREQ:SIGNAL:SECURITY:RATE:MODE:DEVICE
+    const std::string text = run_capture(
+        "nmcli -t -f ACTIVE,SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY,RATE,MODE,DEVICE device wifi list "
+        "2>/dev/null");
+    std::istringstream iss(text);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (line.rfind("yes:", 0) != 0) continue;
+        std::vector<std::string> parts;
+        std::string cur;
+        for (size_t i = 0; i < line.size(); ++i) {
+            if (line[i] == '\\' && i + 1 < line.size() && line[i + 1] == ':') {
+                cur.push_back(':');
+                ++i;
+            } else if (line[i] == ':') {
+                parts.push_back(cur);
+                cur.clear();
+            } else {
+                cur.push_back(line[i]);
+            }
+        }
+        parts.push_back(cur);
+        // ACTIVE SSID BSSID CHAN FREQ SIGNAL SECURITY RATE MODE DEVICE → 10 fields
+        if (parts.size() < 10) continue;
+        info.associated = true;
+        info.ssid = parts[1];
+        info.bssid = parts[2];
+        try {
+            info.channel = std::stoi(parts[3]);
+        } catch (...) {
+            info.channel = -1;
+        }
+        try {
+            info.frequency_mhz = std::stoi(parts[4]);
+        } catch (...) {
+            info.frequency_mhz = -1;
+        }
+        try {
+            info.signal = std::stoi(parts[5]);
+        } catch (...) {
+            info.signal = -1;
+        }
+        info.security = parts[6];
+        info.bitrate = parts[7];
+        info.mode = parts[8];
+        info.device = parts[9];
+        break;
+    }
+    if (!info.device.empty()) {
+        const std::string show =
+            run_capture(("nmcli -t -f GENERAL.CONNECTION device show " + shell_quote(info.device) +
+                         " 2>/dev/null")
+                            .c_str());
+        // GENERAL.CONNECTION:Name
+        const auto colon = show.find(':');
+        if (colon != std::string::npos) {
+            info.connection = show.substr(colon + 1);
+            while (!info.connection.empty() &&
+                   (info.connection.back() == '\n' || info.connection.back() == '\r'))
+                info.connection.pop_back();
+        }
+    }
+    return info;
+}
+
+std::string wifi_connection_psk(const std::string& connection_name) {
+    if (connection_name.empty()) return {};
+    const std::string text = run_capture(
+        ("nmcli --show-secrets -g 802-11-wireless-security.psk connection show " +
+         shell_quote(connection_name) + " 2>/dev/null")
+            .c_str());
+    std::string psk = text;
+    while (!psk.empty() && (psk.back() == '\n' || psk.back() == '\r')) psk.pop_back();
+    if (psk.empty() || psk == "--") return {};
+    return psk;
 }
 
 bool wifi_stop_hotspot(std::string& error) {

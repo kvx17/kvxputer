@@ -53,6 +53,9 @@ install(TARGETS ${PROJECT_NAME}-msgadget
 install(TARGETS ${PROJECT_NAME}-netdiag
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
+install(TARGETS ${PROJECT_NAME}-honeypot
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+)
 
 # The dlopen'd libcamera plugins (one per libcamera major.minor that was available
 # at build time). Installed beside the helpers, matching the loader's search path in

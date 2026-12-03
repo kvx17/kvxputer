@@ -175,13 +175,34 @@ void ClockFaceScreen::draw_digital() {
     lv_obj_align(pct_l, LV_ALIGN_BOTTOM_MID, 0, -6);
 }
 
+void ClockFaceScreen::ensure_weather_cache() {
+    if (weather_loaded_) return;
+    weather_loaded_ = true;
+    const auto cfg = platform::wx_load_config();
+    weather_celsius_ = cfg.celsius;
+    weather_city_.clear();
+    weather_ = {};
+    if (cfg.cities.empty()) return;
+    int idx = cfg.active;
+    if (idx < 0 || idx >= static_cast<int>(cfg.cities.size())) idx = 0;
+    const auto& city = cfg.cities[static_cast<size_t>(idx)];
+    weather_city_ = city.name;
+    const std::string raw = platform::wx_load_cache(city.lat, city.lon);
+    if (raw.empty()) return;
+    std::string err;
+    weather_ = platform::wx_parse(raw, err);
+}
+
 void ClockFaceScreen::draw_charge_style() {
     lv_obj_clean(body_);
+    ensure_weather_cache();
     const auto tok = tokens();
     const auto color = face_color();
-    auto* font28 = assets().load_standard_font(28);
+    auto* font20 = assets().load_standard_font(20);
+    auto* font14 = assets().load_standard_font(14);
     auto* font12 = assets().load_standard_font(12);
     auto* font10 = assets().load_standard_font(10);
+    auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 12);
     const bool clock24 = view_model().model().clock24hr();
     const auto now = tools::pda::local_now();
 
@@ -192,64 +213,100 @@ void ClockFaceScreen::draw_charge_style() {
         if (bat > 100) bat = 100;
     }
 
+    constexpr int kBarH = 8;
+    constexpr int margin = 4;
+    const int bar_y = view::kContentHeight - kBarH - 2;
+    int y = 2;
+
+    // Row 1: date (left) + battery % (right)
     char date_buf[32];
     format_date(now, date_buf, sizeof(date_buf));
-
     auto* date_l = lv_label_create(body_);
     lv_obj_set_style_text_font(date_l, font12 ? font12 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date_l, color, 0);
     lv_label_set_text(date_l, date_buf);
-    lv_obj_align(date_l, LV_ALIGN_TOP_MID, 0, 2);
-
-    auto* time_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(time_l, font28 ? font28 : &lv_font_montserrat_28, 0);
-    lv_obj_set_style_text_color(time_l, color, 0);
-    lv_label_set_text(time_l, tools::pda::format_hm(now, clock24).c_str());
-    lv_obj_align(time_l, LV_ALIGN_TOP_LEFT, 8, 16);
+    lv_obj_set_pos(date_l, margin, y);
 
     auto* pct_l = lv_label_create(body_);
     lv_obj_set_style_text_font(pct_l, font12 ? font12 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(pct_l, color, 0);
-    if (known) {
-        lv_label_set_text_fmt(pct_l, "%d%%", bat);
-    } else {
-        lv_label_set_text(pct_l, "");
+    if (known) lv_label_set_text_fmt(pct_l, "%d%%", bat);
+    else lv_label_set_text(pct_l, "");
+    lv_obj_align(pct_l, LV_ALIGN_TOP_RIGHT, -margin, y);
+
+    const int date_lh = lv_font_get_line_height(font12 ? font12 : &lv_font_montserrat_14);
+    y += date_lh + 1;
+
+    // Row 2: compact time so the calendar fits below
+    auto* time_l = lv_label_create(body_);
+    const lv_font_t* time_font =
+        font20 ? font20 : (font14 ? font14 : &lv_font_montserrat_14);
+    lv_obj_set_style_text_font(time_l, time_font, 0);
+    lv_obj_set_style_text_color(time_l, color, 0);
+    lv_label_set_text(time_l, tools::pda::format_hm(now, clock24).c_str());
+    lv_obj_set_pos(time_l, margin, y);
+    y += lv_font_get_line_height(time_font) + 1;
+
+    // Row 3: weather from cache (phosphor icon + temp + condition + city)
+    int wx_x = margin;
+    if (weather_.valid) {
+        auto* icon_l = lv_label_create(body_);
+        lv_obj_set_style_text_font(icon_l, icon_font ? icon_font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(icon_l, color, 0);
+        lv_label_set_text(icon_l, platform::wx_condition_icon(weather_.weather_code, weather_.is_day));
+        lv_obj_set_pos(icon_l, wx_x, y);
+        wx_x += 16;
     }
-    lv_obj_align(pct_l, LV_ALIGN_TOP_RIGHT, -6, 22);
+    auto* wx_l = lv_label_create(body_);
+    lv_obj_set_style_text_font(wx_l, font10 ? font10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(wx_l, color, 0);
+    lv_obj_set_width(wx_l, view::kScreenWidth - wx_x - margin);
+    lv_label_set_long_mode(wx_l, LV_LABEL_LONG_CLIP);
+    if (weather_.valid) {
+        const char* cond = platform::wx_condition_text(weather_.weather_code);
+        char line[96];
+        if (weather_celsius_) {
+            std::snprintf(line, sizeof(line), "%.0fC %s %s", weather_.temp, cond ? cond : "",
+                          weather_city_.c_str());
+        } else {
+            std::snprintf(line, sizeof(line), "%.0fF %s %s", weather_.temp, cond ? cond : "",
+                          weather_city_.c_str());
+        }
+        lv_label_set_text(wx_l, line);
+    } else {
+        lv_label_set_text(wx_l, "no weather");
+    }
+    lv_obj_set_pos(wx_l, wx_x, y);
+    y += lv_font_get_line_height(font10 ? font10 : &lv_font_montserrat_12) + 2;
 
-    constexpr int kBarH = 10;
-    constexpr int bar_y_pad = 2;
-    const int bar_y = view::kContentHeight - kBarH - bar_y_pad;
-
+    // Compact calendar below the weather line, above the battery bar.
     const int year = now.tm_year + 1900;
     const int month = now.tm_mon + 1;
     const int first = tools::pda::day_of_week(year, month, 1);
     const int dim = tools::pda::days_in_month(year, month);
-    // Pull calendar up so day cells clear the font line-height (was clipping mid-glyph).
-    constexpr int cal_top = 40;
-    constexpr int margin = 4;
+    const int cal_top = y;
     const int cal_h = bar_y - cal_top - 2;
     const int cell_w = (view::kScreenWidth - 2 * margin) / 7;
-    const int header_h = 9;
     const lv_font_t* day_font = font10 ? font10 : &lv_font_montserrat_12;
     const int line_h = lv_font_get_line_height(day_font);
-    const int min_cell = line_h + 1;
+    const int header_h = line_h;
+    const int min_cell = line_h;
     const int weeks_needed = (first + dim + 6) / 7;
-    int rows = std::min(6, std::max(weeks_needed, 4));
+    int rows = std::min(6, std::max(weeks_needed, 1));
     int cell_h = rows > 0 ? (cal_h - header_h) / rows : 0;
-    while (rows > 4 && cell_h < min_cell) {
+    while (rows > 1 && cell_h < min_cell) {
         --rows;
         cell_h = (cal_h - header_h) / rows;
     }
 
-    if (cell_w >= 8 && cell_h >= min_cell) {
+    if (cell_w >= 8 && cell_h >= min_cell && cal_h > header_h + min_cell) {
         static const char* wd[] = {"S", "M", "T", "W", "T", "F", "S"};
         for (int c = 0; c < 7; ++c) {
             auto* hdr = lv_label_create(body_);
             lv_label_set_text(hdr, wd[c]);
             lv_obj_set_style_text_font(hdr, day_font, 0);
             lv_obj_set_style_text_color(hdr, color, 0);
-            lv_obj_set_pos(hdr, margin + c * cell_w + cell_w / 2 - 3, cal_top);
+            lv_obj_set_pos(hdr, margin + c * cell_w + std::max(0, cell_w / 2 - 3), cal_top);
         }
         for (int d = 1; d <= dim; ++d) {
             const int idx = first + d - 1;
@@ -276,7 +333,6 @@ void ClockFaceScreen::draw_charge_style() {
             lv_obj_set_size(lab, cell_w - 2, cell_h);
             lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
             lv_obj_set_style_text_align(lab, LV_TEXT_ALIGN_CENTER, 0);
-            // Vertically center within the cell using the real font metrics.
             const int y_off = std::max(0, (cell_h - line_h) / 2);
             lv_obj_set_pos(lab, cx + 1, cy + y_off);
         }

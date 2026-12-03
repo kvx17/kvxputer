@@ -83,6 +83,9 @@ public:
     void open_standalone_eng_calc(int op);
     void open_life_counter(int game);
     void open_timer();
+    // Opens the shared chronometer. `return_to` is where Esc goes (ClockSubMenu or Timer).
+    void open_chronometer(model::AppPage return_to = model::AppPage::ClockSubMenu);
+    void open_clock_world();
     void open_matrix();
     void open_flashlight();
     void open_keys();
@@ -195,6 +198,7 @@ private:
     reactive::IntSubject channel_index_subject_;
     reactive::IntSubject menu_index_subject_;
     std::unordered_map<std::string, int> menu_cursors_;
+    model::AppPage chrono_return_{model::AppPage::ClockSubMenu};
     reactive::IntSubject pri_color_subject_;
     reactive::IntSubject sec_color_subject_;
     reactive::IntSubject bg_color_subject_;

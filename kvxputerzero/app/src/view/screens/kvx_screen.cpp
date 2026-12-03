@@ -12,6 +12,10 @@ KvxScreen::KvxScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
 
 KvxScreen::~KvxScreen() {
     platform::clear_screen_key_listener(on_global_key, this);
+    if (toast_timer_) {
+        lv_timer_delete(toast_timer_);
+        toast_timer_ = nullptr;
+    }
     context_menu_.reset();
     action_bar_.reset();
     title_bar_.reset();
@@ -107,6 +111,42 @@ void KvxScreen::open_context_menu(const std::string& title,
 
 bool KvxScreen::context_menu_open() const {
     return context_menu_ && context_menu_->is_open();
+}
+
+void KvxScreen::toast_hide_cb(lv_timer_t* t) {
+    auto* self = static_cast<KvxScreen*>(lv_timer_get_user_data(t));
+    if (!self) return;
+    self->toast_timer_ = nullptr;  // one-shot: LVGL deletes it after this
+    if (self->toast_ && lv_obj_is_valid(self->toast_)) lv_obj_add_flag(self->toast_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void KvxScreen::show_toast(const std::string& text) {
+    if (!root_) return;
+    const auto tok = tokens();
+    if (!toast_) {
+        toast_ = lv_label_create(root_);
+        lv_obj_set_style_bg_color(toast_, tok.surface, 0);
+        lv_obj_set_style_bg_opa(toast_, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(toast_, tok.accent, 0);
+        lv_obj_set_style_border_width(toast_, 1, 0);
+        lv_obj_set_style_radius(toast_, 6, 0);
+        lv_obj_set_style_pad_hor(toast_, 10, 0);
+        lv_obj_set_style_pad_ver(toast_, 6, 0);
+        lv_obj_set_style_text_color(toast_, tok.ink, 0);
+        if (auto* f = assets_.load_standard_font(12)) lv_obj_set_style_text_font(toast_, f, 0);
+        lv_obj_set_style_max_width(toast_, view::kScreenWidth - 24, 0);
+        lv_label_set_long_mode(toast_, LV_LABEL_LONG_DOT);
+    }
+    lv_label_set_text(toast_, text.c_str());
+    lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -34);
+    lv_obj_clear_flag(toast_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(toast_);
+    if (toast_timer_) {
+        lv_timer_delete(toast_timer_);
+        toast_timer_ = nullptr;
+    }
+    toast_timer_ = lv_timer_create(toast_hide_cb, 1600, this);
+    lv_timer_set_repeat_count(toast_timer_, 1);
 }
 
 viewmodel::BaseViewModel& KvxScreen::view_model() {

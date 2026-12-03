@@ -33,7 +33,9 @@ private:
     lv_obj_t* chip_{nullptr};
     lv_obj_t* big_{nullptr};
     lv_obj_t* cap_{nullptr};
-    lv_obj_t* hint_{nullptr};
+    lv_obj_t* hint_mode_{nullptr};  // "L/R mode"
+    lv_obj_t* hint_ud_{nullptr};    // "U/D N°"
+    lv_obj_t* hint_keys_{nullptr};  // "Enter hold   Tab zero"
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     view::widgets::SectionTabs tabs_;

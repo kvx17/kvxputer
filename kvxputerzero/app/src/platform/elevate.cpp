@@ -39,6 +39,32 @@ std::vector<std::string> installed_net_helpers() {
     return out;
 }
 
+// Separate from net_raw helpers — grant_net_helpers stamps different caps.
+std::vector<std::string> installed_bind_helpers() {
+    std::vector<std::string> out;
+    for (const char* p : {"/usr/lib/kvxputerzero/kvxputerzero-honeypot",
+                          "/usr/libexec/kvxputerzero/kvxputerzero-honeypot"}) {
+        if (::access(p, X_OK) == 0) {
+            out.emplace_back(p);
+            break;
+        }
+    }
+    if (out.empty()) {
+        char self[4096];
+        const ssize_t n = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
+        if (n > 0) {
+            self[n] = 0;
+            std::string sibling = self;
+            const auto slash = sibling.rfind('/');
+            if (slash != std::string::npos) {
+                sibling = sibling.substr(0, slash + 1) + "kvxputerzero-honeypot";
+                if (::access(sibling.c_str(), X_OK) == 0) out.emplace_back(sibling);
+            }
+        }
+    }
+    return out;
+}
+
 bool file_has_caps(const std::string& path) {
 #if KVX_DESKTOP_BUILD
     (void)path;
@@ -168,6 +194,20 @@ bool net_helpers_ready() {
 #endif
 }
 
+bool honeypot_helper_ready() {
+#if KVX_DESKTOP_BUILD
+    return true;
+#else
+    if (::geteuid() == 0) return true;
+    const auto helpers = installed_bind_helpers();
+    if (helpers.empty()) return false;
+    for (const auto& path : helpers) {
+        if (!file_has_caps(path)) return false;
+    }
+    return true;
+#endif
+}
+
 bool root_session_ready() {
     if (::geteuid() == 0) return true;
     return !g_password.empty();
@@ -194,6 +234,18 @@ bool grant_net_helpers(const std::string& password, std::string& error) {
         if (file_has_caps(path)) continue;
         std::string output;
         if (!sudo_with_password(password, {setcap, "cap_net_raw,cap_net_admin+ep", path}, output, error)) {
+            return false;
+        }
+        if (!file_has_caps(path)) {
+            error = "capabilities were not applied to " + path;
+            return false;
+        }
+    }
+    // HoneyPot helper needs bind-service, not net_raw — keep the lists separate.
+    for (const auto& path : installed_bind_helpers()) {
+        if (file_has_caps(path)) continue;
+        std::string output;
+        if (!sudo_with_password(password, {setcap, "cap_net_bind_service+ep", path}, output, error)) {
             return false;
         }
         if (!file_has_caps(path)) {

@@ -337,15 +337,21 @@ bool save_signals_file(const std::string& path, const std::vector<Signal>& signa
     for (const auto& s : signals) {
         out << "#\n";
         out << "name: " << (s.name.empty() ? "button" : s.name) << "\n";
-        // Prefer a compact parsed NEC entry; otherwise fall back to raw timings.
         const bool parsed = (s.protocol == "NEC" || s.type == "parsed");
+        const bool have_raw = !s.raw_us.empty();
+        // Keep the parsed label (for display) when we have one...
         if (parsed) {
             out << "type: parsed\n";
             out << "protocol: " << (s.protocol.empty() ? "NEC" : s.protocol) << "\n";
             out << "address: " << le_bytes(s.address) << "\n";
             out << "command: " << le_bytes(s.command) << "\n";
-        } else {
-            out << "type: raw\n";
+        }
+        // ...but ALWAYS persist the captured raw timings when we have them, so the
+        // saved button replays byte-for-byte like the capture (re-synthesising a
+        // NEC frame from address/command alone sometimes fails to drive a device).
+        // A learned raw signal (no parsed label) is written as a plain raw block.
+        if (have_raw || !parsed) {
+            if (!parsed) out << "type: raw\n";
             out << "frequency: " << (s.carrier_hz ? s.carrier_hz : 38000u) << "\n";
             out << "duty_cycle: 0.330000\n";
             out << "data:";
@@ -376,6 +382,10 @@ bool list_all_entries(std::vector<Entry>& out, std::string& error) {
     error.clear();
     if (!load_remotes(out, error)) return false;
     for (const auto& name : list_remote_files(error)) {
+        // Flipper .ir remotes are not "name address command" entry files; parsing
+        // them here would yield junk rows ("address:", "command:"…). Skip them —
+        // they belong to the learned-remote (.ir) browser, not this legacy list.
+        if (name.size() >= 3 && name.substr(name.size() - 3) == ".ir") continue;
         std::vector<Entry> part;
         if (!load_remote_file(name, part, error)) return false;
         out.insert(out.end(), part.begin(), part.end());

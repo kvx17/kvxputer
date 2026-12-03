@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 
@@ -55,6 +56,7 @@ MassStorageScreen::MassStorageScreen(viewmodel::BaseViewModel& view_model, app::
 }
 
 MassStorageScreen::~MassStorageScreen() {
+    cancel_download();
     if (timer_) {
         lv_timer_delete(timer_);
         timer_ = nullptr;
@@ -109,6 +111,17 @@ void MassStorageScreen::tick_cb(lv_timer_t* timer) {
             self->last_state_sig_ = sig;
             self->build_active();
         }
+    } else if (self->phase_ == Phase::Downloading) {
+        bool done = false;
+        bool ok = false;
+        std::string err;
+        {
+            std::lock_guard<std::mutex> lock(self->dl_mu_);
+            done = self->dl_done_;
+            ok = self->dl_ok_;
+            err = self->dl_error_;
+        }
+        if (done) self->finish_download(ok, err);
     }
     self->refresh_status();
 }
@@ -160,6 +173,9 @@ void MassStorageScreen::rebuild() {
     case Phase::Edit: build_edit(); break;
     case Phase::Browse: build_browse(); break;
     case Phase::CopyTarget: build_copytarget(); break;
+    case Phase::Catalog: build_catalog(); break;
+    case Phase::ConfirmDl: build_confirm_dl(); break;
+    case Phase::Downloading: build_downloading(); break;
     }
 }
 
@@ -254,7 +270,12 @@ void MassStorageScreen::refresh_status() {
         if (phase_ == Phase::Active) left = platform::massstorage::link_state_label(st.state);
         else if (phase_ == Phase::Edit) left = edit_title_;
         else if (phase_ == Phase::Browse) left = "Pick a .iso / disk image";
-        else if (phase_ == Phase::Prereq) left = platform::massstorage::usb_switch_on_host()
+        else if (phase_ == Phase::Catalog) left = catalog_note_.empty() ? "ISO list by s0liton" : catalog_note_;
+        else if (phase_ == Phase::ConfirmDl) left = "Confirm download";
+        else if (phase_ == Phase::Downloading) {
+            std::lock_guard<std::mutex> lock(dl_mu_);
+            left = dl_progress_.empty() ? "Downloading..." : dl_progress_;
+        } else if (phase_ == Phase::Prereq) left = platform::massstorage::usb_switch_on_host()
                                                      ? "Enable Slave mode to continue"
                                                      : "Connect the cable to the PC";
         else left = "Pick what the computer should see";
@@ -272,6 +293,9 @@ void MassStorageScreen::refresh_status() {
         }
     } else if (phase_ == Phase::Prereq) {
         pill = "setup";
+        kind = view::StatusPillKind::Busy;
+    } else if (phase_ == Phase::Downloading) {
+        pill = "download";
         kind = view::StatusPillKind::Busy;
     }
     view::set_status_pill(pill_, pill.c_str(), kind, tok);
@@ -336,6 +360,7 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::menu_rows() {
     }
     rows.push_back({"+ Create new image...", [this]() { begin_create_image(); }});
     rows.push_back({"+ Mount image / ISO from storage...", [this]() { enter_browse(); }});
+    rows.push_back({"+ Download ISO...", [this]() { begin_download_iso(); }});
     rows.push_back({"+ Add files to an image...", [this]() { begin_add_files(); }});
     rows.push_back({"Start sharing (" + std::to_string(sel_paths_.size()) + " selected)",
                     [this]() { start_sharing(); }});
@@ -909,6 +934,184 @@ bool MassStorageScreen::handle_edit_key(uint32_t key) {
     return true;
 }
 
+// --- Download ISO (Mountable / s0liton) ----------------------------------------------
+
+namespace {
+
+std::string fmt_iso_size(uint64_t n) {
+    if (n < 1024ull) return std::to_string(n) + " B";
+    char buf[32];
+    if (n < 1024ull * 1024ull) {
+        std::snprintf(buf, sizeof(buf), "%.1f KB", static_cast<double>(n) / 1024.0);
+    } else if (n < 1024ull * 1024ull * 1024ull) {
+        std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(n) / (1024.0 * 1024.0));
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.1f GB", static_cast<double>(n) / (1024.0 * 1024.0 * 1024.0));
+    }
+    return buf;
+}
+
+} // namespace
+
+void MassStorageScreen::begin_download_iso() {
+    catalog_.clear();
+    catalog_note_.clear();
+    catalog_sel_ = 0;
+    std::string err;
+    if (!platform::massstorage::load_mountable_catalog(catalog_, catalog_note_, err)) {
+        show_message(err.empty() ? "Catalog unavailable" : err, true);
+        return;
+    }
+    set_phase(Phase::Catalog);
+}
+
+void MassStorageScreen::build_catalog() {
+    const auto tok = tokens();
+    const lv_font_t* f10 = assets().load_standard_font(10);
+    auto* credit = lv_label_create(body_);
+    lv_label_set_text(credit, "ISO list by s0liton (Mountable)");
+    lv_obj_set_style_text_font(credit, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(credit, tok.ink_dim, 0);
+    lv_obj_set_pos(credit, 6, 0);
+
+    std::vector<Row> rows;
+    for (size_t i = 0; i < catalog_.size(); ++i) {
+        const auto& img = catalog_[i];
+        std::string label = img.name;
+        if (!img.version.empty()) label += " " + img.version;
+        if (!img.arch.empty()) label += " [" + img.arch + "]";
+        if (img.size > 0) label += "  " + fmt_iso_size(img.size);
+        rows.push_back({label, [this, i]() { catalog_pick(i); }});
+    }
+    if (rows.empty()) rows.push_back({"(empty catalog)", [this]() { set_phase(Phase::Menu); }});
+
+    // List sits below the credit line.
+    rows_ = rows;
+    const lv_font_t* f12 = assets().load_standard_font(12);
+    list_ = lv_obj_create(body_);
+    lv_obj_remove_style_all(list_);
+    lv_obj_set_size(list_, view::kScreenWidth, kBodyH - 14);
+    lv_obj_set_pos(list_, 0, 14);
+    lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(list_, 2, 0);
+    lv_obj_set_style_pad_top(list_, 2, 0);
+    lv_obj_set_style_pad_bottom(list_, 2, 0);
+    lv_obj_set_style_pad_left(list_, 6, 0);
+    lv_obj_set_style_pad_right(list_, 6, 0);
+    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
+    for (const auto& r : rows_) {
+        view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok);
+    }
+    sel_ = clampi(catalog_sel_, 0, static_cast<int>(rows_.size()) - 1);
+    for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+        if (lv_obj_t* c = lv_obj_get_child(list_, i)) view::apply_row_state(c, i == sel_, tok);
+    }
+    if (lv_obj_t* c = lv_obj_get_child(list_, sel_)) lv_obj_scroll_to_view(c, LV_ANIM_OFF);
+}
+
+void MassStorageScreen::catalog_pick(size_t index) {
+    if (index >= catalog_.size()) return;
+    pending_dl_ = catalog_[index];
+    catalog_sel_ = static_cast<int>(index);
+    set_phase(Phase::ConfirmDl);
+}
+
+void MassStorageScreen::build_confirm_dl() {
+    const auto tok = tokens();
+    const lv_font_t* f12 = assets().load_standard_font(12);
+    auto* title = lv_label_create(body_);
+    lv_label_set_text(title, "Download this ISO?");
+    lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(title, tok.ink, 0);
+    lv_obj_set_pos(title, 8, 4);
+
+    auto add_line = [&](int y, const std::string& t) {
+        auto* l = lv_label_create(body_);
+        lv_label_set_text(l, t.c_str());
+        lv_obj_set_style_text_font(l, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(l, tok.ink_dim, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(l, view::kScreenWidth - 16);
+        lv_obj_set_pos(l, 8, y);
+    };
+    add_line(22, pending_dl_.name + (pending_dl_.version.empty() ? "" : (" " + pending_dl_.version)));
+    add_line(38, pending_dl_.filename);
+    add_line(54, pending_dl_.size > 0 ? fmt_iso_size(pending_dl_.size) : "size unknown");
+
+    std::vector<Row> rows;
+    rows.push_back({"Yes, download", [this]() { confirm_download(); }});
+    rows.push_back({"No", [this]() { set_phase(Phase::Catalog); }});
+    // Position the yes/no list under the details.
+    rows_ = rows;
+    list_ = lv_obj_create(body_);
+    lv_obj_remove_style_all(list_);
+    lv_obj_set_size(list_, view::kScreenWidth, kBodyH - 72);
+    lv_obj_set_pos(list_, 0, 72);
+    lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(list_, 2, 0);
+    lv_obj_set_style_pad_left(list_, 6, 0);
+    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    for (const auto& r : rows_) {
+        view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok);
+    }
+    sel_ = 0;
+    if (lv_obj_t* c = lv_obj_get_child(list_, 0)) view::apply_row_state(c, true, tok);
+}
+
+void MassStorageScreen::build_downloading() {
+    const auto tok = tokens();
+    const lv_font_t* f12 = assets().load_standard_font(12);
+    auto* l = lv_label_create(body_);
+    lv_label_set_text(l, ("Downloading\n" + pending_dl_.filename + "\nEsc cancels").c_str());
+    lv_obj_set_style_text_font(l, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(l, tok.ink, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, view::kScreenWidth - 16);
+    lv_obj_set_pos(l, 8, 20);
+}
+
+void MassStorageScreen::confirm_download() {
+    dl_cancel_ = false;
+    dl_done_ = false;
+    dl_ok_ = false;
+    dl_error_.clear();
+    {
+        std::lock_guard<std::mutex> lock(dl_mu_);
+        dl_progress_ = "starting...";
+    }
+    if (dl_thread_.joinable()) dl_thread_.join();
+    set_phase(Phase::Downloading);
+    dl_thread_ = std::thread([this]() {
+        std::string err;
+        const bool ok =
+            platform::massstorage::download_iso_curl(pending_dl_, dl_cancel_, dl_mu_, dl_progress_, err);
+        std::lock_guard<std::mutex> lock(dl_mu_);
+        dl_ok_ = ok;
+        dl_error_ = err;
+        dl_done_ = true;
+    });
+}
+
+void MassStorageScreen::cancel_download() {
+    dl_cancel_ = true;
+    if (dl_thread_.joinable()) dl_thread_.join();
+    dl_done_ = false;
+}
+
+void MassStorageScreen::finish_download(bool ok, const std::string& err) {
+    if (dl_thread_.joinable()) dl_thread_.join();
+    dl_done_ = false;
+    if (ok) {
+        reload_backings();
+        show_message("Downloaded " + pending_dl_.filename);
+        set_phase(Phase::Menu);
+    } else {
+        show_message(err.empty() ? "Download failed" : err, true);
+        set_phase(Phase::Catalog);
+    }
+}
+
 // --- keys / action bar ---------------------------------------------------------------
 
 bool MassStorageScreen::handle_key(uint32_t key) {
@@ -919,6 +1122,14 @@ bool MassStorageScreen::handle_key(uint32_t key) {
         return true;  // swallow everything else while the popup is up
     }
     if (phase_ == Phase::Edit) return handle_edit_key(key);
+    if (phase_ == Phase::Downloading) {
+        if (key == LV_KEY_ESC) {
+            cancel_download();
+            show_message("Download cancelled", true);
+            set_phase(Phase::Catalog);
+        }
+        return true;
+    }
     if (phase_ == Phase::Prereq) {
         if (key == LV_KEY_ESC) {
             if (started_) {
@@ -947,7 +1158,7 @@ bool MassStorageScreen::handle_key(uint32_t key) {
         delete_path_.clear();
         delete_confirm_ = 0;
     }
-    // Menu / Browse
+    // Menu / Browse / Catalog / Confirm
     if (key == LV_KEY_UP) {
         list_move(-1);
         return true;
@@ -961,7 +1172,9 @@ bool MassStorageScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_ESC) {
-        if (phase_ == Phase::Browse || phase_ == Phase::CopyTarget) set_phase(Phase::Menu);
+        if (phase_ == Phase::ConfirmDl) set_phase(Phase::Catalog);
+        else if (phase_ == Phase::Catalog || phase_ == Phase::Browse || phase_ == Phase::CopyTarget)
+            set_phase(Phase::Menu);
         else view_model().go_back();
         return true;
     }
@@ -984,6 +1197,15 @@ std::array<view::widgets::ActionSlot, 5> MassStorageScreen::nav_actions() {
             {view::ICON_CARET_UP, [this]() { lv_obj_scroll_by(body_, 0, 24, LV_ANIM_ON); }},
             {view::ICON_STOP, [this]() { stop_sharing(); }},
             {view::ICON_CARET_DOWN, [this]() { lv_obj_scroll_by(body_, 0, -24, LV_ANIM_ON); }},
+            {},
+        }};
+    }
+    if (phase_ == Phase::Downloading) {
+        return {{
+            {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
+            {},
+            {view::ICON_STOP, [this]() { handle_key(LV_KEY_ESC); }},
+            {},
             {},
         }};
     }

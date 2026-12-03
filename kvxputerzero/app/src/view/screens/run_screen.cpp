@@ -6,13 +6,59 @@
 #include "ui_const.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace screen {
 namespace {
 
+constexpr int kLogLabelWidth = view::kScreenWidth - 22;
+constexpr int kAvgCharPx = 7; // montserrat 12 ≈ 6–8px; keep rows clipped cleanly
+
 void poll_cb(lv_timer_t* t) {
     auto* self = static_cast<RunScreen*>(lv_timer_get_user_data(t));
     if (self) self->flush_pending();
+}
+
+void append_wrapped_rows(std::vector<std::string>& out, const std::string& text) {
+    // Split on newlines first so a multi-line nmcli blob becomes one row per line.
+    size_t start = 0;
+    while (start <= text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string piece = text.substr(start, end - start);
+        while (!piece.empty() && (piece.back() == '\r' || piece.back() == ' ')) piece.pop_back();
+        size_t lead = 0;
+        while (lead < piece.size() &&
+               (piece[lead] == ' ' || piece[lead] == '\t' || piece[lead] == '\r'))
+            ++lead;
+        if (lead > 0) piece.erase(0, lead);
+
+        if (piece.empty()) {
+            if (end == text.size()) break;
+            start = end + 1;
+            continue;
+        }
+
+        const size_t max_chars = static_cast<size_t>(std::max(8, kLogLabelWidth / kAvgCharPx));
+        while (piece.size() > max_chars) {
+            size_t cut = max_chars;
+            // Prefer a break near a space so words stay readable.
+            for (size_t i = max_chars; i > max_chars / 2; --i) {
+                if (std::isspace(static_cast<unsigned char>(piece[i]))) {
+                    cut = i;
+                    break;
+                }
+            }
+            out.push_back(piece.substr(0, cut));
+            piece.erase(0, cut);
+            while (!piece.empty() && std::isspace(static_cast<unsigned char>(piece.front())))
+                piece.erase(piece.begin());
+        }
+        if (!piece.empty()) out.push_back(std::move(piece));
+
+        if (end == text.size()) break;
+        start = end + 1;
+    }
 }
 
 } // namespace
@@ -103,7 +149,10 @@ void RunScreen::flush_pending() {
     if (!pinned_ && !status.empty() && status_label_) lv_label_set_text(status_label_, status.c_str());
     if (!lines.empty()) {
         constexpr size_t kMaxLines = 250;
-        lines_.insert(lines_.end(), lines.begin(), lines.end());
+        std::vector<std::string> expanded;
+        expanded.reserve(lines.size() * 2);
+        for (const auto& raw : lines) append_wrapped_rows(expanded, raw);
+        lines_.insert(lines_.end(), expanded.begin(), expanded.end());
         if (lines_.size() > kMaxLines) {
             const size_t drop = lines_.size() - kMaxLines;
             lines_.erase(lines_.begin(), lines_.begin() + static_cast<std::vector<std::string>::difference_type>(drop));

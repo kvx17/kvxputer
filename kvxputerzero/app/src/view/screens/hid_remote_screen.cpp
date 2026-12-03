@@ -159,6 +159,7 @@ void HidRemoteScreen::set_phase(Phase p) {
     phase_ = p;
     forget_all_armed_ = false;
     sel_ = sel_by_phase_[static_cast<int>(p)];
+    if (p == Phase::Hosts) last_hosts_ready_ = link_state() == LinkState::Ready;
     platform::set_text_entry(p == Phase::Edit || (p == Phase::Mode && mode_ == Mode::Keyboard));
     rebuild_body();
     rebuild_action_bar();
@@ -905,20 +906,32 @@ void HidRemoteScreen::poll_hosts() {
             break;
         }
     }
-    if (phase_ == Phase::Hosts && auto_advance_ && link_state() == LinkState::Ready && pairing_slot_ == 0) {
-        const std::string live = connected_addr();
-        if (!live.empty() && (waiting_slot_ == 0 || settings_.host_slots[waiting_slot_ - 1] == live)) {
-            waiting_slot_ = 0;
-            auto_advance_ = false;
-            set_phase(Phase::Menu);
-        }
+    // Ready link: clear a stuck pairing slot so a known host does not sit on the grid.
+    if (phase_ == Phase::Hosts && link_state() == LinkState::Ready && pairing_slot_ > 0) {
+        pairing_slot_ = 0;
+        if (session_) session_->transport().set_pairing(false);
+    }
+    // Advance to the mode list when auto_advance is set. Do not require the slot
+    // address to match — a Ready link is enough. Keep the auto_advance_ gate so
+    // "Hosts..." from the mode list (auto_advance_ = false) stays until Enter.
+    if (phase_ == Phase::Hosts && auto_advance_ && link_state() == LinkState::Ready) {
+        waiting_slot_ = 0;
+        auto_advance_ = false;
+        set_phase(Phase::Menu);
+        return;
     }
     // Keep slot borders (live / waiting) current while the grid is up.
+    // Also rebuild the action bar when the link becomes Ready so check/home appear.
     if (phase_ == Phase::Hosts) {
         const std::string live = connected_addr();
+        const bool ready = link_state() == LinkState::Ready;
         if (live != last_live_addr_) {
             last_live_addr_ = live;
             rebuild_body();
+            rebuild_action_bar();
+        } else if (ready != last_hosts_ready_) {
+            last_hosts_ready_ = ready;
+            rebuild_action_bar();
         }
     }
 }
@@ -1492,7 +1505,14 @@ void HidRemoteScreen::key_up(uint32_t key) {
     if (phase_ == Phase::Hosts && pending_slot_key_ != 0) {
         const uint32_t k = pending_slot_key_;
         pending_slot_key_ = 0;
-        if (k == key) select_slot(static_cast<int>(k - '0'));
+        if (k != key) return;
+        // While linked, key 6 is the check key (continue to modes), not slot 6.
+        // Hold-6 still opens HostMenu via on_hold (clears pending_slot_key_).
+        if (k == '6' && link_state() == LinkState::Ready) {
+            hosts_enter();
+            return;
+        }
+        select_slot(static_cast<int>(k - '0'));
         return;
     }
     // Any release ends a held talk: the router only reports the release of the
@@ -1584,7 +1604,8 @@ bool HidRemoteScreen::handle_key(uint32_t key) {
     switch (phase_) {
     case Phase::Edit: return handle_edit_key(key);
     case Phase::Mode: return handle_mode_key(key);
-    case Phase::Hosts:
+    case Phase::Hosts: {
+        const bool ready = link_state() == LinkState::Ready;
         if (key == LV_KEY_ESC) {
             if (pairing_slot_ || waiting_slot_) {
                 session_->transport().set_pairing(false);
@@ -1598,11 +1619,6 @@ bool HidRemoteScreen::handle_key(uint32_t key) {
             set_phase(Phase::Transport);
             return true;
         }
-        if (key >= '1' && key < '1' + kHostSlotCount) {
-            // Act on release: a hold opens options instead (see on_hold).
-            pending_slot_key_ = key;
-            return true;
-        }
         if (is_enter(key) || key == ' ') {
             hosts_enter();
             return true;
@@ -1611,7 +1627,15 @@ bool HidRemoteScreen::handle_key(uint32_t key) {
             set_phase(Phase::Settings);
             return true;
         }
+        // Slots 1-6: act on release / hold. While Ready, release of 6 calls hosts_enter
+        // instead of select_slot(6); hold-6 still opens HostMenu. Key 8 is left for home.
+        if (key >= '1' && key < '1' + kHostSlotCount) {
+            pending_slot_key_ = key;
+            return true;
+        }
+        if (ready && key == '8') return false;  // home button
         return true;
+    }
     case Phase::UsbWait:
         if (key == LV_KEY_ESC || key == LV_KEY_BACKSPACE) {
             stop_transport();
@@ -1917,7 +1941,11 @@ const char* HidRemoteScreen::typing_hint() const {
     if (phase_ == Phase::Edit) {
         return edit_secret_ ? "Password  Enter confirm  Esc cancel" : "Type a name  Enter save  Esc cancel";
     }
-    if (phase_ == Phase::Hosts) return "1-6 host slot  |  Enter continue";
+    // While linked, show a real action bar (back / check / home) instead of a hint strip.
+    if (phase_ == Phase::Hosts) {
+        if (last_hosts_ready_) return nullptr;
+        return "1-6 host slot  |  Enter continue";
+    }
     if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return "Typing to the host  |  Fn+Esc or hold Esc: back";
     return nullptr;
 }
@@ -1925,7 +1953,18 @@ const char* HidRemoteScreen::typing_hint() const {
 std::array<view::widgets::ActionSlot, 5> HidRemoteScreen::nav_actions() {
     using view::widgets::ActionSlot;
     if (phase_ == Phase::Edit || (phase_ == Phase::Mode && mode_ == Mode::Keyboard)) return {};
-    if (phase_ == Phase::Hosts) return {}; // digits pick slots
+    if (phase_ == Phase::Hosts) {
+        // Empty bar while waiting so keys 1-6 stay slot picks. Once Ready, match UsbWait:
+        // back, check (continue to modes), home. Slot 4 still works (Esc is back, not key 4).
+        if (link_state() != LinkState::Ready) return {};
+        return {{
+            {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
+            {nullptr, nullptr},
+            {view::ICON_CHECK, [this]() { hosts_enter(); }},
+            {nullptr, nullptr},
+            {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
+        }};
+    }
     if (phase_ == Phase::UsbWait) {
         return {{
             {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},

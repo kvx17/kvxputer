@@ -15,6 +15,7 @@
 #include "run_screen.h"
 #include "st25r3916.h"
 #include "user_paths.h"
+#include "wardrive_screen.h"
 
 #include <atomic>
 #include <cctype>
@@ -203,36 +204,57 @@ Screen make_read(VM& vm, AssetManager& assets) {
 }
 
 Screen make_scan(VM& vm, AssetManager& assets) {
-    return make_run(vm, assets, "Scan tags", [](Cancel& cancel, const Log& log, const Status& status) {
-        platform::NfcSession s;
-        std::string err;
-        if (!s.open(err)) {
-            log(err);
-            return;
-        }
-        std::set<std::string> seen;
-        status(std::string(s.chip_name()) + " scanning...");
-        const auto start = std::chrono::steady_clock::now();
-        while (!cancel && std::chrono::steady_clock::now() - start < std::chrono::minutes(5)) {
-            tools::NfcDump d;
-            if (s.read_dump(d, err, cancel_ptr(cancel))) {
-                if (seen.insert(d.uid_hex).second) {
-                    log(tools::nfc_uid_spaced(d.uid_hex) + "  " + d.device_type);
-                }
-            } else if (err == "cancelled") {
-                break;
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Scan tags", "UID",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            platform::NfcSession s;
+            std::string err;
+            if (!s.open(err)) {
+                status(err);
+                return;
             }
-            err.clear();
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        }
-        const auto dir = tools::nfc_subdir("scans");
-        const std::string path =
-            (fs::path(dir) / ("scan_result_" + std::to_string(std::time(nullptr)) + ".txt")).string();
-        std::ofstream out(path);
-        for (const auto& u : seen) out << u << "\n";
-        log("Saved " + path + " (" + std::to_string(seen.size()) + " UIDs)");
-        s.close();
-    });
+            std::set<std::string> seen;
+            std::vector<screen::WardriveRow> rows;
+            status(std::string(s.chip_name()) + " scanning...");
+            const auto start = std::chrono::steady_clock::now();
+            while (!cancel && std::chrono::steady_clock::now() - start < std::chrono::minutes(5)) {
+                tools::NfcDump d;
+                if (s.read_dump(d, err, cancel_ptr(cancel))) {
+                    if (seen.insert(d.uid_hex).second) {
+                        screen::WardriveRow row;
+                        row.key = d.uid_hex;
+                        row.name = tools::nfc_uid_spaced(d.uid_hex);
+                        row.mark = d.device_type;
+                        row.details.push_back(
+                            {"Type", d.device_type.empty() ? std::string("?") : d.device_type});
+                        const std::string dump_path =
+                            (fs::path(tools::nfc_dir()) / ("dump_" + d.uid_hex + ".nfc")).string();
+                        std::error_code ec;
+                        if (fs::is_regular_file(dump_path, ec)) {
+                            row.details.push_back({"Saved", dump_path});
+                        }
+                        rows.push_back(std::move(row));
+                        set_rows(std::vector<screen::WardriveRow>(rows));
+                        status(std::to_string(rows.size()) + " UIDs");
+                    }
+                } else if (err == "cancelled") {
+                    break;
+                }
+                err.clear();
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            }
+            const auto dir = tools::nfc_subdir("scans");
+            const std::string path =
+                (fs::path(dir) / ("scan_result_" + std::to_string(std::time(nullptr)) + ".txt")).string();
+            std::ofstream out(path);
+            for (const auto& u : seen) out << u << "\n";
+            status("Saved " + path + " (" + std::to_string(seen.size()) + " UIDs)");
+            s.close();
+        });
+    scr->set_show_channel(false);
+    scr->set_show_rssi(false);
+    return scr;
 }
 
 Screen make_load(VM& vm, AssetManager& assets, const Stage& st) {

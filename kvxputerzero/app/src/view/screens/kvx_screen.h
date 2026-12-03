@@ -38,6 +38,8 @@ public:
     // to the screen. Actions run after the menu closes and may open another menu.
     void open_context_menu(const std::string& title, std::vector<view::widgets::ContextAction> actions);
     bool context_menu_open() const;
+    // Show a brief floating message (auto-dismisses) without leaving the screen.
+    void show_toast(const std::string& text);
     // Called after ScreenManager replaces the previous screen. Start listeners here so
     // the prior screen's destructor can close its socket first.
     virtual void on_shown() {}
@@ -85,6 +87,9 @@ private:
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::ActionBar> action_bar_;
     std::unique_ptr<view::widgets::ContextMenu> context_menu_;
+    lv_obj_t* toast_{nullptr};
+    lv_timer_t* toast_timer_{nullptr};
+    static void toast_hide_cb(lv_timer_t* t);
     lv_obj_t* root_{nullptr};
     lv_obj_t* content_{nullptr};
     bool chrome_visible_{true};

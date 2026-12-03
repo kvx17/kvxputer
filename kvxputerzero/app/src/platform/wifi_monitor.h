@@ -95,6 +95,11 @@ void wifi_analyzer_ingest_frame(WifiAnalyzerState& st, const uint8_t* frame, siz
 bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int8_t& rssi_dbm,
                          uint8_t& channel);
 
+// From a data frame associated with `bssid`, write the station MAC into `sta_out` (6 bytes).
+// Returns false if not a matching data frame. Detection only — no transmit.
+bool wifi_sta_from_data_frame(const uint8_t* frame, size_t len, const uint8_t bssid[6],
+                              uint8_t sta_out[6]);
+
 std::vector<std::string> wifi_ap_row_labels(const WifiAnalyzerState& st, uint8_t filter_ch);
 int wifi_ap_index_at_row(const WifiAnalyzerState& st, uint8_t filter_ch, int row);
 std::vector<std::pair<std::string, std::string>> wifi_ap_detail_fields(const WifiApEntry& ap);

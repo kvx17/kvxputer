@@ -31,4 +31,23 @@ bool wifi_radio_off(std::string& error);
 bool wifi_start_hotspot(const std::string& ssid, const std::string& psk, std::string& error);
 bool wifi_stop_hotspot(std::string& error);
 
+// Active Wi-Fi association details for the AP Info card (nmcli).
+struct WifiLinkInfo {
+    bool associated{false};
+    std::string ssid;
+    std::string bssid;
+    std::string device;
+    std::string connection; // NM connection name (for secrets lookup)
+    int channel{-1};
+    int frequency_mhz{-1};
+    int signal{-1}; // 0-100 from nmcli
+    std::string security;
+    std::string bitrate;
+    std::string mode;
+};
+WifiLinkInfo wifi_active_link();
+
+// Saved PSK for an active connection. Empty if open/unknown. Never writes to disk.
+std::string wifi_connection_psk(const std::string& connection_name);
+
 } // namespace platform

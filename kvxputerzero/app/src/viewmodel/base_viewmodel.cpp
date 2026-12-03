@@ -214,12 +214,18 @@ void BaseViewModel::go_back() {
     case model::AppPage::ClockSubMenu:
         show_page(model::AppPage::ClockFace);
         break;
+    case model::AppPage::ClockWorld:
+        show_page(model::AppPage::ClockSubMenu);
+        break;
     case model::AppPage::Timer:
         if (model_.current_channel().kind == model::ChannelKind::ClockFill) {
             show_page(model::AppPage::ClockSubMenu);
         } else {
             show_page(model::AppPage::ChannelMenu);
         }
+        break;
+    case model::AppPage::Chronometer:
+        show_page(chrono_return_);
         break;
     case model::AppPage::ClockFace:
     case model::AppPage::ChargeFace:
@@ -273,6 +279,63 @@ void BaseViewModel::go_back() {
                 return;
             }
             // stage == "" (Learn menu): fall through to leave the tool.
+        }
+        // Files browser: Esc walks up the tree instead of leaving the tool.
+        if (model_.active_tool_id() == model::ToolId::FilesBrowser) {
+            const std::string& p = model_.tool_param();
+            const auto colon = p.find(':');
+            const std::string stage = colon == std::string::npos ? p : p.substr(0, colon);
+            std::string arg = colon == std::string::npos ? std::string() : p.substr(colon + 1);
+            // dorename / paste may carry "|extra" — strip it for path walk.
+            const auto bar = arg.find('|');
+            if (bar != std::string::npos) arg = arg.substr(0, bar);
+
+            auto parent_rel = [](const std::string& rel) -> std::string {
+                if (rel.empty()) return {};
+                const auto slash = rel.find_last_of('/');
+                if (slash == std::string::npos) return {};
+                return rel.substr(0, slash);
+            };
+            auto split_root_rel = [](const std::string& a, std::string& root, std::string& rel) {
+                root.clear();
+                rel.clear();
+                if (a.empty()) return false;
+                const auto c = a.find(':');
+                if (c == std::string::npos) {
+                    root = a;
+                    return true;
+                }
+                root = a.substr(0, c);
+                rel = a.substr(c + 1);
+                return !root.empty();
+            };
+            auto join_root_rel = [](const std::string& root, const std::string& rel) {
+                if (rel.empty()) return root;
+                return root + ":" + rel;
+            };
+
+            if (stage.empty() || stage == "roots") {
+                // Root list — leave the tool (fall through).
+            } else if (stage == "browse") {
+                std::string root, rel;
+                if (split_root_rel(arg, root, rel)) {
+                    if (!rel.empty()) {
+                        open_tool(model::ToolId::FilesBrowser, "browse:" + join_root_rel(root, parent_rel(rel)));
+                        return;
+                    }
+                    open_tool(model::ToolId::FilesBrowser, "");
+                    return;
+                }
+            } else if (stage == "preview" || stage == "file" || stage == "edit" || stage == "rename" ||
+                       stage == "dorename" || stage == "confirmdel" || stage == "dodel" || stage == "props" ||
+                       stage == "paste") {
+                std::string root, rel;
+                if (split_root_rel(arg, root, rel)) {
+                    open_tool(model::ToolId::FilesBrowser,
+                              "browse:" + join_root_rel(root, stage == "paste" ? rel : parent_rel(rel)));
+                    return;
+                }
+            }
         }
         // Nested tool steps store stage in tool_param; Esc returns to the channel tool menu
         // (or Tools / Discovery), not the previous sub-step.
@@ -569,6 +632,15 @@ void BaseViewModel::open_life_counter(int game) {
 
 void BaseViewModel::open_timer() {
     show_page(model::AppPage::Timer);
+}
+
+void BaseViewModel::open_chronometer(model::AppPage return_to) {
+    chrono_return_ = return_to;
+    show_page(model::AppPage::Chronometer);
+}
+
+void BaseViewModel::open_clock_world() {
+    show_page(model::AppPage::ClockWorld);
 }
 
 void BaseViewModel::open_matrix() {

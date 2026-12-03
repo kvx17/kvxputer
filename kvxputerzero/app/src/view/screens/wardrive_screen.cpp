@@ -161,20 +161,77 @@ WardriveScreen::Cols WardriveScreen::make_cols(lv_obj_t* parent, int width) {
         return label;
     };
     // Type (badge) is a long word, dBm is short — give Type more room, dBm less.
-    // The channel column is dropped entirely for BLE-only scans.
+    // Hidden columns widen the name so the row still fills the 320px width.
     cols.radio = add(14, icon_font_ ? icon_font_ : font_);
-    if (show_channel_) {
-        cols.name = add(150, font_);
-        cols.channel = add(26, font_);
-        cols.rssi = add(36, font_);
-        cols.mark = add(72, font_);
-    } else {
-        cols.name = add(172, font_);
-        cols.channel = nullptr;
-        cols.rssi = add(40, font_);
-        cols.mark = add(76, font_);
-    }
+    int name_w = 150;
+    if (!show_channel_) name_w += 26;
+    if (!show_rssi_) name_w += 36;
+    cols.name = add(name_w, font_);
+    cols.channel = show_channel_ ? add(26, font_) : nullptr;
+    cols.rssi = show_rssi_ ? add(show_channel_ ? 36 : 40, font_) : nullptr;
+    cols.mark = add(show_channel_ && show_rssi_ ? 72 : 76, font_);
     return cols;
+}
+
+void WardriveScreen::set_show_channel(bool show) {
+    if (show_channel_ == show) return;
+    show_channel_ = show;
+    if (list_) rebuild_table_chrome();
+}
+
+void WardriveScreen::set_show_rssi(bool show) {
+    if (show_rssi_ == show) return;
+    show_rssi_ = show;
+    if (list_) rebuild_table_chrome();
+}
+
+void WardriveScreen::set_column_headers(std::string channel_header, std::string rssi_header,
+                                        std::string mark_header) {
+    channel_header_ = std::move(channel_header);
+    rssi_header_ = std::move(rssi_header);
+    mark_header_ = std::move(mark_header);
+    if (list_) rebuild_table_chrome();
+}
+
+void WardriveScreen::rebuild_table_chrome() {
+    if (!list_ || !content()) return;
+    constexpr int kHeaderY = 36;
+    constexpr int kListTop = 52;
+    constexpr int kRowW = view::kScreenWidth - 4;
+    const auto tok = tokens();
+
+    if (header_ && lv_obj_is_valid(header_)) {
+        lv_obj_delete(header_);
+        header_ = nullptr;
+    }
+    {
+        Cols head = make_cols(content(), kRowW);
+        header_ = head.row;
+        lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
+        const char* ch = channel_header_.empty() ? "CH" : channel_header_.c_str();
+        const char* rssi = rssi_header_.empty() ? "dBm" : rssi_header_.c_str();
+        const char* mark = !mark_header_.empty() ? mark_header_.c_str()
+                                                 : (title_ != "Wardrive" ? "Type" : "Sec");
+        set_label(head.name, name_column_.c_str(), tok.ink_dim);
+        set_label(head.channel, ch, tok.ink_dim);
+        set_label(head.rssi, rssi, tok.ink_dim);
+        set_label(head.mark, mark, tok.ink_dim);
+        lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(header_, 1, 0);
+        lv_obj_set_style_border_color(header_, tok.rule, 0);
+        lv_obj_set_style_border_opa(header_, LV_OPA_COVER, 0);
+    }
+
+    lv_obj_clean(list_);
+    rows_ui_.clear();
+    const int vis = std::max(1, (view::kContentHeight - kListTop) / 16);
+    rows_ui_.reserve(static_cast<size_t>(vis));
+    for (int i = 0; i < vis; ++i) {
+        Cols cols = make_cols(list_, kRowW);
+        lv_obj_add_event_cb(cols.row, on_row_clicked, LV_EVENT_CLICKED, this);
+        rows_ui_.push_back(cols);
+    }
+    refresh_table();
 }
 
 void WardriveScreen::build() {
@@ -200,12 +257,15 @@ void WardriveScreen::build() {
         header_ = head.row;
         lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
         // The 4th column is a security flag for the wardrive, a device type for
-        // Recon and the BLE detectors.
-        const bool typed = title_ != "Wardrive";
+        // Recon and the BLE detectors. Callers may override via set_column_headers.
+        const char* ch = channel_header_.empty() ? "CH" : channel_header_.c_str();
+        const char* rssi = rssi_header_.empty() ? "dBm" : rssi_header_.c_str();
+        const char* mark = !mark_header_.empty() ? mark_header_.c_str()
+                                                 : (title_ != "Wardrive" ? "Type" : "Sec");
         set_label(head.name, name_column_.c_str(), tok.ink_dim);
-        set_label(head.channel, "CH", tok.ink_dim);
-        set_label(head.rssi, "dBm", tok.ink_dim);
-        set_label(head.mark, typed ? "Type" : "Sec", tok.ink_dim);
+        set_label(head.channel, ch, tok.ink_dim);
+        set_label(head.rssi, rssi, tok.ink_dim);
+        set_label(head.mark, mark, tok.ink_dim);
         lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(header_, 1, 0);
         lv_obj_set_style_border_color(header_, tok.rule, 0);
