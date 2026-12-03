@@ -97,6 +97,7 @@ const char* tool_icon(model::ToolId id) {
     case model::ToolId::DroneId:
     case model::ToolId::GpsTracker:
     case model::ToolId::GpsLive:
+    case model::ToolId::Recon:
         return ICON_CH_GPS;
     case model::ToolId::FileShare:
     case model::ToolId::FilesBrowser:

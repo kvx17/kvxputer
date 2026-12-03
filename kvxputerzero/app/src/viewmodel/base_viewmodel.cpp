@@ -255,8 +255,25 @@ void BaseViewModel::go_back() {
     case model::AppPage::WeatherSettings:
         show_page(model::AppPage::Weather);
         break;
+    case model::AppPage::CameraSettings:
+        show_page(model::AppPage::Camera);
+        break;
     case model::AppPage::ToolRun:
     case model::AppPage::ToolPrompt: {
+        // IR Learn is a wizard: Esc walks back one step instead of jumping out.
+        if (model_.active_tool_id() == model::ToolId::IrLearn) {
+            const std::string& p = model_.tool_param();
+            const std::string stage = p.substr(0, p.find(':'));
+            if (stage == "namebtn") {
+                open_tool(model::ToolId::IrLearn, "confirm");
+                return;
+            }
+            if (stage == "confirm" || stage == "listen" || stage == "finish") {
+                open_tool(model::ToolId::IrLearn, "");  // back to the Learn menu
+                return;
+            }
+            // stage == "" (Learn menu): fall through to leave the tool.
+        }
         // Nested tool steps store stage in tool_param; Esc returns to the channel tool menu
         // (or Tools / Discovery), not the previous sub-step.
         if (model_.current_channel().kind == model::ChannelKind::DiscoveryFill) {
@@ -275,6 +292,7 @@ void BaseViewModel::go_back() {
         break;
     case model::AppPage::ShortcutCapture:
     case model::AppPage::ShortcutPick:
+    case model::AppPage::ShortcutList:
         show_page(model::AppPage::ShortcutMenu);
         break;
     case model::AppPage::ShortcutMenu:
@@ -396,6 +414,10 @@ void BaseViewModel::open_search() {
 
 void BaseViewModel::open_shortcut_menu() {
     show_page(model::AppPage::ShortcutMenu);
+}
+
+void BaseViewModel::open_shortcut_list() {
+    show_page(model::AppPage::ShortcutList);
 }
 
 void BaseViewModel::begin_shortcut_bind(bool hold) {

@@ -28,6 +28,15 @@ struct IrPacket {
     // Set when a frame was seen but it is not a decoded NEC packet.
     bool activity{false};
     unsigned pulses{0};
+    // Raw mark/space timings (microseconds) of the captured frame, so a non-NEC
+    // remote can still be learned and replayed. carrier_hz is assumed 38 kHz
+    // (the demodulated receiver does not report the true carrier).
+    std::vector<uint32_t> raw_us;
+    uint32_t carrier_hz{38000};
+    // address/command are meaningful for display when decoded is true (NEC, or
+    // Sony/RC5 which are still saved/replayed as raw). protocol names it.
+    bool decoded{false};
+    std::string protocol;
 };
 
 IrDeviceInfo read_receiver_info();

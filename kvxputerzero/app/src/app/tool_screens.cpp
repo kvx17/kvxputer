@@ -44,7 +44,9 @@
 #include "options_list_screen.h"
 #include "prompt_screen.h"
 #include "result_list_screen.h"
+#include "device_classify.h"
 #include "run_screen.h"
+#include "wardrive_screen.h"
 #include "shell_util.h"
 #include "sip_options.h"
 #include "tagtinker_lib.h"
@@ -346,6 +348,13 @@ bool monitor_adapter_selected() {
 
 Screen make_run(VM& vm, AssetManager& assets, const std::string& title, Worker worker) {
     return std::make_unique<screen::RunScreen>(vm, assets, title, std::move(worker));
+}
+
+// Variant with a completion callback (fires on the UI thread after the worker
+// joins — natural finish or Esc). Used to auto-advance multi-step flows.
+Screen make_run(VM& vm, AssetManager& assets, const std::string& title, Worker worker,
+                screen::RunScreen::DoneFn on_done) {
+    return std::make_unique<screen::RunScreen>(vm, assets, title, std::move(worker), std::move(on_done));
 }
 
 Screen make_info(VM& vm, AssetManager& assets, const std::string& title, const std::string& text) {
@@ -2233,6 +2242,124 @@ Worker ble_worker(BleMode mode, std::string target) {
     };
 }
 
+// Very rough BLE range estimate from RSSI (log-distance path loss, ~-60 dBm @ 1 m).
+// Only a hint — multipath and TX power vary a lot.
+std::string est_distance_str(int rssi) {
+    double d = std::pow(10.0, (-60.0 - rssi) / 20.0);
+    if (d < 0.1) d = 0.1;
+    if (d > 100.0) d = 100.0;
+    return sfmt("~%.1f m", d);
+}
+
+// A live, deduped BLE device list on the shared unified view. Each row is
+// auto-classified (Flipper / AirTag / Tile / … via device_classify) and the
+// detector modes badge their matches so the list reads like Recon.
+screen::WardriveScreen::WorkerFn ble_wall_worker(BleMode mode) {
+    return [mode](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                  const screen::WardriveScreen::StatusFn& status) {
+        const int window =
+            (mode == BleMode::Flipper || mode == BleMode::Airtag || mode == BleMode::Skimmer) ? 8 : 4;
+        struct Seen {
+            int rssi{-127};
+            int best{-127};
+            int hits{0};
+            screen::WardriveRow row;
+        };
+        std::map<std::string, Seen> seen;
+        int scans = 0;
+        bool ever = false;
+        auto shown = [](const std::string& s) { return s.empty() ? std::string("\xE2\x80\x94") : s; };
+        status("scanning...");
+        while (!cancel) {
+            std::vector<platform::BleDevice> devs;
+            std::string err;
+            if (!platform::ble_scan_once(devs, err, window, cancel_ptr(cancel))) {
+                if (cancel) break;
+                status("BLE: " + err);
+                if (!ever) return;
+                sleep_cancel(cancel, 2000);
+                continue;
+            }
+            ever = true;
+            ++scans;
+            for (const auto& d : devs) {
+                if (d.address.empty()) continue;
+                std::string mtag;
+                if (!ble_matches(mode, d, mtag)) continue;
+                Seen& s = seen[d.address];
+                const bool is_new = s.hits == 0;
+                ++s.hits;
+                s.rssi = d.rssi;
+                if (is_new || d.rssi > s.best) s.best = d.rssi;
+                const auto cls = platform::classify_ble(d);
+                std::string badge;
+                if (mode == BleMode::Flipper) badge = "FLIPPER";
+                else if (mode == BleMode::Airtag) badge = "AIRTAG";
+                else if (mode == BleMode::Skimmer) badge = "SKIMMER";
+                else if (mode == BleMode::DroneId) badge = mtag.empty() ? cls.tag : "DRONE";
+                else badge = cls.tag;  // Scan — full auto-classification
+
+                screen::WardriveRow row;
+                row.key = d.address;
+                row.name = (d.name.empty() || d.name == "(unknown)") ? d.address : d.name;
+                row.channel = "-";
+                row.rssi = std::to_string(d.rssi);
+                row.mark = badge;
+                row.radio = "ble";
+                row.details = {
+                    {"Type", cls.label},
+                    {"Vendor", shown(cls.vendor)},
+                    {"Confidence", std::to_string(cls.confidence) + "%"},
+                    {"Name", shown(d.name)},
+                    {"Address", d.address},
+                    {"RSSI", sfmt("%d dBm", d.rssi)},
+                    {"Est. distance", est_distance_str(d.rssi)},
+                    {"Services", shown(d.services)},
+                    {"Mfg", shown(d.mfg_hex)},
+                    {"Seen", std::to_string(s.hits)},
+                };
+                // AirTag / Find My: surface battery, state and key right under Type.
+                if (mode == BleMode::Airtag) {
+                    FindMyInfo info;
+                    if (parse_find_my_device(d, info)) {
+                        std::vector<std::pair<std::string, std::string>> extra = {
+                            {"State", info.separated ? "separated (lost mode)" : "with owner / near"},
+                            {"Battery", find_my_battery_label(info.battery)},
+                        };
+                        if (!info.key_prefix.empty()) extra.push_back({"Key", info.key_prefix});
+                        row.details.insert(row.details.begin() + 1, extra.begin(), extra.end());
+                    }
+                } else if (!mtag.empty()) {
+                    row.details.insert(row.details.begin() + 1, {"Match", mtag});
+                }
+                s.row = std::move(row);
+            }
+
+            std::vector<const Seen*> order;
+            for (const auto& kv : seen) order.push_back(&kv.second);
+            std::sort(order.begin(), order.end(), [](const Seen* a, const Seen* b) {
+                if (a->rssi != b->rssi) return a->rssi > b->rssi;
+                return a->row.name < b->row.name;
+            });
+            std::vector<screen::WardriveRow> rows;
+            for (const Seen* s : order) {
+                rows.push_back(s->row);
+                if (rows.size() >= 150) break;
+            }
+            set_rows(std::move(rows));
+            status(sfmt("%zu devices  %d scans", seen.size(), scans));
+            if (!sleep_cancel(cancel, 200)) break;
+        }
+    };
+}
+
+Screen make_ble_wall(VM& vm, AssetManager& assets, BleMode mode, const char* title, const char* slug) {
+    auto s = std::make_unique<screen::WardriveScreen>(vm, assets, title, "Device", ble_wall_worker(mode));
+    s->set_save_slug(slug);
+    s->set_show_channel(false);  // BLE has no Wi-Fi channel
+    return s;
+}
+
 Screen make_ble_disconnect(VM& vm, AssetManager& assets) {
     std::string err;
     const bool ok = platform::ble_power_off(err);
@@ -3505,17 +3632,46 @@ Screen make_media_player(VM& vm, AssetManager& assets, const Stage& st) {
     return make_options(vm, assets, "Media Player", std::move(e));
 }
 
-struct IrLearnPending {
+// Learn builds a remote (a list of named buttons) across several captures, then
+// saves it as a Flipper .ir file. Each capture is a tools::ir::Signal (parsed NEC
+// when decoded, otherwise raw timings so any protocol can be learned).
+struct IrLearnState {
     std::mutex mu;
-    bool valid{false};
-    uint16_t address{0};
-    uint16_t command{0};
+    bool have_capture{false};
+    tools::ir::Signal capture;               // last scanned, not yet named
+    std::vector<tools::ir::Signal> buttons;  // named buttons for the remote so far
 };
 
-IrLearnPending& ir_learn_pending() {
-    static IrLearnPending p;
-    return p;
+IrLearnState& ir_learn_state() {
+    static IrLearnState s;
+    return s;
 }
+
+std::string ir_sanitize_name(const std::string& in) {
+    std::string name = trim(in);
+    for (char& c : name) {
+        if (std::isspace(static_cast<unsigned char>(c)) || c == '/' || c == '\\') c = '_';
+    }
+    return name;
+}
+
+std::string ir_signal_desc(const tools::ir::Signal& s) {
+    if (s.protocol == "NEC" || s.type == "parsed")
+        return sfmt("NEC 0x%X/0x%X", static_cast<unsigned>(s.address), static_cast<unsigned>(s.command));
+    return sfmt("RAW %zu edges", s.raw_us.size());
+}
+
+// One-signal clipboard for copy/cut/paste between remotes.
+struct IrSigClip {
+    bool has{false};
+    tools::ir::Signal sig;
+};
+IrSigClip& ir_sig_clip() {
+    static IrSigClip c;
+    return c;
+}
+
+Worker ir_learn_worker();  // defined below; reused by Use's "rescan button".
 
 std::string ir_entry_label(const tools::ir::Entry& e) {
     return sfmt("%s  0x%X/0x%X", shorten(e.name, 18).c_str(), static_cast<unsigned>(e.address),
@@ -3527,36 +3683,213 @@ void ir_send_entry(VM& vm, const tools::ir::Entry& e) {
     nav_info(vm, r.ok ? sfmt("Sent %s", e.name.c_str()) : ("Send failed: " + r.error));
 }
 
-Screen make_ir_entry_list(VM& vm, AssetManager& assets, const std::string& title,
-                          const std::vector<tools::ir::Entry>& entries, const std::string& /*note*/ = {}) {
-    std::vector<MenuEntry> e;
-    for (const auto& ent : entries) {
-        e.push_back({ir_entry_label(ent), [&vm, ent]() { ir_send_entry(vm, ent); }});
+std::vector<std::string> ir_split_pipe(const std::string& s) {
+    std::vector<std::string> v;
+    size_t p = 0;
+    for (;;) {
+        const auto q = s.find('|', p);
+        if (q == std::string::npos) {
+            v.push_back(s.substr(p));
+            break;
+        }
+        v.push_back(s.substr(p, q - p));
+        p = q + 1;
     }
-    if (entries.empty()) e.push_back({"(no remotes)", [&vm]() { vm.go_back(); }});
-    return make_options(vm, assets, title, std::move(e));
+    return v;
 }
 
-Screen make_ir_use(VM& vm, AssetManager& assets) {
-    std::vector<tools::ir::Entry> entries;
-    std::string err;
-    if (!tools::ir::list_all_entries(entries, err) && entries.empty()) {
-        return make_info(vm, assets, "IR Use", err.empty() ? "Cannot load remotes" : err);
+// IR Use: browse the remotes saved by Learn (*.ir) and replay buttons, with a
+// Tab context menu to edit them (copy/cut/paste, rename/rescan/delete a button,
+// rename/delete the remote). Also lists legacy remotes.txt buttons for quick send.
+Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
+    const ToolId id = ToolId::IrUse;
+    const std::string dir = tools::ir::ir_dir();
+    auto path_of = [&](const std::string& file) { return (fs::path(dir) / file).string(); };
+    auto load = [&](const std::string& file, std::vector<tools::ir::Signal>& sig, std::string& err) {
+        return tools::ir::load_signals_file(path_of(file), sig, err);
+    };
+    auto save = [&](const std::string& file, const std::vector<tools::ir::Signal>& sig, std::string& err) {
+        return tools::ir::save_signals_file(path_of(file), sig, err);
+    };
+    const auto a = ir_split_pipe(st.arg);
+    const std::string file = a.empty() ? std::string() : a[0];
+    const int idx = a.size() > 1 ? std::atoi(a[1].c_str()) : -1;
+
+    // --- edit operations (mutate, then re-open the remote) ---
+    if (st.name == "copy" || st.name == "cut") {
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        if (load(file, sig, err) && idx >= 0 && idx < static_cast<int>(sig.size())) {
+            ir_sig_clip() = {true, sig[static_cast<size_t>(idx)]};
+            if (st.name == "cut") {
+                sig.erase(sig.begin() + idx);
+                save(file, sig, err);
+            }
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});  // replaced immediately by nav above
     }
-    if (entries.empty()) {
+    if (st.name == "paste") {
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        if (load(file, sig, err) && ir_sig_clip().has) {
+            sig.push_back(ir_sig_clip().sig);
+            save(file, sig, err);
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});
+    }
+    if (st.name == "delbtn") {
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        if (load(file, sig, err) && idx >= 0 && idx < static_cast<int>(sig.size())) {
+            sig.erase(sig.begin() + idx);
+            save(file, sig, err);
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});
+    }
+    if (st.name == "renbtn") {
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        std::string cur;
+        if (load(file, sig, err) && idx >= 0 && idx < static_cast<int>(sig.size()))
+            cur = sig[static_cast<size_t>(idx)].name;
+        return make_prompt(vm, assets, "Button name", "rename button (no spaces)", cur,
+                           [&vm, id, file, idx](const std::string& v) {
+                               nav(vm, id, "dorenbtn", file + "|" + std::to_string(idx) + "|" + ir_sanitize_name(v));
+                           });
+    }
+    if (st.name == "dorenbtn") {
+        const std::string newname = a.size() > 2 ? a[2] : "";
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        if (load(file, sig, err) && idx >= 0 && idx < static_cast<int>(sig.size()) && !newname.empty()) {
+            sig[static_cast<size_t>(idx)].name = newname;
+            save(file, sig, err);
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});
+    }
+    if (st.name == "rescan") {
+        return make_run(vm, assets, "Rescan button", ir_learn_worker(),
+                        [&vm, id, file, idx](bool cancelled) {
+                            bool have = false;
+                            {
+                                auto& s = ir_learn_state();
+                                std::lock_guard<std::mutex> lock(s.mu);
+                                have = s.have_capture;
+                            }
+                            if (!cancelled && have)
+                                nav(vm, id, "dorescan", file + "|" + std::to_string(idx));
+                        });
+    }
+    if (st.name == "dorescan") {
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        tools::ir::Signal cap;
+        bool have = false;
+        {
+            auto& s = ir_learn_state();
+            std::lock_guard<std::mutex> lock(s.mu);
+            have = s.have_capture;
+            cap = s.capture;
+            s.have_capture = false;
+        }
+        if (have && load(file, sig, err) && idx >= 0 && idx < static_cast<int>(sig.size())) {
+            cap.name = sig[static_cast<size_t>(idx)].name;  // keep the assigned name
+            sig[static_cast<size_t>(idx)] = cap;
+            save(file, sig, err);
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});
+    }
+    if (st.name == "renremote") {
+        std::string base = file;
+        if (base.size() > 3 && base.substr(base.size() - 3) == ".ir") base.resize(base.size() - 3);
+        return make_prompt(vm, assets, "Remote name", "rename remote (no spaces)", base,
+                           [&vm, id, file](const std::string& v) {
+                               nav(vm, id, "dorenremote", file + "|" + ir_sanitize_name(v));
+                           });
+    }
+    if (st.name == "dorenremote") {
+        const std::string newname = a.size() > 1 ? a[1] : "";
+        if (!newname.empty()) {
+            std::error_code ec;
+            fs::rename(path_of(file), path_of(newname + ".ir"), ec);
+        }
+        return make_ir_use(vm, assets, Stage{});
+    }
+    if (st.name == "delremote") {
+        std::error_code ec;
+        fs::remove(path_of(file), ec);
+        return make_ir_use(vm, assets, Stage{});
+    }
+
+    // --- open one remote: buttons (Enter replays, Tab edits) ---
+    if (st.name == "open") {
+        std::vector<tools::ir::Signal> signals;
+        std::string err;
+        if (!load(file, signals, err)) return make_info(vm, assets, "IR Use", err.empty() ? "Cannot load" : err);
+        std::vector<MenuEntry> e;
+        for (const auto& sig : signals) {
+            e.push_back({shorten(sig.name, 16) + "  " + ir_signal_desc(sig), [&vm, sig]() {
+                             std::vector<uint32_t> pulses;
+                             uint32_t hz = 38000;
+                             std::string serr;
+                             if (!tools::ir::encode_signal(sig, pulses, hz, serr)) {
+                                 nav_info(vm, "Encode failed: " + serr);
+                                 return;
+                             }
+                             const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
+                             nav_info(vm, r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error));
+                         }});
+        }
+        if (signals.empty()) e.push_back({"(empty remote) \xE2\x80\x94 Tab to edit", [&vm]() {}});
+        auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, shorten(file, 22) + "  (Tab=edit)",
+                                                              std::move(e));
+        const bool can_paste = ir_sig_clip().has;
+        scr->set_tab_menu([&vm, id, file, can_paste](int i) -> std::vector<view::widgets::ContextAction> {
+            const std::string fi = file + "|" + std::to_string(i);
+            std::vector<view::widgets::ContextAction> acts;
+            acts.push_back({"Copy button", view::ICON_INFO, [&vm, id, fi]() { nav(vm, id, "copy", fi); }});
+            acts.push_back({"Cut button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "cut", fi); }, true});
+            if (can_paste)
+                acts.push_back({"Paste button", view::ICON_PLUS, [&vm, id, file]() { nav(vm, id, "paste", file); }});
+            acts.push_back({"Rename button", view::ICON_PDA_NOTES, [&vm, id, fi]() { nav(vm, id, "renbtn", fi); }});
+            acts.push_back({"Rescan button (keep name)", view::ICON_CH_GPS,
+                            [&vm, id, fi]() { nav(vm, id, "rescan", fi); }});
+            acts.push_back({"Delete button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "delbtn", fi); }, true});
+            acts.push_back({"Rename remote", view::ICON_PDA_NOTES,
+                            [&vm, id, file]() { nav(vm, id, "renremote", file); }});
+            acts.push_back({"Delete remote", view::ICON_MINUS,
+                            [&vm, id, file]() { nav(vm, id, "delremote", file); }, true});
+            return acts;
+        });
+        return scr;
+    }
+
+    // --- default: list remotes (.ir) + legacy remotes.txt buttons ---
+    std::string err;
+    std::vector<MenuEntry> e;
+    for (const auto& f : tools::ir::list_learned_remotes(err)) {
+        e.push_back(stage_entry(vm, id, shorten(f, 26), "open", f));
+    }
+    std::vector<tools::ir::Entry> legacy;
+    std::string lerr;
+    if (tools::ir::list_all_entries(legacy, lerr)) {
+        for (const auto& ent : legacy)
+            e.push_back({ir_entry_label(ent), [&vm, ent]() { ir_send_entry(vm, ent); }});
+    }
+    if (e.empty()) {
         const auto tx = platform::read_sender_info();
-        const std::string lib = tools::ir::library_dir();
         return make_info_card(vm, assets, "IR Use",
                               {{"learned", "none"},
-                               {"library", lib.empty() ? "not set" : lib},
                                {"emitter", tx.present ? tx.name : tx.error},
-                               {"hint", "Learn a button, or set a library in Config and Browse"}},
+                               {"hint", "Learn a remote first"}},
                               tx.present ? "empty" : "missing",
                               tx.present ? view::StatusPillKind::Idle : view::StatusPillKind::Missing);
     }
-    return make_ir_entry_list(vm, assets, "IR Use", entries);
+    return make_options(vm, assets, "IR Use", std::move(e));
 }
 
+// Capture a single signal (NEC or raw) into the learn state, then return so the
+// RunScreen's DoneFn can auto-advance to the confirm step.
 Worker ir_learn_worker() {
     return [](Cancel& cancel, const Log& log, const Status& status) {
         const auto rx = platform::read_receiver_info();
@@ -3570,83 +3903,179 @@ Worker ir_learn_worker() {
             log("start failed: " + session.last_error());
             return;
         }
-        status("waiting for packet...");
-        log("point remote and press a button");
+        status("point remote, press a button");
         while (!cancel) {
             const auto pkt = session.poll();
-            if (pkt.activity && !pkt.valid) {
-                log(sfmt("raw frame, %u pulses", pkt.pulses));
-            }
-            if (pkt.valid) {
-                {
-                    auto& p = ir_learn_pending();
-                    std::lock_guard<std::mutex> lock(p.mu);
-                    p.valid = true;
-                    p.address = pkt.address;
-                    p.command = pkt.command;
+            const bool raw_ok = pkt.activity && !pkt.raw_us.empty();
+            if (pkt.valid || raw_ok) {
+                tools::ir::Signal sig;
+                sig.carrier_hz = pkt.carrier_hz ? pkt.carrier_hz : 38000;
+                sig.raw_us = pkt.raw_us;
+                if (pkt.valid) {
+                    sig.protocol = "NEC";
+                    sig.type = "parsed";
+                    sig.address = pkt.address;
+                    sig.command = pkt.command;
+                    log(sfmt("NEC addr=0x%X cmd=0x%X", static_cast<unsigned>(pkt.address),
+                             static_cast<unsigned>(pkt.command)));
+                } else {
+                    sig.protocol = "raw";
+                    sig.type = "raw";
+                    log(sfmt("raw signal, %zu edges", sig.raw_us.size()));
                 }
-                log(sfmt("got addr=0x%X cmd=0x%X", static_cast<unsigned>(pkt.address),
-                         static_cast<unsigned>(pkt.command)));
-                log("Esc, reopen Learn to name it");
+                {
+                    auto& s = ir_learn_state();
+                    std::lock_guard<std::mutex> lock(s.mu);
+                    s.capture = std::move(sig);
+                    s.have_capture = true;
+                }
                 status("captured");
                 session.stop();
-                return;
+                return;  // natural finish -> DoneFn advances to confirm
             }
-            sleep_cancel(cancel, 40);
+            sleep_cancel(cancel, 30);
         }
         session.stop();
         log("cancelled");
     };
 }
 
+// Multi-step learn flow:
+//   scan  ->  confirm (use / test / redo / discard)  ->  name button
+//         ->  scan another?  ->  finish & name remote  ->  save <remote>.ir
 Screen make_ir_learn(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::IrLearn;
-    if (st.name == "listen") return make_run(vm, assets, "IR Learn", ir_learn_worker());
-    if (st.name == "save") {
-        auto& p = ir_learn_pending();
-        uint16_t addr = 0, cmd = 0;
-        bool ok = false;
-        {
-            std::lock_guard<std::mutex> lock(p.mu);
-            ok = p.valid;
-            addr = p.address;
-            cmd = p.command;
-        }
-        if (!ok) return make_info(vm, assets, "IR Learn", "No pending packet");
-        std::string name = trim(st.arg);
-        for (char& c : name) {
-            if (std::isspace(static_cast<unsigned char>(c)) || c == '/' || c == '\\') c = '_';
-        }
-        if (name.empty()) return make_info(vm, assets, "IR Learn", "Name required");
-        tools::ir::Entry ent;
-        ent.name = name;
-        ent.address = addr;
-        ent.command = cmd;
-        std::string err;
-        if (!tools::ir::append_remote(ent, err)) return make_info(vm, assets, "IR Learn", "Save failed: " + err);
-        {
-            std::lock_guard<std::mutex> lock(p.mu);
-            p.valid = false;
-        }
-        return make_info(vm, assets, "IR Learn", "Saved " + name);
+    auto& S = ir_learn_state();
+
+    // Scan a single button; auto-advance to confirm when a signal is captured.
+    if (st.name == "listen") {
+        return make_run(vm, assets, "Scan IR", ir_learn_worker(), [&vm, id](bool cancelled) {
+            bool have = false;
+            {
+                auto& s = ir_learn_state();
+                std::lock_guard<std::mutex> lock(s.mu);
+                have = s.have_capture;
+            }
+            if (!cancelled && have) nav(vm, id, "confirm");
+        });
     }
 
-    bool pending = false;
-    uint16_t addr = 0, cmd = 0;
-    {
-        auto& p = ir_learn_pending();
-        std::lock_guard<std::mutex> lock(p.mu);
-        pending = p.valid;
-        addr = p.address;
-        cmd = p.command;
+    // Confirm the captured signal before naming it.
+    if (st.name == "confirm") {
+        tools::ir::Signal cap;
+        bool have = false;
+        {
+            std::lock_guard<std::mutex> lock(S.mu);
+            have = S.have_capture;
+            cap = S.capture;
+        }
+        if (!have) return make_ir_learn(vm, assets, Stage{});
+        std::vector<MenuEntry> e;
+        e.push_back(stage_entry(vm, id, "Use this button \xE2\x86\x92 name", "namebtn"));
+        e.push_back({"Test (send it now)", [&vm, cap]() {
+                         std::vector<uint32_t> pulses;
+                         uint32_t hz = 38000;
+                         std::string err;
+                         if (tools::ir::encode_signal(cap, pulses, hz, err)) {
+                             const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
+                             nav_info(vm, r.ok ? "Sent test" : ("Send failed: " + r.error));
+                         } else {
+                             nav_info(vm, "Cannot encode: " + err);
+                         }
+                     }});
+        e.push_back({"Redo scan", [&vm, id]() {
+                         auto& s = ir_learn_state();
+                         {
+                             std::lock_guard<std::mutex> lock(s.mu);
+                             s.have_capture = false;
+                         }
+                         nav(vm, id, "listen");
+                     }});
+        e.push_back({"Discard", [&vm, id]() {
+                         auto& s = ir_learn_state();
+                         {
+                             std::lock_guard<std::mutex> lock(s.mu);
+                             s.have_capture = false;
+                         }
+                         nav(vm, id, "");
+                     }});
+        return make_options(vm, assets, "Captured: " + ir_signal_desc(cap), std::move(e));
     }
-    if (pending || st.name == "name") {
-        return make_prompt(vm, assets, "Remote name",
-                           sfmt("name for 0x%X/0x%X (no spaces)", static_cast<unsigned>(addr), static_cast<unsigned>(cmd)), "",
+
+    // Name the captured button.
+    if (st.name == "namebtn") {
+        return make_prompt(vm, assets, "Button name", "e.g. power, vol_up (no spaces)", "",
+                           [&vm, id](const std::string& v) { nav(vm, id, "addbtn", trim(v)); });
+    }
+
+    // Store the named button; then ask to scan another or finish.
+    if (st.name == "addbtn") {
+        const std::string name = ir_sanitize_name(st.arg);
+        {
+            std::lock_guard<std::mutex> lock(S.mu);
+            if (S.have_capture) {
+                S.capture.name = name.empty() ? "button" : name;
+                S.buttons.push_back(S.capture);
+                S.have_capture = false;
+            }
+        }
+        return make_ir_learn(vm, assets, Stage{});
+    }
+
+    // Finish: name the remote.
+    if (st.name == "finish") {
+        return make_prompt(vm, assets, "Remote name", "save as <name>.ir (no spaces)", "",
                            [&vm, id](const std::string& v) { nav(vm, id, "save", trim(v)); });
     }
+
+    // Save the collected buttons to ir_dir()/<remote>.ir.
+    if (st.name == "save") {
+        const std::string name = ir_sanitize_name(st.arg);
+        std::vector<tools::ir::Signal> buttons;
+        {
+            std::lock_guard<std::mutex> lock(S.mu);
+            buttons = S.buttons;
+        }
+        if (name.empty()) return make_info(vm, assets, "IR Learn", "Name required");
+        if (buttons.empty()) return make_info(vm, assets, "IR Learn", "No buttons to save");
+        const std::string path = (fs::path(tools::ir::ir_dir()) / (name + ".ir")).string();
+        std::string err;
+        if (!tools::ir::save_signals_file(path, buttons, err))
+            return make_info(vm, assets, "IR Learn", "Save failed: " + err);
+        {
+            std::lock_guard<std::mutex> lock(S.mu);
+            S.buttons.clear();
+            S.have_capture = false;
+        }
+        return make_info(vm, assets, "IR Learn",
+                         sfmt("Saved %zu button%s to\n%s.ir", buttons.size(),
+                              buttons.size() == 1 ? "" : "s", name.c_str()));
+    }
+
+    // Default menu. A pending capture jumps straight to confirm.
+    size_t n = 0;
+    bool have = false;
+    {
+        std::lock_guard<std::mutex> lock(S.mu);
+        n = S.buttons.size();
+        have = S.have_capture;
+    }
     std::vector<MenuEntry> e;
-    e.push_back(stage_entry(vm, id, "Listen for packet", "listen"));
+    // A capture left pending (e.g. Esc'd back here) can be confirmed again.
+    if (have) e.push_back(stage_entry(vm, id, "Confirm last scan", "confirm"));
+    e.push_back(stage_entry(vm, id, n == 0 ? "Scan a button" : "Scan another button", "listen"));
+    if (n > 0) {
+        e.push_back(stage_entry(vm, id, sfmt("Finish & save remote (%zu)", n), "finish"));
+        e.push_back({"Discard remote", [&vm, id]() {
+                         auto& s = ir_learn_state();
+                         {
+                             std::lock_guard<std::mutex> lock(s.mu);
+                             s.buttons.clear();
+                             s.have_capture = false;
+                         }
+                         nav(vm, id, "");
+                     }});
+    }
     return make_options(vm, assets, "IR Learn", std::move(e));
 }
 
@@ -3738,13 +4167,44 @@ Screen make_ir_folder_picker(VM& vm, AssetManager& assets, ToolId id, const Stag
     return make_options(vm, assets, "Find library", std::move(e));
 }
 
-Screen make_ir_learned(VM& vm, AssetManager& assets) {
-    std::vector<tools::ir::Entry> entries;
+Screen make_ir_learned(VM& vm, AssetManager& assets, ToolId id, const std::string& file) {
     std::string err;
-    if (!tools::ir::list_all_entries(entries, err) && entries.empty()) {
-        return make_info(vm, assets, "Learned", err.empty() ? "Cannot load" : err);
+    if (file.empty()) {
+        // List saved remotes (*.ir) plus any legacy remotes.txt buttons.
+        std::vector<MenuEntry> e;
+        for (const auto& f : tools::ir::list_learned_remotes(err)) {
+            e.push_back(stage_entry(vm, id, shorten(f, 26), "learned", f));
+        }
+        std::vector<tools::ir::Entry> legacy;
+        std::string lerr;
+        if (tools::ir::list_all_entries(legacy, lerr)) {
+            for (const auto& ent : legacy)
+                e.push_back({ir_entry_label(ent), [&vm, ent]() { ir_send_entry(vm, ent); }});
+        }
+        if (e.empty()) e.push_back({"(nothing learned yet)", [&vm]() { vm.go_back(); }});
+        return make_options(vm, assets, "Learned", std::move(e));
     }
-    return make_ir_entry_list(vm, assets, "Learned", entries);
+    // Show the buttons in one saved remote; selecting a button replays it.
+    const std::string path = (fs::path(tools::ir::ir_dir()) / file).string();
+    std::vector<tools::ir::Signal> signals;
+    if (!tools::ir::load_signals_file(path, signals, err))
+        return make_info(vm, assets, "Learned", err.empty() ? "Cannot load" : err);
+    std::vector<MenuEntry> e;
+    for (const auto& sig : signals) {
+        e.push_back({shorten(sig.name, 16) + "  " + ir_signal_desc(sig), [&vm, sig]() {
+                         std::vector<uint32_t> pulses;
+                         uint32_t hz = 38000;
+                         std::string serr;
+                         if (!tools::ir::encode_signal(sig, pulses, hz, serr)) {
+                             nav_info(vm, "Encode failed: " + serr);
+                             return;
+                         }
+                         const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
+                         nav_info(vm, r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error));
+                     }});
+    }
+    if (signals.empty()) e.push_back({"(empty remote)", [&vm]() { vm.go_back(); }});
+    return make_options(vm, assets, shorten(file, 24), std::move(e));
 }
 
 Screen make_ir_library_dir(VM& vm, AssetManager& assets, ToolId id, const std::string& rel) {
@@ -4021,7 +4481,7 @@ Screen make_ir_browse(VM& vm, AssetManager& assets, const Stage& st) {
         if (!ir_toggle_favorite(st.arg, err)) return make_info(vm, assets, "Favorite", err.empty() ? "Cannot save" : err);
         return make_ir_file_signals(vm, assets, id, st.arg);
     }
-    if (st.name == "learned") return make_ir_learned(vm, assets);
+    if (st.name == "learned") return make_ir_learned(vm, assets, id, st.arg);
     if (st.name == "file") return make_ir_file_signals(vm, assets, id, st.arg);
     if (st.name == "dir") return make_ir_library_dir(vm, assets, id, st.arg);
 
@@ -4090,7 +4550,7 @@ Screen make_ir_config(VM& vm, AssetManager& assets, const Stage& st) {
         }
         return make_ir_config(vm, assets, Stage{});
     }
-    if (st.name == "learned") return make_ir_learned(vm, assets);
+    if (st.name == "learned") return make_ir_learned(vm, assets, id, st.arg);
     if (st.name == "tx") return make_run(vm, assets, "Test emitter", ir_test_tx_worker());
     if (st.name == "rx") return make_run(vm, assets, "Test receiver", ir_test_rx_worker());
     if (st.name == "hw") {
@@ -4135,11 +4595,38 @@ Worker ir_read_worker() {
         log("Esc to stop");
         while (!cancel) {
             const auto pkt = session.poll();
-            if (pkt.valid) {
-                log(sfmt("NEC addr=0x%X cmd=0x%X", static_cast<unsigned>(pkt.address),
-                         static_cast<unsigned>(pkt.command)));
-            } else if (pkt.activity) {
-                log(sfmt("raw frame, %u pulses", pkt.pulses));
+            if (pkt.valid || (pkt.activity && !pkt.raw_us.empty())) {
+                log("--- signal ---");
+                if (pkt.valid) {
+                    log("Protocol: NEC");
+                    log(sfmt("Address: 0x%04X (%u)", static_cast<unsigned>(pkt.address),
+                             static_cast<unsigned>(pkt.address)));
+                    log(sfmt("Command: 0x%02X (%u)", static_cast<unsigned>(pkt.command),
+                             static_cast<unsigned>(pkt.command)));
+                } else if (pkt.decoded) {
+                    log("Protocol: " + pkt.protocol);
+                    log(sfmt("Address: 0x%X (%u)", static_cast<unsigned>(pkt.address),
+                             static_cast<unsigned>(pkt.address)));
+                    log(sfmt("Command: 0x%X (%u)", static_cast<unsigned>(pkt.command),
+                             static_cast<unsigned>(pkt.command)));
+                    log("(saved/replayed as raw)");
+                } else {
+                    log("Protocol: raw / unknown");
+                }
+                log(sfmt("Carrier: ~%u Hz", static_cast<unsigned>(pkt.carrier_hz)));
+                log(sfmt("Edges: %zu", pkt.raw_us.size()));
+                std::string line;
+                const size_t limit = pkt.raw_us.size() < 96 ? pkt.raw_us.size() : 96;
+                for (size_t i = 0; i < limit; ++i) {
+                    line += std::to_string(pkt.raw_us[i]);
+                    line += ' ';
+                    if ((i % 8) == 7) {
+                        log(line);
+                        line.clear();
+                    }
+                }
+                if (!line.empty()) log(line);
+                if (pkt.raw_us.size() > limit) log(sfmt("... +%zu more", pkt.raw_us.size() - limit));
             }
             sleep_cancel(cancel, 40);
         }
@@ -4280,17 +4767,90 @@ Screen make_wifi_connect(VM& vm, AssetManager& assets, const Stage& st) {
         return make_run(vm, assets, "Connect", wifi_connect_psk_worker(std::move(ssid), std::move(psk)));
     }
 
-    std::vector<MenuEntry> e;
-    e.push_back(stage_entry(vm, id, "Scan networks", "scan"));
-    for (const auto& ap : cached_aps(false)) {
-        if (ap.ssid.empty()) continue;
-        if (ap.open) {
-            e.push_back(stage_entry(vm, id, "Join " + ap_summary(ap), "open", ap.ssid));
-        } else {
-            e.push_back(stage_entry(vm, id, "Join " + ap_summary(ap), "psk", ap.ssid));
+    // Live AP list in the shared unified view (same layout as Recon). Selecting a
+    // row opens the context menu: Connect / Details.
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Wi-Fi Connect", "SSID",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            struct Seen {
+                int rssi{-127};
+                int best{-127};
+                int hits{0};
+                screen::WardriveRow row;
+            };
+            std::map<std::string, Seen> seen;
+            int scans = 0;
+            bool ever = false;
+            auto shown = [](const std::string& s) { return s.empty() ? std::string("\xE2\x80\x94") : s; };
+            status("scanning...");
+            while (!cancel) {
+                std::string err;
+                const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                if (cancel) break;
+                if (!aps.empty()) ever = true;
+                ++scans;
+                for (const auto& ap : aps) {
+                    const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
+                    if (id.empty()) continue;
+                    Seen& s = seen["w:" + id];
+                    const bool is_new = s.hits == 0;
+                    ++s.hits;
+                    s.rssi = ap.rssi;
+                    if (is_new || ap.rssi > s.best) s.best = ap.rssi;
+                    const auto tag = platform::classify_wifi(ap);
+                    const std::string sec = ap.open ? "open" : (ap.security_raw.empty() ? ap.security : ap.security_raw);
+                    screen::WardriveRow row;
+                    row.key = "w:" + id;
+                    row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                    row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
+                    row.rssi = std::to_string(ap.rssi);
+                    row.mark = tag.tag;
+                    row.radio = "wifi";
+                    row.details = {
+                        {"Type", tag.label},          {"Vendor", shown(tag.vendor)},
+                        {"SSID", row.name},            {"BSSID", shown(ap.bssid)},
+                        {"Channel", row.channel},      {"RSSI", sfmt("%d dBm", ap.rssi)},
+                        {"Security", sec},             {"Open", ap.open ? "yes" : "no"},
+                        {"Seen", std::to_string(s.hits)},
+                    };
+                    s.row = std::move(row);
+                }
+                std::vector<const Seen*> order;
+                for (const auto& kv : seen) order.push_back(&kv.second);
+                std::sort(order.begin(), order.end(), [](const Seen* a, const Seen* b) {
+                    if (a->rssi != b->rssi) return a->rssi > b->rssi;
+                    return a->row.name < b->row.name;
+                });
+                std::vector<screen::WardriveRow> rows;
+                for (const Seen* s : order) rows.push_back(s->row);
+                set_rows(std::move(rows));
+                status(ever ? sfmt("%zu networks  %d scans  Enter to connect", seen.size(), scans)
+                            : (err.empty() ? "scanning..." : ("Wi-Fi: " + err)));
+                if (!sleep_cancel(cancel, 1500)) break;
+            }
+        });
+    auto* raw = scr.get();
+    scr->set_row_menu([&vm, raw](const screen::WardriveRow& row)
+                          -> std::vector<view::widgets::ContextAction> {
+        std::string ssid, open;
+        for (const auto& kv : row.details) {
+            if (kv.first == "SSID") ssid = kv.second;
+            else if (kv.first == "Open") open = kv.second;
         }
-    }
-    return make_options(vm, assets, "Wi-Fi Connect", std::move(e));
+        const bool is_open = open == "yes";
+        const bool connectable = !ssid.empty() && ssid != "(hidden)";
+        std::vector<view::widgets::ContextAction> acts;
+        if (connectable) {
+            acts.push_back({"Connect", view::ICON_CH_WIFI, [&vm, ssid, is_open]() {
+                                nav(vm, ToolId::WifiConnect, is_open ? "open" : "psk", ssid);
+                            }});
+        }
+        acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+        acts.push_back({"Cancel", view::ICON_ARROW_BACK, []() {}});
+        return acts;
+    });
+    return scr;
 }
 
 Screen make_wifi_disconnect(VM& vm, AssetManager& assets, const Stage& st) {
@@ -5037,6 +5597,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         e.push_back({"Link status", [&vm]() { nav(vm, ToolId::None, "ethlink"); }});
         for (const auto* d : tools) add_tool(d);
     } else if (cid == "gps") {
+        add_by_id(ToolId::Recon);
         add_by_id(ToolId::GpsWardrivingMenu);
         add_by_id(ToolId::GpsSiteSurvey);
         add_by_id(ToolId::GpsTracker);
@@ -5078,6 +5639,10 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::NfcParsersMenu);
         add_by_id(ToolId::NfcCompanionsMenu);
         add_by_id(ToolId::NfcConfigMenu);
+    } else if (cid == "wifi" || cid == "ble") {
+        // Recon (combined Wi-Fi + BLE + GPS tagged scan) leads both radio menus.
+        e.push_back({"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)});
+        for (const auto* d : tools) add_tool(d);
     } else {
         for (const auto* d : tools) add_tool(d);
     }
@@ -5086,6 +5651,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
 
 std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     std::vector<MenuEntry> e;
+    e.push_back({"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)});
     for (const auto& item : model::discovery_entries()) {
         const ToolId tid = item.id;
         e.push_back({item.label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)});
@@ -5142,7 +5708,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     // --- BLE -----------------------------------------------------------------------------
     case ToolId::BleScan:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "BLE Scan", ble_worker(BleMode::Scan, ""));
+        return make_ble_wall(vm, assets, BleMode::Scan, "BLE Scan", "ble-scan");
     case ToolId::BleHunter:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
         return make_run(vm, assets, "BLE Hunter", ble_worker(BleMode::Hunter, param));
@@ -5151,16 +5717,16 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         return make_run(vm, assets, "BLE Sniffer", ble_worker(BleMode::Sniffer, ""));
     case ToolId::WallOfFlipper:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "Wall Of Flipper", ble_worker(BleMode::Flipper, ""));
+        return make_ble_wall(vm, assets, BleMode::Flipper, "Wall Of Flipper", "ble-flipper");
     case ToolId::WallOfAirtag:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "Wall Of Airtag", ble_worker(BleMode::Airtag, ""));
+        return make_ble_wall(vm, assets, BleMode::Airtag, "Wall Of Airtag", "ble-airtag");
     case ToolId::SkimmerDetector:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "Skimmer Detector", ble_worker(BleMode::Skimmer, ""));
+        return make_ble_wall(vm, assets, BleMode::Skimmer, "Skimmer Detector", "ble-skimmer");
     case ToolId::DroneId:
         if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, param);
-        return make_run(vm, assets, "Drone ID (BLE)", ble_worker(BleMode::DroneId, ""));
+        return make_ble_wall(vm, assets, BleMode::DroneId, "Drone ID (BLE)", "ble-drone");
     case ToolId::BleDisconnect: return make_ble_disconnect(vm, assets);
     case ToolId::NinebotStatus:
         return make_info_card(vm, assets, "Ninebot Status",
@@ -5188,7 +5754,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::FilesBrowser: return make_files_browser(vm, assets, st);
     case ToolId::FilesShareHint:
         return std::make_unique<screen::FileShareScreen>(vm, assets);
-    case ToolId::IrUse: return make_ir_use(vm, assets);
+    case ToolId::IrUse: return make_ir_use(vm, assets, st);
     case ToolId::IrLearn: return make_ir_learn(vm, assets, st);
     case ToolId::IrBrowse: return make_ir_browse(vm, assets, st);
     case ToolId::IrRead: return make_run(vm, assets, "IR Read", ir_read_worker());
@@ -5230,6 +5796,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::GpsWdMaster:
     case ToolId::GpsSiteSurvey:
     case ToolId::GpsTracker:
+    case ToolId::Recon:
     case ToolId::GpsConfigMenu:
     case ToolId::GpsStatus:
     case ToolId::GpsSource:

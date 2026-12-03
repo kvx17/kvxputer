@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -99,6 +100,13 @@ void OptionsListScreen::move_selection(int delta) {
 
 void OptionsListScreen::activate() {
     if (entries_.empty()) return;
+    if (context_provider_) {
+        auto actions = context_provider_(selected_);
+        if (!actions.empty()) {
+            open_context_menu(entries_[static_cast<size_t>(selected_)].label, std::move(actions));
+            return;
+        }
+    }
     if (entries_[static_cast<size_t>(selected_)].action) {
         entries_[static_cast<size_t>(selected_)].action();
     }
@@ -117,6 +125,17 @@ bool OptionsListScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ENTER || key == '\n' || key == ' ') {
         activate();
         return true;
+    }
+    if ((key == LV_KEY_BACKSPACE || key == 8 || key == 127) && backspace_handler_) {
+        backspace_handler_(selected_);
+        return true;
+    }
+    if (key == platform::kKeyTab && tab_menu_ && !entries_.empty()) {
+        auto acts = tab_menu_(selected_);
+        if (!acts.empty()) {
+            open_context_menu(entries_[static_cast<size_t>(selected_)].label, std::move(acts));
+            return true;
+        }
     }
     return KvxScreen::handle_key(key);
 }

@@ -1,5 +1,6 @@
 #include "camera_session.h"
 
+#include "camera_settings.h"
 #include "photo_footer.h"
 
 #include <jpeglib.h>
@@ -254,21 +255,52 @@ void scale_rgb565(const std::vector<uint16_t>& src, int sw, int sh, std::vector<
     }
 }
 
-void record_size_for(int w, int h, int& dw, int& dh) {
+void record_size_for(int w, int h, int max_dim, int& dw, int& dh) {
+    if (max_dim < 2) max_dim = 320;
+    // Keep a 4:3-ish ceiling tied to the long edge so portrait and landscape
+    // both honor the configured cap.
+    const int max_w = max_dim;
+    const int max_h = std::max(2, max_dim * 3 / 4);
     dw = std::max(2, w);
     dh = std::max(2, h);
-    if (dw > 320) {
-        dh = std::max(2, dh * 320 / dw);
-        dw = 320;
+    if (dw > max_w) {
+        dh = std::max(2, dh * max_w / dw);
+        dw = max_w;
     }
-    if (dh > 240) {
-        dw = std::max(2, dw * 240 / dh);
-        dh = 240;
+    if (dh > max_h) {
+        dw = std::max(2, dw * max_h / dh);
+        dh = max_h;
     }
     dw &= ~1;
     dh &= ~1;
     if (dw < 2) dw = 2;
     if (dh < 2) dh = 2;
+}
+
+// Downscale an interleaved RGB888 image in place so its long edge is at most
+// max_dim. No-op when the image already fits or max_dim <= 0. Nearest sampling.
+void resize_rgb888(std::vector<uint8_t>& rgb, int& w, int& h, int max_dim) {
+    if (max_dim <= 0 || w <= 0 || h <= 0) return;
+    const int longest = std::max(w, h);
+    if (longest <= max_dim) return;
+    const int dw = std::max(1, w * max_dim / longest);
+    const int dh = std::max(1, h * max_dim / longest);
+    if (rgb.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 3) return;
+    std::vector<uint8_t> out(static_cast<size_t>(dw) * static_cast<size_t>(dh) * 3);
+    for (int y = 0; y < dh; ++y) {
+        const int sy = y * h / dh;
+        for (int x = 0; x < dw; ++x) {
+            const int sx = x * w / dw;
+            const size_t si = (static_cast<size_t>(sy) * static_cast<size_t>(w) + sx) * 3;
+            const size_t di = (static_cast<size_t>(y) * static_cast<size_t>(dw) + x) * 3;
+            out[di] = rgb[si];
+            out[di + 1] = rgb[si + 1];
+            out[di + 2] = rgb[si + 2];
+        }
+    }
+    rgb = std::move(out);
+    w = dw;
+    h = dh;
 }
 
 } // namespace
@@ -394,9 +426,12 @@ void CameraSession::set_details_footer(bool enabled) {
 }
 
 bool CameraSession::capture_still(std::string& out_path, std::string& error, int* saved_w, int* saved_h) {
+    const CameraConfig cfg = camera_load_config();
+    const std::string dir = cfg.photo_dir.empty() ? camera_stills_dir() : cfg.photo_dir;
+    const int quality = cfg.photo_quality;
     std::error_code ec;
-    std::filesystem::create_directories(camera_stills_dir(), ec);
-    out_path = (std::filesystem::path(camera_stills_dir()) / timestamp_name(".jpg")).string();
+    std::filesystem::create_directories(dir, ec);
+    out_path = (std::filesystem::path(dir) / timestamp_name(".jpg")).string();
 
     std::vector<uint8_t> rgb;
     int w = 0;
@@ -420,7 +455,10 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
 
     const auto filt = filter();
     const int stride = sensor.stride > 0 ? sensor.stride : w;
+    // The I420 fast path keeps the full sensor image untouched; it can only be used
+    // when no size cap is set (a cap requires resampling through the RGB path).
     const bool sensor_color = full_still && filt == tools::camfilter::Filter::Original &&
+                              cfg.photo_max_dim == 0 &&
                               std::fabs(brightness_.load() - 1.0f) < 0.05f;
     bool footer_in_yuv = false;
     if (sensor_color && !sensor.i420.empty()) {
@@ -428,7 +466,7 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
             apply_photo_footer_i420(sensor.i420, w, h, stride, tools::camfilter::filter_name(filt));
             footer_in_yuv = true;
         }
-        if (encode_jpeg_i420(sensor.i420, w, h, stride, out_path, 95, error)) {
+        if (encode_jpeg_i420(sensor.i420, w, h, stride, out_path, quality, error)) {
             if (saved_w) *saved_w = w;
             if (saved_h) *saved_h = h;
             return true;
@@ -454,6 +492,8 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
             tools::camfilter::apply_gain_rgb888(rgb, brightness_.load());
             tools::camfilter::apply_rgb888(rgb, w, h, filt);
         }
+        // Honor the configured photo size cap before stamping/encoding.
+        resize_rgb888(rgb, w, h, cfg.photo_max_dim);
         if (details_footer_.load() && !footer_in_yuv) {
             apply_photo_footer(rgb, w, h, tools::camfilter::filter_name(filt));
         }
@@ -461,7 +501,7 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
         error = "out of memory";
         return false;
     }
-    if (!encode_jpeg_rgb888(rgb, w, h, out_path, error, 95)) return false;
+    if (!encode_jpeg_rgb888(rgb, w, h, out_path, error, quality)) return false;
     if (saved_w) *saved_w = w;
     if (saved_h) *saved_h = h;
     return true;
@@ -483,18 +523,21 @@ bool CameraSession::start_recording(std::string& out_path, std::string& error) {
         src_w = latest_.width;
         src_h = latest_.height;
     }
+    const CameraConfig cfg = camera_load_config();
+    video_quality_.store(cfg.video_quality);
     int dw = 0;
     int dh = 0;
-    record_size_for(src_w, src_h, dw, dh);
+    record_size_for(src_w, src_h, cfg.video_max_dim, dw, dh);
 
     std::lock_guard<std::mutex> lock(record_mu_);
     if (recording_.load()) {
         out_path = record_path_;
         return true;
     }
+    const std::string dir = cfg.video_dir.empty() ? camera_videos_dir() : cfg.video_dir;
     std::error_code ec;
-    std::filesystem::create_directories(camera_videos_dir(), ec);
-    record_path_ = (std::filesystem::path(camera_videos_dir()) / timestamp_name(".avi")).string();
+    std::filesystem::create_directories(dir, ec);
+    record_path_ = (std::filesystem::path(dir) / timestamp_name(".avi")).string();
     avi_fp_ = std::fopen(record_path_.c_str(), "wb+");
     if (!avi_fp_) {
         error = "cannot open avi";
@@ -969,7 +1012,7 @@ void CameraSession::worker_loop() {
                 }
                 std::vector<uint8_t> jpeg;
                 std::string err;
-                if (encode_jpeg_mem(rgb, fw, fh, jpeg, err)) append_avi_frame(jpeg);
+                if (encode_jpeg_mem(rgb, fw, fh, jpeg, err, video_quality_.load())) append_avi_frame(jpeg);
             } catch (const std::exception&) {
                 // Drop this frame. A failed encode must not kill the camera thread.
             }

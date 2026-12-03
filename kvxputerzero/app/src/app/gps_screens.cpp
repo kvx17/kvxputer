@@ -3,6 +3,7 @@
 #include "audio.h"
 #include "backlight.h"
 #include "ble_scan.h"
+#include "device_classify.h"
 #include "device_status.h"
 #include "doc_screen.h"
 #include "gps_fix.h"
@@ -1166,6 +1167,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                         row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                         row.rssi = std::to_string(ap.rssi);
                         row.mark = sec_mark(ap);
+                        row.radio = "wifi";
                         row.details = {
                             {"SSID", row.name},
                             {"BSSID", shown(ap.bssid)},
@@ -1204,6 +1206,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             row.channel = "-";
                             row.rssi = std::to_string(d.rssi);
                             row.mark = "BLE";
+                            row.radio = "ble";
                             row.details = {
                                 {"Name", shown(d.name)},
                                 {"Address", d.address},
@@ -1292,6 +1295,166 @@ Screen make_scan(VM& vm, AssetManager& assets, const char* mode) {
     // Plan: "on exit show a summary card". Implement by making WardriveScreen call an optional
     // DoneFn. Quick patch to wardrive_screen.
     return make_live(vm, assets, mode);
+}
+
+// --- Recon -------------------------------------------------------------------
+// Continuous Wi-Fi + BLE scan that identifies/guesses each device from its MAC
+// vendor and BLE advert (router / phone / AirTag / Flipper / Tile / SmartTag …),
+// stamping GPS when present. Runs until the user leaves. Uses the shared
+// WardriveScreen list/detail view; the guessed type is the row's badge.
+
+Screen make_recon(VM& vm, AssetManager& assets) {
+    auto screen = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Recon", "Device",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            platform::GpsSession session;
+            std::string gerr;
+            const bool gps_ok = start_gps_session(session, gerr);
+
+            struct Seen {
+                int rssi{-127};
+                int best{-127};
+                int hits{0};
+                bool identified{false};
+                screen::WardriveRow row;
+            };
+            std::map<std::string, Seen> seen;
+            uint32_t sweeps = 0, wifi_n = 0, ble_n = 0;
+
+            auto shown = [](const std::string& s) { return s.empty() ? std::string("—") : s; };
+            // A tag counts as "identified" when it names a device kind, not just
+            // a generic access point / BLE blob.
+            auto is_ident = [](const std::string& tag) { return tag != "BLE" && tag != "AP"; };
+
+            while (!cancel) {
+                std::string clat, clon, gnote = "no GPS";
+                if (gps_ok) {
+                    const auto st = session.state();
+                    if (st.valid && st.age_ms < 15000) {
+                        clat = sfmt("%.5f", st.lat);
+                        clon = sfmt("%.5f", st.lon);
+                        gnote = sfmt("fix %d sats", st.sats);
+                    } else {
+                        gnote = sfmt("no fix (%d sats)", st.sats_in_view);
+                    }
+                }
+
+                {
+                    std::string err;
+                    const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                    for (const auto& ap : aps) {
+                        const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
+                        if (id.empty()) continue;
+                        const std::string key = "w:" + id;
+                        Seen& s = seen[key];
+                        const bool is_new = s.hits == 0;
+                        ++s.hits;
+                        s.rssi = ap.rssi;
+                        if (is_new || ap.rssi > s.best) s.best = ap.rssi;
+                        const auto tag = platform::classify_wifi(ap);
+                        s.identified = is_ident(tag.tag);
+                        screen::WardriveRow row;
+                        row.key = key;
+                        row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                        row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
+                        row.rssi = std::to_string(ap.rssi);
+                        row.mark = tag.tag;
+                        row.radio = "wifi";
+                        row.details = {
+                            {"Type", tag.label},
+                            {"Vendor", shown(tag.vendor)},
+                            {"Confidence", std::to_string(tag.confidence) + "%"},
+                            {"Radio", "Wi-Fi"},
+                            {"SSID", row.name},
+                            {"BSSID", shown(ap.bssid)},
+                            {"Channel", row.channel},
+                            {"RSSI", sfmt("%d dBm", ap.rssi)},
+                            {"Security", ap.security_raw.empty() ? ap.security : ap.security_raw},
+                            {"Seen", std::to_string(s.hits)},
+                            {"GPS", gnote},
+                        };
+                        if (!clat.empty()) {
+                            row.details.push_back({"Latitude", clat});
+                            row.details.push_back({"Longitude", clon});
+                        }
+                        s.row = std::move(row);
+                        if (is_new) ++wifi_n;
+                    }
+                }
+                if (cancel) break;
+
+                {
+                    std::vector<platform::BleDevice> devices;
+                    std::string err;
+                    if (platform::ble_scan_once(devices, err, 3, cancel_ptr(cancel)) || !devices.empty()) {
+                        for (const auto& d : devices) {
+                            if (d.address.empty()) continue;
+                            const std::string key = "b:" + d.address;
+                            Seen& s = seen[key];
+                            const bool is_new = s.hits == 0;
+                            ++s.hits;
+                            s.rssi = d.rssi;
+                            if (is_new || d.rssi > s.best) s.best = d.rssi;
+                            const auto tag = platform::classify_ble(d);
+                            s.identified = is_ident(tag.tag);
+                            screen::WardriveRow row;
+                            row.key = key;
+                            row.name = d.name.empty() ? d.address : d.name;
+                            row.channel = "-";
+                            row.rssi = std::to_string(d.rssi);
+                            row.mark = tag.tag;
+                            row.radio = "ble";
+                            row.details = {
+                                {"Type", tag.label},
+                                {"Vendor", shown(tag.vendor)},
+                                {"Confidence", std::to_string(tag.confidence) + "%"},
+                                {"Radio", "BLE"},
+                                {"Name", shown(d.name)},
+                                {"Address", d.address},
+                                {"RSSI", sfmt("%d dBm", d.rssi)},
+                                {"Services", shown(d.services)},
+                                {"Mfg", shown(d.mfg_hex)},
+                                {"Seen", std::to_string(s.hits)},
+                                {"GPS", gnote},
+                            };
+                            if (!clat.empty()) {
+                                row.details.push_back({"Latitude", clat});
+                                row.details.push_back({"Longitude", clon});
+                            }
+                            s.row = std::move(row);
+                            if (is_new) ++ble_n;
+                        }
+                    }
+                }
+                ++sweeps;
+
+                std::vector<const Seen*> order;
+                uint32_t ident = 0;
+                for (const auto& kv : seen) {
+                    order.push_back(&kv.second);
+                    if (kv.second.identified) ++ident;
+                }
+                std::sort(order.begin(), order.end(), [](const Seen* a, const Seen* b) {
+                    if (a->rssi != b->rssi) return a->rssi > b->rssi;
+                    return a->row.name < b->row.name;
+                });
+                std::vector<screen::WardriveRow> rows;
+                for (const Seen* s : order) {
+                    rows.push_back(s->row);
+                    if (rows.size() >= 150) break;
+                }
+                set_rows(std::move(rows));
+
+                status(sfmt("%s  wifi %u  ble %u  ident %u  sweeps %u", gnote.c_str(), wifi_n, ble_n,
+                            ident, sweeps));
+
+                if (!sleep_cancel(cancel, 400)) break;
+            }
+            session.stop();
+        });
+    screen->set_save_slug("recon");
+    return screen;
 }
 
 // --- Site Survey -------------------------------------------------------------
@@ -1563,6 +1726,7 @@ std::unique_ptr<screen::KvxScreen> make_gps_tool_screen(viewmodel::BaseViewModel
     }
     case ToolId::GpsSiteSurvey: return make_site_survey(vm, assets, st);
     case ToolId::GpsTracker: return make_tracker(vm, assets);
+    case ToolId::Recon: return make_recon(vm, assets);
     default: return nullptr;
     }
 }

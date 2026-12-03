@@ -26,6 +26,17 @@ public:
                       std::vector<MenuEntry> entries);
     ~OptionsListScreen() override;
 
+    // Optional: when set, activating a row opens the shared context menu built
+    // from these actions instead of running the row's own action.
+    using ContextProvider = std::function<std::vector<view::widgets::ContextAction>(int index)>;
+    void set_context_provider(ContextProvider fn) { context_provider_ = std::move(fn); }
+    // Optional: Backspace on the selected row calls this (e.g. delete prompt).
+    using IndexHandler = std::function<void(int index)>;
+    void set_backspace_handler(IndexHandler fn) { backspace_handler_ = std::move(fn); }
+    // Optional: Tab on the selected row opens the shared context menu from these
+    // actions (Enter still runs the row's own action).
+    void set_tab_menu(ContextProvider fn) { tab_menu_ = std::move(fn); }
+
 protected:
     void build() override;
     bool handle_key(uint32_t key) override;
@@ -45,6 +56,9 @@ private:
     lv_obj_t* list_{nullptr};
     std::vector<lv_obj_t*> rows_;
     int selected_ = 0;
+    ContextProvider context_provider_;
+    IndexHandler backspace_handler_;
+    ContextProvider tab_menu_;
 };
 
 } // namespace screen

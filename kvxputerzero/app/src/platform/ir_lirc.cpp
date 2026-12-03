@@ -126,6 +126,100 @@ bool decode_nec_from_mode2(const unsigned int* samples, size_t n, IrPacket& out)
     return false;
 }
 
+// A NEC "repeat" (sent while a button is held): 9 ms mark, 2.25 ms space, 560 µs
+// mark — not a new command. Suppress it so holding a button doesn't spam frames.
+bool is_nec_repeat(const unsigned int* s, size_t n) {
+    return n >= 3 && n <= 5 && approx(s[0], kNecHdrMark) && approx(s[1], 2250) && approx(s[2], kNecBitMark);
+}
+
+// Sony SIRC (pulse-distance): 2.4 ms header mark, 0.6 ms space, then LSB-first bits
+// where mark 1.2 ms = 1, 0.6 ms = 0, each followed by a 0.6 ms space. 12/15/20-bit.
+bool decode_sony(const unsigned int* s, size_t n, IrPacket& out) {
+    if (n < 2 + 2 * 12 - 1) return false;
+    if (!approx(s[0], 2400) || !approx(s[1], 600)) return false;
+    size_t i = 2;
+    int bits = 0;
+    uint32_t val = 0;
+    while (i < n && bits < 20) {
+        const unsigned mark = s[i];
+        bool one;
+        if (approx(mark, 1200)) one = true;
+        else if (approx(mark, 600)) one = false;
+        else break;
+        if (one) val |= (1u << bits);
+        ++bits;
+        i += 2;  // skip the inter-bit space
+    }
+    if (bits != 12 && bits != 15 && bits != 20) return false;
+    out = {};
+    out.command = static_cast<uint16_t>(val & 0x7F);
+    out.address = static_cast<uint16_t>(val >> 7);
+    out.decoded = true;
+    out.protocol = "Sony SIRC " + std::to_string(bits);
+    return true;
+}
+
+// RC5 (Manchester, 889 µs half-bit, 14 bits incl. 2 start bits + toggle). Guarded:
+// returns false unless it reconstructs a clean 14-bit frame with valid start bits,
+// so an ambiguous capture just falls back to raw (still replayable).
+bool decode_rc5(const unsigned int* s, size_t n, IrPacket& out) {
+    constexpr unsigned kT = 889;
+    if (n < 10 || n > 28) return false;
+    // Expand durations into half-bit levels. The capture is mark-first (the first
+    // low half of the leading '1' start bit was stripped), so seed one low level.
+    std::vector<int> lv;
+    lv.push_back(0);
+    bool mark = true;  // s[0] is a mark
+    for (size_t i = 0; i < n; ++i) {
+        unsigned units;
+        if (approx(s[i], kT)) units = 1;
+        else if (approx(s[i], 2 * kT)) units = 2;
+        else return false;
+        for (unsigned u = 0; u < units; ++u) lv.push_back(mark ? 1 : 0);
+        mark = !mark;
+    }
+    if (lv.size() < 28) lv.resize(28, 0);  // trailing idle low
+    if (lv.size() != 28) return false;
+    uint16_t bitsval = 0;
+    for (int b = 0; b < 14; ++b) {
+        const int a0 = lv[static_cast<size_t>(b * 2)];
+        const int a1 = lv[static_cast<size_t>(b * 2 + 1)];
+        bool bit;
+        if (a0 == 0 && a1 == 1) bit = true;   // low->high = 1
+        else if (a0 == 1 && a1 == 0) bit = false;  // high->low = 0
+        else return false;
+        bitsval = static_cast<uint16_t>((bitsval << 1) | (bit ? 1 : 0));
+    }
+    if (((bitsval >> 13) & 1) != 1) return false;  // first start bit must be 1
+    out = {};
+    out.address = static_cast<uint16_t>((bitsval >> 6) & 0x1F);
+    out.command = static_cast<uint16_t>(bitsval & 0x3F);
+    out.decoded = true;
+    out.protocol = "RC5";
+    return true;
+}
+
+// Build a frame packet from raw timings: suppress NEC repeats, try Sony/RC5 for a
+// label, else mark it raw. Always carries the raw timings for exact replay.
+bool build_frame_packet(const unsigned int* s, size_t n, IrPacket& out) {
+    if (is_nec_repeat(s, n)) return false;  // held-button repeat: drop
+    IrPacket dec;
+    out = {};
+    out.activity = true;
+    out.pulses = static_cast<unsigned>(n);
+    out.raw_us.assign(s, s + n);
+    out.carrier_hz = 38000;
+    if (decode_sony(s, n, dec) || decode_rc5(s, n, dec)) {
+        out.decoded = true;
+        out.protocol = dec.protocol;
+        out.address = dec.address;
+        out.command = dec.command;
+    } else {
+        out.protocol = "raw";
+    }
+    return true;
+}
+
 IrPacket packet_from_scancode(const lirc_scancode& sc) {
     IrPacket pkt;
     if (sc.rc_proto == RC_PROTO_NEC) {
@@ -249,6 +343,21 @@ struct GpioMap {
     void set_high(unsigned gpio) { base[0x1C / 4] = 1u << gpio; }
     void set_low(unsigned gpio) { base[0x28 / 4] = 1u << gpio; }
     bool level_high(unsigned gpio) const { return (base[0x34 / 4] & (1u << gpio)) != 0; }
+
+    // Legacy BCM283x pull control (GPPUD 0x94 / GPPUDCLK0 0x98). mode: 0 off, 1 down,
+    // 2 up. The onboard IR demod idles high, so a pull-up keeps GPIO13 defined if the
+    // module output is open-drain or momentarily high-Z. Harmless on push-pull parts.
+    void set_pull(unsigned gpio, uint32_t mode) {
+        if (gpio >= 32) return;
+        base[0x94 / 4] = mode & 3u;
+        for (volatile int i = 0; i < 200; ++i) {
+        }
+        base[0x98 / 4] = 1u << gpio;
+        for (volatile int i = 0; i < 200; ++i) {
+        }
+        base[0x94 / 4] = 0;
+        base[0x98 / 4] = 0;
+    }
 };
 
 bool gpio_mem_available() {
@@ -575,6 +684,9 @@ IrSendResult send_raw(const uint32_t* pulses_us, size_t count, uint32_t carrier_
         if (v > 500000) v = 500000;
         buf.push_back(v);
     }
+    // A real IR mark is at most a few ms. A huge first value means the buffer
+    // started on a stray space (a bad capture); drop it so index 0 is a real mark.
+    while (buf.size() > 1 && buf.front() > 60000) buf.erase(buf.begin());
     // LIRC pulse buffers must end on a pulse (odd count). Drop trailing space if present.
     if ((buf.size() % 2) == 0) buf.pop_back();
     if (buf.empty()) {
@@ -697,17 +809,26 @@ bool IrReceiverSession::start(uint16_t expected_address, bool filter_address) {
         return false;
     }
 
-    if (features & LIRC_CAN_REC_SCANCODE) {
-        __u32 mode = LIRC_MODE_SCANCODE;
-        if (ioctl(fd_, LIRC_SET_REC_MODE, &mode) == 0) {
-            use_scancode_ = true;
-            return true;
-        }
-    }
+    // Prefer raw MODE2 and decode in-app (same as M5Stack's official IR-Remote).
+    // SCANCODE mode only yields data when a kernel rc-core decoder is enabled for
+    // the remote's exact protocol (see /sys/class/rc/rc*/protocols); on a stock
+    // image that set is often "lirc"/none, so scancode reads return nothing even
+    // though the receiver is working. MODE2 always delivers pulse/space timings.
     if (features & LIRC_CAN_REC_MODE2) {
         __u32 mode = LIRC_MODE_MODE2;
         if (ioctl(fd_, LIRC_SET_REC_MODE, &mode) == 0) {
             use_scancode_ = false;
+            // A receive timeout delimits frames so the decoder can realign; ignore
+            // failure (the driver has a sane default and poll() also resets on gap).
+            __u32 timeout_us = 100000;
+            ioctl(fd_, LIRC_SET_REC_TIMEOUT, &timeout_us);
+            return true;
+        }
+    }
+    if (features & LIRC_CAN_REC_SCANCODE) {
+        __u32 mode = LIRC_MODE_SCANCODE;
+        if (ioctl(fd_, LIRC_SET_REC_MODE, &mode) == 0) {
+            use_scancode_ = true;
             return true;
         }
     }
@@ -744,6 +865,7 @@ void IrReceiverSession::gpio_loop() {
     if (!map.open_map(err)) return;
     const uint32_t saved = map.fsel(kGpioRx);
     if (saved <= 1) map.set_fsel(kGpioRx, 0);
+    map.set_pull(kGpioRx, 2);  // pull-up: demodulated IR RX idles high
 
     std::vector<unsigned int> samples;
     samples.reserve(128);
@@ -767,12 +889,12 @@ void IrReceiverSession::gpio_loop() {
                 if (samples.size() >= 6) {
                     IrPacket decoded;
                     if (decode_nec_from_mode2(samples.data(), samples.size(), decoded) && decoded.valid) {
+                        decoded.raw_us = samples;
                         if (!filter_address_ || decoded.address == expected_address_) push_packet(decoded);
                     } else {
-                        IrPacket raw;
-                        raw.activity = true;
-                        raw.pulses = static_cast<unsigned>(samples.size());
-                        push_packet(raw);
+                        IrPacket pkt;
+                        // Suppresses NEC repeats; labels Sony/RC5; else raw.
+                        if (build_frame_packet(samples.data(), samples.size(), pkt)) push_packet(pkt);
                     }
                 }
                 samples.clear();
@@ -839,11 +961,38 @@ IrPacket IrReceiverSession::poll() {
             break;
         }
         if (static_cast<size_t>(n) < sizeof(sample)) break;
-        if (LIRC_IS_OVERFLOW(sample) || LIRC_IS_TIMEOUT(sample)) {
+        if (LIRC_IS_TIMEOUT(sample)) {
+            // End of the last frame. Emit it (Sony/RC5 labelled, else raw); NEC
+            // repeats are suppressed inside build_frame_packet.
+            if (mode2_len_ >= 10) {
+                IrPacket pkt;
+                const bool emit = build_frame_packet(mode2_buf_, mode2_len_, pkt);
+                mode2_len_ = 0;
+                if (emit) return pkt;
+                continue;
+            }
+            mode2_len_ = 0;
+            continue;
+        }
+        if (LIRC_IS_OVERFLOW(sample)) {
             mode2_len_ = 0;
             continue;
         }
         if (!(LIRC_IS_PULSE(sample) || LIRC_IS_SPACE(sample))) continue;
+        // A long space mid-capture is the gap between repeated frames (a held
+        // button). Emit the frame now instead of letting repeats merge into one
+        // blob — so a learned button replays as a single press.
+        if (LIRC_IS_SPACE(sample) && LIRC_VALUE(sample) > 12000 && mode2_len_ >= 10) {
+            IrPacket pkt;
+            const bool emit = build_frame_packet(mode2_buf_, mode2_len_, pkt);
+            mode2_len_ = 0;
+            if (emit) return pkt;
+            continue;
+        }
+        // A frame must start on a pulse (mark). Skip any leading space (the idle
+        // gap before the first mark), else the buffer is misaligned and a replay
+        // of it is rejected by the TX driver.
+        if (mode2_len_ == 0 && !LIRC_IS_PULSE(sample)) continue;
         if (mode2_len_ >= (sizeof(mode2_buf_) / sizeof(mode2_buf_[0]))) {
             // Drop oldest half to keep receiving.
             const size_t keep = mode2_len_ / 2;
@@ -854,6 +1003,7 @@ IrPacket IrReceiverSession::poll() {
 
         IrPacket decoded;
         if (decode_nec_from_mode2(mode2_buf_, mode2_len_, decoded) && decoded.valid) {
+            decoded.raw_us.assign(mode2_buf_, mode2_buf_ + mode2_len_);
             mode2_len_ = 0;
             if (filter_address_ && decoded.address != expected_address_) continue;
             return decoded;

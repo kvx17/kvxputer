@@ -54,6 +54,7 @@ public:
     void open_discovery();
     void open_search();
     void open_shortcut_menu();
+    void open_shortcut_list();
     void begin_shortcut_bind(bool hold);
     void choose_shortcut_target(std::string id);
     bool commit_shortcut(uint32_t key);

@@ -12,6 +12,7 @@ KvxScreen::KvxScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
 
 KvxScreen::~KvxScreen() {
     platform::clear_screen_key_listener(on_global_key, this);
+    context_menu_.reset();
     action_bar_.reset();
     title_bar_.reset();
     if (root_ && lv_obj_is_valid(root_)) {
@@ -93,6 +94,19 @@ lv_obj_t* KvxScreen::root() const {
 
 bool KvxScreen::accepts_text() const {
     return typing_hint() != nullptr;
+}
+
+void KvxScreen::open_context_menu(const std::string& title,
+                                  std::vector<view::widgets::ContextAction> actions) {
+    if (!root_) return;
+    if (!context_menu_) {
+        context_menu_ = std::make_unique<view::widgets::ContextMenu>(root_, assets_);
+    }
+    context_menu_->open(title, std::move(actions), tokens());
+}
+
+bool KvxScreen::context_menu_open() const {
+    return context_menu_ && context_menu_->is_open();
 }
 
 viewmodel::BaseViewModel& KvxScreen::view_model() {
@@ -217,6 +231,10 @@ bool KvxScreen::handle_long_key(uint32_t /*key*/) {
 bool KvxScreen::on_global_key(uint32_t key, const char* /*key_name*/, bool long_pressed, void* user_data) {
     auto* self = static_cast<KvxScreen*>(user_data);
     if (!self) return false;
+    // The shared context menu, when open, captures all keys before the screen.
+    if (self->context_menu_ && self->context_menu_->is_open()) {
+        return self->context_menu_->handle_key(key);
+    }
     if (long_pressed && self->handle_long_key(key)) return true;
     if (self->handle_key(key)) return true;
     // Tab is its own key so a screen can hold it. Everyone else still treats it as Next.

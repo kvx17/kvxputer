@@ -80,6 +80,13 @@ bool toggle_favorite(const std::string& relative, const std::string& name, bool&
 // Parse a Flipper .ir file, or legacy "name address command" lines.
 bool load_signals_file(const std::string& path, std::vector<Signal>& out, std::string& error);
 
+// Write a Flipper-format .ir file (parsed NEC and/or raw signals). Used by Learn
+// to save a captured remote under ir_dir(). Round-trips with load_signals_file.
+bool save_signals_file(const std::string& path, const std::vector<Signal>& signals, std::string& error);
+
+// List saved learned remotes (*.ir basenames under ir_dir()).
+std::vector<std::string> list_learned_remotes(std::string& error);
+
 // Build a mark/space buffer (microseconds) for send_raw. Carrier is written to carrier_hz.
 bool encode_signal(const Signal& signal, std::vector<uint32_t>& pulses_us, uint32_t& carrier_hz,
                    std::string& error);

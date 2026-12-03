@@ -1,10 +1,14 @@
 #include "pda_edit_screen.h"
 
 #include "asset_manager.h"
+#include "clipboard.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "pda_lib.h"
 #include "theme.h"
 #include "ui_const.h"
+
+#include <vector>
 
 namespace screen {
 
@@ -88,7 +92,7 @@ void PdaEditScreen::build() {
 }
 
 const char* PdaEditScreen::typing_hint() const {
-    return multiline_ ? "Type  6=Save  Esc=Cancel" : "Type  Enter=OK  Esc=Cancel";
+    return multiline_ ? "Type 6=Save Tab=Menu Esc=Cancel" : "Type Enter=OK Tab=Menu Esc=Cancel";
 }
 
 bool PdaEditScreen::commit_notes() {
@@ -372,6 +376,25 @@ void PdaEditScreen::commit() {
 bool PdaEditScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC) {
         view_model().go_back();
+        return true;
+    }
+    // Tab opens the shared edit context menu (copy / cut / paste / clear).
+    if (key == platform::kKeyTab && input_ta_) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Copy all", nullptr, [this]() {
+                            tools::clipboard_set(lv_textarea_get_text(input_ta_));
+                        }});
+        acts.push_back({"Cut all", nullptr,
+                        [this]() {
+                            tools::clipboard_set(lv_textarea_get_text(input_ta_));
+                            lv_textarea_set_text(input_ta_, "");
+                        },
+                        true});
+        acts.push_back({"Paste", nullptr,
+                        [this]() { lv_textarea_add_text(input_ta_, tools::clipboard_get().c_str()); },
+                        false, tools::clipboard_has()});
+        acts.push_back({"Clear", nullptr, [this]() { lv_textarea_set_text(input_ta_, ""); }, true});
+        open_context_menu("Edit", std::move(acts));
         return true;
     }
     if (!multiline_ && (key == LV_KEY_ENTER || key == '\n')) {

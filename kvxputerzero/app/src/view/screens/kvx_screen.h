@@ -2,6 +2,7 @@
 
 #include "action_bar.h"
 #include "base_viewmodel.h"
+#include "context_menu.h"
 #include "kvx_style.h"
 #include "lvgl.h"
 #include "titlebar.h"
@@ -9,6 +10,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace app {
 class AssetManager;
@@ -29,6 +31,13 @@ public:
     lv_obj_t* root() const;
     // True when this screen takes bare letters, including F/X/Z/C.
     bool accepts_text() const;
+
+    // Open the shared floating context menu (a reusable "right-click" menu). Any
+    // screen — or code holding a screen pointer — can call this from a click or
+    // key handler. While it is open the global key router sends keys to it, not
+    // to the screen. Actions run after the menu closes and may open another menu.
+    void open_context_menu(const std::string& title, std::vector<view::widgets::ContextAction> actions);
+    bool context_menu_open() const;
     // Called after ScreenManager replaces the previous screen. Start listeners here so
     // the prior screen's destructor can close its socket first.
     virtual void on_shown() {}
@@ -75,6 +84,7 @@ private:
     app::AssetManager& assets_;
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::ActionBar> action_bar_;
+    std::unique_ptr<view::widgets::ContextMenu> context_menu_;
     lv_obj_t* root_{nullptr};
     lv_obj_t* content_{nullptr};
     bool chrome_visible_{true};

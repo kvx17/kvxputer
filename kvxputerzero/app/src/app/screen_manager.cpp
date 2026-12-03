@@ -4,6 +4,7 @@
 #include "backlight.h"
 #include "calculator_screen.h"
 #include "camera_screen.h"
+#include "camera_settings_screen.h"
 #include "channel_grid_screen.h"
 #include "channel_registry.h"
 #include "clock_face_screen.h"
@@ -255,24 +256,89 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         return std::make_unique<screen::SearchScreen>(view_model_, assets_);
 
     case model::AppPage::ShortcutMenu: {
+        // Add actions sit on top; existing bindings live under a submenu; Clear
+        // is double-confirmed via the shared context menu.
+        const int n_short = static_cast<int>(view_model_.model().shortcuts().size());
         std::vector<MenuEntry> entries;
-        for (const auto& binding : view_model_.model().shortcuts()) {
-            const auto* target = model::find_launch_target(binding.target_id);
-            const std::string name = target ? target->label : binding.target_id;
-            const std::string label = (binding.hold ? "Hold " : "Tap ") +
-                                      platform::shortcut_key_label(binding.key) + "  " + name;
-            const uint32_t key = binding.key;
-            const bool hold = binding.hold;
-            entries.push_back({label, [this, key, hold]() { view_model_.remove_shortcut(key, hold); }});
-        }
         entries.push_back({"Add tap shortcut", [this]() { view_model_.begin_shortcut_bind(false); },
                            view::ICON_PLUS});
         entries.push_back({"Add hold shortcut", [this]() { view_model_.begin_shortcut_bind(true); },
                            view::ICON_PLAY});
-        if (!view_model_.model().shortcuts().empty()) {
-            entries.push_back({"Clear shortcuts", [this]() { view_model_.clear_shortcuts(); }});
+        if (n_short > 0) {
+            entries.push_back({"Existing Shortcuts (" + std::to_string(n_short) + ")",
+                               [this]() { view_model_.open_shortcut_list(); }, view::ICON_CH_TOOLS});
+            entries.push_back({"Clear shortcuts", nullptr, view::ICON_MINUS, 0xFF4A4A});
         }
-        return std::make_unique<OptionsListScreen>(view_model_, assets_, "Shortcuts", std::move(entries));
+        const int clear_idx = n_short > 0 ? static_cast<int>(entries.size()) - 1 : -1;
+        auto screen =
+            std::make_unique<OptionsListScreen>(view_model_, assets_, "Shortcuts", std::move(entries));
+        auto* raw = screen.get();
+        // Only the Clear row opens a menu; the Add/Existing rows keep their action.
+        screen->set_context_provider(
+            [this, raw, clear_idx](int idx) -> std::vector<view::widgets::ContextAction> {
+                if (clear_idx < 0 || idx != clear_idx) return {};
+                std::vector<view::widgets::ContextAction> first;
+                first.push_back({"Clear ALL shortcuts", view::ICON_MINUS,
+                                 [this, raw]() {
+                                     std::vector<view::widgets::ContextAction> second;
+                                     second.push_back({"Yes, delete them all", view::ICON_MINUS,
+                                                       [this]() { view_model_.clear_shortcuts(); }, true});
+                                     second.push_back({"Cancel", view::ICON_ARROW_BACK, []() {}});
+                                     raw->open_context_menu("Really clear ALL? Cannot be undone",
+                                                            std::move(second));
+                                 },
+                                 true});
+                first.push_back({"Cancel", view::ICON_ARROW_BACK, []() {}});
+                return first;
+            });
+        return screen;
+    }
+
+    case model::AppPage::ShortcutList: {
+        struct SC {
+            uint32_t key;
+            bool hold;
+            std::string label;
+        };
+        std::vector<SC> list;
+        std::vector<MenuEntry> entries;
+        for (const auto& b : view_model_.model().shortcuts()) {
+            const auto* target = model::find_launch_target(b.target_id);
+            const std::string name = target ? target->label : b.target_id;
+            const std::string label =
+                (b.hold ? "Hold " : "Tap ") + platform::shortcut_key_label(b.key) + "  " + name;
+            entries.push_back({label, nullptr, view::ICON_CH_TOOLS});
+            list.push_back({b.key, b.hold, label});
+        }
+        if (entries.empty()) entries.push_back({"(no shortcuts yet)", nullptr, view::ICON_INFO});
+        auto screen = std::make_unique<OptionsListScreen>(view_model_, assets_, "Existing Shortcuts",
+                                                          std::move(entries));
+        auto* raw = screen.get();
+        auto delete_confirm = [this, raw, list](int idx) {
+            if (idx < 0 || idx >= static_cast<int>(list.size())) return;
+            const SC sc = list[static_cast<size_t>(idx)];
+            std::vector<view::widgets::ContextAction> acts;
+            acts.push_back({"Delete shortcut", view::ICON_MINUS,
+                            [this, sc]() { view_model_.remove_shortcut(sc.key, sc.hold); }, true});
+            acts.push_back({"Cancel", view::ICON_ARROW_BACK, []() {}});
+            raw->open_context_menu("Delete \"" + sc.label + "\"?", std::move(acts));
+        };
+        // Click / Enter on a shortcut opens its action menu; Backspace jumps to delete.
+        screen->set_context_provider(
+            [this, list, delete_confirm](int idx) -> std::vector<view::widgets::ContextAction> {
+                if (idx < 0 || idx >= static_cast<int>(list.size())) return {};
+                const SC sc = list[static_cast<size_t>(idx)];
+                std::vector<view::widgets::ContextAction> acts;
+                acts.push_back({"Edit (rebind)", view::ICON_PDA_NOTES, [this, sc]() {
+                                    view_model_.remove_shortcut(sc.key, sc.hold);
+                                    view_model_.begin_shortcut_bind(sc.hold);
+                                }});
+                acts.push_back(
+                    {"Delete", view::ICON_MINUS, [delete_confirm, idx]() { delete_confirm(idx); }, true});
+                return acts;
+            });
+        screen->set_backspace_handler([delete_confirm](int idx) { delete_confirm(idx); });
+        return screen;
     }
 
     case model::AppPage::ShortcutPick:
@@ -406,6 +472,9 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::WeatherSettings:
         return std::make_unique<screen::WeatherSettingsScreen>(view_model_, assets_);
+
+    case model::AppPage::CameraSettings:
+        return std::make_unique<screen::CameraSettingsScreen>(view_model_, assets_);
 
     case model::AppPage::Passgen:
         return std::make_unique<screen::PassgenScreen>(view_model_, assets_);

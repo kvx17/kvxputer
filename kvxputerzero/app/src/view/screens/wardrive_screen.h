@@ -19,6 +19,7 @@ struct WardriveRow {
     std::string channel;
     std::string rssi;
     std::string mark;
+    std::string radio;  // "wifi" / "ble" / "" — drives the per-row radio icon
     std::vector<std::pair<std::string, std::string>> details;
 };
 
@@ -39,6 +40,21 @@ public:
 
     void flush_pending();
 
+    // When set, leaving the scan offers to save the captured rows as a CSV under
+    // ~/kvxputer/<slug>/scans/. Empty (default) keeps the old straight-to-exit.
+    void set_save_slug(std::string slug) { save_slug_ = std::move(slug); }
+
+    // When set, selecting a row (Enter / click) opens the shared context menu built
+    // from these actions instead of expanding to the detail panel. Lets a scanner
+    // offer actions (e.g. "Connect") while keeping the identical Recon layout.
+    using RowMenuFn = std::function<std::vector<view::widgets::ContextAction>(const WardriveRow&)>;
+    void set_row_menu(RowMenuFn fn) { row_menu_ = std::move(fn); }
+    // Hide the channel ("CH") column for scans where it is meaningless (BLE-only).
+    void set_show_channel(bool show) { show_channel_ = show; }
+    // Expand the current selection to the read-only detail panel (for a row menu's
+    // "Details" action, so item-open looks the same as everywhere else).
+    void show_details();
+
 protected:
     void build() override;
     bool handle_key(uint32_t key) override;
@@ -47,6 +63,7 @@ protected:
 private:
     struct Cols {
         lv_obj_t* row{nullptr};
+        lv_obj_t* radio{nullptr};  // BT / Wi-Fi glyph
         lv_obj_t* name{nullptr};
         lv_obj_t* channel{nullptr};
         lv_obj_t* rssi{nullptr};
@@ -61,8 +78,12 @@ private:
     void expand_selected();
     void collapse();
     void rebuild_detail();
+    void activate_row();  // Enter/click: open row menu when set, else expand
     void leave();
     void go_home();
+    void request_exit(bool home);  // prompt to save (when slug set), then exit
+    void do_exit(bool home);
+    void save_csv();
     void stop_worker();
     void arm_display_blank();
     void cancel_display_blank();
@@ -89,6 +110,10 @@ private:
     std::vector<lv_obj_t*> detail_values_;
     lv_timer_t* poll_timer_{nullptr};
     const lv_font_t* font_{nullptr};
+    const lv_font_t* icon_font_{nullptr};
+    std::string save_slug_;
+    RowMenuFn row_menu_;
+    bool show_channel_{true};
 
     std::atomic<bool> cancel_{false};
     std::thread worker_thread_;

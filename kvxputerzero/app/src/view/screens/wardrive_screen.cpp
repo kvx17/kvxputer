@@ -6,8 +6,13 @@
 #include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "user_paths.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 
 namespace screen {
 namespace {
@@ -21,6 +26,94 @@ void set_label(lv_obj_t* label, const char* text, lv_color_t color) {
     if (!label) return;
     lv_label_set_text(label, text ? text : "");
     lv_obj_set_style_text_color(label, color, 0);
+}
+
+// Colour for a device-type / security badge, so the unified list reads at a
+// glance. Returns false for marks with no special colour (use the row's ink).
+bool badge_color(const std::string& m, lv_color_t& out) {
+    struct Entry {
+        const char* tag;
+        uint32_t rgb;
+    };
+    // Each tag gets its own distinct hue so types are told apart at a glance.
+    static constexpr Entry kTable[] = {
+        // Trackers / threats — each a different hue, not one shared red.
+        {"AIRTAG", 0xFF3B30},    // red
+        {"TILE", 0x00C8B4},      // teal
+        {"SMARTTAG", 0x7B61FF},  // indigo
+        {"SKIMMER", 0xD50000},   // crimson
+        {"DRONE", 0xFF4081},     // pink
+        {"FLIPPER", 0xFF7A18},   // orange
+        // Apple family — related but distinguishable.
+        {"APPLE", 0xBFC7D0},     // silver
+        {"AIRPODS", 0xB8C0FF},   // periwinkle
+        {"IBEACON", 0x00B0FF},   // azure
+        {"PHONE", 0x4DD0E1},     // light cyan
+        // Other makers.
+        {"SAMSUNG", 0x1E6FFF},   // blue
+        {"GOOGLE", 0x34A853},    // google green
+        {"PC", 0x5C6BC0},        // slate indigo
+        {"WATCH", 0xC08CF0},     // lavender
+        {"AUDIO", 0xFFD60A},     // yellow
+        {"SPEAKER", 0xFFA000},   // amber
+        {"BEACON", 0x9CCC65},    // lime
+        {"EXPOSURE", 0x80D8FF},  // sky
+        {"DIY", 0x39FF14},       // neon green
+        {"ROUTER", 0x00E5FF},    // cyan
+        {"CAST", 0xE040FB},      // magenta
+        {"PRINTER", 0xBCAAA4},   // taupe
+        {"AP", 0x8FA0B3},        // muted slate (generic AP)
+        // Wi-Fi security marks.
+        {"OPN", 0xFF1744},       // alert red (open)
+        {"OPEN", 0xFF1744},
+        {"WEP", 0xFFC400},       // amber-yellow
+    };
+    for (const auto& e : kTable) {
+        if (m == e.tag) {
+            out = lv_color_hex(e.rgb);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Smooth RSSI gradient: red (far/weak, ~-90) -> yellow -> green (near/strong, ~-50),
+// so the colour tracks proximity to the device.
+bool rssi_color(const std::string& s, lv_color_t& out) {
+    if (s.empty()) return false;
+    char* end = nullptr;
+    long v = std::strtol(s.c_str(), &end, 10);
+    if (end == s.c_str()) return false;  // not numeric (e.g. "-")
+    if (v < -90) v = -90;
+    if (v > -50) v = -50;
+    const double t = (v + 90) / 40.0;  // 0 = weak, 1 = strong
+    auto lerp = [](int a, int b, double f) { return static_cast<int>(a + (b - a) * f + 0.5); };
+    int r, g, b;
+    if (t < 0.5) {  // red -> yellow
+        const double f = t / 0.5;
+        r = lerp(0xFF, 0xF4, f);
+        g = lerp(0x5A, 0xD0, f);
+        b = lerp(0x5A, 0x3F, f);
+    } else {  // yellow -> green
+        const double f = (t - 0.5) / 0.5;
+        r = lerp(0xF4, 0x3D, f);
+        g = lerp(0xD0, 0xDC, f);
+        b = lerp(0x3F, 0x84, f);
+    }
+    out = lv_color_make(static_cast<uint8_t>(r), static_cast<uint8_t>(g), static_cast<uint8_t>(b));
+    return true;
+}
+
+// Colour a Wi-Fi channel by band (2.4 / 5 / 6 GHz). BLE rows ("-") get no colour.
+bool channel_color(const std::string& s, lv_color_t& out) {
+    if (s.empty()) return false;
+    char* end = nullptr;
+    const long ch = std::strtol(s.c_str(), &end, 10);
+    if (end == s.c_str() || ch <= 0) return false;
+    if (ch <= 14) out = lv_color_hex(0xF0B429);        // 2.4 GHz — amber
+    else if (ch <= 177) out = lv_color_hex(0x5AC8FA);  // 5 GHz — cyan
+    else out = lv_color_hex(0xB388FF);                 // 6 GHz — violet
+    return true;
 }
 
 } // namespace
@@ -59,18 +152,28 @@ WardriveScreen::Cols WardriveScreen::make_cols(lv_obj_t* parent, int width) {
     lv_obj_set_style_pad_left(cols.row, 4, 0);
     lv_obj_clear_flag(cols.row, LV_OBJ_FLAG_SCROLLABLE);
 
-    auto add = [&](int w) {
+    auto add = [&](int w, const lv_font_t* f) {
         auto* label = lv_label_create(cols.row);
         lv_obj_set_width(label, w);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_style_text_font(label, font_, 0);
+        lv_obj_set_style_text_font(label, f, 0);
         lv_label_set_text(label, "");
         return label;
     };
-    cols.name = add(164);
-    cols.channel = add(32);
-    cols.rssi = add(48);
-    cols.mark = add(52);
+    // Type (badge) is a long word, dBm is short — give Type more room, dBm less.
+    // The channel column is dropped entirely for BLE-only scans.
+    cols.radio = add(14, icon_font_ ? icon_font_ : font_);
+    if (show_channel_) {
+        cols.name = add(150, font_);
+        cols.channel = add(26, font_);
+        cols.rssi = add(36, font_);
+        cols.mark = add(72, font_);
+    } else {
+        cols.name = add(172, font_);
+        cols.channel = nullptr;
+        cols.rssi = add(40, font_);
+        cols.mark = add(76, font_);
+    }
     return cols;
 }
 
@@ -79,6 +182,7 @@ void WardriveScreen::build() {
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
     if (!font_) font_ = &lv_font_montserrat_12;
+    icon_font_ = assets().load_font("Phosphor-Fill.ttf", 12);
 
     status_label_ = lv_label_create(content());
     lv_label_set_text(status_label_, "starting...");
@@ -95,10 +199,13 @@ void WardriveScreen::build() {
         Cols head = make_cols(content(), kRowW);
         header_ = head.row;
         lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
+        // The 4th column is a security flag for the wardrive, a device type for
+        // Recon and the BLE detectors.
+        const bool typed = title_ != "Wardrive";
         set_label(head.name, name_column_.c_str(), tok.ink_dim);
         set_label(head.channel, "CH", tok.ink_dim);
         set_label(head.rssi, "dBm", tok.ink_dim);
-        set_label(head.mark, "Sec", tok.ink_dim);
+        set_label(head.mark, typed ? "Type" : "Sec", tok.ink_dim);
         lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(header_, 1, 0);
         lv_obj_set_style_border_color(header_, tok.rule, 0);
@@ -122,7 +229,7 @@ void WardriveScreen::build() {
     }
 
     empty_label_ = lv_label_create(content());
-    lv_label_set_text(empty_label_, "Scanning for networks");
+    lv_label_set_text(empty_label_, "Scanning\xE2\x80\xA6");
     lv_obj_set_style_text_font(empty_label_, font_, 0);
     lv_obj_set_style_text_color(empty_label_, tok.ink_dim, 0);
     lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, 8, 74);
@@ -179,13 +286,14 @@ void WardriveScreen::on_row_clicked(lv_event_t* event) {
     self->selection_pinned_ = true;
     self->selected_ = index;
     self->selected_key_ = self->rows_[static_cast<size_t>(index)].key;
-    self->expand_selected();
+    self->activate_row();
 }
 
 void WardriveScreen::paint_row(const Cols& cols, const WardriveRow* data, bool selected) {
     const auto tok = tokens();
     const lv_color_t ink = selected ? tok.ink : tok.ink_dim;
     if (!data) {
+        set_label(cols.radio, "", ink);
         set_label(cols.name, "", ink);
         set_label(cols.channel, "", ink);
         set_label(cols.rssi, "", ink);
@@ -194,10 +302,18 @@ void WardriveScreen::paint_row(const Cols& cols, const WardriveRow* data, bool s
         lv_obj_set_style_border_width(cols.row, 0, 0);
         return;
     }
+    // Per-row radio icon so Wi-Fi vs BLE reads instantly.
+    if (data->radio == "wifi") set_label(cols.radio, view::ICON_CH_WIFI, lv_color_hex(0x5AC8FA));
+    else if (data->radio == "ble") set_label(cols.radio, view::ICON_CH_BLE, lv_color_hex(0x4AA3FF));
+    else set_label(cols.radio, "", ink);
     set_label(cols.name, data->name.c_str(), ink);
-    set_label(cols.channel, data->channel.c_str(), ink);
-    set_label(cols.rssi, data->rssi.c_str(), ink);
-    set_label(cols.mark, data->mark.c_str(), ink);
+    // Channel coloured by band; RSSI by signal strength; badge by type/security.
+    lv_color_t cc;
+    set_label(cols.channel, data->channel.c_str(), channel_color(data->channel, cc) ? cc : ink);
+    lv_color_t rc;
+    set_label(cols.rssi, data->rssi.c_str(), rssi_color(data->rssi, rc) ? rc : ink);
+    lv_color_t bc;
+    set_label(cols.mark, data->mark.c_str(), badge_color(data->mark, bc) ? bc : ink);
     lv_obj_set_style_bg_color(cols.row, tok.surface_sel, 0);
     lv_obj_set_style_bg_opa(cols.row, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_side(cols.row, LV_BORDER_SIDE_BOTTOM, 0);
@@ -278,6 +394,23 @@ void WardriveScreen::rebuild_detail() {
         detail_labels_.push_back(field.first);
         detail_values_.push_back(lv_obj_get_child(made, 1));
     }
+}
+
+void WardriveScreen::activate_row() {
+    if (rows_.empty() || selected_ < 0 || selected_ >= static_cast<int>(rows_.size())) return;
+    if (row_menu_) {
+        const WardriveRow& row = rows_[static_cast<size_t>(selected_)];
+        auto acts = row_menu_(row);
+        if (!acts.empty()) {
+            open_context_menu(row.name, std::move(acts));
+            return;
+        }
+    }
+    expand_selected();
+}
+
+void WardriveScreen::show_details() {
+    expand_selected();
 }
 
 void WardriveScreen::expand_selected() {
@@ -437,18 +570,31 @@ void WardriveScreen::on_key_up(uint32_t key, const char*, void* user_data) {
 }
 
 void WardriveScreen::leave() {
-    cancel_display_blank();
-    wake_display();
-    stop_worker();
-    if (on_done_ && !done_fired_) {
-        done_fired_ = true;
-        on_done_();
-        return;
-    }
-    view_model().go_back();
+    request_exit(false);
 }
 
 void WardriveScreen::go_home() {
+    request_exit(true);
+}
+
+void WardriveScreen::request_exit(bool home) {
+    // Offer to keep the captured rows before leaving (when a save slug is set).
+    if (!save_slug_.empty() && !rows_.empty()) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Save to CSV & exit", view::ICON_CHECK,
+                        [this, home]() {
+                            save_csv();
+                            do_exit(home);
+                        }});
+        acts.push_back({"Discard & exit", view::ICON_MINUS, [this, home]() { do_exit(home); }, true});
+        acts.push_back({"Keep scanning", view::ICON_ARROW_BACK, []() {}});
+        open_context_menu("Save scan results?", std::move(acts));
+        return;
+    }
+    do_exit(home);
+}
+
+void WardriveScreen::do_exit(bool home) {
     cancel_display_blank();
     wake_display();
     stop_worker();
@@ -457,7 +603,78 @@ void WardriveScreen::go_home() {
         on_done_();
         return;
     }
-    view_model().go_home();
+    if (home) view_model().go_home();
+    else view_model().go_back();
+}
+
+void WardriveScreen::save_csv() {
+    if (rows_.empty() || save_slug_.empty()) return;
+
+    // Header = union of all detail keys, in first-seen order (falling back to the
+    // table columns when a row carries no detail fields).
+    std::vector<std::string> keys;
+    auto add_key = [&](const std::string& k) {
+        if (std::find(keys.begin(), keys.end(), k) == keys.end()) keys.push_back(k);
+    };
+    for (const auto& r : rows_)
+        for (const auto& kv : r.details) add_key(kv.first);
+    const bool use_base = keys.empty();
+    if (use_base) keys = {"Name", "Type", "Radio", "Channel", "RSSI"};
+
+    auto esc = [](const std::string& v) {
+        if (v.find_first_of(",\"\n\r") == std::string::npos) return v;
+        std::string out = "\"";
+        for (char c : v) {
+            if (c == '"') out += "\"\"";
+            else out += c;
+        }
+        out += "\"";
+        return out;
+    };
+
+    const std::string dir = tools::data_dir(save_slug_.c_str()) + "/scans";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::time_t t = std::time(nullptr);
+    std::tm tm{};
+    localtime_r(&t, &tm);
+    char stamp[32];
+    std::snprintf(stamp, sizeof(stamp), "%04d%02d%02d_%02d%02d%02d", tm.tm_year + 1900, tm.tm_mon + 1,
+                  tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    const std::string path = dir + "/" + save_slug_ + "_" + stamp + ".csv";
+
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) {
+        if (status_label_) lv_label_set_text(status_label_, "save failed");
+        return;
+    }
+    for (size_t i = 0; i < keys.size(); ++i) out << (i ? "," : "") << esc(keys[i]);
+    out << "\n";
+    for (const auto& r : rows_) {
+        for (size_t i = 0; i < keys.size(); ++i) {
+            if (i) out << ",";
+            std::string val;
+            if (use_base) {
+                const std::string& k = keys[i];
+                if (k == "Name") val = r.name;
+                else if (k == "Type") val = r.mark;
+                else if (k == "Radio") val = r.radio;
+                else if (k == "Channel") val = r.channel;
+                else if (k == "RSSI") val = r.rssi;
+            } else {
+                for (const auto& kv : r.details) {
+                    if (kv.first == keys[i]) {
+                        val = kv.second;
+                        break;
+                    }
+                }
+            }
+            out << esc(val);
+        }
+        out << "\n";
+    }
+    out.flush();
+    if (status_label_) lv_label_set_text(status_label_, ("Saved " + path).c_str());
 }
 
 bool WardriveScreen::handle_key(uint32_t key) {
@@ -483,7 +700,7 @@ bool WardriveScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_ENTER || key == '\n') {
         if (expanded_) collapse();
-        else expand_selected();
+        else activate_row();
         return true;
     }
     if (on_key_ && on_key_(key)) return true;
@@ -501,7 +718,7 @@ std::array<view::widgets::ActionSlot, 5> WardriveScreen::nav_actions() {
         {view::ICON_MENU_ABOUT,
          [this]() {
              if (expanded_) collapse();
-             else expand_selected();
+             else activate_row();
          }},
         {view::ICON_CARET_DOWN, [this]() { move_selection(1); }},
         {view::ICON_HOUSE, [this]() { go_home(); }},

@@ -319,6 +319,58 @@ bool save_remote_file(const std::string& file_name, const std::vector<Entry>& en
     return write_entries_file(fs::path(ir_dir()) / file_name, entries, error);
 }
 
+bool save_signals_file(const std::string& path, const std::vector<Signal>& signals, std::string& error) {
+    error.clear();
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) {
+        error = "cannot write " + path;
+        return false;
+    }
+    out << "Filetype: IR signals file\n";
+    out << "Version: 1\n";
+    auto le_bytes = [](uint32_t v) {
+        char b[20];
+        std::snprintf(b, sizeof(b), "%02X %02X %02X %02X", v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF,
+                      (v >> 24) & 0xFF);
+        return std::string(b);
+    };
+    for (const auto& s : signals) {
+        out << "#\n";
+        out << "name: " << (s.name.empty() ? "button" : s.name) << "\n";
+        // Prefer a compact parsed NEC entry; otherwise fall back to raw timings.
+        const bool parsed = (s.protocol == "NEC" || s.type == "parsed");
+        if (parsed) {
+            out << "type: parsed\n";
+            out << "protocol: " << (s.protocol.empty() ? "NEC" : s.protocol) << "\n";
+            out << "address: " << le_bytes(s.address) << "\n";
+            out << "command: " << le_bytes(s.command) << "\n";
+        } else {
+            out << "type: raw\n";
+            out << "frequency: " << (s.carrier_hz ? s.carrier_hz : 38000u) << "\n";
+            out << "duty_cycle: 0.330000\n";
+            out << "data:";
+            for (uint32_t v : s.raw_us) out << " " << v;
+            out << "\n";
+        }
+    }
+    out.flush();
+    return static_cast<bool>(out);
+}
+
+std::vector<std::string> list_learned_remotes(std::string& error) {
+    error.clear();
+    std::vector<std::string> names;
+    if (!ensure_dir(error)) return names;
+    std::error_code ec;
+    for (const auto& de : fs::directory_iterator(ir_dir(), ec)) {
+        if (ec) break;
+        if (!de.is_regular_file(ec)) continue;
+        if (de.path().extension() == ".ir") names.push_back(de.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
 bool list_all_entries(std::vector<Entry>& out, std::string& error) {
     out.clear();
     error.clear();

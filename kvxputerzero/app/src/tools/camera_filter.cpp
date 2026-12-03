@@ -172,6 +172,142 @@ void apply_halftone(int x, int y, int gray, const HalftoneInk& ink, uint8_t& r, 
     }
 }
 
+// A film-stock look expressed as a small set of color-grading operations.
+// Applied in order: contrast -> saturation -> per-channel gain/lift ->
+// shadow/highlight split-tone -> grain -> vignette. Percent fields are x100
+// (100 = unity); lift/tint fields are 8-bit offsets and may be negative.
+struct FilmLook {
+    int16_t rg, gg, bg;       // channel gain (percent)
+    int16_t rl, gl, bl;       // channel lift (added)
+    int16_t sat;              // saturation (percent; 0 = monochrome)
+    int16_t con;              // contrast (percent)
+    int16_t sh_r, sh_g, sh_b; // shadow tint (added, weighted by 255-luma)
+    int16_t hi_r, hi_g, hi_b; // highlight tint (added, weighted by luma)
+    uint8_t grain;            // grain amplitude (0 = none)
+    uint8_t vignette;         // corner falloff strength (0 = none)
+};
+
+void apply_film(const FilmLook& f, int x, int y, int width, int height, int sr, int sg, int sb,
+                uint8_t& r, uint8_t& g, uint8_t& b) {
+    int R = sr, G = sg, B = sb;
+    if (f.con != 100) {
+        R = (R - 128) * f.con / 100 + 128;
+        G = (G - 128) * f.con / 100 + 128;
+        B = (B - 128) * f.con / 100 + 128;
+    }
+    if (f.sat != 100) {
+        const int l = luminance(clamp_u8(R), clamp_u8(G), clamp_u8(B));
+        R = l + (R - l) * f.sat / 100;
+        G = l + (G - l) * f.sat / 100;
+        B = l + (B - l) * f.sat / 100;
+    }
+    R = R * f.rg / 100 + f.rl;
+    G = G * f.gg / 100 + f.gl;
+    B = B * f.bg / 100 + f.bl;
+    if (f.sh_r || f.sh_g || f.sh_b || f.hi_r || f.hi_g || f.hi_b) {
+        const int hi = luminance(clamp_u8(R), clamp_u8(G), clamp_u8(B)); // 0..255
+        const int sh = 255 - hi;
+        R += (f.sh_r * sh + f.hi_r * hi) / 255;
+        G += (f.sh_g * sh + f.hi_g * hi) / 255;
+        B += (f.sh_b * sh + f.hi_b * hi) / 255;
+    }
+    if (f.grain) {
+        const int n = (((x * 37 + y * 101 + (x ^ y) * 17) & 31) - 16) * f.grain / 16;
+        R += n;
+        G += n;
+        B += n;
+    }
+    r = clamp_u8(R);
+    g = clamp_u8(G);
+    b = clamp_u8(B);
+    if (f.vignette) {
+        const int dx = width > 1 ? std::abs(2 * x - width + 1) * 256 / width : 0;
+        const int dy = height > 1 ? std::abs(2 * y - height + 1) * 256 / height : 0;
+        int v = 256 - (dx * dx + dy * dy) / 700;
+        const int lo = 256 - f.vignette;
+        if (v < lo) v = lo;
+        if (v > 256) v = 256;
+        r = static_cast<uint8_t>(r * v / 256);
+        g = static_cast<uint8_t>(g * v / 256);
+        b = static_cast<uint8_t>(b * v / 256);
+    }
+}
+
+const FilmLook* film_look(Filter filter) {
+    switch (filter) {
+    case Filter::KodakGold: {
+        static constexpr FilmLook f{110, 102, 90, 6, 3, 0, 112, 108, 0, 0, 0, 10, 4, -6, 3, 0};
+        return &f;
+    }
+    case Filter::Portra400: {
+        static constexpr FilmLook f{106, 101, 98, 8, 8, 6, 92, 98, 0, 0, 0, 8, 3, -4, 4, 0};
+        return &f;
+    }
+    case Filter::Ektar100: {
+        static constexpr FilmLook f{108, 102, 102, 0, 0, 0, 132, 116, 0, 0, 0, 0, 0, 0, 2, 0};
+        return &f;
+    }
+    case Filter::Kodachrome: {
+        static constexpr FilmLook f{112, 98, 94, 0, 0, 2, 118, 122, -6, 0, 12, 8, 2, -8, 2, 0};
+        return &f;
+    }
+    case Filter::Superia400: {
+        static constexpr FilmLook f{100, 108, 104, 0, 2, 2, 116, 108, 0, 6, 4, 0, 4, 0, 3, 0};
+        return &f;
+    }
+    case Filter::Velvia50: {
+        static constexpr FilmLook f{108, 106, 110, 0, 0, 0, 148, 122, 0, 0, 0, 0, 0, 0, 1, 0};
+        return &f;
+    }
+    case Filter::Pro400H: {
+        static constexpr FilmLook f{100, 104, 102, 8, 10, 8, 90, 94, 0, 6, 2, 2, 6, 0, 3, 0};
+        return &f;
+    }
+    case Filter::AgfaVista: {
+        static constexpr FilmLook f{115, 100, 95, 2, 0, 0, 122, 110, 0, 0, 0, 12, 2, -6, 3, 0};
+        return &f;
+    }
+    case Filter::CrossProcess: {
+        static constexpr FilmLook f{108, 106, 96, 0, 0, 0, 126, 126, -12, 14, 16, 16, 10, -22, 3, 0};
+        return &f;
+    }
+    case Filter::Lomo: {
+        static constexpr FilmLook f{110, 104, 108, 0, 0, 0, 132, 118, 0, 0, 0, 0, 0, 0, 5, 95};
+        return &f;
+    }
+    case Filter::ExpiredFilm: {
+        static constexpr FilmLook f{104, 100, 92, 14, 16, 10, 80, 86, 8, 14, -6, 6, 4, -10, 8, 30};
+        return &f;
+    }
+    case Filter::FadedMatte: {
+        static constexpr FilmLook f{100, 100, 102, 20, 20, 22, 84, 82, 0, 0, 0, 0, 0, 0, 4, 0};
+        return &f;
+    }
+    case Filter::Sepia: {
+        static constexpr FilmLook f{112, 96, 70, 18, 8, 0, 0, 105, 10, 4, -10, 18, 8, -18, 3, 0};
+        return &f;
+    }
+    case Filter::Technicolor: {
+        static constexpr FilmLook f{115, 100, 110, 0, 0, 0, 136, 122, -10, 6, 10, 14, 2, -12, 2, 0};
+        return &f;
+    }
+    case Filter::BleachBypass: {
+        static constexpr FilmLook f{104, 104, 104, 2, 2, 6, 55, 130, 0, 0, 6, 0, 0, 0, 4, 20};
+        return &f;
+    }
+    case Filter::Sunburn: {
+        static constexpr FilmLook f{132, 108, 85, 8, 0, 0, 110, 118, 0, 0, 0, 26, 8, -28, 3, 20};
+        return &f;
+    }
+    case Filter::Super8: {
+        static constexpr FilmLook f{110, 104, 92, 6, 6, 4, 108, 112, 2, 4, -4, 10, 4, -6, 9, 70};
+        return &f;
+    }
+    default:
+        return nullptr;
+    }
+}
+
 void transform_pixel(Filter filter, int x, int y, int width, int height, uint8_t& r, uint8_t& g, uint8_t& b) {
     const int sr = r;
     const int sg = g;
@@ -344,6 +480,37 @@ void transform_pixel(Filter filter, int x, int y, int width, int height, uint8_t
         b = clamp_u8((sb - 40) * 85 / 100);
         break;
     }
+    case Filter::KodakGold:
+    case Filter::Portra400:
+    case Filter::Ektar100:
+    case Filter::Kodachrome:
+    case Filter::Superia400:
+    case Filter::Velvia50:
+    case Filter::Pro400H:
+    case Filter::AgfaVista:
+    case Filter::CrossProcess:
+    case Filter::Lomo:
+    case Filter::ExpiredFilm:
+    case Filter::FadedMatte:
+    case Filter::Sepia:
+    case Filter::Technicolor:
+    case Filter::BleachBypass:
+    case Filter::Sunburn:
+    case Filter::Super8:
+        if (const FilmLook* look = film_look(filter)) {
+            apply_film(*look, x, y, width, height, sr, sg, sb, r, g, b);
+        }
+        break;
+    case Filter::Aerochrome: {
+        // False-color infrared: rotate channels so foliage (green) turns red/magenta.
+        const int nr = sg * 115 / 100 + sr * 20 / 100;
+        const int ng = sb * 105 / 100;
+        const int nb = sr * 70 / 100 + sb * 20 / 100;
+        r = clamp_u8((nr - 128) * 115 / 100 + 128);
+        g = clamp_u8((ng - 128) * 110 / 100 + 128);
+        b = clamp_u8((nb - 128) * 110 / 100 + 128);
+        break;
+    }
     case Filter::Original:
     case Filter::Count:
         break;
@@ -388,6 +555,24 @@ const char* filter_name(Filter filter) {
     case Filter::Glitch: return "GLITCH";
     case Filter::HighKey: return "HIGH KEY";
     case Filter::LowKey: return "LOW KEY";
+    case Filter::KodakGold: return "KODAK GOLD";
+    case Filter::Portra400: return "PORTRA 400";
+    case Filter::Ektar100: return "EKTAR 100";
+    case Filter::Kodachrome: return "KODACHROME";
+    case Filter::Superia400: return "SUPERIA 400";
+    case Filter::Velvia50: return "VELVIA 50";
+    case Filter::Pro400H: return "PRO 400H";
+    case Filter::AgfaVista: return "AGFA VISTA";
+    case Filter::CrossProcess: return "CROSS PROC";
+    case Filter::Lomo: return "LOMO";
+    case Filter::ExpiredFilm: return "EXPIRED";
+    case Filter::FadedMatte: return "FADED";
+    case Filter::Sepia: return "SEPIA";
+    case Filter::Technicolor: return "TECHNICLR";
+    case Filter::Aerochrome: return "AEROCHROME";
+    case Filter::BleachBypass: return "BLEACH";
+    case Filter::Sunburn: return "SUNBURN";
+    case Filter::Super8: return "SUPER 8";
     case Filter::Count: return "ORIGINAL";
     }
     return "ORIGINAL";

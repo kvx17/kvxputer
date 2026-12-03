@@ -85,6 +85,8 @@ enum class AppPage {
     SystemInfo,
     Weather,
     WeatherSettings,
+    CameraSettings,
+    ShortcutList,
 };
 
 enum class ColorTarget {

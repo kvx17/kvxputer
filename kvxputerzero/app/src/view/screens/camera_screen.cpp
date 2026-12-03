@@ -1,6 +1,7 @@
 #include "camera_screen.h"
 
 #include "asset_manager.h"
+#include "camera_settings.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -30,6 +31,14 @@ CameraScreen::CameraScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 
 CameraScreen::~CameraScreen() {
     stop_session();
+    if (modal_hide_timer_) {
+        lv_timer_delete(modal_hide_timer_);
+        modal_hide_timer_ = nullptr;
+    }
+    if (countdown_timer_) {
+        lv_timer_delete(countdown_timer_);
+        countdown_timer_ = nullptr;
+    }
     if (timer_) {
         lv_timer_delete(timer_);
         timer_ = nullptr;
@@ -97,6 +106,8 @@ void CameraScreen::build() {
     lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
     lv_label_set_text(status_lbl_, "");
 
+    self_timer_sec_ = platform::camera_load_config().self_timer_sec;
+
     std::string err;
     if (!session_.start(err)) {
         last_msg_ = err.empty() ? "camera unavailable" : err;
@@ -110,6 +121,84 @@ void CameraScreen::build() {
 
     timer_ = lv_timer_create(timer_cb, 80, this);
     build_help();
+    build_timer_modal();
+}
+
+void CameraScreen::build_timer_modal() {
+    const auto tok = tokens();
+    timer_modal_ = lv_obj_create(root());
+    lv_obj_remove_style_all(timer_modal_);
+    lv_obj_set_size(timer_modal_, 110, 64);
+    lv_obj_center(timer_modal_);
+    lv_obj_set_style_radius(timer_modal_, 10, 0);
+    lv_obj_set_style_bg_color(timer_modal_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(timer_modal_, LV_OPA_80, 0);
+    lv_obj_set_style_border_color(timer_modal_, tok.accent, 0);
+    lv_obj_set_style_border_width(timer_modal_, 1, 0);
+    lv_obj_clear_flag(timer_modal_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(timer_modal_, LV_OBJ_FLAG_HIDDEN);
+
+    auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 24);
+    timer_modal_icon_ = lv_label_create(timer_modal_);
+    lv_label_set_text(timer_modal_icon_, view::ICON_CH_CLOCK);
+    if (icon_font) lv_obj_set_style_text_font(timer_modal_icon_, icon_font, 0);
+    lv_obj_set_style_text_color(timer_modal_icon_, tok.accent, 0);
+    lv_obj_align(timer_modal_icon_, LV_ALIGN_TOP_MID, 0, 6);
+
+    auto* val_font = assets().load_standard_font(16);
+    timer_modal_lbl_ = lv_label_create(timer_modal_);
+    lv_label_set_text(timer_modal_lbl_, "");
+    if (val_font) lv_obj_set_style_text_font(timer_modal_lbl_, val_font, 0);
+    lv_obj_set_style_text_color(timer_modal_lbl_, tok.ink, 0);
+    lv_obj_align(timer_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -6);
+}
+
+void CameraScreen::show_timer_modal(const char* text, bool autohide) {
+    if (!timer_modal_) return;
+    if (timer_modal_lbl_) lv_label_set_text(timer_modal_lbl_, text ? text : "");
+    lv_obj_clear_flag(timer_modal_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(timer_modal_);
+    if (modal_hide_timer_) {
+        lv_timer_delete(modal_hide_timer_);
+        modal_hide_timer_ = nullptr;
+    }
+    if (autohide) {
+        modal_hide_timer_ = lv_timer_create(modal_hide_cb, 1300, this);
+        lv_timer_set_repeat_count(modal_hide_timer_, 1);
+    }
+}
+
+void CameraScreen::hide_timer_modal() {
+    if (modal_hide_timer_) {
+        lv_timer_delete(modal_hide_timer_);
+        modal_hide_timer_ = nullptr;
+    }
+    if (timer_modal_) lv_obj_add_flag(timer_modal_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::modal_hide_cb(lv_timer_t* t) {
+    auto* self = static_cast<CameraScreen*>(lv_timer_get_user_data(t));
+    if (!self) return;
+    self->modal_hide_timer_ = nullptr;  // one-shot; LVGL deletes it after this
+    if (self->timer_modal_) lv_obj_add_flag(self->timer_modal_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::cycle_self_timer() {
+    static const int steps[] = {0, 3, 5, 10, 30};
+    constexpr int n = sizeof(steps) / sizeof(steps[0]);
+    int idx = 0;
+    for (int i = 0; i < n; ++i)
+        if (steps[i] == self_timer_sec_) idx = i;
+    self_timer_sec_ = steps[(idx + 1) % n];
+
+    platform::CameraConfig cfg = platform::camera_load_config();
+    cfg.self_timer_sec = self_timer_sec_;
+    platform::camera_save_config(cfg);
+
+    char buf[16];
+    if (self_timer_sec_ <= 0) std::snprintf(buf, sizeof(buf), "Off");
+    else std::snprintf(buf, sizeof(buf), "%d s", self_timer_sec_);
+    show_timer_modal(buf, true);
 }
 
 void CameraScreen::build_help() {
@@ -167,12 +256,16 @@ void CameraScreen::build_help() {
         "D            Photo details footer",
         "R            Record / stop video",
         "G            Framing guides",
+        "T            Self-timer (Off/3/5/10/30)",
+        "S            Settings (size/qual/dir)",
         "1            Hide chrome",
         "8            Open gallery",
         "4 / Esc      Back",
         "H            This help",
-        "Photos       ~/Pictures/DCIM/Camera",
-        "Video        ~/Videos/Camera",
+        "Photos       ~/Pictures or set folder",
+        "Video        ~/Videos or set folder",
+        "Settings     size, quality, folders,",
+        "             self-timer (press S)",
         "Gallery      Arrows move, 6 opens",
         "             5/7 zoom, 8 resets",
         "             P photos, V videos",
@@ -347,7 +440,44 @@ void CameraScreen::adjust_brightness(float delta) {
     last_msg_ = "brightness";
 }
 
+void CameraScreen::countdown_cb(lv_timer_t* t) {
+    auto* self = static_cast<CameraScreen*>(lv_timer_get_user_data(t));
+    if (self) self->on_countdown();
+}
+
+void CameraScreen::on_countdown() {
+    --countdown_;
+    if (countdown_ > 0) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%d", countdown_);
+        show_timer_modal(buf, false);
+        last_msg_ = std::string(buf) + "...";
+        return;
+    }
+    if (countdown_timer_) {
+        lv_timer_delete(countdown_timer_);
+        countdown_timer_ = nullptr;
+    }
+    hide_timer_modal();
+    capture_now();
+}
+
 void CameraScreen::take_photo() {
+    // Self-timer: count down first, then capture. Ignore taps while counting.
+    if (self_timer_sec_ > 0) {
+        if (countdown_timer_) return;
+        countdown_ = self_timer_sec_;
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%d", countdown_);
+        show_timer_modal(buf, false);
+        last_msg_ = std::string(buf) + "...";
+        countdown_timer_ = lv_timer_create(countdown_cb, 1000, this);
+        return;
+    }
+    capture_now();
+}
+
+void CameraScreen::capture_now() {
     std::string path, err;
     int w = 0;
     int h = 0;
@@ -405,6 +535,16 @@ bool CameraScreen::handle_key(uint32_t key) {
     }
     if (key == 'h' || key == 'H') {
         set_help(true);
+        return true;
+    }
+    if (key == 't' || key == 'T') {
+        cycle_self_timer();
+        return true;
+    }
+    if (key == 's' || key == 'S') {
+        session_.stop_recording();
+        stop_session();
+        view_model().show_page(model::AppPage::CameraSettings);
         return true;
     }
     if (key == LV_KEY_ESC || key == '4') {

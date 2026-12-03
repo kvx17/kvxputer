@@ -100,6 +100,7 @@ private:
 
     // Recording
     std::atomic<bool> recording_{false};
+    std::atomic<int> video_quality_{70};  // per-frame MJPEG quality, from CameraConfig
     std::string record_path_;
     FILE* avi_fp_{nullptr};
     uint32_t avi_frames_{0};

@@ -29,12 +29,20 @@ private:
     void cycle_guide();
     void adjust_brightness(float delta);
     void take_photo();
+    void capture_now();
+    void on_countdown();
+    void cycle_self_timer();
     void toggle_record();
     void stop_session();
     void build_help();
     void set_help(bool open);
+    void build_timer_modal();
+    void show_timer_modal(const char* text, bool autohide);
+    void hide_timer_modal();
 
     static void timer_cb(lv_timer_t* t);
+    static void countdown_cb(lv_timer_t* t);
+    static void modal_hide_cb(lv_timer_t* t);
 
     platform::CameraSession session_;
     lv_obj_t* canvas_{nullptr};
@@ -58,6 +66,13 @@ private:
     lv_obj_t* guide_layer_{nullptr};
 
     lv_timer_t* timer_{nullptr};
+    lv_timer_t* countdown_timer_{nullptr};
+    lv_timer_t* modal_hide_timer_{nullptr};
+    int self_timer_sec_{0};
+    int countdown_{0};
+    lv_obj_t* timer_modal_{nullptr};
+    lv_obj_t* timer_modal_icon_{nullptr};
+    lv_obj_t* timer_modal_lbl_{nullptr};
     GuideMode guide_{GuideMode::Off};
     std::string last_msg_;
     bool chrome_on_{true};
