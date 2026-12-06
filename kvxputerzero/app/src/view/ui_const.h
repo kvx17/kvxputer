@@ -51,6 +51,11 @@ constexpr const char* ICON_BAT_CHARGING       = "\uE0BC";
 constexpr const char* ICON_DOT                = "\uE18A"; // circle-fill
 constexpr const char* ICON_BADGE_SOON         = "\uE2BA"; // hourglass-simple-fill
 constexpr const char* ICON_BADGE_STOCK        = "\uE5DE"; // arrow-square-out-fill
+constexpr const char* ICON_BADGE_STAR         = "\uE46A"; // star-fill (not translate E4A2)
+constexpr const char* ICON_SPEAKER            = "\uE44A"; // speaker-high-fill
+constexpr const char* ICON_WIFI_OFF           = "\uE4F2"; // wifi-slash-fill
+constexpr const char* ICON_BLE_OFF            = "\uE0E0"; // bluetooth-x-fill
+constexpr const char* ICON_SUN_BRIGHT         = "\uE472"; // sun-fill
 
 // Channel tiles (Phosphor Fill 2.1)
 constexpr const char* ICON_CH_WIFI      = "\uE4EA"; // wifi-high
@@ -93,6 +98,7 @@ constexpr const char* ICON_PDA_CALC       = "\uE538"; // calculator
 // Submenu leading icons
 constexpr const char* ICON_MENU_CODEC     = "\uE2A2"; // hash
 constexpr const char* ICON_MENU_CALCS     = "\uE31E"; // math-operations
+constexpr const char* ICON_MENU_DICT      = "\uE0E2"; // book
 constexpr const char* ICON_MENU_PASSGEN   = "\uE752"; // password
 constexpr const char* ICON_MENU_TOTP      = "\uE40C"; // shield-check
 constexpr const char* ICON_MENU_COMBO     = "\uE2FE"; // lock-key

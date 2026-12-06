@@ -3,10 +3,14 @@
 #include "barcode_lib.h"
 #include "backlight.h"
 #include "calculator_screen.h"
+#include "dictionary_entry_screen.h"
+#include "dictionary_lookup_screen.h"
 #include "camera_screen.h"
 #include "camera_settings_screen.h"
 #include "channel_grid_screen.h"
 #include "channel_registry.h"
+#include "home_layout_screen.h"
+#include "home_layout_table_screen.h"
 #include "clock_face_screen.h"
 #include "clock_world_screen.h"
 #include "gallery_screen.h"
@@ -29,6 +33,7 @@
 #include "flashlight_screen.h"
 #include "keys_screen.h"
 #include "counter_screen.h"
+#include "guitar_chords_screen.h"
 #include "metronome_screen.h"
 #include "audio_screen.h"
 #include "qr_scan_screen.h"
@@ -201,50 +206,55 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::ChannelMenu: {
         std::vector<MenuEntry> entries;
-        entries.push_back({"Calculator", [this]() { view_model_.open_calculator(); }, view::ICON_MENU_CALCS});
-        entries.push_back({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_MENU_CALCS});
-        entries.push_back({"Vendor MAC Search",
-                           [this]() {
-                               view_model_.open_standalone_eng_calc(
-                                   static_cast<int>(tools::engcalc::Op::Oui));
-                           },
-                           view::ICON_CH_ETH});
-        entries.push_back({"Codec / Hash", [this]() { view_model_.open_codec_menu(); }, view::ICON_MENU_CODEC});
-        entries.push_back({"Passgen", [this]() { view_model_.open_passgen(); }, view::ICON_MENU_PASSGEN});
-        entries.push_back({"TOTP", [this]() { view_model_.open_totp_menu(); }, view::ICON_MENU_TOTP});
-        entries.push_back({"Combo", [this]() { view_model_.open_combo_menu(); }, view::ICON_MENU_COMBO});
-        entries.push_back({"QRCodes", [this]() { view_model_.open_qr_menu(); }, view::ICON_MENU_QR});
-        entries.push_back({"Barcode", [this]() { view_model_.open_barcode_menu(); }, view::ICON_MENU_BARCODE});
-        entries.push_back({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA});
-        entries.push_back({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
-                           view::tool_icon(model::ToolId::MediaPlayer)});
-        entries.push_back({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER});
-        entries.push_back({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14});
-        entries.push_back({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_INFO});
-        entries.push_back({"Keys", [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
-        entries.push_back({"Counter", [this]() { view_model_.open_counter(); }, view::ICON_MENU_COMBO});
-        entries.push_back({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_MENU_TIMER});
-        entries.push_back({"Audio", [this]() { view_model_.open_audio(); }, view::tool_icon(model::ToolId::Microphone)});
-        entries.push_back({"QR Scan", [this]() { view_model_.open_qr_scan(); }, view::ICON_MENU_QR});
-        entries.push_back({"Level", [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
-        entries.push_back({"Motion", [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
-        entries.push_back({"System", [this]() { view_model_.open_system_info(); }, view::ICON_CH_CONFIG});
-        entries.push_back({"Tone Dialer", [this]() { view_model_.open_tool(model::ToolId::Dtmf); },
-                           view::tool_icon(model::ToolId::Dtmf)});
-        entries.push_back({"Morse", [this]() { view_model_.open_tool(model::ToolId::Morse); },
-                           view::tool_icon(model::ToolId::Morse)});
-        entries.push_back({"Text to SAM", [this]() { view_model_.open_tool(model::ToolId::TextToSam); },
-                           view::tool_icon(model::ToolId::TextToSam)});
-        entries.push_back({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
-                           view::tool_icon(model::ToolId::Microphone)});
-        entries.push_back({"MQTT", [this]() { view_model_.open_tool(model::ToolId::Mqtt); },
-                           view::tool_icon(model::ToolId::Mqtt)});
-        entries.push_back({"LLM Chat", [this]() { view_model_.open_tool(model::ToolId::LlmChat); },
-                           view::tool_icon(model::ToolId::LlmChat)});
-        entries.push_back({"Drone ID", [this]() { view_model_.open_tool(model::ToolId::DroneId); },
-                           view::tool_icon(model::ToolId::DroneId)});
-        entries.push_back({"iButton", [this]() { view_model_.open_tool(model::ToolId::IButtonHint); },
-                           view::tool_icon(model::ToolId::IButtonHint)});
+        auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
+        add({"Calculator", [this]() { view_model_.open_calculator(); }, view::ICON_MENU_CALCS, 0,
+             "tool:calculator"});
+        add({"Dictionary", [this]() { view_model_.open_dictionary(); }, view::ICON_MENU_DICT, 0,
+             "tool:dictionary"});
+        add({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_MENU_CALCS, 0, "page:engcalc"});
+        add({"Vendor MAC Search",
+             [this]() {
+                 view_model_.open_standalone_eng_calc(static_cast<int>(tools::engcalc::Op::Oui));
+             },
+             view::ICON_CH_ETH, 0, "page:mac_vendor"});
+        add({"Codec / Hash", [this]() { view_model_.open_codec_menu(); }, view::ICON_MENU_CODEC, 0, "page:codec"});
+        add({"Passgen", [this]() { view_model_.open_passgen(); }, view::ICON_MENU_PASSGEN, 0, "page:passgen"});
+        add({"TOTP", [this]() { view_model_.open_totp_menu(); }, view::ICON_MENU_TOTP, 0, "page:totp"});
+        add({"Combo", [this]() { view_model_.open_combo_menu(); }, view::ICON_MENU_COMBO, 0, "page:combo"});
+        add({"QRCodes", [this]() { view_model_.open_qr_menu(); }, view::ICON_MENU_QR, 0, "page:qr"});
+        add({"Barcode", [this]() { view_model_.open_barcode_menu(); }, view::ICON_MENU_BARCODE, 0, "page:barcode"});
+        add({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA, 0, "page:pda"});
+        add({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
+             view::tool_icon(model::ToolId::MediaPlayer), 0, "tool:media_player"});
+        add({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER, 0, "page:timer"});
+        add({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14, "page:matrix"});
+        add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_INFO});
+        add({"Keys", [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
+        add({"Counter", [this]() { view_model_.open_counter(); }, view::ICON_MENU_COMBO, 0, "page:counter"});
+        add({"Guitar Chords", [this]() { view_model_.open_guitar_chords(); }, view::ICON_SPEAKER, 0,
+             "page:guitar"});
+        add({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_MENU_TIMER});
+        add({"Audio", [this]() { view_model_.open_audio(); }, view::tool_icon(model::ToolId::Microphone)});
+        add({"QR Scan", [this]() { view_model_.open_qr_scan(); }, view::ICON_MENU_QR});
+        add({"Level", [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
+        add({"Motion", [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
+        add({"System", [this]() { view_model_.open_system_info(); }, view::ICON_CH_CONFIG});
+        add({"Tone Dialer", [this]() { view_model_.open_tool(model::ToolId::Dtmf); },
+             view::tool_icon(model::ToolId::Dtmf), 0, "tool:dtmf"});
+        add({"Morse", [this]() { view_model_.open_tool(model::ToolId::Morse); },
+             view::tool_icon(model::ToolId::Morse), 0, "tool:morse"});
+        add({"Text to SAM", [this]() { view_model_.open_tool(model::ToolId::TextToSam); },
+             view::tool_icon(model::ToolId::TextToSam), 0, "tool:text2sam"});
+        add({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
+             view::tool_icon(model::ToolId::Microphone), 0, "tool:microphone"});
+        add({"MQTT", [this]() { view_model_.open_tool(model::ToolId::Mqtt); },
+             view::tool_icon(model::ToolId::Mqtt), 0, "tool:mqtt"});
+        add({"LLM Chat", [this]() { view_model_.open_tool(model::ToolId::LlmChat); },
+             view::tool_icon(model::ToolId::LlmChat), 0, "tool:llm_chat"});
+        add({"Drone ID", [this]() { view_model_.open_tool(model::ToolId::DroneId); },
+             view::tool_icon(model::ToolId::DroneId), 0, "tool:drone_id"});
+        add({"iButton", [this]() { view_model_.open_tool(model::ToolId::IButtonHint); },
+             view::tool_icon(model::ToolId::IButtonHint), 0, "tool:ibutton"});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Tools", std::move(entries));
     }
 
@@ -459,6 +469,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::Counter:
         return std::make_unique<screen::CounterScreen>(view_model_, assets_);
+    case model::AppPage::GuitarChords:
+        return std::make_unique<screen::GuitarChordsScreen>(view_model_, assets_);
 
     case model::AppPage::Metronome:
         return std::make_unique<screen::MetronomeScreen>(view_model_, assets_);
@@ -746,9 +758,16 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         entries.push_back({"Sound", [this]() { view_model_.open_sound_menu(); }, view::ICON_CH_FM});
         entries.push_back({"Power", [this]() { view_model_.open_power_menu(); }, view::ICON_CH_CHARGE});
         entries.push_back({"Shortcuts", [this]() { view_model_.open_shortcut_menu(); }, view::ICON_CH_CONFIG});
+        entries.push_back({"Home layout", [this]() { view_model_.open_home_layout(); }, view::ICON_CH_TOOLS});
         entries.push_back({"About", [this]() { view_model_.open_about(); }, view::ICON_MENU_ABOUT});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Config", std::move(entries));
     }
+
+    case model::AppPage::HomeLayout:
+        return std::make_unique<screen::HomeLayoutScreen>(view_model_, assets_);
+
+    case model::AppPage::HomeLayoutTable:
+        return std::make_unique<screen::HomeLayoutTableScreen>(view_model_, assets_);
 
     case model::AppPage::ColorPicker: {
         const auto target = view_model_.color_target();
@@ -903,6 +922,12 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::Calculator:
         return std::make_unique<screen::CalculatorScreen>(view_model_, assets_);
+
+    case model::AppPage::DictionaryLookup:
+        return std::make_unique<screen::DictionaryLookupScreen>(view_model_, assets_);
+
+    case model::AppPage::DictionaryEntry:
+        return std::make_unique<screen::DictionaryEntryScreen>(view_model_, assets_);
 
     case model::AppPage::FilesBrowser:
     case model::AppPage::MediaPlayer:

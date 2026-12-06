@@ -191,8 +191,9 @@ bool load_mountable_catalog(std::vector<CatalogImage>& out, std::string& fetch_n
 }
 
 bool download_iso_curl(const CatalogImage& image, std::atomic<bool>& cancel, std::mutex& progress_mutex,
-                       std::string& progress_text, std::string& error) {
+                       std::string& progress_text, std::string& error, std::atomic<int>* progress_pct) {
     error.clear();
+    if (progress_pct) progress_pct->store(0);
     std::string which;
     if (run_shell("command -v curl", which) != 0 || which.empty()) {
         error = "curl not found";
@@ -249,8 +250,10 @@ bool download_iso_curl(const CatalogImage& image, std::atomic<bool>& cancel, std
         std::string line;
         if (image.size > 0) {
             const int pct = static_cast<int>(std::min<uint64_t>(100, (got * 100) / image.size));
+            if (progress_pct) progress_pct->store(pct);
             line = std::to_string(pct) + "%  " + fmt_bytes_short(got) + " / " + fmt_bytes_short(image.size);
         } else {
+            if (progress_pct) progress_pct->store(-1);
             line = fmt_bytes_short(got) + " downloaded";
         }
         {
@@ -281,6 +284,7 @@ bool download_iso_curl(const CatalogImage& image, std::atomic<bool>& cancel, std
         fs::remove(partial, ec);
         return false;
     }
+    if (progress_pct) progress_pct->store(100);
     {
         std::lock_guard<std::mutex> lock(progress_mutex);
         progress_text = "saved " + image.filename;

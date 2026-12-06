@@ -245,6 +245,8 @@ void PdaDayScreen::reload() {
     add_row("Add Event");
     for (const auto& e : day_events_) {
         std::string line = e.time + "  " + e.title;
+        if (!e.duration.empty()) line += " (" + e.duration + ")";
+        if (!e.location.empty()) line += " @" + e.location;
         if (line.size() > 36) line = line.substr(0, 36) + "...";
         add_row(line.c_str());
     }
@@ -271,6 +273,33 @@ void PdaDayScreen::add_event() {
     model.set_work_input(buf);
     model.set_work_output("");
     view_model().open_pda_edit(model::PdaEditMode::PromptTime, false);
+}
+
+void PdaDayScreen::edit_selected() {
+    if (selected_ <= 0) return;
+    const size_t ev_i = static_cast<size_t>(selected_ - 1);
+    if (ev_i >= day_events_.size()) return;
+    const auto& ev = day_events_[ev_i];
+    auto& model = view_model().model();
+    model.set_pda_path("__cal_edit__");
+    model.set_pda_item_index(static_cast<int>(ev.line_index));
+    // Re-run the wizard (time -> title -> duration -> location), each step
+    // prefilled with the existing value. Start at the time step.
+    char buf[8];
+    int h = 0, mi = 0;
+    tools::pda::parse_time(ev.time, h, mi);
+    std::snprintf(buf, sizeof(buf), "%02d%02d", h, mi);
+    model.set_work_input(buf);
+    model.set_work_output("");
+    view_model().open_pda_edit(model::PdaEditMode::PromptTime, false);
+}
+
+void PdaDayScreen::open_event_menu() {
+    if (selected_ <= 0) return;
+    open_context_menu("Event",
+                      {{"Edit title", view::ICON_PDA_NOTES, [this]() { edit_selected(); }},
+                       {"Delete", view::ICON_MINUS, [this]() { delete_selected(); }, true},
+                       {"Cancel", view::ICON_ARROW_BACK, []() {}}});
 }
 
 void PdaDayScreen::delete_selected() {
@@ -307,7 +336,7 @@ bool PdaDayScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_ENTER || key == ' ' || key == '\n') {
         if (selected_ == 0) add_event();
-        else delete_selected(); // Enter on event opens delete confirm via immediate delete (Cardputer submenu Delete)
+        else open_event_menu();  // Edit / Delete menu — no accidental delete
         return true;
     }
     // Bare X is Down on Zero; Del or Fn+X ('x') deletes. Bare N is End — use Fn+N or row 0.
@@ -333,7 +362,7 @@ std::array<view::widgets::ActionSlot, 5> PdaDayScreen::nav_actions() {
          }},
         {view::ICON_CHECK, [this]() {
              if (selected_ == 0) add_event();
-             else delete_selected();
+             else open_event_menu();
          }},
         {view::ICON_CARET_DOWN, [this]() {
              if (!rows_.empty()) {

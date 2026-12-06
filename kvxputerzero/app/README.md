@@ -12,7 +12,11 @@ This guide covers **how to use the app**, **how to run the desktop emulator**, a
 
 ### Channel home
 
-On launch you get a **3×2** grid of channels (purple tiles, green selection border). The footer shows the selected channel name and page (`1/4`, etc.).
+On launch you get a channel grid (default **3×2**, purple tiles, green selection border). **Config → Home layout** sets columns (1–8) and rows (1–6), density, boot page, order, short labels, and hidden channels. The layout file is `~/kvxputer/Favorites/layout.json` (the Files browser starts at home, so you can copy it in and out). Infrared Favorites and calculator favorites stay on their own paths. A missing or invalid layout file keeps today’s 3×2 catalog grid with no Favorites page.
+
+When a valid layout file is present, a **Favorites** page sits ahead of the channels (one page, capped at the current grid size). Pinned tiles show a star badge. Pin or unpin from a tile’s Backspace menu, or from Tab menus elsewhere in the app.
+
+The footer shows the selected item’s full catalog name and page (`1/4`, or page dots when they fit).
 
 The bottom bar is the Cardputer Zero **4 5 6 7 8** row. The green number is the key; the icon is what it does on this screen.
 
@@ -24,6 +28,7 @@ The bottom bar is the Cardputer Zero **4 5 6 7 8** row. The green number is the 
 | **Fn + letter** | Orange Fn legend (Help, Insert, media, arrows) |
 | **4 / 8** on the channel home | Previous / next page |
 | **5 / 7 / 6** on the channel home | Up / down / open |
+| **1 / 2 / 3 / 9** on the channel home | Open that slot on the current page when the cell exists (1 = first slot). Digits do not open slots past 9 |
 | **4 / 5 / 6 / 7 / 8** on a menu | Back / up / select / down / home |
 | **Enter** | Open or activate |
 | **Space** on the channel home | Search menus and the items inside them. Recent searches stay on screen |
@@ -31,6 +36,9 @@ The bottom bar is the Cardputer Zero **4 5 6 7 8** row. The green number is the 
 | **Esc** | Go back one screen. A short tap on the channel home stays there |
 | **Hold Esc** for 3 seconds | After 1 second a progress bar appears, then the app quits |
 | **Hold Tab** for 3 seconds | After 1 second a progress bar appears, then the display turns off and the keypad locks. Apps keep running. Press any two keys to wake the display, then hold Enter. That unlock bar appears only on the prompt, after 1 second |
+| **Short Tab** on the channel home | Control panel: Wi-Fi / Bluetooth on-off with Settings rows under each, brightness and volume (−/bar/+, OK mutes volume), Settings, Customize Main Menu. Hold Tab still locks |
+| **Backspace** on the channel home | Tile menu: Open, Add/Remove Favorite, Hide, Move, Bind shortcut |
+| **Hold Esc+1+Tab+Backspace** for 2 seconds | After 1 second a progress bar appears, then rearrange mode (tiles wiggle). Esc discards and reopens the Tab panel; **Tab** again (or **Save layout** in the panel) writes `~/kvxputer/Favorites/layout.json` and toasts that path. A Tab-only hold still locks |
 | **Hold F / X / Z / C** or an arrow | Keep moving in that direction |
 | **Fn+H** | Keyboard help overlay |
 | **Fn+J** | Screenshot |
@@ -41,7 +49,7 @@ Letters are bare keys. **Shift** is uppercase, **Sym** is the blue symbol, **Fn*
 
 | Channel | What you get |
 | --- | --- |
-| **Tools** | **Calculator** (scientific), Calculators (engineering), **Vendor MAC Search**, Codec / Hash, Passgen, TOTP, Combo, QR / Barcode, **PDA**, Media Player, Timer, **Matrix**, DTMF, Morse, **Text to SAM** (SAM speech synth; type a phrase, Enter speaks, Fn+F/X change voice), Microphone, MQTT, LLM Chat, Drone ID (BLE), iButton hint |
+| **Tools** | **Calculator** (scientific), **Dictionary** (bundled offline WordNet + CMU; lookup / Did you mean / senses / SAM speak), Calculators (engineering), **Vendor MAC Search**, Codec / Hash, Passgen, TOTP, Combo, QR / Barcode, **PDA**, Media Player, Timer, **Matrix**, DTMF, Morse, **Text to SAM** (SAM speech synth; type a phrase, Enter speaks, Fn+F/X change voice), Microphone, MQTT, LLM Chat, Drone ID (BLE), iButton hint |
 | **WiFi / NetOps** | **WiFi Analyzer** (Adv-style channel bars + SSIDs; onboard scan, optional USB monitor), Monitor adapter, **Recon** (combined tagged scan), Connect (live AP list in the shared unified view — Enter opens a Connect / Details menu), Disconnect, **Start WiFi AP**, AP info, **Jam Detect**, **Deauth IDS**, Net Toolkit (Help + port scan/banner/ping/dig/trace/curl), Scan Hosts, Listen/Client TCP, SOCKS4, Telnet, File Share, Dead Drop, LAN Watch, PineAP Hunter, open networks, AP detail, **Roku Remote** (device grid → D-pad: F/X/Z/C arrows, Enter Select, Bksp Back; 4 Vol− / 5 Rew / 6 Play / 7 FF / 8 Vol+; Esc tap Remote↔Keyboard, hold Esc exit; S Search; Q Home; M Mute; I Info; G Replay; A Apps; B audio status; P Power; R FindRemote; D devices; H help), WireGuard, Printer, UPnP list, HoneyPot; Loot Console, Check Handshakes, NTLM Clean; SMB Status, SIP OPTIONS, LDAP Read (shared tools; NetOps also has UART Shell) |
 | **BLE** | **Recon** (combined tagged scan — top entry), Scan, Hunter (unified device list — names or MAC, type badge, OUI vendor, sorted by signal/closest-first, openable detail), Sniffer UI, Wall Of Flipper / Airtag (raw AD via `kvxputerzero-blescan`, same matchers as Cardputer), Skimmer Detector, Disconnect; Ninebot / Amiibolink / PN532 / Chameleon status (connect/read only). Scan and the Flipper / AirTag / Skimmer / Drone detectors use the shared unified list/detail view (auto device-type badges, signal-coloured RSSI, radio icon) and offer CSV save on exit under `~/kvxputer/ble-*/scans/` |
 | **Ethernet** | Link status, Scan Hosts (onboard NIC) |
@@ -62,7 +70,7 @@ Letters are bare keys. **Shift** is uppercase, **Sym** is the blue symbol, **Fn*
 | **Discovery** | Discovery tools (BLE scan, walls, spectrum, wardrive), same set as ADV |
 | **Clock** | Live face (digital / charge-style); Enter → Timer |
 | **Charge** | Charge-style face, color cycle, backlight steps |
-| **Config** | Colors, brightness, dim time, sound, power (reboot / off), shortcuts, About (intro, repo / GitHub / coffee links with QR codes, then host, OS, CPU, memory, disk, battery, and network). Shortcuts bind a free letter to an app: tap, or hold for 3 seconds. 4–8, F/X/Z/C, Ok, Esc, Space, and Tab cannot be bound |
+| **Config** | Colors, brightness, dim time, sound, power (reboot / off), shortcuts, **Home layout** (columns / rows / density / boot / order table / reset → `~/kvxputer/Favorites/layout.json`), About (intro, repo / GitHub / coffee links with QR codes, then host, OS, CPU, memory, disk, battery, and network). Shortcuts bind a free letter to an app: tap, or hold for 3 seconds. 4–8, F/X/Z/C, Ok, Esc, Space, and Tab cannot be bound |
 | **USB** | **kvxkeyboard HID**: keyboard, mouse, presenter, media remote, clicker, jigglers, push-to-talk and system shortcuts over USB (Host/Slave switch on Slave, USB-C2) or Bluetooth LE (6 host slots). Also under BLE. **USB Mass Storage**: present the Cardputer to a host PC as a removable USB drive — tick any of the SD card and disk images / bootable ISOs kept on internal storage or the SD card, then plug USB-C2 into the computer (switch on Slave). Create new FAT images in-app and copy files or whole folders into them with `mcopy` (no mount, no root) so the Cardputer's own files show up on the PC — the straightforward way to file-share over USB. The running root filesystem is never offered (a live journaling fs can't be mounted by a host). Backspace deletes a highlighted image (double-confirm); a writable block device is unmounted locally while shared and remounted on Stop. Backend: Linux USB-gadget `mass_storage` via `/usr/lib/kvxputerzero/kvxputerzero-msgadget`; needs `mtools` + `dosfstools`. **BadUSB Hunter**: host-side USB device list with HID keyboard flags. Desktop emulator adds a **Simulator** transport that logs reports to stderr. Keys: see the USB section of [`../README.md`](../README.md) |
 
 Optional Cap SPI/I2C paths: `~/.config/kvxputerzero/spi_cc1101.txt`, `spi_nrf24.txt`, `spi_sx1262.txt`, `i2c_si4713.txt`, `i2c_pn532.txt`. Cap radios default to **`/dev/spidev0.1`** (CE1). Cap-CC1101 NFC is **ST25R3916** on the same SPI (mode 1, 5 MHz) with soft-CS **GPIO22** / IRQ **GPIO23** on Zero (Cap docs Adv map is G6/G4). Card Emulation is NFC-A Passive Target on the Cap PCB coil (not the RP-SMA). Bring-up enables `/sys/class/leds/ext_5v_out`, GPIO26 POWER_EN/RST, CC1101 RF_SW0 (GPIO14), and Cap-LoRa PI4IOE@0x43 antenna (P0). Keep the user in `spi`/`i2c`/`gpio`. Do not hot-plug Caps.
@@ -71,11 +79,11 @@ Meshtastic serial prefs (under `~/.config/kvxputerzero/lora/`): `mesh_port.txt` 
 
 Settings and secrets (theme colors, IPs, auth tokens, TOTP, passwords, VPN config, caches) live under `~/.config/kvxputerzero/`. User-facing generated files and data — captures, recordings, NFC/IR/RFID dumps, PDA notes, saved QR codes, disk images, scan logs — go to `~/kvxputer/<app>/` (on device or desktop). The Camera is the exception: it saves to the XDG Pictures/Videos folders by default, though its photo and video folders can be pointed anywhere from its Settings screen (press S). Network / BLE / audio helpers need the matching host tools (`nmcli`, `bluetoothctl`, `aplay`/`arecord`, …); desktop builds show a clear error instead of hanging.
 
-**WiFi Analyzer** (`WiFi → WiFi Analyzer`) always opens: channel bars + SSID list using the **onboard** radio via `nmcli` scan by default. Optional **WiFi → Monitor adapter**: pick a USB stick with monitor mode for real airtime hopping (Host switch toward the hub; drivers already installed). Saved as `~/.config/kvxputerzero/wifi_monitor_iface` (`onboard` or iface name). USB capture uses `/usr/lib/kvxputerzero/kvxputerzero-wifimon`.
+**WiFi Analyzer** (`WiFi → WiFi Analyzer`) opens a ten-tab strip: **CH**, **AP**, **STAT**, **DHCP**, **VLAN**, **PING**, **NET**, **ARP**, **PORT**, **LOG**. CH is the channel chart (onboard `nmcli` scan by default); AP is the access-point list and detail. The other eight tabs share the Network Analyzer instrument on the associated Wi-Fi STA iface. Optional **WiFi → Monitor adapter**: pick a USB stick with monitor mode for real airtime hopping (Host switch toward the hub; drivers already installed). Saved as `~/.config/kvxputerzero/wifi_monitor_iface` (`onboard` or iface name). USB capture uses `/usr/lib/kvxputerzero/kvxputerzero-wifimon`.
 
 **Wall Of Flipper / AirTag** use `/usr/lib/kvxputerzero/kvxputerzero-blescan` for raw LE adverts (same matchers as Cardputer). The App Store package does not change sudoers or file modes. The first time you open a BLE wall, Deauth IDS, or USB HID, the app asks for your administrator password and runs `sudo` for that action only. The password is not saved. Wi-Fi Analyzer keeps scanning with the onboard radio without that prompt.
 
-Keys: **F/X** select channel, **Z/C** dwell, **Enter** AP list for channel, **L** all APs, **K** lock/hop (monitor), **E** export CSV, **Esc** back.
+CH keys: **Left/Right** and **F/X** change channel, **Z/C** dwell, **K** lock/hop (monitor), **E** export CSV, **Enter** AP tab for the selected channel, **L** AP tab with every access point, short **Tab** next tab, **Backspace** previous tab, **Esc** leaves the tool.
 
 ### Tools briefly
 
@@ -174,7 +182,7 @@ cmake --build --preset cp0-cross-rel --target package
 The Debian package appears as:
 
 ```text
-dist/kvxputerzero_0.1.0_rev13_arm64.deb
+dist/kvxputerzero_0.1.0_rev14_arm64.deb
 ```
 
 ### 3. Copy the package to the device

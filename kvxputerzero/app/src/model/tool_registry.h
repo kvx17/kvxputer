@@ -65,6 +65,7 @@ enum class ToolId {
     TextToSam,
     // Everyday apps
     Calculator,
+    Dictionary,
     MediaPlayer,
     IButtonHint,
     FilesBrowser,
@@ -430,6 +431,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::DroneId, "drone_id", "Drone ID", "others"},
     {ToolId::TextToSam, "text2sam", "Text to SAM", "others"},
     {ToolId::Calculator, "calculator", "Calculator", "others"},
+    {ToolId::Dictionary, "dictionary", "Dictionary", "others"},
     {ToolId::MediaPlayer, "media_player", "Media Player", "others"},
     {ToolId::IButtonHint, "ibutton", "iButton", "others"},
 

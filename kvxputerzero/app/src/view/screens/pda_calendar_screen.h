@@ -45,7 +45,9 @@ private:
     void reload();
     void refresh();
     void add_event();
+    void edit_selected();
     void delete_selected();
+    void open_event_menu();  // context menu for the selected event
 
     std::vector<tools::pda::Event> day_events_;
     std::vector<tools::pda::Event> all_events_;

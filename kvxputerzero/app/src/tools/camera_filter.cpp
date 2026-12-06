@@ -604,6 +604,25 @@ void apply_gain_rgb888(std::vector<uint8_t>& pixels, float gain) {
     }
 }
 
+void apply_white_balance_rgb565(std::vector<uint16_t>& pixels, float r_gain, float b_gain) {
+    if (std::fabs(r_gain - 1.0f) < 0.01f && std::fabs(b_gain - 1.0f) < 0.01f) return;
+    for (auto& px : pixels) {
+        uint8_t r, g, b;
+        unpack_rgb565(px, r, g, b);
+        r = clamp_u8(static_cast<int>(r * r_gain + 0.5f));
+        b = clamp_u8(static_cast<int>(b * b_gain + 0.5f));
+        px = pack_rgb565(r, g, b);
+    }
+}
+
+void apply_white_balance_rgb888(std::vector<uint8_t>& pixels, float r_gain, float b_gain) {
+    if (std::fabs(r_gain - 1.0f) < 0.01f && std::fabs(b_gain - 1.0f) < 0.01f) return;
+    for (size_t i = 0; i + 2 < pixels.size(); i += 3) {
+        pixels[i] = clamp_u8(static_cast<int>(pixels[i] * r_gain + 0.5f));
+        pixels[i + 2] = clamp_u8(static_cast<int>(pixels[i + 2] * b_gain + 0.5f));
+    }
+}
+
 void apply_rgb565(std::vector<uint16_t>& pixels, int width, int height, Filter filter) {
     if (filter == Filter::Original || filter == Filter::Count || width <= 0 || height <= 0 ||
         pixels.size() < static_cast<size_t>(width * height)) {

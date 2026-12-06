@@ -63,6 +63,8 @@ enum class AppPage {
     PdaWorldClock,
     PdaRebind,
     Calculator,
+    DictionaryLookup,
+    DictionaryEntry,
     ClockFace,
     ClockSubMenu,
     ClockWorld,
@@ -79,6 +81,7 @@ enum class AppPage {
     Flashlight,
     Keys,
     Counter,
+    GuitarChords,
     Metronome,
     AudioAnalyzer,
     QrScan,
@@ -89,6 +92,8 @@ enum class AppPage {
     WeatherSettings,
     CameraSettings,
     ShortcutList,
+    HomeLayout,
+    HomeLayoutTable,
 };
 
 enum class ColorTarget {

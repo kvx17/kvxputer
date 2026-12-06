@@ -24,8 +24,19 @@ bool wifi_connect_open(const std::string& ssid, std::string& error);
 // Passphrase is passed to nmcli on the command line; never written to a world-readable file.
 bool wifi_connect_psk(const std::string& ssid, const std::string& psk, std::string& error);
 
+// NM connection id for a previously saved infrastructure Wi‑Fi profile matching `ssid`.
+// Empty when none (caller should prompt for a password on secured networks).
+std::string wifi_saved_connection_name(const std::string& ssid);
+
+// Activate a saved profile (`nmcli connection up`), else fall back to passwordless
+// `nmcli device wifi connect` (works for open SSIDs and known secured ones).
+bool wifi_connect_known(const std::string& ssid, std::string& error);
+
 bool wifi_disconnect(std::string& error);
 bool wifi_radio_off(std::string& error);
+bool wifi_radio_on(std::string& error);
+// True when nmcli reports the Wi-Fi radio enabled.
+bool wifi_radio_is_on();
 
 // Soft AP / hotspot via nmcli. Password must be at least 8 characters.
 bool wifi_start_hotspot(const std::string& ssid, const std::string& psk, std::string& error);

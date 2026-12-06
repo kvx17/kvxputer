@@ -17,7 +17,15 @@ This asset is dedicated to the public domain.
 You may use it for any purpose, including commercial use.
 
 ------------------------------------------------------------
-2. Phosphor Icons
+2. Noto Sans Italic (OFL)
+------------------------------------------------------------
+
+NotoSans-Italic.ttf — Copyright 2012 Google Inc.
+Licensed under the SIL Open Font License, Version 1.1.
+https://scripts.sil.org/OFL
+
+------------------------------------------------------------
+3. Phosphor Icons
 ------------------------------------------------------------
 
 Copyright (c) 2020 Phosphor Icons

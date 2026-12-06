@@ -250,15 +250,16 @@ void CameraScreen::build_help() {
     static constexpr const char* kRows[] = {
         "Z / Left     Previous filter",
         "C / Right    Next filter",
-        "F / Up       Dimmer",
-        "X / Down     Brighter",
+        "F / Up       Exposure -",
+        "X / Down     Exposure +",
+        "W            White balance",
         "6 / Enter    Take photo",
         "D            Photo details footer",
         "R            Record / stop video",
         "G            Framing guides",
         "T            Self-timer (Off/3/5/10/30)",
         "S            Settings (size/qual/dir)",
-        "1            Hide chrome",
+        "1            Hide all UI (image only)",
         "8            Open gallery",
         "4 / Esc      Back",
         "H            This help",
@@ -364,9 +365,10 @@ void CameraScreen::draw_preview() {
 
 void CameraScreen::update_hud() {
     if (filter_lbl_) {
-        char buf[96];
-        std::snprintf(buf, sizeof(buf), "%s  br %.1f  %s%s", tools::camfilter::filter_name(session_.filter()),
-                      session_.brightness(), guide_name(static_cast<int>(guide_)),
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "%s  ev %.1f  wb:%s  %s%s",
+                      tools::camfilter::filter_name(session_.filter()), session_.brightness(),
+                      session_.white_balance_name(), guide_name(static_cast<int>(guide_)),
                       session_.details_footer() ? "  det" : "");
         lv_label_set_text(filter_lbl_, buf);
     }
@@ -582,6 +584,12 @@ bool CameraScreen::handle_key(uint32_t key) {
         cycle_guide();
         return true;
     }
+    if (key == 'w' || key == 'W') {
+        session_.set_white_balance((session_.white_balance() + 1) % platform::CameraSession::white_balance_count());
+        last_msg_ = std::string("WB ") + session_.white_balance_name();
+        show_timer_modal(session_.white_balance_name(), true);
+        return true;
+    }
     if (key == 'd' || key == 'D') {
         session_.set_details_footer(!session_.details_footer());
         last_msg_ = session_.details_footer() ? "photo details on" : "photo details off";
@@ -597,6 +605,11 @@ bool CameraScreen::handle_key(uint32_t key) {
         if (status_lbl_) {
             if (chrome_on_) lv_obj_clear_flag(status_lbl_, LV_OBJ_FLAG_HIDDEN);
             else lv_obj_add_flag(status_lbl_, LV_OBJ_FLAG_HIDDEN);
+        }
+        // Hide-all-UI leaves only the camera image: drop framing guides too.
+        if (guide_layer_) {
+            if (chrome_on_) lv_obj_clear_flag(guide_layer_, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(guide_layer_, LV_OBJ_FLAG_HIDDEN);
         }
         plot_h_ = chrome_on_ ? view::kContentHeight : view::kScreenHeight;
         if (canvas_) lv_obj_set_size(canvas_, plot_w_, plot_h_);

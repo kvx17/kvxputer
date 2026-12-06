@@ -18,6 +18,7 @@
 
 #include "tool_screens.h"
 
+#include "favorites_actions.h"
 #include "launch_catalog.h"
 #include "cap_screens.h"
 #include "gps_screens.h"
@@ -33,6 +34,7 @@
 #include "ldap_read.h"
 #include "net_info.h"
 #include "recon_scan.h"
+#include "csv_sheet_screen.h"
 #include "doc_screen.h"
 #include "dtmf_dialer_screen.h"
 #include "file_text_screen.h"
@@ -1792,7 +1794,8 @@ Worker wifi_connect_worker(std::string ssid) {
     return [ssid](Cancel&, const Log& log, const Status& status) {
         status("connecting to " + ssid);
         std::string err;
-        if (platform::wifi_connect_open(ssid, err)) {
+        // Uses a saved NetworkManager profile when present (no password re-prompt).
+        if (platform::wifi_connect_known(ssid, err)) {
             log("connected to " + ssid);
         } else {
             log("connect failed: " + err);
@@ -1879,6 +1882,7 @@ Screen make_open_networks(VM& vm, AssetManager& assets, const Stage& st) {
                             [&vm, id, ssid]() { nav(vm, id, "connect", ssid); }});
         }
         acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+        acts.push_back(view::favorite_context_action(vm, {}));
         return acts;
     });
     return scr;
@@ -3538,38 +3542,45 @@ bool copy_pcconnect_tree(const fs::path& src, const fs::path& dst, std::string& 
 
 Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, "How to use",
-                     "PC Connect drives Cardputer radio tools from a PC over USB.\n"
+                     "PC Connect lets THIS Cardputer Zero (the host) drive the radios of a Cardputer "
+                     "ADV plugged in over USB. The ADV is used as the antenna / radio peripheral.\n"
+                     "\n"
+                     "# Roles\n"
+                     "- Antenna: Cardputer ADV running kvxputer (full build). It provides the radios "
+                     "(IR, CC1101/RF433, NFC/RC522, PN532, ...).\n"
+                     "- Host: this Cardputer Zero. It runs the PC Connect script and sends commands to "
+                     "the ADV. (Any Linux/macOS PC can be the host instead.)\n"
                      "\n"
                      "# Steps\n"
-                     "1. On a Cardputer with kvxputer (full build, not lite), open PC Connect "
-                     "(home tile or USB -> PC Connect). Screen shows Link: waiting.\n"
-                     "\n"
-                     "2. On Linux/macOS PC, copy the scripts (Browse / Export), then:\n"
+                     "1. On the ADV: open PC Connect (home tile or USB -> PC Connect). It shows "
+                     "Link: waiting.\n"
+                     "2. Plug the ADV into this Zero (host) with a data USB cable.\n"
+                     "3. On the host, get the scripts (Browse / Export here on the Zero), then run:\n"
                      "`pip install -r requirements.txt`\n"
                      "`python3 pcconnect.py`\n"
-                     "\n"
-                     "3. Cardputer shows Link: yes. Pick a tool on the PC menu. "
-                     "q quits; Esc on Cardputer ends the session.\n"
+                     "4. The ADV shows Link: yes. Pick a tool on the host menu. q quits; "
+                     "Esc on the ADV ends the session.\n"
                      "\n"
                      "# Notes\n"
                      "- Optional: `--port /dev/ttyACM0`\n"
-                     "- These scripts do not run on kvxputerzero itself — Zero only ships and exports them.");
+                     "- The script runs on the HOST (this Zero, or a PC) - not inside the ADV firmware. "
+                     "The Zero ships and exports the scripts.");
 }
 
 Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, "What you need",
                      std::string("# Hardware\n") +
-                         "- Cardputer with kvxputer installed (PC Connect app)\n"
-                         "- Data-capable USB cable\n"
-                         "- Linux or macOS PC (Windows not supported)\n"
+                         "- Antenna: Cardputer ADV with kvxputer (full build), PC Connect app\n"
+                         "- Host: this Cardputer Zero (or a Linux/macOS PC)\n"
+                         "- Data-capable USB cable (ADV -> host)\n"
                          "\n"
-                         "# Software on the PC\n"
+                         "# Software on the host\n"
                          "- Python 3.8+\n"
                          "- pyserial (`pip install -r requirements.txt`)\n"
                          "- User in uucp (Arch) or dialout (Debian/Ubuntu)\n"
                          "\n"
-                         "# On the Cardputer\n"
-                         "- Open PC Connect before or while the PC script runs\n"
+                         "# On the ADV (antenna)\n"
+                         "- Open PC Connect before or while the host script runs\n"
                          "- Close other serial monitors (pio, Arduino, …)\n"
                          "\n"
                          "# Optional modules\n"
@@ -3874,6 +3885,26 @@ bool looks_binary(const std::string& data) {
     return false;
 }
 
+bool is_csv_name(const std::string& name) {
+    return lower(fs::path(name).extension().string()) == ".csv";
+}
+
+bool is_text_filename(const std::string& name) {
+    if (name.empty() || name.find('/') != std::string::npos || name == "." || name == "..") return false;
+    const std::string e = lower(fs::path(name).extension().string());
+    static constexpr const char* kOk[] = {
+        ".txt", ".md", ".markdown", ".json", ".log",  ".conf", ".cfg",  ".ini",  ".c",    ".h",
+        ".cpp", ".hpp", ".cc",      ".cxx",  ".py",   ".sh",   ".bash", ".zsh",  ".xml",  ".html",
+        ".htm", ".css", ".js",      ".ts",   ".tsx",  ".jsx",  ".yaml", ".yml",  ".toml", ".rs",
+        ".go",  ".lua", ".rb",      ".pl",   ".sql",  ".csv",  ".tsv",  ".env",  ".cmake", ".mk",
+        ".diff", ".patch", ".rst",  ".adoc", ".tex",  ".svg",
+    };
+    for (const char* ok : kOk) {
+        if (e == ok) return true;
+    }
+    return false;
+}
+
 // In-memory file clipboard for the Files browser (paths only — not tools::clipboard).
 struct FileClip {
     bool has{false};
@@ -3905,12 +3936,13 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
 
     if (st.name == "preview" || st.name == "file" || st.name == "confirmdel" || st.name == "dodel" ||
         st.name == "edit" || st.name == "rename" || st.name == "dorename" || st.name == "props" ||
-        st.name == "paste") {
+        st.name == "paste" || st.name == "sheet" || st.name == "sheetedit" || st.name == "newfile" ||
+        st.name == "donewfile") {
         std::string root, rel;
-        // dorename / paste carry "root:rel|extra"
+        // dorename / paste / donewfile carry "root:rel|extra"
         std::string arg = st.arg;
         std::string extra;
-        if (st.name == "dorename" || st.name == "paste") {
+        if (st.name == "dorename" || st.name == "paste" || st.name == "donewfile") {
             const auto bar = arg.find('|');
             if (bar != std::string::npos) {
                 extra = arg.substr(bar + 1);
@@ -3920,8 +3952,9 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
         if (!split_root_rel(arg, root, rel)) {
             return make_info(vm, assets, "Files", "Bad path");
         }
-        // paste into current directory may have empty rel (root itself)
-        if (rel.empty() && st.name != "paste") {
+        // Current-directory ops may have empty rel (the mount root itself).
+        if (rel.empty() && st.name != "paste" && st.name != "newfile" && st.name != "donewfile" &&
+            st.name != "props") {
             return make_info(vm, assets, "Files", "Bad path");
         }
         std::string err;
@@ -3943,23 +3976,47 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
             return make_info(vm, assets, shorten(rel, 28), data);
         }
 
+        auto open_sheet = [&](bool start_edit) -> Screen {
+            std::error_code ec;
+            if (!fs::is_regular_file(path, ec)) return make_info(vm, assets, "CSV", "Not a file");
+            const auto sz = fs::file_size(path, ec);
+            if (ec) return make_info(vm, assets, "CSV", "Unreadable");
+            if (sz > screen::CsvSheetScreen::kMaxBytes) {
+                return make_info(vm, assets, "CSV", "File too large (max 32 KiB)");
+            }
+            std::string data;
+            if (sz > 0) {
+                std::ifstream in(path, std::ios::binary);
+                if (!in) return make_info(vm, assets, "CSV", "Cannot open");
+                data.assign(static_cast<size_t>(sz), '\0');
+                in.read(data.data(), static_cast<std::streamsize>(data.size()));
+                data.resize(static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())));
+                if (looks_binary(data)) return make_info(vm, assets, "CSV", "Binary file");
+            }
+            return std::make_unique<screen::CsvSheetScreen>(vm, assets, root, rel, std::move(data), start_edit);
+        };
+
+        if (st.name == "sheet" || st.name == "sheetedit") return open_sheet(st.name == "sheetedit");
+
         if (st.name == "edit") {
+            if (is_csv_name(rel)) return open_sheet(true);
             std::error_code ec;
             if (!fs::is_regular_file(path, ec)) {
                 return make_info(vm, assets, "Edit", "Not a file");
             }
             const auto sz = fs::file_size(path, ec);
-            if (ec || sz == 0) return make_info(vm, assets, "Edit", "Empty or unreadable");
+            if (ec) return make_info(vm, assets, "Edit", "Unreadable");
             if (sz > screen::FileTextScreen::kMaxBytes) {
                 return make_info(vm, assets, "Edit", "File too large (max 32 KiB)");
             }
-            std::ifstream in(path, std::ios::binary);
-            if (!in) return make_info(vm, assets, "Edit", "Cannot open");
-            std::string data(static_cast<size_t>(sz), '\0');
-            in.read(data.data(), static_cast<std::streamsize>(data.size()));
-            data.resize(static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())));
-            if (data.empty() || looks_binary(data)) {
-                return make_info(vm, assets, "Edit", "Binary or empty");
+            std::string data;
+            if (sz > 0) {
+                std::ifstream in(path, std::ios::binary);
+                if (!in) return make_info(vm, assets, "Edit", "Cannot open");
+                data.assign(static_cast<size_t>(sz), '\0');
+                in.read(data.data(), static_cast<std::streamsize>(data.size()));
+                data.resize(static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())));
+                if (looks_binary(data)) return make_info(vm, assets, "Edit", "Binary file");
             }
             return std::make_unique<screen::FileTextScreen>(vm, assets, root, rel, std::move(data));
         }
@@ -4036,10 +4093,43 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
             return make_files_browser(vm, assets, Stage{"browse", join_root_rel(root, rel)});
         }
 
+        if (st.name == "newfile") {
+            return make_prompt(vm, assets, "New file", "name.txt / .md / .json / …", "",
+                               [&vm, id, root, rel](const std::string& v) {
+                                   const std::string name = trim(v);
+                                   if (!is_text_filename(name)) {
+                                       nav_info(vm, "Use a text name (.txt .md .json …)");
+                                       return;
+                                   }
+                                   nav(vm, id, "donewfile", join_root_rel(root, rel) + "|" + name);
+                               });
+        }
+
+        if (st.name == "donewfile") {
+            const std::string newname = trim(extra);
+            if (!is_text_filename(newname)) {
+                return make_info(vm, assets, "New file", "Use a text name (.txt .md .json …)");
+            }
+            const std::string dest_rel = rel.empty() ? newname : (rel + "/" + newname);
+            std::string derr;
+            const std::string dest = platform::resolve_under_root(root, dest_rel, derr);
+            if (dest.empty() || !platform::path_is_under_root(root, dest)) {
+                return make_info(vm, assets, "New file",
+                                 "Path rejected: " + (derr.empty() ? std::string("escapes root") : derr));
+            }
+            std::error_code ec;
+            if (fs::exists(dest, ec)) return make_info(vm, assets, "New file", "Already exists");
+            {
+                std::ofstream out(dest, std::ios::binary | std::ios::trunc);
+                if (!out) return make_info(vm, assets, "New file", "Cannot create");
+            }
+            return make_files_browser(vm, assets, Stage{"edit", join_root_rel(root, dest_rel)});
+        }
+
         if (st.name == "props") {
             std::error_code ec;
             const bool is_dir = fs::is_directory(path, ec);
-            const std::string name = base_name(rel);
+            const std::string name = rel.empty() ? fs::path(root).filename().string() : base_name(rel);
             if (!is_dir) {
                 uintmax_t sz = fs::file_size(path, ec);
                 screen::InfoScreen::Fields fields = {
@@ -4171,8 +4261,8 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
                 e.push_back(stage_entry(vm, id, r.name + "/", "browse", join_root_rel(root, child)));
                 meta.push_back({true, true, child, r.name + "/"});
             } else {
-                e.push_back(
-                    stage_entry(vm, id, r.name + "  " + fmt_bytes(r.size), "preview", join_root_rel(root, child)));
+                const char* stage = is_csv_name(r.name) ? "sheet" : "preview";
+                e.push_back(stage_entry(vm, id, r.name + "  " + fmt_bytes(r.size), stage, join_root_rel(root, child)));
                 meta.push_back({true, false, child, r.name});
             }
         }
@@ -4180,44 +4270,55 @@ Screen make_files_browser(VM& vm, AssetManager& assets, const Stage& st) {
         auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, "Browse", std::move(e));
         const bool can_paste = file_clip().has;
         scr->set_tab_menu([&vm, id, root, rel, meta, can_paste](int i) -> std::vector<view::widgets::ContextAction> {
-            if (i < 0 || i >= static_cast<int>(meta.size()) || !meta[static_cast<size_t>(i)].item) {
-                return {};
-            }
-            const Meta& m = meta[static_cast<size_t>(i)];
-            const std::string joined = join_root_rel(root, m.child_rel);
+            const bool on_item =
+                i >= 0 && i < static_cast<int>(meta.size()) && meta[static_cast<size_t>(i)].item;
             std::vector<view::widgets::ContextAction> acts;
-            acts.push_back({"Open", view::ICON_CHECK, [&vm, id, joined, is_dir = m.is_dir]() {
-                                nav(vm, id, is_dir ? "browse" : "preview", joined);
-                            }});
-            acts.push_back({"Copy", view::ICON_INFO, [root, child = m.child_rel]() {
-                                auto& c = file_clip();
-                                c.has = true;
-                                c.cut = false;
-                                c.root = root;
-                                c.rel = child;
-                            }});
-            acts.push_back({"Cut", view::ICON_MINUS,
-                            [root, child = m.child_rel]() {
-                                auto& c = file_clip();
-                                c.has = true;
-                                c.cut = true;
-                                c.root = root;
-                                c.rel = child;
-                            },
-                            true});
+            if (on_item) {
+                const Meta& m = meta[static_cast<size_t>(i)];
+                const std::string joined = join_root_rel(root, m.child_rel);
+                acts.push_back({"Open", view::ICON_CHECK,
+                                [&vm, id, joined, is_dir = m.is_dir, csv = !m.is_dir && is_csv_name(m.label)]() {
+                                    const char* stage = is_dir ? "browse" : (csv ? "sheet" : "preview");
+                                    nav(vm, id, stage, joined);
+                                }});
+                acts.push_back({"Copy", view::ICON_INFO, [root, child = m.child_rel]() {
+                                    auto& c = file_clip();
+                                    c.has = true;
+                                    c.cut = false;
+                                    c.root = root;
+                                    c.rel = child;
+                                }});
+                acts.push_back({"Cut", view::ICON_MINUS,
+                                [root, child = m.child_rel]() {
+                                    auto& c = file_clip();
+                                    c.has = true;
+                                    c.cut = true;
+                                    c.root = root;
+                                    c.rel = child;
+                                },
+                                true});
+                acts.push_back({"Rename", view::ICON_PDA_NOTES,
+                                [&vm, id, joined]() { nav(vm, id, "rename", joined); }});
+                if (!m.is_dir) {
+                    acts.push_back(
+                        {"Edit", view::ICON_PDA_NOTES, [&vm, id, joined]() { nav(vm, id, "edit", joined); }});
+                }
+                acts.push_back({"Delete", view::ICON_MINUS,
+                                [&vm, id, joined]() { nav(vm, id, "confirmdel", joined); }, true});
+                acts.push_back(
+                    {"Properties", view::ICON_INFO, [&vm, id, joined]() { nav(vm, id, "props", joined); }});
+            } else {
+                // Empty folder / nav rows: directory-scoped actions still available.
+                acts.push_back(
+                    {"Properties", view::ICON_INFO,
+                     [&vm, id, root, rel]() { nav(vm, id, "props", join_root_rel(root, rel)); }});
+            }
+            acts.push_back({"New File", view::ICON_PLUS,
+                            [&vm, id, root, rel]() { nav(vm, id, "newfile", join_root_rel(root, rel)); }});
             acts.push_back({"Paste", view::ICON_PLUS,
                             [&vm, id, root, rel]() { nav(vm, id, "paste", join_root_rel(root, rel)); }, false,
                             can_paste});
-            acts.push_back({"Rename", view::ICON_PDA_NOTES,
-                            [&vm, id, joined]() { nav(vm, id, "rename", joined); }});
-            if (!m.is_dir) {
-                acts.push_back(
-                    {"Edit", view::ICON_PDA_NOTES, [&vm, id, joined]() { nav(vm, id, "edit", joined); }});
-            }
-            acts.push_back({"Delete", view::ICON_MINUS,
-                            [&vm, id, joined]() { nav(vm, id, "confirmdel", joined); }, true});
-            acts.push_back(
-                {"Properties", view::ICON_INFO, [&vm, id, joined]() { nav(vm, id, "props", joined); }});
+            acts.push_back(view::favorite_context_action(vm, {}));
             return acts;
         });
         return scr;
@@ -4461,6 +4562,44 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
         }
         return make_ir_use(vm, assets, Stage{"open", file});
     }
+    // Add a brand-new button: scan -> name -> append to this remote.
+    if (st.name == "addscan") {
+        return make_run(vm, assets, "Scan new button", ir_learn_worker(), [&vm, id, file](bool cancelled) {
+            bool have = false;
+            {
+                auto& s = ir_learn_state();
+                std::lock_guard<std::mutex> lock(s.mu);
+                have = s.have_capture;
+            }
+            if (!cancelled && have) nav(vm, id, "addname", file);
+        });
+    }
+    if (st.name == "addname") {
+        return make_prompt(vm, assets, "Button name", "name the new button (no spaces)", "",
+                           [&vm, id, file](const std::string& v) {
+                               nav(vm, id, "doadd", file + "|" + ir_sanitize_name(v));
+                           });
+    }
+    if (st.name == "doadd") {
+        const std::string name = a.size() > 1 ? a[1] : "";
+        std::vector<tools::ir::Signal> sig;
+        std::string err;
+        tools::ir::Signal cap;
+        bool have = false;
+        {
+            auto& s = ir_learn_state();
+            std::lock_guard<std::mutex> lock(s.mu);
+            have = s.have_capture;
+            cap = s.capture;
+            s.have_capture = false;
+        }
+        if (have && load(file, sig, err)) {
+            cap.name = name.empty() ? "button" : name;
+            sig.push_back(cap);
+            save(file, sig, err);
+        }
+        return make_ir_use(vm, assets, Stage{"open", file});
+    }
     if (st.name == "renremote") {
         std::string base = file;
         if (base.size() > 3 && base.substr(base.size() - 3) == ".ir") base.resize(base.size() - 3);
@@ -4492,41 +4631,60 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
         auto self = std::make_shared<screen::OptionsListScreen*>(nullptr);
         std::vector<MenuEntry> e;
         for (const auto& sig : signals) {
-            e.push_back({shorten(sig.name, 16) + "  " + ir_signal_desc(sig), [self, sig]() {
-                             std::vector<uint32_t> pulses;
-                             uint32_t hz = 38000;
-                             std::string serr;
-                             std::string msg;
-                             if (!tools::ir::encode_signal(sig, pulses, hz, serr)) {
-                                 msg = "Encode failed: " + serr;
-                             } else {
-                                 const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
-                                 msg = r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error);
-                             }
-                             // Floating toast; stay in the remote's menu (no navigation).
-                             if (*self) (*self)->show_toast(msg);
-                         }});
+            MenuEntry me;
+            me.label = shorten(sig.name, 18);           // name (accent colour)
+            me.detail = ir_signal_desc(sig);            // NEC 0x../0x.. (italic, dim)
+            me.icon = view::ICON_PLAY;
+            me.action = [self, sig]() {
+                std::vector<uint32_t> pulses;
+                uint32_t hz = 38000;
+                std::string serr;
+                std::string msg;
+                if (!tools::ir::encode_signal(sig, pulses, hz, serr)) {
+                    msg = "Encode failed: " + serr;
+                } else {
+                    const auto r = platform::send_raw(pulses.data(), pulses.size(), hz);
+                    msg = r.ok ? ("Sent " + sig.name) : ("Send failed: " + r.error);
+                }
+                // Floating toast; stay in the remote's menu (no navigation).
+                if (*self) (*self)->show_toast(msg);
+            };
+            e.push_back(std::move(me));
         }
-        if (signals.empty()) e.push_back({"(empty remote) \xE2\x80\x94 Tab to edit", [&vm]() {}});
+        // Always-present "Add button" row at the bottom.
+        {
+            MenuEntry add;
+            add.label = "Add button";
+            add.icon = view::ICON_PLUS;
+            add.action = [&vm, id, file]() { nav(vm, id, "addscan", file); };
+            e.push_back(std::move(add));
+        }
+        const int nbtn = static_cast<int>(signals.size());
         auto scr = std::make_unique<screen::OptionsListScreen>(vm, assets, shorten(file, 22) + "  (Tab=edit)",
                                                               std::move(e));
         *self = scr.get();
         const bool can_paste = ir_sig_clip().has;
-        scr->set_tab_menu([&vm, id, file, can_paste](int i) -> std::vector<view::widgets::ContextAction> {
-            const std::string fi = file + "|" + std::to_string(i);
+        scr->set_tab_menu([&vm, id, file, can_paste, nbtn](int i) -> std::vector<view::widgets::ContextAction> {
             std::vector<view::widgets::ContextAction> acts;
-            acts.push_back({"Copy button", view::ICON_INFO, [&vm, id, fi]() { nav(vm, id, "copy", fi); }});
-            acts.push_back({"Cut button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "cut", fi); }, true});
-            if (can_paste)
+            if (i >= 0 && i < nbtn) {  // a button row (not the Add row)
+                const std::string fi = file + "|" + std::to_string(i);
+                acts.push_back({"Copy button", view::ICON_INFO, [&vm, id, fi]() { nav(vm, id, "copy", fi); }});
+                acts.push_back({"Cut button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "cut", fi); }, true});
+                if (can_paste)
+                    acts.push_back({"Paste button", view::ICON_PLUS, [&vm, id, file]() { nav(vm, id, "paste", file); }});
+                acts.push_back({"Rename button", view::ICON_PDA_NOTES, [&vm, id, fi]() { nav(vm, id, "renbtn", fi); }});
+                acts.push_back({"Rescan button (keep name)", view::ICON_CH_GPS,
+                                [&vm, id, fi]() { nav(vm, id, "rescan", fi); }});
+                acts.push_back({"Delete button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "delbtn", fi); }, true});
+            } else if (can_paste) {  // the Add row: still allow paste
                 acts.push_back({"Paste button", view::ICON_PLUS, [&vm, id, file]() { nav(vm, id, "paste", file); }});
-            acts.push_back({"Rename button", view::ICON_PDA_NOTES, [&vm, id, fi]() { nav(vm, id, "renbtn", fi); }});
-            acts.push_back({"Rescan button (keep name)", view::ICON_CH_GPS,
-                            [&vm, id, fi]() { nav(vm, id, "rescan", fi); }});
-            acts.push_back({"Delete button", view::ICON_MINUS, [&vm, id, fi]() { nav(vm, id, "delbtn", fi); }, true});
+            }
+            acts.push_back({"Add button", view::ICON_PLUS, [&vm, id, file]() { nav(vm, id, "addscan", file); }});
             acts.push_back({"Rename remote", view::ICON_PDA_NOTES,
                             [&vm, id, file]() { nav(vm, id, "renremote", file); }});
             acts.push_back({"Delete remote", view::ICON_MINUS,
                             [&vm, id, file]() { nav(vm, id, "delremote", file); }, true});
+            acts.push_back(view::favorite_context_action(vm, "tool:ir_use"));
             return acts;
         });
         return scr;
@@ -4554,6 +4712,7 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
         acts.push_back({"Open", view::ICON_CHECK, [&vm, id, f]() { nav(vm, id, "open", f); }});
         acts.push_back({"Rename remote", view::ICON_PDA_NOTES, [&vm, id, f]() { nav(vm, id, "renremote", f); }});
         acts.push_back({"Delete remote", view::ICON_MINUS, [&vm, id, f]() { nav(vm, id, "delremote", f); }, true});
+        acts.push_back(view::favorite_context_action(vm, "tool:ir_use"));
         return acts;
     });
     return scr;
@@ -5518,14 +5677,23 @@ Screen make_wifi_connect(VM& vm, AssetManager& assets, const Stage& st) {
         }
         const bool is_open = open == "yes";
         const bool connectable = !ssid.empty() && ssid != "(hidden)";
+        const bool known = connectable && !is_open &&
+                           !platform::wifi_saved_connection_name(ssid).empty();
         std::vector<view::widgets::ContextAction> acts;
         if (connectable) {
-            acts.push_back({"Connect", view::ICON_CH_WIFI, [&vm, ssid, is_open]() {
-                                nav(vm, ToolId::WifiConnect, is_open ? "open" : "psk", ssid);
+            // Known secured SSIDs reuse the saved NM profile (no password prompt).
+            acts.push_back({"Connect", view::ICON_CH_WIFI, [&vm, ssid, is_open, known]() {
+                                nav(vm, ToolId::WifiConnect, (is_open || known) ? "open" : "psk",
+                                    ssid);
                             }});
+            if (!is_open) {
+                acts.push_back({"Enter password…", view::ICON_MENU_PASSGEN,
+                                [&vm, ssid]() { nav(vm, ToolId::WifiConnect, "psk", ssid); }});
+            }
         }
         acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
         acts.push_back({"Cancel", view::ICON_ARROW_BACK, []() {}});
+        acts.push_back(view::favorite_context_action(vm, {}));
         return acts;
     });
     return scr;
@@ -6367,7 +6535,9 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
 
     auto add_tool = [&](const model::ToolDesc* d) {
         const ToolId tid = d->id;
-        e.push_back({d->label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)});
+        MenuEntry entry{d->label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
+        if (d->key) entry.launch_id = std::string("tool:") + d->key;
+        e.push_back(std::move(entry));
     };
     auto add_by_id = [&](ToolId tid) {
         for (const auto* d : tools) {
@@ -6426,7 +6596,11 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::NfcConfigMenu);
     } else if (cid == "wifi" || cid == "ble") {
         // Recon (combined Wi-Fi + BLE + GPS tagged scan) leads both radio menus.
-        e.push_back({"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)});
+        {
+            MenuEntry entry{"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
+            entry.launch_id = "tool:recon";
+            e.push_back(std::move(entry));
+        }
         for (const auto* d : tools) add_tool(d);
     } else {
         for (const auto* d : tools) add_tool(d);
@@ -6436,7 +6610,11 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
 
 std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     std::vector<MenuEntry> e;
-    e.push_back({"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)});
+    {
+        MenuEntry entry{"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
+        entry.launch_id = "tool:recon";
+        e.push_back(std::move(entry));
+    }
     for (const auto& item : model::discovery_entries()) {
         const ToolId tid = item.id;
         e.push_back({item.label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)});
@@ -6536,6 +6714,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     // --- Everyday apps -------------------------------------------------------------------
     case ToolId::Calculator:
         return make_info(vm, assets, "Calculator", "Open Tools → Calculator");
+    case ToolId::Dictionary:
+        return make_info(vm, assets, "Dictionary", "Open Tools → Dictionary");
     case ToolId::MediaPlayer: return make_media_player(vm, assets, st);
     case ToolId::IButtonHint: return make_info(vm, assets, "iButton", "Needs a 1-Wire accessory.");
     case ToolId::FilesBrowser: return make_files_browser(vm, assets, st);
@@ -6552,8 +6732,10 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::IrCarrier: return make_ir_carrier(vm, assets);
     case ToolId::WifiMonitorAdapter: return make_wifi_monitor_adapter(vm, assets);
     case ToolId::WifiAnalyzer:
-        // Onboard nmcli scan does not need the helper. Monitor mode is used only
-        // when a USB adapter is saved and its capabilities are already granted.
+        // "ask_caps" (STAT/DHCP/ARP/VLAN K key) runs the net-caps password prompt;
+        // onboard channel scan itself does not need the helper.
+        if (param == "ask_caps" && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, "");
         return make_wifi_analyzer(vm, assets);
     case ToolId::WifiConnect: return make_wifi_connect(vm, assets, st);
     case ToolId::WifiDisconnect: return make_wifi_disconnect(vm, assets, st);

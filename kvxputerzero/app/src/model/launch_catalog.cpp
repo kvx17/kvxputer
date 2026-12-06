@@ -83,6 +83,8 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:pda", "PDA", tools, AppPage::PdaHub);
     add_page(out, "page:timer", "Timer", clock >= 0 ? clock : tools, AppPage::Timer);
     add_page(out, "page:matrix", "Matrix", tools, AppPage::Matrix);
+    add_page(out, "page:counter", "Counter", tools, AppPage::Counter);
+    add_page(out, "page:guitar", "Guitar Chords", tools, AppPage::GuitarChords);
 
     add_page(out, "page:color_main", "Main color", config, AppPage::ColorPicker, 0);
     add_page(out, "page:color_accent", "Accent color", config, AppPage::ColorPicker, 1);

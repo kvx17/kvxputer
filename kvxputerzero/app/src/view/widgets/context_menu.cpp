@@ -15,6 +15,8 @@ constexpr int kTitleH = 20;
 constexpr int kMaxPanelH = 150;
 } // namespace
 
+std::unordered_map<std::string, std::pair<int, int>> ContextMenu::s_cursor_by_title_;
+
 ContextMenu::ContextMenu(lv_obj_t* parent, app::AssetManager& assets)
     : parent_(parent), assets_(assets) {}
 
@@ -22,11 +24,20 @@ void ContextMenu::open(const std::string& title, std::vector<ContextAction> acti
                        const view::KvxTokens& tokens) {
     actions_ = std::move(actions);
     tokens_ = tokens;
+    title_ = title;
     sel_ = 0;
     for (size_t i = 0; i < actions_.size(); ++i) {
         if (actions_[i].enabled) {
             sel_ = static_cast<int>(i);
             break;
+        }
+    }
+    const int n = static_cast<int>(actions_.size());
+    auto it = s_cursor_by_title_.find(title_);
+    if (it != s_cursor_by_title_.end() && it->second.second == n) {
+        const int remembered = it->second.first;
+        if (remembered >= 0 && remembered < n && actions_[static_cast<size_t>(remembered)].enabled) {
+            sel_ = remembered;
         }
     }
 
@@ -114,6 +125,9 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
 }
 
 void ContextMenu::close() {
+    if (open_) {
+        s_cursor_by_title_[title_] = {sel_, static_cast<int>(actions_.size())};
+    }
     open_ = false;
     if (backdrop_) lv_obj_add_flag(backdrop_, LV_OBJ_FLAG_HIDDEN);
 }
@@ -128,6 +142,7 @@ void ContextMenu::move(int delta) {
         if (actions_[static_cast<size_t>(next)].enabled) break;
     }
     sel_ = next;
+    s_cursor_by_title_[title_] = {sel_, static_cast<int>(actions_.size())};
     for (int i = 0; i < n; ++i) view::apply_row_state(rows_[static_cast<size_t>(i)], i == sel_, tokens_);
     lv_obj_scroll_to_view(rows_[static_cast<size_t>(sel_)], LV_ANIM_OFF);
 }

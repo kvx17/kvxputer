@@ -52,11 +52,15 @@ bool transient_start_error(const std::string& e) {
 MassStorageScreen::MassStorageScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
     reload_backings();
+    load_catalog_embedded();
+    start_catalog_refresh();
     init();
 }
 
 MassStorageScreen::~MassStorageScreen() {
     cancel_download();
+    catalog_gen_++;
+    if (catalog_thread_.joinable()) catalog_thread_.detach();
     if (timer_) {
         lv_timer_delete(timer_);
         timer_ = nullptr;
@@ -102,6 +106,7 @@ void MassStorageScreen::build() {
 void MassStorageScreen::tick_cb(lv_timer_t* timer) {
     auto* self = static_cast<MassStorageScreen*>(lv_timer_get_user_data(timer));
     if (!self) return;
+    self->apply_catalog_refresh();
     if (self->phase_ == Phase::Prereq) {
         self->prereq_tick();
     } else if (self->phase_ == Phase::Active) {
@@ -112,6 +117,7 @@ void MassStorageScreen::tick_cb(lv_timer_t* timer) {
             self->build_active();
         }
     } else if (self->phase_ == Phase::Downloading) {
+        self->refresh_download_progress();
         bool done = false;
         bool ok = false;
         std::string err;
@@ -165,6 +171,9 @@ void MassStorageScreen::rebuild() {
     lv_obj_clear_flag(body_, LV_OBJ_FLAG_SCROLLABLE);  // phases opt back in as needed
     list_ = nullptr;
     edit_lbl_ = nullptr;
+    dl_bar_ = nullptr;
+    dl_pct_lbl_ = nullptr;
+    dl_detail_lbl_ = nullptr;
     rows_.clear();
     switch (phase_) {
     case Phase::Menu: build_menu(); break;
@@ -272,10 +281,8 @@ void MassStorageScreen::refresh_status() {
         else if (phase_ == Phase::Browse) left = "Pick a .iso / disk image";
         else if (phase_ == Phase::Catalog) left = catalog_note_.empty() ? "ISO list by s0liton" : catalog_note_;
         else if (phase_ == Phase::ConfirmDl) left = "Confirm download";
-        else if (phase_ == Phase::Downloading) {
-            std::lock_guard<std::mutex> lock(dl_mu_);
-            left = dl_progress_.empty() ? "Downloading..." : dl_progress_;
-        } else if (phase_ == Phase::Prereq) left = platform::massstorage::usb_switch_on_host()
+        else if (phase_ == Phase::Downloading) left = "Downloading ISO…";
+        else if (phase_ == Phase::Prereq) left = platform::massstorage::usb_switch_on_host()
                                                      ? "Enable Slave mode to continue"
                                                      : "Connect the cable to the PC";
         else left = "Pick what the computer should see";
@@ -953,27 +960,78 @@ std::string fmt_iso_size(uint64_t n) {
 
 } // namespace
 
-void MassStorageScreen::begin_download_iso() {
+void MassStorageScreen::load_catalog_embedded() {
     catalog_.clear();
-    catalog_note_.clear();
-    catalog_sel_ = 0;
+    catalog_note_ = "ISO list by s0liton";
     std::string err;
-    if (!platform::massstorage::load_mountable_catalog(catalog_, catalog_note_, err)) {
-        show_message(err.empty() ? "Catalog unavailable" : err, true);
+    const std::string embedded(platform::massstorage::embedded_mountable_catalog_json(),
+                               platform::massstorage::embedded_mountable_catalog_json_len());
+    if (!platform::massstorage::parse_mountable_catalog(embedded, catalog_, err)) {
+        catalog_.clear();
+        catalog_note_ = err.empty() ? "catalog unavailable" : err;
+    }
+}
+
+void MassStorageScreen::start_catalog_refresh() {
+    const uint32_t gen = ++catalog_gen_;
+    {
+        std::lock_guard<std::mutex> lock(catalog_mu_);
+        catalog_refresh_done_ = false;
+        catalog_refresh_ok_ = false;
+        catalog_pending_.clear();
+        catalog_note_pending_.clear();
+    }
+    if (catalog_thread_.joinable()) catalog_thread_.detach();
+    catalog_thread_ = std::thread([this, gen]() {
+        std::vector<platform::massstorage::CatalogImage> images;
+        std::string note;
+        std::string err;
+        const bool ok = platform::massstorage::load_mountable_catalog(images, note, err);
+        if (catalog_gen_.load() != gen) return;
+        std::lock_guard<std::mutex> lock(catalog_mu_);
+        if (catalog_gen_.load() != gen) return;
+        catalog_refresh_ok_ = ok;
+        if (ok) {
+            catalog_pending_ = std::move(images);
+            catalog_note_pending_ = note.empty() ? "ISO list by s0liton" : note;
+        }
+        catalog_refresh_done_ = true;
+    });
+}
+
+void MassStorageScreen::apply_catalog_refresh() {
+    bool done = false;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lock(catalog_mu_);
+        done = catalog_refresh_done_;
+        ok = catalog_refresh_ok_;
+        if (!done) return;
+        catalog_refresh_done_ = false;
+        if (ok) {
+            catalog_ = std::move(catalog_pending_);
+            catalog_note_ = std::move(catalog_note_pending_);
+        }
+        catalog_pending_.clear();
+        catalog_note_pending_.clear();
+    }
+    if (catalog_thread_.joinable()) catalog_thread_.detach();
+    // If the user is already browsing the list, rebuild so new entries appear.
+    if (ok && phase_ == Phase::Catalog) rebuild();
+}
+
+void MassStorageScreen::begin_download_iso() {
+    if (catalog_.empty()) load_catalog_embedded();
+    if (catalog_.empty()) {
+        show_message(catalog_note_.empty() ? "Catalog unavailable" : catalog_note_, true);
         return;
     }
+    catalog_sel_ = 0;
     set_phase(Phase::Catalog);
 }
 
 void MassStorageScreen::build_catalog() {
-    const auto tok = tokens();
-    const lv_font_t* f10 = assets().load_standard_font(10);
-    auto* credit = lv_label_create(body_);
-    lv_label_set_text(credit, "ISO list by s0liton (Mountable)");
-    lv_obj_set_style_text_font(credit, f10 ? f10 : &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(credit, tok.ink_dim, 0);
-    lv_obj_set_pos(credit, 6, 0);
-
+    // Credit lives only in the status strip — avoid duplicating it in the body.
     std::vector<Row> rows;
     for (size_t i = 0; i < catalog_.size(); ++i) {
         const auto& img = catalog_[i];
@@ -984,30 +1042,15 @@ void MassStorageScreen::build_catalog() {
         rows.push_back({label, [this, i]() { catalog_pick(i); }});
     }
     if (rows.empty()) rows.push_back({"(empty catalog)", [this]() { set_phase(Phase::Menu); }});
-
-    // List sits below the credit line.
-    rows_ = rows;
-    const lv_font_t* f12 = assets().load_standard_font(12);
-    list_ = lv_obj_create(body_);
-    lv_obj_remove_style_all(list_);
-    lv_obj_set_size(list_, view::kScreenWidth, kBodyH - 14);
-    lv_obj_set_pos(list_, 0, 14);
-    lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
-    lv_obj_set_style_pad_top(list_, 2, 0);
-    lv_obj_set_style_pad_bottom(list_, 2, 0);
-    lv_obj_set_style_pad_left(list_, 6, 0);
-    lv_obj_set_style_pad_right(list_, 6, 0);
-    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
-    for (const auto& r : rows_) {
-        view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok);
-    }
+    build_list(rows);
     sel_ = clampi(catalog_sel_, 0, static_cast<int>(rows_.size()) - 1);
+    const auto tok = tokens();
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
         if (lv_obj_t* c = lv_obj_get_child(list_, i)) view::apply_row_state(c, i == sel_, tok);
     }
-    if (lv_obj_t* c = lv_obj_get_child(list_, sel_)) lv_obj_scroll_to_view(c, LV_ANIM_OFF);
+    if (list_) {
+        if (lv_obj_t* c = lv_obj_get_child(list_, sel_)) lv_obj_scroll_to_view(c, LV_ANIM_OFF);
+    }
 }
 
 void MassStorageScreen::catalog_pick(size_t index) {
@@ -1062,13 +1105,74 @@ void MassStorageScreen::build_confirm_dl() {
 void MassStorageScreen::build_downloading() {
     const auto tok = tokens();
     const lv_font_t* f12 = assets().load_standard_font(12);
-    auto* l = lv_label_create(body_);
-    lv_label_set_text(l, ("Downloading\n" + pending_dl_.filename + "\nEsc cancels").c_str());
-    lv_obj_set_style_text_font(l, f12 ? f12 : &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(l, tok.ink, 0);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(l, view::kScreenWidth - 16);
-    lv_obj_set_pos(l, 8, 20);
+    if (!f12) f12 = &lv_font_montserrat_12;
+
+    auto* title = lv_label_create(body_);
+    lv_label_set_text(title, pending_dl_.filename.c_str());
+    lv_obj_set_style_text_font(title, f12, 0);
+    lv_obj_set_style_text_color(title, tok.ink, 0);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(title, view::kScreenWidth - 16);
+    lv_obj_set_pos(title, 8, 6);
+
+    dl_bar_ = lv_bar_create(body_);
+    lv_obj_set_size(dl_bar_, view::kScreenWidth - 24, 14);
+    lv_obj_set_pos(dl_bar_, 12, 28);
+    lv_bar_set_range(dl_bar_, 0, 100);
+    lv_bar_set_value(dl_bar_, 0, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(dl_bar_, tok.surface, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(dl_bar_, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(dl_bar_, 2, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(dl_bar_, tok.accent, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(dl_bar_, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(dl_bar_, 2, LV_PART_INDICATOR);
+
+    dl_pct_lbl_ = lv_label_create(body_);
+    lv_label_set_text(dl_pct_lbl_, "0%");
+    lv_obj_set_style_text_font(dl_pct_lbl_, f12, 0);
+    lv_obj_set_style_text_color(dl_pct_lbl_, tok.accent, 0);
+    lv_obj_set_pos(dl_pct_lbl_, 12, 48);
+
+    dl_detail_lbl_ = lv_label_create(body_);
+    lv_label_set_text(dl_detail_lbl_, "starting…");
+    lv_obj_set_style_text_font(dl_detail_lbl_, f12, 0);
+    lv_obj_set_style_text_color(dl_detail_lbl_, tok.ink_dim, 0);
+    lv_label_set_long_mode(dl_detail_lbl_, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(dl_detail_lbl_, view::kScreenWidth - 72);
+    lv_obj_set_pos(dl_detail_lbl_, 64, 48);
+
+    auto* hint = lv_label_create(body_);
+    lv_label_set_text(hint, "Esc cancels");
+    lv_obj_set_style_text_font(hint, f12, 0);
+    lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
+    lv_obj_set_pos(hint, 12, 68);
+
+    refresh_download_progress();
+}
+
+void MassStorageScreen::refresh_download_progress() {
+    if (!dl_bar_ || !lv_obj_is_valid(dl_bar_)) return;
+    const int pct = dl_pct_.load();
+    std::string detail;
+    {
+        std::lock_guard<std::mutex> lock(dl_mu_);
+        detail = dl_progress_;
+    }
+    if (pct >= 0) {
+        lv_bar_set_value(dl_bar_, std::clamp(pct, 0, 100), LV_ANIM_OFF);
+        if (dl_pct_lbl_ && lv_obj_is_valid(dl_pct_lbl_)) {
+            char buf[16];
+            std::snprintf(buf, sizeof(buf), "%d%%", std::clamp(pct, 0, 100));
+            lv_label_set_text(dl_pct_lbl_, buf);
+        }
+    } else {
+        // Unknown total size — keep bar indeterminate-looking at a soft midpoint.
+        lv_bar_set_value(dl_bar_, 50, LV_ANIM_OFF);
+        if (dl_pct_lbl_ && lv_obj_is_valid(dl_pct_lbl_)) lv_label_set_text(dl_pct_lbl_, "…");
+    }
+    if (dl_detail_lbl_ && lv_obj_is_valid(dl_detail_lbl_)) {
+        lv_label_set_text(dl_detail_lbl_, detail.empty() ? "downloading…" : detail.c_str());
+    }
 }
 
 void MassStorageScreen::confirm_download() {
@@ -1076,6 +1180,7 @@ void MassStorageScreen::confirm_download() {
     dl_done_ = false;
     dl_ok_ = false;
     dl_error_.clear();
+    dl_pct_ = 0;
     {
         std::lock_guard<std::mutex> lock(dl_mu_);
         dl_progress_ = "starting...";
@@ -1084,8 +1189,8 @@ void MassStorageScreen::confirm_download() {
     set_phase(Phase::Downloading);
     dl_thread_ = std::thread([this]() {
         std::string err;
-        const bool ok =
-            platform::massstorage::download_iso_curl(pending_dl_, dl_cancel_, dl_mu_, dl_progress_, err);
+        const bool ok = platform::massstorage::download_iso_curl(pending_dl_, dl_cancel_, dl_mu_,
+                                                                 dl_progress_, err, &dl_pct_);
         std::lock_guard<std::mutex> lock(dl_mu_);
         dl_ok_ = ok;
         dl_error_ = err;

@@ -16,6 +16,8 @@ struct MenuEntry {
     std::function<void()> action;
     const char* icon = nullptr;
     uint32_t swatch = 0; // 0 = none
+    std::string launch_id; // optional; enables default Tab favorite menu
+    std::string detail;    // optional right-aligned italic suffix (e.g. an IR code)
 };
 
 class OptionsListScreen final : public KvxScreen {

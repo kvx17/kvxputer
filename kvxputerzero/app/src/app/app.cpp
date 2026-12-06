@@ -33,6 +33,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #if USE_DESKTOP
@@ -531,10 +532,34 @@ private:
             return false;
         }
 
+        // Track keys that are down for the customize chord (Esc+1+Tab+Backspace).
+        keys_down_.insert(key);
+
+        // Home Tab panel / tile menu: Esc and Tab must reach the screen (close),
+        // not start quit/lock holds. Short Tab still opens the panel via delivery.
+        if (view_model_.current_page() == model::AppPage::ChannelGrid &&
+            view_model_.home_overlay_active()) {
+            if (key == LV_KEY_ESC || key == platform::kKeyTab) {
+                return false;
+            }
+        }
+
+        // Channel home: Esc+1+Tab+Backspace customizes the grid. While that chord is
+        // being built, Esc must not arm Exit and Tab must not arm Lock / open the panel.
+        if (view_model_.current_page() == model::AppPage::ChannelGrid &&
+            is_customize_chord_key(key)) {
+            if (view_model_.home_rearrange()) {
+                // Esc cancels, Tab saves — deliver to the screen.
+                if (key == LV_KEY_ESC || key == platform::kKeyTab) return false;
+            }
+            return handle_customize_chord_key(key);
+        }
+
         if (key == LV_KEY_ESC) {
             // Hold-to-quit only on the home grid. Everywhere else a tap must leave
             // the current screen immediately (no release-gated back navigation).
             if (view_model_.current_page() == model::AppPage::ChannelGrid) {
+                if (view_model_.home_rearrange()) return false;
                 begin_hold(key, HoldKind::Exit, {}, {});
                 return true;
             }
@@ -558,6 +583,95 @@ private:
             }
         }
         return false;
+    }
+
+    static bool is_backspace_key(uint32_t key) {
+        return key == LV_KEY_BACKSPACE || key == 8 || key == 127;
+    }
+
+    static bool is_customize_chord_key(uint32_t key) {
+        return key == LV_KEY_ESC || key == '1' || key == platform::kKeyTab || is_backspace_key(key);
+    }
+
+    bool chord_esc_down() const { return keys_down_.count(LV_KEY_ESC) > 0; }
+    bool chord_one_down() const { return keys_down_.count('1') > 0; }
+    bool chord_tab_down() const { return keys_down_.count(platform::kKeyTab) > 0; }
+    bool chord_bksp_down() const {
+        return keys_down_.count(LV_KEY_BACKSPACE) > 0 || keys_down_.count(8) > 0 ||
+               keys_down_.count(127) > 0;
+    }
+
+    int customize_chord_key_count() const {
+        return (chord_esc_down() ? 1 : 0) + (chord_one_down() ? 1 : 0) + (chord_tab_down() ? 1 : 0) +
+               (chord_bksp_down() ? 1 : 0);
+    }
+
+    bool customize_chord_armed() const { return customize_chord_key_count() == 4; }
+
+    bool customize_chord_keys_held() const { return customize_chord_key_count() > 0; }
+
+    void arm_customize_chord_release_guard() {
+        // Swallow Tab / Backspace / 1 side-effects until every chord key is up.
+        customize_chord_release_guard_ = true;
+        suppress_tab_delivery_ = true;
+        pending_digit1_ = false;
+        pending_backspace_ = false;
+    }
+
+    void maybe_clear_customize_chord_release_guard() {
+        if (!customize_chord_release_guard_) return;
+        if (!customize_chord_keys_held()) customize_chord_release_guard_ = false;
+    }
+
+    void cancel_exit_or_lock_for_chord() {
+        if (hold_kind_ == HoldKind::Exit || hold_kind_ == HoldKind::Lock) {
+            cancel_hold();
+        }
+    }
+
+    // Called on every Esc/1/Tab/Backspace press on the channel home.
+    // Multi-key chords suppress Exit/Lock; all four start Customize.
+    bool handle_customize_chord_key(uint32_t key) {
+        const int count = customize_chord_key_count();
+
+        if (count >= 2) {
+            // Building or holding the customize chord — never Exit / Lock / panel / tile menu.
+            cancel_exit_or_lock_for_chord();
+            arm_customize_chord_release_guard();
+            pending_digit1_ = false;
+            pending_backspace_ = false;
+            if (customize_chord_armed()) {
+                if (hold_kind_ != HoldKind::Customize) {
+                    begin_hold(0, HoldKind::Customize, {}, {});
+                    hold_label_ = "Customize";
+                }
+            } else if (hold_kind_ == HoldKind::Customize) {
+                // Chord broken while still pressing another chord key — stop customize meter.
+                cancel_hold();
+            }
+            return true;
+        }
+
+        // Single chord key only.
+        if (hold_kind_ == HoldKind::Customize) cancel_hold();
+
+        if (key == '1') {
+            pending_digit1_ = true;
+            return true;
+        }
+        if (is_backspace_key(key)) {
+            pending_backspace_ = true;
+            return true;
+        }
+        if (key == LV_KEY_ESC) {
+            begin_hold(key, HoldKind::Exit, {}, {});
+            return true;
+        }
+        if (key == platform::kKeyTab) {
+            begin_hold(key, HoldKind::Lock, {}, {});
+            return true;
+        }
+        return true;
     }
 
     void remember_output(const platform::OutputLevel& level) {
@@ -642,11 +756,16 @@ private:
         return false;
     }
 
-    enum class HoldKind { None, Exit, Lock, Launch, Unlock };
+    enum class HoldKind { None, Exit, Lock, Launch, Unlock, Customize };
     enum class Pocket { Off, Dark, Prompt };
 
     static constexpr uint32_t kHoldMs = 3000;
+    static constexpr uint32_t kCustomizeHoldMs = 2000;
     static constexpr uint32_t kHoldShowMs = 1000;
+
+    uint32_t hold_duration_ms() const {
+        return hold_kind_ == HoldKind::Customize ? kCustomizeHoldMs : kHoldMs;
+    }
 
     bool handle_pocket_key(uint32_t key, bool long_pressed) {
         if (pocket_ != Pocket::Prompt || long_pressed) return true;
@@ -683,6 +802,8 @@ private:
             label = "Lock";
         } else if (kind == HoldKind::Unlock) {
             label = "Unlock";
+        } else if (kind == HoldKind::Customize) {
+            label = "Customize";
         } else if (kind == HoldKind::Launch) {
             if (const auto* target = model::find_launch_target(hold_launch_id_)) label = target->label;
             else label = "Open";
@@ -700,7 +821,8 @@ private:
         if (hold_kind_ == HoldKind::None || hold_done_) return;
         const uint32_t elapsed = lv_tick_elaps(hold_started_);
         const bool unlock = hold_kind_ == HoldKind::Unlock;
-        if (elapsed >= kHoldMs) {
+        const uint32_t hold_ms = hold_duration_ms();
+        if (elapsed >= hold_ms) {
             if (unlock) {
                 pocket_ui_.set_bar_visible(true);
                 pocket_ui_.set_ratio(1.f);
@@ -714,9 +836,8 @@ private:
         // A tap must not flash the bar. It appears once the hold passes one second,
         // then fills across the remaining time until the action fires.
         if (elapsed < kHoldShowMs) return;
-        const uint32_t span = kHoldMs - kHoldShowMs;
-        const float ratio = span == 0 ? 1.f
-                                       : static_cast<float>(elapsed - kHoldShowMs) / static_cast<float>(span);
+        const uint32_t span = hold_ms > kHoldShowMs ? hold_ms - kHoldShowMs : 1;
+        const float ratio = static_cast<float>(elapsed - kHoldShowMs) / static_cast<float>(span);
         if (unlock) {
             pocket_ui_.set_bar_visible(true);
             pocket_ui_.set_ratio(ratio);
@@ -746,6 +867,10 @@ private:
             release_pocket();
         } else if (kind == HoldKind::Launch) {
             view_model_.launch_target_id(id);
+        } else if (kind == HoldKind::Customize) {
+            // Block Tab panel / tile menu from chord key releases after rearrange starts.
+            arm_customize_chord_release_guard();
+            view_model_.request_home_rearrange(false);
         }
     }
 
@@ -786,6 +911,13 @@ private:
     }
 
     void handle_release(uint32_t key) {
+        keys_down_.erase(key);
+        if (is_backspace_key(key)) {
+            keys_down_.erase(LV_KEY_BACKSPACE);
+            keys_down_.erase(8);
+            keys_down_.erase(127);
+        }
+
         if (pocket_ == Pocket::Dark) {
             if (hold_kind_ != HoldKind::None && key == hold_key_) cancel_hold();
             // The Tab that engaged the lock is still down. Its release must not
@@ -809,6 +941,50 @@ private:
             clear_capture_on_release_ = false;
             platform::set_key_captured(false);
         }
+
+        // Customize chord releases: never open Tab panel / tile menu / slot 1.
+        if (is_customize_chord_key(key) &&
+            (hold_kind_ == HoldKind::Customize || customize_chord_release_guard_)) {
+            const bool done = hold_done_ && hold_kind_ == HoldKind::Customize;
+            if (hold_kind_ == HoldKind::Customize) {
+                if (done || !customize_chord_armed()) {
+                    // Completed, or user let go of a chord key before 2s.
+                    cancel_hold();
+                }
+            }
+            arm_customize_chord_release_guard();
+            pending_digit1_ = false;
+            pending_backspace_ = false;
+            if (key == platform::kKeyTab) suppress_tab_delivery_ = false;
+            maybe_clear_customize_chord_release_guard();
+            (void)done;
+            return;
+        }
+        if (key == platform::kKeyTab && suppress_tab_delivery_) {
+            suppress_tab_delivery_ = false;
+            if (hold_kind_ == HoldKind::Lock) {
+                // Fall through to normal Lock release without delivering Tab.
+            } else {
+                return;
+            }
+        }
+
+        // Clean digit-1 / Backspace delivery when not used as a chord.
+        if (key == '1' && pending_digit1_ && view_model_.current_page() == model::AppPage::ChannelGrid) {
+            pending_digit1_ = false;
+            platform::deliver_screen_key('1');
+            return;
+        }
+        if (is_backspace_key(key) && pending_backspace_ &&
+            view_model_.current_page() == model::AppPage::ChannelGrid) {
+            pending_backspace_ = false;
+            platform::deliver_screen_key(LV_KEY_BACKSPACE);
+            return;
+        }
+        pending_digit1_ = false;
+        pending_backspace_ = false;
+
+        if (hold_kind_ == HoldKind::Customize) return;
         if (key != hold_key_ || hold_kind_ == HoldKind::None) return;
         const bool done = hold_done_;
         const auto kind = hold_kind_;
@@ -827,7 +1003,11 @@ private:
                 platform::deliver_screen_key(LV_KEY_ESC);
             }
         } else if (kind == HoldKind::Lock) {
-            platform::deliver_screen_key(platform::kKeyTab);
+            if (suppress_tab_delivery_ || customize_chord_release_guard_) {
+                suppress_tab_delivery_ = false;
+            } else {
+                platform::deliver_screen_key(platform::kKeyTab);
+            }
         } else if (kind == HoldKind::Launch && !tap.empty()) {
             view_model_.launch_target_id(tap);
         }
@@ -855,6 +1035,11 @@ private:
 
     viewmodel::BaseViewModel& view_model_;
     AlarmWatcher& alarms_;
+    std::unordered_set<uint32_t> keys_down_;
+    bool pending_digit1_ = false;
+    bool pending_backspace_ = false;
+    bool suppress_tab_delivery_ = false;
+    bool customize_chord_release_guard_ = false;
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<view::widgets::HelpPopup> help_popup_;
     HoldMeter meter_;
@@ -1068,6 +1253,10 @@ private:
             vm_.open_timer();
         } else if (lower == "passgen") {
             vm_.open_passgen();
+        } else if (lower == "guitar" || lower == "guitar_chords") {
+            vm_.open_guitar_chords();
+        } else if (lower == "counter") {
+            vm_.open_counter();
         } else if (lower == "totp" || lower == "totp_menu") {
             vm_.open_totp_menu();
         } else if (lower == "tools" || lower == "others") {

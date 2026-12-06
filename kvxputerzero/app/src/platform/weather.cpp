@@ -5,6 +5,7 @@
 
 #define JSMN_STATIC
 #include "../tools/third_party/jsmn/jsmn.h"
+#include "../tools/json_scan.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,49 +21,11 @@
 namespace platform {
 namespace {
 
-// ---- jsmn navigation helpers (flat token array, no parent links) ------------
-
-bool tok_eq(const char* js, const jsmntok_t& t, const char* s) {
-    const int len = t.end - t.start;
-    return t.type == JSMN_STRING && static_cast<int>(std::strlen(s)) == len &&
-           std::strncmp(js + t.start, s, static_cast<size_t>(len)) == 0;
-}
-
-// Index one past the subtree rooted at token i.
-int tok_end(const jsmntok_t* t, int i) {
-    if (t[i].type == JSMN_OBJECT) {
-        int j = i + 1;
-        for (int m = 0; m < t[i].size; ++m) {
-            j = tok_end(t, j);  // key
-            j = tok_end(t, j);  // value
-        }
-        return j;
-    }
-    if (t[i].type == JSMN_ARRAY) {
-        int j = i + 1;
-        for (int m = 0; m < t[i].size; ++m) j = tok_end(t, j);
-        return j;
-    }
-    return i + 1;
-}
-
-// Value token index for `key` inside object token obj_i, or -1.
-int obj_get(const char* js, const jsmntok_t* t, int obj_i, const char* key) {
-    if (obj_i < 0 || t[obj_i].type != JSMN_OBJECT) return -1;
-    int j = obj_i + 1;
-    for (int m = 0; m < t[obj_i].size; ++m) {
-        const int k = j;
-        const int v = tok_end(t, k);
-        if (tok_eq(js, t[k], key)) return v;
-        j = tok_end(t, v);
-    }
-    return -1;
-}
-
-std::string tok_str(const char* js, const jsmntok_t* t, int i) {
-    if (i < 0 || t[i].type != JSMN_STRING) return {};
-    return std::string(js + t[i].start, static_cast<size_t>(t[i].end - t[i].start));
-}
+using tools::json::obj_get;
+using tools::json::tok_end;
+using tools::json::tok_eq;
+using tools::json::tok_num;
+using tools::json::tok_str;
 
 std::string url_encode(const std::string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -80,14 +43,6 @@ std::string url_encode(const std::string& s) {
         }
     }
     return out;
-}
-
-double tok_num(const char* js, const jsmntok_t* t, int i) {
-    if (i < 0 || t[i].type != JSMN_PRIMITIVE) return 0.0;
-    // "null"/"true"/"false" -> 0; numbers -> strtod.
-    const char c = js[t[i].start];
-    if (c == 'n' || c == 't' || c == 'f') return 0.0;
-    return std::strtod(js + t[i].start, nullptr);
 }
 
 // Read a numeric array (value token arr_i) into out, up to `cap` entries.

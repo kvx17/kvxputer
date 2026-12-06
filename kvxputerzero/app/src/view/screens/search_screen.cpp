@@ -1,7 +1,9 @@
 #include "search_screen.h"
 
 #include "asset_manager.h"
+#include "favorites_actions.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -162,6 +164,17 @@ bool SearchScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_ENTER || key == '\n') {
         activate();
+        return true;
+    }
+    if (key == platform::kKeyTab) {
+        if (shown_.empty() || selected_ < 0 || selected_ >= static_cast<int>(shown_.size())) {
+            return true;
+        }
+        const auto* t = shown_[static_cast<size_t>(selected_)];
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Open", view::ICON_PLAY, [this]() { activate(); }});
+        acts.push_back(view::favorite_context_action(view_model(), t->id));
+        open_context_menu(t->label, std::move(acts));
         return true;
     }
     if (key == LV_KEY_BACKSPACE || key == 8) {

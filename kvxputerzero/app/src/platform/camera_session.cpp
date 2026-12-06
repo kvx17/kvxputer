@@ -385,6 +385,82 @@ float CameraSession::brightness() const {
     return brightness_.load();
 }
 
+namespace {
+struct WbPreset {
+    const char* name;
+    float r_gain;
+    float b_gain;
+};
+// Software white-balance presets (red/blue gain, green = 1.0). Index 0 "Auto"
+// is special: gains are computed per frame (gray-world), not from this table.
+constexpr WbPreset kWbPresets[] = {
+    {"Auto", 1.00f, 1.00f},
+    {"Neutral", 1.00f, 1.00f},
+    {"Daylight", 1.05f, 0.97f},
+    {"Cloudy", 1.12f, 0.92f},
+    {"Tungsten", 0.82f, 1.22f},
+    {"Fluorescent", 0.98f, 1.10f},
+    {"Warm", 1.18f, 0.88f},
+    {"Cool", 0.88f, 1.18f},
+};
+constexpr int kWbCount = static_cast<int>(sizeof(kWbPresets) / sizeof(kWbPresets[0]));
+constexpr int kWbNeutral = 1;
+
+float clampg(float g) { return g < 0.5f ? 0.5f : (g > 2.0f ? 2.0f : g); }
+
+// Gray-world auto white balance: average the channels and scale R/B so their
+// means match green. Subsamples for speed.
+void grayworld_565(const std::vector<uint16_t>& px, float& r_gain, float& b_gain) {
+    r_gain = b_gain = 1.0f;
+    uint64_t sr = 0, sg = 0, sb = 0, n = 0;
+    const size_t step = px.size() > 20000 ? px.size() / 20000 : 1;
+    for (size_t i = 0; i < px.size(); i += step) {
+        const uint16_t p = px[i];
+        sr += ((p >> 11) & 0x1f) * 255 / 31;
+        sg += ((p >> 5) & 0x3f) * 255 / 63;
+        sb += (p & 0x1f) * 255 / 31;
+        ++n;
+    }
+    if (n == 0 || sr == 0 || sb == 0) return;
+    const double gavg = static_cast<double>(sg) / n;
+    r_gain = clampg(static_cast<float>(gavg / (static_cast<double>(sr) / n)));
+    b_gain = clampg(static_cast<float>(gavg / (static_cast<double>(sb) / n)));
+}
+
+void grayworld_888(const std::vector<uint8_t>& rgb, float& r_gain, float& b_gain) {
+    r_gain = b_gain = 1.0f;
+    uint64_t sr = 0, sg = 0, sb = 0, n = 0;
+    const size_t px = rgb.size() / 3;
+    const size_t step = px > 20000 ? px / 20000 : 1;
+    for (size_t i = 0; i + 2 < rgb.size(); i += 3 * step) {
+        sr += rgb[i];
+        sg += rgb[i + 1];
+        sb += rgb[i + 2];
+        ++n;
+    }
+    if (n == 0 || sr == 0 || sb == 0) return;
+    const double gavg = static_cast<double>(sg) / n;
+    r_gain = clampg(static_cast<float>(gavg / (static_cast<double>(sr) / n)));
+    b_gain = clampg(static_cast<float>(gavg / (static_cast<double>(sb) / n)));
+}
+} // namespace
+
+void CameraSession::set_white_balance(int index) {
+    if (index < 0) index = kWbCount - 1;
+    if (index >= kWbCount) index = 0;
+    wb_.store(index);
+}
+
+int CameraSession::white_balance() const { return wb_.load(); }
+
+const char* CameraSession::white_balance_name() const {
+    int i = wb_.load();
+    if (i < 0 || i >= kWbCount) i = 0;
+    return kWbPresets[i].name;
+}
+
+int CameraSession::white_balance_count() { return kWbCount; }
+
 bool CameraSession::copy_preview(CameraFrame& out) const {
     std::lock_guard<std::mutex> lock(frame_mu_);
     if (!frame_ready_.load()) return false;
@@ -458,7 +534,7 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
     // The I420 fast path keeps the full sensor image untouched; it can only be used
     // when no size cap is set (a cap requires resampling through the RGB path).
     const bool sensor_color = full_still && filt == tools::camfilter::Filter::Original &&
-                              cfg.photo_max_dim == 0 &&
+                              cfg.photo_max_dim == 0 && wb_.load() == kWbNeutral &&
                               std::fabs(brightness_.load() - 1.0f) < 0.05f;
     bool footer_in_yuv = false;
     if (sensor_color && !sensor.i420.empty()) {
@@ -490,6 +566,17 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
             }
             // The preview copy is already filtered. The still is the sensor image.
             tools::camfilter::apply_gain_rgb888(rgb, brightness_.load());
+            {
+                const int wi = wb_.load();
+                if (wi == 0) {  // Auto (gray-world)
+                    float rg, bg;
+                    grayworld_888(rgb, rg, bg);
+                    tools::camfilter::apply_white_balance_rgb888(rgb, rg, bg);
+                } else if (wi > kWbNeutral && wi < kWbCount) {
+                    tools::camfilter::apply_white_balance_rgb888(rgb, kWbPresets[wi].r_gain,
+                                                                 kWbPresets[wi].b_gain);
+                }
+            }
             tools::camfilter::apply_rgb888(rgb, w, h, filt);
         }
         // Honor the configured photo size cap before stamping/encoding.
@@ -978,6 +1065,16 @@ void CameraSession::worker_loop() {
 
         const float gain = brightness_.load();
         tools::camfilter::apply_gain_rgb565(raw, gain);
+        {
+            const int wi = wb_.load();
+            if (wi == 0) {  // Auto (gray-world)
+                float rg, bg;
+                grayworld_565(raw, rg, bg);
+                tools::camfilter::apply_white_balance_rgb565(raw, rg, bg);
+            } else if (wi > kWbNeutral && wi < kWbCount) {
+                tools::camfilter::apply_white_balance_rgb565(raw, kWbPresets[wi].r_gain, kWbPresets[wi].b_gain);
+            }
+        }
         const auto filt = static_cast<tools::camfilter::Filter>(filter_.load());
         tools::camfilter::apply_rgb565(raw, w, h, filt);
 

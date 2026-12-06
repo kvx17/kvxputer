@@ -27,6 +27,7 @@ lv_obj_t* row_child_by_role(lv_obj_t* row, uintptr_t role) {
 constexpr uintptr_t kRoleIcon   = 1;
 constexpr uintptr_t kRoleSwatch = 2;
 constexpr uintptr_t kRoleLabel  = 3;
+constexpr uintptr_t kRoleLabelStatic = 4;  // label apply_row_state must not recolor
 
 } // namespace
 
@@ -139,7 +140,9 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* font,
                         const lv_font_t* icon_font,
                         const KvxTokens& tokens,
-                        uint32_t swatch_rgb) {
+                        uint32_t swatch_rgb,
+                        const char* detail,
+                        const lv_font_t* detail_font) {
     auto* row = lv_obj_create(list);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, kScreenWidth - 12, 22);
@@ -172,17 +175,25 @@ lv_obj_t* make_list_row(lv_obj_t* list,
         lv_obj_set_style_text_color(swatch, lv_color_hex(swatch_rgb), 0);
     }
 
+    const bool has_detail = detail && detail[0] != '\0';
     auto* label = lv_label_create(row);
     lv_label_set_text(label, text ? text : "");
-    lv_obj_set_user_data(label, reinterpret_cast<void*>(kRoleLabel));
+    // With a detail suffix, the main text is the accent-coloured name and must
+    // survive selection recolouring, so tag it static.
+    lv_obj_set_user_data(label, reinterpret_cast<void*>(has_detail ? kRoleLabelStatic : kRoleLabel));
     lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
     lv_obj_set_flex_grow(label, 1);
-    if (font) {
-        lv_obj_set_style_text_font(label, font, 0);
-    } else {
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(label, has_detail ? tokens.accent : tokens.ink_dim, 0);
+
+    if (has_detail) {
+        auto* det = lv_label_create(row);
+        lv_label_set_text(det, detail);
+        lv_obj_set_user_data(det, reinterpret_cast<void*>(kRoleLabelStatic));
+        lv_label_set_long_mode(det, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_text_font(det, detail_font ? detail_font : (font ? font : &lv_font_montserrat_14), 0);
+        lv_obj_set_style_text_color(det, tokens.ink_dim, 0);
     }
-    lv_obj_set_style_text_color(label, tokens.ink_dim, 0);
 
     apply_row_state(row, false, tokens);
     return row;

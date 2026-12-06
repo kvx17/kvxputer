@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace app {
@@ -55,6 +56,9 @@ private:
     view::KvxTokens tokens_{};
     int sel_{0};
     bool open_{false};
+    std::string title_;
+    // Session memory: last highlighted row per title (reset when action count changes).
+    static std::unordered_map<std::string, std::pair<int, int>> s_cursor_by_title_;
 };
 
 } // namespace view::widgets

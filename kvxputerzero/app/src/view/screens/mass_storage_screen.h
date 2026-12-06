@@ -96,6 +96,10 @@ private:
     void confirm_download();
     void cancel_download();
     void finish_download(bool ok, const std::string& err);
+    void load_catalog_embedded();   // sync, instant — list is ready before Download ISO
+    void start_catalog_refresh();   // optional background live update
+    void apply_catalog_refresh();   // tick: pull finished refresh into catalog_
+    void refresh_download_progress();
 
     Phase phase_{Phase::Menu};
     lv_obj_t* body_{nullptr};
@@ -144,7 +148,7 @@ private:
     std::string delete_path_;
     int delete_confirm_{0};
 
-    // Download ISO
+    // Download ISO — catalog_ is preloaded from the embedded Mountable list.
     std::vector<platform::massstorage::CatalogImage> catalog_;
     std::string catalog_note_;
     int catalog_sel_{0};
@@ -153,9 +157,22 @@ private:
     std::thread dl_thread_;
     std::mutex dl_mu_;
     std::string dl_progress_;
+    std::atomic<int> dl_pct_{0};  // 0–100, or -1 when total size unknown
     bool dl_done_{false};
     bool dl_ok_{false};
     std::string dl_error_;
+    lv_obj_t* dl_bar_{nullptr};
+    lv_obj_t* dl_pct_lbl_{nullptr};
+    lv_obj_t* dl_detail_lbl_{nullptr};
+
+    // Optional background refresh of the live Mountable catalog (does not block UI).
+    std::thread catalog_thread_;
+    std::mutex catalog_mu_;
+    std::atomic<uint32_t> catalog_gen_{0};
+    bool catalog_refresh_done_{false};
+    bool catalog_refresh_ok_{false};
+    std::vector<platform::massstorage::CatalogImage> catalog_pending_;
+    std::string catalog_note_pending_;
 };
 
 } // namespace screen

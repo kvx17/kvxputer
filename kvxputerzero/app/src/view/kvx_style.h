@@ -52,7 +52,13 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* font,
                         const lv_font_t* icon_font,
                         const KvxTokens& tokens,
-                        uint32_t swatch_rgb = 0);
+                        uint32_t swatch_rgb = 0,
+                        // Optional trailing "detail" (e.g. an IR code). When set, it is
+                        // drawn right-aligned in detail_font (typically italic) and the
+                        // main text is given the accent colour and left out of the
+                        // selection recolour, so the two parts read distinctly.
+                        const char* detail = nullptr,
+                        const lv_font_t* detail_font = nullptr);
 
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens);
 

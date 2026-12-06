@@ -80,7 +80,8 @@ RunFn net_wifi_connect() {
     return [](const std::vector<std::string>& args, std::atomic<bool>&, const LineFn& line) {
         if (args.empty()) return emit_error(line, "need: <ssid> [psk]");
         std::string err;
-        bool ok = args.size() == 1 ? platform::wifi_connect_open(args[0], err)
+        // One-arg form reuses a saved NM profile when present (or joins open SSIDs).
+        bool ok = args.size() == 1 ? platform::wifi_connect_known(args[0], err)
                                    : platform::wifi_connect_psk(args[0], args[1], err);
         if (!ok) return emit_error(line, err.empty() ? "connect failed" : err);
         return emit_ok(line, "connected to " + args[0]);

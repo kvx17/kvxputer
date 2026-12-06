@@ -70,6 +70,8 @@ const char* tool_icon(model::ToolId id) {
     switch (id) {
     case model::ToolId::Calculator:
         return ICON_MENU_CALCS;
+    case model::ToolId::Dictionary:
+        return ICON_MENU_DICT;
     case model::ToolId::MediaPlayer:
     case model::ToolId::FmBroadcast:
         return ICON_PLAY;

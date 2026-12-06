@@ -1,11 +1,14 @@
 #pragma once
 
 #include "kvx_screen.h"
+#include "net_instrument.h"
+#include "tab_strip.h"
 #include "wifi_monitor.h"
 
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -22,9 +25,14 @@ protected:
     void build() override;
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
+    const char* typing_hint() const override;
 
 private:
     enum class Mode { Bars, ApList, Detail };
+    static constexpr int kStripCount = 10;
+    static constexpr int kStripCh = 0;
+    static constexpr int kStripAp = 1;
+    static constexpr int kStripProbe0 = 2;  // STAT .. LOG map onto NetInstrument::Tab
 
     void start_worker();
     void stop_worker();
@@ -37,9 +45,29 @@ private:
     void leave_mode();
     void export_csv();
 
+    void move_strip(int delta);
+    void set_strip(int index);
+    void sync_strip();
+    void show_ch_ui();
+    void show_ap_ui();
+    void show_probe_ui();
+    bool on_probe_tab() const { return strip_idx_ >= kStripProbe0; }
+    NetInstrument::Tab probe_tab() const {
+        return static_cast<NetInstrument::Tab>(strip_idx_ - kStripProbe0);
+    }
+
+    void build_scan_modal();
+    void show_scan_modal(const char* text = "Scanning…");
+    void hide_scan_modal();
+    void set_scan_busy(bool busy);
+    void open_network_actions_menu();
+    void scroll_ap_detail(int dy);
+
     static void timer_cb(lv_timer_t* t);
+    static void scan_anim_cb(lv_timer_t* t);
 
     Mode mode_{Mode::Bars};
+    int strip_idx_{kStripCh};
     platform::WifiAnalyzerState state_{};
     std::string status_msg_;
     std::string error_msg_;
@@ -54,19 +82,33 @@ private:
     lv_obj_t* status_lbl_{nullptr};
     lv_obj_t* canvas_{nullptr};
     lv_obj_t* list_cont_{nullptr};
+    lv_obj_t* chip_{nullptr};
+    lv_obj_t* probe_body_{nullptr};
+    lv_obj_t* detail_scroll_{nullptr};
+    lv_obj_t* scan_modal_{nullptr};
+    lv_obj_t* scan_modal_lbl_{nullptr};
+    lv_obj_t* scan_modal_icon_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
     int plot_w_{320};
     int plot_h_{100};
+    int ap_h_scroll_{0};
+    int ap_h_scroll_max_{0};
+    bool scan_modal_visible_{false};
+    int scan_anim_tick_{0};
+    bool initial_scan_pending_{true};
+
+    std::unique_ptr<view::widgets::TabStrip> strip_;
+    std::unique_ptr<NetInstrument> inst_;
 
     lv_timer_t* timer_{nullptr};
+    lv_timer_t* scan_anim_timer_{nullptr};
     std::atomic<bool> cancel_{false};
     std::atomic<bool> data_ready_{false};
     std::atomic<bool> running_{false};
     std::thread worker_;
     std::mutex data_mu_;
 
-    // Shared with worker for channel hops
     std::atomic<uint8_t> want_ch_{1};
     std::atomic<uint16_t> want_dwell_{350};
     std::atomic<uint8_t> want_lock_{0};

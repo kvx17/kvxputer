@@ -1,0 +1,283 @@
+#include "home_layout_screen.h"
+
+#include "asset_manager.h"
+#include "theme.h"
+#include "ui_const.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace screen {
+namespace {
+
+void style_row(lv_obj_t* obj, const view::KvxTokens& tok, bool focused) {
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(obj, focused ? tok.surface_sel : tok.surface, 0);
+    lv_obj_set_style_border_width(obj, focused ? 2 : 0, 0);
+    lv_obj_set_style_border_color(obj, tok.accent, 0);
+    lv_obj_set_style_radius(obj, 4, 0);
+}
+
+} // namespace
+
+HomeLayoutScreen::HomeLayoutScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
+    : KvxScreen(view_model, assets) {
+    auto& d = view_model.home_draft();
+    if (!d.file_present) {
+        d = model::HomeLayout::catalog_default();
+        d.file_present = true;
+    }
+    init();
+}
+
+void HomeLayoutScreen::build() {
+    auto* root = content();
+    const auto tok = tokens();
+    auto* font = assets().load_standard_font(11);
+    const lv_font_t* f = font ? font : &lv_font_montserrat_12;
+
+    make_header(root, "Home layout");
+
+    auto make_line = [&](int y, const char* title, lv_obj_t** value_out) {
+        auto* row = lv_obj_create(root);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, view::kScreenWidth - 8, 16);
+        lv_obj_set_pos(row, 4, y);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        auto* t = lv_label_create(row);
+        lv_obj_set_style_text_font(t, f, 0);
+        lv_obj_set_style_text_color(t, tok.ink, 0);
+        lv_label_set_text(t, title);
+        lv_obj_align(t, LV_ALIGN_LEFT_MID, 4, 0);
+        auto* v = lv_label_create(row);
+        lv_obj_set_style_text_font(v, f, 0);
+        lv_obj_set_style_text_color(v, tok.ink, 0);
+        lv_obj_align(v, LV_ALIGN_RIGHT_MID, -4, 0);
+        *value_out = v;
+        focus_objs_.push_back(row);
+        return row;
+    };
+
+    make_line(20, "Columns", &cols_lbl_);
+    make_line(38, "Rows", &rows_lbl_);
+    make_line(56, "Density", &dens_lbl_);
+    make_line(74, "Boot page", &boot_lbl_);
+
+    table_btn_ = lv_obj_create(root);
+    lv_obj_remove_style_all(table_btn_);
+    lv_obj_set_size(table_btn_, view::kScreenWidth - 8, 16);
+    lv_obj_set_pos(table_btn_, 4, 92);
+    auto* tl = lv_label_create(table_btn_);
+    lv_obj_set_style_text_font(tl, f, 0);
+    lv_obj_set_style_text_color(tl, tok.ink, 0);
+    lv_label_set_text(tl, "Edit order / labels…");
+    lv_obj_align(tl, LV_ALIGN_LEFT_MID, 4, 0);
+    focus_objs_.push_back(table_btn_);
+
+    confirm_btn_ = lv_obj_create(root);
+    lv_obj_remove_style_all(confirm_btn_);
+    lv_obj_set_size(confirm_btn_, 150, 16);
+    lv_obj_set_pos(confirm_btn_, 4, 110);
+    auto* cl = lv_label_create(confirm_btn_);
+    lv_obj_set_style_text_font(cl, f, 0);
+    lv_obj_set_style_text_color(cl, tok.ink, 0);
+    lv_label_set_text(cl, "Confirm");
+    lv_obj_center(cl);
+    focus_objs_.push_back(confirm_btn_);
+
+    reset_btn_ = lv_obj_create(root);
+    lv_obj_remove_style_all(reset_btn_);
+    lv_obj_set_size(reset_btn_, 150, 16);
+    lv_obj_set_pos(reset_btn_, 166, 110);
+    auto* rl = lv_label_create(reset_btn_);
+    lv_obj_set_style_text_font(rl, f, 0);
+    lv_obj_set_style_text_color(rl, tok.ink, 0);
+    lv_label_set_text(rl, "Reset layout");
+    lv_obj_center(rl);
+    focus_objs_.push_back(reset_btn_);
+
+    // Preview sits under steppers — but we only have 134px. Put a compact preview
+    // between boot and table by shrinking: actually place preview at y=20 right side? 
+    // Plan: under the steppers. With Confirm/Reset at bottom, preview overlays mid.
+    // Use a small strip at y=20..90 on the right? Better: reduce stepper width and
+    // put preview to the right of steppers.
+    preview_ = lv_obj_create(root);
+    lv_obj_remove_style_all(preview_);
+    lv_obj_set_size(preview_, 140, 70);
+    lv_obj_set_pos(preview_, 176, 20);
+    lv_obj_set_style_bg_color(preview_, tok.bg, 0);
+    lv_obj_set_style_bg_opa(preview_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(preview_, 1, 0);
+    lv_obj_set_style_border_color(preview_, tok.rule, 0);
+    lv_obj_clear_flag(preview_, LV_OBJ_FLAG_SCROLLABLE);
+
+    // Move steppers to left half.
+    for (size_t i = 0; i < 4 && i < focus_objs_.size(); ++i) {
+        lv_obj_set_width(focus_objs_[i], 168);
+    }
+
+    rebuild_preview();
+    paint_focus();
+}
+
+void HomeLayoutScreen::rebuild_preview() {
+    auto& d = view_model().home_draft();
+    d.cols = std::clamp(d.cols, model::HomeGridMetrics::kMinCols, model::HomeGridMetrics::kMaxCols);
+    d.rows = std::clamp(d.rows, model::HomeGridMetrics::kMinRows, model::HomeGridMetrics::kMaxRows);
+
+    if (cols_lbl_) lv_label_set_text(cols_lbl_, std::to_string(d.cols).c_str());
+    if (rows_lbl_) lv_label_set_text(rows_lbl_, std::to_string(d.rows).c_str());
+    if (dens_lbl_) lv_label_set_text(dens_lbl_, model::density_name(d.density));
+    if (boot_lbl_) lv_label_set_text(boot_lbl_, model::boot_name(d.boot));
+
+    for (auto* c : preview_cells_) {
+        if (c) lv_obj_delete(c);
+    }
+    preview_cells_.clear();
+    if (!preview_) return;
+
+    const auto tok = tokens();
+    const int box_w = 140;
+    const int box_h = 70;
+    // Scale full home grid metrics (including margins) into preview box.
+    const int full_w = view::kScreenWidth;
+    const int full_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
+    const float sx = static_cast<float>(box_w) / static_cast<float>(full_w);
+    const float sy = static_cast<float>(box_h) / static_cast<float>(full_h);
+
+    int cell_w = 0, cell_h = 0;
+    model::HomeGridMetrics::cell_size(full_w, full_h, d.cols, d.rows, cell_w, cell_h);
+
+    for (int slot = 0; slot < d.slots(); ++slot) {
+        const int row = slot % d.rows;
+        const int col = slot / d.rows;
+        const int x = static_cast<int>(
+            (model::HomeGridMetrics::kMarginX + col * (cell_w + model::HomeGridMetrics::kGap)) * sx);
+        const int y = static_cast<int>(
+            (model::HomeGridMetrics::kMarginTop + row * (cell_h + model::HomeGridMetrics::kGap)) * sy);
+        const int w = std::max(1, static_cast<int>(cell_w * sx));
+        const int h = std::max(1, static_cast<int>(cell_h * sy));
+        auto* cell = lv_obj_create(preview_);
+        lv_obj_remove_style_all(cell);
+        lv_obj_set_size(cell, w, h);
+        lv_obj_set_pos(cell, x, y);
+        lv_obj_set_style_bg_color(cell, tok.surface, 0);
+        lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(cell, 1, 0);
+        lv_obj_set_style_border_color(cell, tok.rule, 0);
+        preview_cells_.push_back(cell);
+    }
+}
+
+void HomeLayoutScreen::paint_focus() {
+    const auto tok = tokens();
+    for (size_t i = 0; i < focus_objs_.size(); ++i) {
+        style_row(focus_objs_[i], tok, static_cast<int>(i) == static_cast<int>(focus_));
+    }
+}
+
+void HomeLayoutScreen::nudge(int delta) {
+    auto& d = view_model().home_draft();
+    switch (focus_) {
+    case Focus::Cols:
+        d.cols = std::clamp(d.cols + delta, model::HomeGridMetrics::kMinCols,
+                            model::HomeGridMetrics::kMaxCols);
+        break;
+    case Focus::Rows:
+        d.rows = std::clamp(d.rows + delta, model::HomeGridMetrics::kMinRows,
+                            model::HomeGridMetrics::kMaxRows);
+        break;
+    case Focus::Density: {
+        int v = static_cast<int>(d.density) + delta;
+        if (v < 0) v = 3;
+        if (v > 3) v = 0;
+        d.density = static_cast<model::HomeDensity>(v);
+        break;
+    }
+    case Focus::Boot:
+        d.boot = (d.boot == model::HomeBoot::Last) ? model::HomeBoot::Favorites
+                                                   : model::HomeBoot::Last;
+        break;
+    default:
+        break;
+    }
+    rebuild_preview();
+}
+
+void HomeLayoutScreen::activate() {
+    switch (focus_) {
+    case Focus::Table:
+        view_model().open_home_layout_table();
+        break;
+    case Focus::Confirm:
+        confirm();
+        break;
+    case Focus::Reset:
+        reset_layout();
+        break;
+    case Focus::Cols:
+    case Focus::Rows:
+    case Focus::Density:
+    case Focus::Boot:
+        nudge(1);
+        break;
+    default:
+        break;
+    }
+}
+
+void HomeLayoutScreen::confirm() {
+    auto& d = view_model().home_draft();
+    d.normalize();
+    d.file_present = true;
+    view_model().home_layout() = d;
+    view_model().commit_home_layout();
+    show_toast(model::HomeLayout::layout_path_display());
+    view_model().go_home();
+}
+
+void HomeLayoutScreen::reset_layout() {
+    view_model().reset_home_layout();
+}
+
+bool HomeLayoutScreen::handle_key(uint32_t key) {
+    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        int f = static_cast<int>(focus_) - 1;
+        if (f < 0) f = static_cast<int>(Focus::Count) - 1;
+        focus_ = static_cast<Focus>(f);
+        paint_focus();
+        return true;
+    }
+    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        int f = static_cast<int>(focus_) + 1;
+        if (f >= static_cast<int>(Focus::Count)) f = 0;
+        focus_ = static_cast<Focus>(f);
+        paint_focus();
+        return true;
+    }
+    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        nudge(-1);
+        return true;
+    }
+    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        nudge(1);
+        return true;
+    }
+    if (key == LV_KEY_ENTER || key == '\n' || key == ' ') {
+        activate();
+        return true;
+    }
+    return KvxScreen::handle_key(key);
+}
+
+std::array<view::widgets::ActionSlot, 5> HomeLayoutScreen::nav_actions() {
+    return {{
+        {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
+        {view::ICON_CARET_UP, [this]() { handle_key(LV_KEY_UP); }},
+        {view::ICON_CHECK, [this]() { activate(); }},
+        {view::ICON_CARET_DOWN, [this]() { handle_key(LV_KEY_DOWN); }},
+        {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
+    }};
+}
+
+} // namespace screen

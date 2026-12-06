@@ -7,7 +7,7 @@
 include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
-set(APP_DEBIAN_REVISION "rev13" CACHE STRING "Debian package revision/vendor suffix")
+set(APP_DEBIAN_REVISION "rev14" CACHE STRING "Debian package revision/vendor suffix")
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
@@ -90,6 +90,19 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/pcconnect/"
 if(DEFINED OUI_TABLE_BIN)
     install(FILES "${OUI_TABLE_BIN}"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
+    )
+endif()
+# Offline dictionary blob (built by dictionary_blob; always packaged like oui_table).
+# Do not gate on EXISTS at configure time — the blob is produced during the build.
+if(DEFINED DICT_BLOB_BIN)
+    install(FILES "${DICT_BLOB_BIN}"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
+    )
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}"
+        RENAME "wordnet-license.txt"
     )
 endif()
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"

@@ -41,6 +41,12 @@ public:
     void set_brightness(float gain);
     float brightness() const;
 
+    // Software white balance preset (index into a small built-in table).
+    void set_white_balance(int index);
+    int white_balance() const;
+    const char* white_balance_name() const;
+    static int white_balance_count();
+
     bool copy_preview(CameraFrame& out) const;
 
     // Save a full-resolution filtered still under ~/Pictures/DCIM/Camera.
@@ -83,6 +89,7 @@ private:
 
     std::atomic<int> filter_{static_cast<int>(tools::camfilter::Filter::Original)};
     std::atomic<float> brightness_{1.0f};
+    std::atomic<int> wb_{0};  // white-balance preset index
     std::atomic<bool> details_footer_{false};
 
     LibcameraPreview libcamera_;

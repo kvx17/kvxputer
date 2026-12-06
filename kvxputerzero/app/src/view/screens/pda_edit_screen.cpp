@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "clipboard.h"
+#include "favorites_actions.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "pda_lib.h"
@@ -58,8 +59,23 @@ PdaEditScreen::PdaEditScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
         }
         break;
     }
-    // Calendar event title uses work_output as marker
-    if (view_model.model().work_output() == "__cal_event__") title_ = "Event title";
+    // Calendar wizard: the step is encoded in work_output ("__cal__time|title|...").
+    {
+        const auto& m = view_model.model();
+        const std::string& wo = m.work_output();
+        if (mode == model::PdaEditMode::PromptTime &&
+            (m.pda_path() == "__calendar__" || m.pda_path() == "__cal_edit__")) {
+            title_ = "Event time (HHMM)";
+        }
+        if (wo.rfind("__cal__", 0) == 0) {
+            const std::string body = wo.substr(7);
+            int pipes = 0;
+            for (char ch : body)
+                if (ch == '|') ++pipes;
+            title_ = pipes == 0 ? "Event title"
+                                : (pipes == 1 ? "Duration (optional, e.g. 1h)" : "Location (optional)");
+        }
+    }
     init();
 }
 
@@ -279,32 +295,85 @@ bool PdaEditScreen::commit_due() {
 
 bool PdaEditScreen::commit_calendar_event() {
     auto& model = view_model().model();
-    if (model.pda_edit_mode() == model::PdaEditMode::PromptTime) {
-        int h, mi;
-        if (!tools::pda::parse_hhmm(lv_textarea_get_text(input_ta_), h, mi)) return false;
-        model.set_work_output(std::string("__cal_event__") + tools::pda::format_time(h, mi));
-        model.set_work_input("");
+    const bool editing = model.pda_path() == "__cal_edit__";
+    const int idx = model.pda_item_index();
+
+    // Prefill helper: when editing, the next step shows the existing field.
+    auto edit_field = [&](int step) -> std::string {
+        if (!editing) return "";
+        std::vector<tools::pda::Event> ev;
+        std::string err;
+        tools::pda::load_events(ev, err);
+        if (idx < 0 || idx >= static_cast<int>(ev.size())) return "";
+        switch (step) {
+        case 1: return ev[static_cast<size_t>(idx)].title;
+        case 2: return ev[static_cast<size_t>(idx)].duration;
+        case 3: return ev[static_cast<size_t>(idx)].location;
+        default: return "";
+        }
+    };
+    auto to_step = [&](const std::string& body, const std::string& prefill) {
+        model.set_work_output("__cal__" + body);
+        model.set_work_input(prefill);
         model.set_pda_edit_mode(model::PdaEditMode::New);
         model.set_pda_multiline(false);
         view_model().show_page(model::AppPage::PdaEdit);
+    };
+
+    // Step 0: time -> start the field body.
+    if (model.pda_edit_mode() == model::PdaEditMode::PromptTime) {
+        int h, mi;
+        if (!tools::pda::parse_hhmm(lv_textarea_get_text(input_ta_), h, mi)) return false;
+        to_step(tools::pda::format_time(h, mi), edit_field(1));  // -> title
         return true;
     }
-    // Title
-    std::string stash = model.work_output();
-    std::string time = "00:00";
-    if (stash.rfind("__cal_event__", 0) == 0) time = stash.substr(13);
-    const std::string title = tools::pda::strip_pipes(lv_textarea_get_text(input_ta_));
-    if (title.empty()) return false;
+
+    // Steps 1-3: title, duration, location. Accumulate in work_output body.
+    std::string body = model.work_output();
+    body = body.rfind("__cal__", 0) == 0 ? body.substr(7) : std::string();
+    const std::string input = tools::pda::strip_pipes(lv_textarea_get_text(input_ta_));
+    int pipes = 0;
+    for (char ch : body)
+        if (ch == '|') ++pipes;
+    if (pipes == 0 && input.empty()) return false;  // title is required
+    body += "|" + input;
+    const int filled = pipes + 1;  // fields added after the time
+    if (filled < 3) {              // still need duration / location
+        to_step(body, edit_field(filled + 1));
+        return true;
+    }
+
+    // body == time|title|duration|location
+    std::string parts[4];
+    size_t start = 0;
+    for (int i = 0; i < 3; ++i) {
+        const auto p = body.find('|', start);
+        parts[i] = body.substr(start, p - start);
+        start = (p == std::string::npos) ? body.size() : p + 1;
+    }
+    parts[3] = body.substr(start);
+
     std::vector<tools::pda::Event> events;
     std::string error;
     tools::pda::load_events(events, error);
-    tools::pda::Event e;
-    e.date = tools::pda::format_date(model.cal_year(), model.cal_month(), model.cal_day());
-    e.time = time;
-    e.title = title;
-    events.push_back(e);
+    if (editing && idx >= 0 && idx < static_cast<int>(events.size())) {
+        auto& e = events[static_cast<size_t>(idx)];
+        e.time = parts[0];
+        e.title = parts[1];
+        e.duration = parts[2];
+        e.location = parts[3];
+    } else {
+        tools::pda::Event e;
+        e.date = tools::pda::format_date(model.cal_year(), model.cal_month(), model.cal_day());
+        e.time = parts[0];
+        e.title = parts[1];
+        e.duration = parts[2];
+        e.location = parts[3];
+        events.push_back(e);
+    }
     tools::pda::save_events(events, error);
     model.set_work_output("");
+    model.set_pda_path("");
     view_model().open_pda_day();
     return true;
 }
@@ -313,21 +382,11 @@ void PdaEditScreen::commit() {
     auto& model = view_model().model();
     view_model().set_work_input(lv_textarea_get_text(input_ta_));
 
-    if (model.work_output().rfind("__cal_event__", 0) == 0 ||
-        (model.current_page() == model::AppPage::PdaEdit && model.pda_kind() == model::PdaKind::Notes &&
-         false)) {
-        // handled below
-    }
-
-    if (model.work_output().rfind("__cal_event__", 0) == 0 ||
-        model.pda_edit_mode() == model::PdaEditMode::PromptTime && model.work_output().empty() &&
-            model.pda_kind() != model::PdaKind::Alarms) {
-        // Calendar time→title path sets __cal_event__; alarm uses PromptTime with empty marker differently.
-    }
-
-    // Calendar flow detected by marker or by coming from PdaDay (kind not list kinds alone).
-    if (model.work_output().rfind("__cal_event__", 0) == 0 ||
-        (model.pda_edit_mode() == model::PdaEditMode::PromptTime && model.pda_path() == "__calendar__")) {
+    // Calendar wizard: the "__cal__" marker carries later steps; the first (time)
+    // step is recognised by the calendar path.
+    if (model.work_output().rfind("__cal__", 0) == 0 ||
+        (model.pda_edit_mode() == model::PdaEditMode::PromptTime &&
+         (model.pda_path() == "__calendar__" || model.pda_path() == "__cal_edit__"))) {
         commit_calendar_event();
         return;
     }
@@ -344,7 +403,7 @@ void PdaEditScreen::commit() {
         return;
     case model::PdaEditMode::PromptDate:
     case model::PdaEditMode::PromptTime:
-        if (model.pda_path() == "__calendar__") {
+        if (model.pda_path() == "__calendar__" || model.pda_path() == "__cal_edit__") {
             commit_calendar_event();
             return;
         }
@@ -394,6 +453,7 @@ bool PdaEditScreen::handle_key(uint32_t key) {
                         [this]() { lv_textarea_add_text(input_ta_, tools::clipboard_get().c_str()); },
                         false, tools::clipboard_has()});
         acts.push_back({"Clear", nullptr, [this]() { lv_textarea_set_text(input_ta_, ""); }, true});
+        acts.push_back(view::favorite_context_action(view_model(), "page:pda"));
         open_context_menu("Edit", std::move(acts));
         return true;
     }

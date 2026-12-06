@@ -77,4 +77,9 @@ void apply_rgb888(std::vector<uint8_t>& pixels, int width, int height, Filter fi
 void apply_gain_rgb565(std::vector<uint16_t>& pixels, float gain);
 void apply_gain_rgb888(std::vector<uint8_t>& pixels, float gain);
 
+// Software white balance: per-channel red/blue gain (green fixed at 1.0).
+// 1.0/1.0 is neutral. Applied after exposure gain, before filters.
+void apply_white_balance_rgb565(std::vector<uint16_t>& pixels, float r_gain, float b_gain);
+void apply_white_balance_rgb888(std::vector<uint8_t>& pixels, float r_gain, float b_gain);
+
 } // namespace tools::camfilter

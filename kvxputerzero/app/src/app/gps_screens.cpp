@@ -13,6 +13,7 @@
 #include "prompt_screen.h"
 #include "result_list_screen.h"
 #include "run_screen.h"
+#include "csv_util.h"
 #include "shell_util.h"
 #include "user_paths.h"
 #include "wardrive_screen.h"
@@ -236,20 +237,6 @@ int channel_freq(int ch) {
     if (ch == 14) return 2484;
     if (ch >= 36 && ch <= 165) return 5000 + ch * 5;
     return 0;
-}
-
-std::string csv_escape(std::string s) {
-    for (char& c : s) {
-        if (c == '\n' || c == '\r') c = ' ';
-    }
-    if (s.find_first_of(",\"") == std::string::npos) return s;
-    std::string quoted = "\"";
-    for (char c : s) {
-        if (c == '"') quoted += "\"\"";
-        else quoted.push_back(c);
-    }
-    quoted.push_back('"');
-    return quoted;
 }
 
 std::string next_wd_filename(const std::string& dir) {
@@ -843,32 +830,6 @@ Screen make_wd_config(VM& vm, AssetManager& assets, const Stage& st) {
 
 // --- View Captures -----------------------------------------------------------
 
-std::vector<std::string> split_csv_line(const std::string& line) {
-    std::vector<std::string> out;
-    std::string cur;
-    bool in_q = false;
-    for (size_t i = 0; i < line.size(); ++i) {
-        const char c = line[i];
-        if (c == '"') {
-            if (in_q && i + 1 < line.size() && line[i + 1] == '"') {
-                cur.push_back('"');
-                ++i;
-            } else {
-                in_q = !in_q;
-            }
-            continue;
-        }
-        if (c == ',' && !in_q) {
-            out.push_back(cur);
-            cur.clear();
-            continue;
-        }
-        cur.push_back(c);
-    }
-    out.push_back(cur);
-    return out;
-}
-
 Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
     const std::string dir = captures_dir();
     if (st.name == "detail") {
@@ -890,7 +851,7 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                     continue;
                 }
             }
-            auto cols = split_csv_line(line);
+            auto cols = tools::split_csv_line(line);
             if (cols.size() < 4) continue;
             if (cols[0] == key) {
                 lines.push_back("SSID: " + (cols.size() > 1 ? cols[1] : ""));
@@ -932,7 +893,7 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                                 continue;
                             }
                         }
-                        auto cols = split_csv_line(line);
+                        auto cols = tools::split_csv_line(line);
                         if (cols.size() < 7) continue;
                         if (cols.size() > 13 && cols[13] == "FLAG") continue;
                         if (!unique.count(cols[0])) unique[cols[0]] = std::move(cols);
@@ -1116,7 +1077,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                     beep_if(cfg.beep_on_blocked || cfg.beep_on_geofence);
                     return;
                 }
-                out << mac << ",\"" << csv_escape(ssid) << "\",[" << auth << "],\"" << when << "\"," << ch << ','
+                out << mac << ",\"" << tools::csv_escape(ssid) << "\",[" << auth << "],\"" << when << "\"," << ch << ','
                     << freq << ',' << rssi << ',' << fix.lat << ',' << fix.lon << ',' << fix.alt << ','
                     << fix.accuracy_m << ",," << mfg << ',' << type << '\n';
                 if (!out) write_errs++;
@@ -1344,9 +1305,13 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                 int best{-127};
                 int hits{0};
                 bool identified{false};
+                std::string revealed_ssid;  // sticky once any scan reports a name for this BSSID
+                bool ever_hidden{false};
                 screen::WardriveRow row;
             };
             std::map<std::string, Seen> seen;
+            // PassiveSSID→SSID memory for the session (passive; no probes / deauth).
+            std::map<std::string, std::string> ssid_by_bssid;
             uint32_t sweeps = 0, wifi_n = 0, ble_n = 0;
 
             auto shown = [](const std::string& s) { return s.empty() ? std::string("—") : s; };
@@ -1370,6 +1335,11 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                 {
                     std::string err;
                     const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                    // First pass: learn any names nmcli returned this sweep.
+                    for (const auto& ap : aps) {
+                        if (ap.bssid.empty() || ap.ssid.empty()) continue;
+                        ssid_by_bssid[ap.bssid] = ap.ssid;
+                    }
                     for (const auto& ap : aps) {
                         const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
                         if (id.empty()) continue;
@@ -1379,21 +1349,35 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                         ++s.hits;
                         s.rssi = ap.rssi;
                         if (is_new || ap.rssi > s.best) s.best = ap.rssi;
+                        if (ap.ssid.empty()) s.ever_hidden = true;
+                        if (!ap.ssid.empty()) {
+                            s.revealed_ssid = ap.ssid;
+                        } else if (s.revealed_ssid.empty() && !ap.bssid.empty()) {
+                            const auto it = ssid_by_bssid.find(ap.bssid);
+                            if (it != ssid_by_bssid.end()) s.revealed_ssid = it->second;
+                        } else if (!s.revealed_ssid.empty() && !ap.bssid.empty()) {
+                            ssid_by_bssid[ap.bssid] = s.revealed_ssid;
+                        }
                         const auto tag = platform::classify_wifi(ap);
                         s.identified = is_ident(tag.tag);
                         screen::WardriveRow row;
                         row.key = key;
-                        row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                        // Once a later scan (or same-sweep BSSID match) names it, show the SSID
+                        // normally — no special badge for the reveal itself.
+                        row.name = s.revealed_ssid.empty() ? "(hidden)" : s.revealed_ssid;
                         row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                         row.rssi = std::to_string(ap.rssi);
                         row.mark = tag.tag;
                         row.radio = "wifi";
+                        const char* hidden_state =
+                            !s.ever_hidden ? "no" : (s.revealed_ssid.empty() ? "yes" : "revealed");
                         row.details = {
                             {"Type", tag.label},
                             {"Vendor", shown(tag.vendor)},
                             {"Confidence", std::to_string(tag.confidence) + "%"},
                             {"Radio", "Wi-Fi"},
                             {"SSID", row.name},
+                            {"Hidden", hidden_state},
                             {"BSSID", shown(ap.bssid)},
                             {"Channel", row.channel},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},

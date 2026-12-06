@@ -120,7 +120,7 @@ void KvxScreen::toast_hide_cb(lv_timer_t* t) {
     if (self->toast_ && lv_obj_is_valid(self->toast_)) lv_obj_add_flag(self->toast_, LV_OBJ_FLAG_HIDDEN);
 }
 
-void KvxScreen::show_toast(const std::string& text) {
+void KvxScreen::show_toast(const std::string& text, uint32_t duration_ms) {
     if (!root_) return;
     const auto tok = tokens();
     if (!toast_) {
@@ -135,7 +135,9 @@ void KvxScreen::show_toast(const std::string& text) {
         lv_obj_set_style_text_color(toast_, tok.ink, 0);
         if (auto* f = assets_.load_standard_font(12)) lv_obj_set_style_text_font(toast_, f, 0);
         lv_obj_set_style_max_width(toast_, view::kScreenWidth - 24, 0);
-        lv_label_set_long_mode(toast_, LV_LABEL_LONG_DOT);
+        lv_label_set_long_mode(toast_, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(toast_, view::kScreenWidth - 24);
+        lv_obj_set_style_text_align(toast_, LV_TEXT_ALIGN_CENTER, 0);
     }
     lv_label_set_text(toast_, text.c_str());
     lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -34);
@@ -145,7 +147,8 @@ void KvxScreen::show_toast(const std::string& text) {
         lv_timer_delete(toast_timer_);
         toast_timer_ = nullptr;
     }
-    toast_timer_ = lv_timer_create(toast_hide_cb, 1600, this);
+    const uint32_t ms = duration_ms == 0 ? 1600 : duration_ms;
+    toast_timer_ = lv_timer_create(toast_hide_cb, ms, this);
     lv_timer_set_repeat_count(toast_timer_, 1);
 }
 
@@ -236,6 +239,12 @@ void KvxScreen::hide_action_bar() {
     if (!content_) return;
     lv_obj_set_size(content_, view::kScreenWidth, view::kScreenHeight - view::kTitleBarHeight);
     lv_obj_align(content_, LV_ALIGN_TOP_MID, 0, view::kTitleBarHeight);
+}
+
+void KvxScreen::dim_action_bar() {
+    if (!action_bar_ || !action_bar_->root()) return;
+    lv_obj_set_style_opa(action_bar_->root(), LV_OPA_40, 0);
+    lv_obj_clear_flag(action_bar_->root(), LV_OBJ_FLAG_CLICKABLE);
 }
 
 void KvxScreen::set_chrome_visible(bool visible) {

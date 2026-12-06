@@ -434,6 +434,8 @@ std::vector<Entry> build() {
     out.push_back(make("others", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat()));
     out.push_back(make("others", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(), false, true));
     out.push_back(make("others", "calculator", "Calculator", Tid::Calculator, Kind::Log, tools_calculator()));
+    out.push_back(make("others", "dictionary", "Dictionary", Tid::Dictionary, Kind::Info,
+                       tools_info("Offline WordNet dictionary. Open Tools → Dictionary.")));
     out.push_back(make("others", "media_player", "Media Player", Tid::MediaPlayer, Kind::Log, tools_media_player()));
     out.push_back(make("others", "ibutton", "iButton", Tid::IButtonHint, Kind::Info,
                        tools_info("Needs a 1-Wire accessory.")));

@@ -39,7 +39,7 @@ public:
     void open_context_menu(const std::string& title, std::vector<view::widgets::ContextAction> actions);
     bool context_menu_open() const;
     // Show a brief floating message (auto-dismisses) without leaving the screen.
-    void show_toast(const std::string& text);
+    void show_toast(const std::string& text, uint32_t duration_ms = 1600);
     // Called after ScreenManager replaces the previous screen. Start listeners here so
     // the prior screen's destructor can close its socket first.
     virtual void on_shown() {}
@@ -72,6 +72,9 @@ protected:
     void set_chrome_visible(bool visible);
     // Hide the key 4–8 bar and give that strip to the content. Title bar stays.
     void hide_action_bar();
+    // Grey the key 4–8 bar out (dimmed, non-clickable) to show it is inactive on
+    // a screen that uses the number keys for its own controls.
+    void dim_action_bar();
     bool chrome_visible() const { return chrome_visible_; }
 
     lv_color_t pri_color() const;

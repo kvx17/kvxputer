@@ -591,11 +591,32 @@ add_custom_command(
 )
 add_custom_target(oui_table DEPENDS "${OUI_TABLE_BIN}")
 
+# Offline English dictionary (WordNet 3.0 + CMUdict → DCT1 blob).
+# Sources are fetched into app/.cache/dictionary/ at build time (not shipped raw).
+# The packed dict.bin is installed with the app under share/kvxputerzero/files/.
+set(DICT_CACHE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.cache/dictionary")
+set(DICT_BLOB_BIN "${CMAKE_CURRENT_BINARY_DIR}/generated/files/dict.bin")
+set(DICT_LICENSE_OUT "${CMAKE_CURRENT_BINARY_DIR}/generated/files/wordnet-license.txt")
+set(DICT_BUILD_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_dictionary.py")
+set(DICT_LICENSE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt")
+add_custom_command(
+    OUTPUT "${DICT_BLOB_BIN}" "${DICT_LICENSE_OUT}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/files"
+    COMMAND ${Python3_EXECUTABLE} "${DICT_BUILD_SCRIPT}"
+            "${DICT_CACHE_DIR}" "${DICT_BLOB_BIN}"
+            --license-src "${DICT_LICENSE_SRC}"
+            --license-out "${DICT_LICENSE_OUT}"
+    DEPENDS "${DICT_BUILD_SCRIPT}" "${DICT_LICENSE_SRC}"
+    COMMENT "Building offline dictionary blob (fetches WordNet/CMU if needed)"
+    VERBATIM
+)
+add_custom_target(dictionary_blob DEPENDS "${DICT_BLOB_BIN}" "${DICT_LICENSE_OUT}")
+
 add_library(${PROJECT_NAME}_tools
     STATIC
     ${TOOLS_SOURCES}
 )
-add_dependencies(${PROJECT_NAME}_tools oui_table)
+add_dependencies(${PROJECT_NAME}_tools oui_table dictionary_blob)
 
 target_include_directories(${PROJECT_NAME}_tools
     PUBLIC
@@ -605,6 +626,7 @@ target_include_directories(${PROJECT_NAME}_tools
 target_compile_definitions(${PROJECT_NAME}_tools
     PUBLIC
         OUI_TABLE_BUILD_PATH="${OUI_TABLE_BIN}"
+        DICT_BLOB_BUILD_PATH="${DICT_BLOB_BIN}"
 )
 
 # Camera session encodes JPEG/PNG and applies filters from tools.

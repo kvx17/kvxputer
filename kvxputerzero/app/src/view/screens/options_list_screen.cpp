@@ -1,6 +1,7 @@
 #include "options_list_screen.h"
 
 #include "asset_manager.h"
+#include "favorites_actions.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "menu_icons.h"
@@ -48,16 +49,20 @@ void OptionsListScreen::build() {
 
     auto* font = assets().load_standard_font(14);
     auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
+    auto* italic_font = assets().load_font("NotoSans-Italic.ttf", 13);
     const char* fallback = view::channel_icon(view_model().current_channel().id);
     for (size_t i = 0; i < entries_.size(); ++i) {
         const char* icon = entries_[i].icon ? entries_[i].icon : fallback;
+        const bool has_detail = !entries_[i].detail.empty();
         auto* row = view::make_list_row(list_,
                                         entries_[i].label.c_str(),
                                         icon,
                                         font ? font : &lv_font_montserrat_14,
                                         icon_font,
                                         tok,
-                                        entries_[i].swatch);
+                                        entries_[i].swatch,
+                                        has_detail ? entries_[i].detail.c_str() : nullptr,
+                                        italic_font);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
         lv_obj_add_event_cb(row, on_row_clicked, LV_EVENT_CLICKED, this);
@@ -130,10 +135,20 @@ bool OptionsListScreen::handle_key(uint32_t key) {
         backspace_handler_(selected_);
         return true;
     }
-    if (key == platform::kKeyTab && tab_menu_ && !entries_.empty()) {
-        auto acts = tab_menu_(selected_);
-        if (!acts.empty()) {
-            open_context_menu(entries_[static_cast<size_t>(selected_)].label, std::move(acts));
+    if (key == platform::kKeyTab && !entries_.empty()) {
+        if (tab_menu_) {
+            auto acts = tab_menu_(selected_);
+            if (!acts.empty()) {
+                open_context_menu(entries_[static_cast<size_t>(selected_)].label, std::move(acts));
+                return true;
+            }
+        }
+        const auto& entry = entries_[static_cast<size_t>(selected_)];
+        if (!entry.launch_id.empty()) {
+            std::vector<view::widgets::ContextAction> acts;
+            acts.push_back({"Open", view::ICON_PLAY, entry.action});
+            acts.push_back(view::favorite_context_action(view_model(), entry.launch_id));
+            open_context_menu(entry.label, std::move(acts));
             return true;
         }
     }

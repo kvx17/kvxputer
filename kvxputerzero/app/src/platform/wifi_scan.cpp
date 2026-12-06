@@ -178,6 +178,54 @@ bool wifi_connect_psk(const std::string& ssid, const std::string& psk, std::stri
     return nmcli_ok(cmd, error);
 }
 
+std::string wifi_saved_connection_name(const std::string& ssid) {
+    if (ssid.empty()) return {};
+    // List Wi‑Fi connection profiles, then match 802-11-wireless.ssid (skip AP/hotspot).
+    const std::string list =
+        run_capture("nmcli -t -f NAME,TYPE connection show 2>/dev/null");
+    std::istringstream iss(list);
+    std::string line;
+    while (std::getline(iss, line)) {
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string name = line.substr(0, colon);
+        const std::string type = line.substr(colon + 1);
+        if (name.empty()) continue;
+        if (type.find("wireless") == std::string::npos && type.find("wifi") == std::string::npos) {
+            continue;
+        }
+        std::string mode = run_capture(
+            ("nmcli -g 802-11-wireless.mode connection show " + shell_quote(name) + " 2>/dev/null")
+                .c_str());
+        while (!mode.empty() && (mode.back() == '\n' || mode.back() == '\r')) mode.pop_back();
+        if (mode == "ap") continue; // SoftAP / Hotspot profiles
+
+        std::string saved = run_capture(
+            ("nmcli -g 802-11-wireless.ssid connection show " + shell_quote(name) + " 2>/dev/null")
+                .c_str());
+        while (!saved.empty() && (saved.back() == '\n' || saved.back() == '\r')) saved.pop_back();
+        if (saved == ssid) return name;
+    }
+    return {};
+}
+
+bool wifi_connect_known(const std::string& ssid, std::string& error) {
+    error.clear();
+    if (ssid.empty()) {
+        error = "empty SSID";
+        return false;
+    }
+    const std::string name = wifi_saved_connection_name(ssid);
+    if (!name.empty()) {
+        if (nmcli_ok("nmcli -w 25 connection up " + shell_quote(name) + " 2>&1", error)) {
+            return true;
+        }
+        // Fall through: profile may be stale; try a fresh wifi connect without a password.
+        error.clear();
+    }
+    return wifi_connect_open(ssid, error);
+}
+
 bool wifi_disconnect(std::string& error) {
     error.clear();
     // Prefer the active Wi-Fi device; fall back to "wifi" device type.
@@ -217,6 +265,17 @@ bool wifi_disconnect(std::string& error) {
 bool wifi_radio_off(std::string& error) {
     error.clear();
     return nmcli_ok("nmcli radio wifi off 2>&1", error);
+}
+
+bool wifi_radio_on(std::string& error) {
+    error.clear();
+    return nmcli_ok("nmcli radio wifi on 2>&1", error);
+}
+
+bool wifi_radio_is_on() {
+    std::string radio = run_capture("nmcli -t radio wifi 2>/dev/null");
+    while (!radio.empty() && (radio.back() == '\n' || radio.back() == '\r')) radio.pop_back();
+    return radio == "enabled" || radio == "on";
 }
 
 bool wifi_start_hotspot(const std::string& ssid, const std::string& psk, std::string& error) {

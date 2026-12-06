@@ -33,8 +33,10 @@ bool load_mountable_catalog(std::vector<CatalogImage>& out, std::string& fetch_n
 
 // Stream an ISO with curl to images_dir(). Runs on the caller's thread.
 // Progress is written under *progress_mutex into *progress_text (percent / status).
+// When *progress_pct is non-null it is updated 0–100 (or -1 when size unknown).
 // Set *cancel to stop (SIGTERM the curl child). Returns true on success.
 bool download_iso_curl(const CatalogImage& image, std::atomic<bool>& cancel, std::mutex& progress_mutex,
-                       std::string& progress_text, std::string& error);
+                       std::string& progress_text, std::string& error,
+                       std::atomic<int>* progress_pct = nullptr);
 
 } // namespace platform::massstorage

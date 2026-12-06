@@ -2,6 +2,7 @@
 
 #include "launch_catalog.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 
@@ -15,7 +16,9 @@ int page_to_int(model::AppPage page) {
 } // namespace
 
 BaseViewModel::BaseViewModel()
-    : title_subject_(model_.app_title()),
+    : home_layout_(model::HomeLayout::load()),
+      home_draft_(home_layout_),
+      title_subject_(model_.app_title()),
       greeting_subject_(""),
       dark_mode_subject_(model_.dark_mode()),
       current_page_subject_(page_to_int(model_.current_page())),
@@ -27,7 +30,12 @@ BaseViewModel::BaseViewModel()
       counter_subject_(0),
       bold_text_subject_(false),
       info_visible_subject_(false),
-      quit_requested_subject_(false) {}
+      quit_requested_subject_(false) {
+    home_page_ = home_layout_.boot_absolute_page();
+    home_slot_ = 0;
+    home_boot_applied_ = true;
+    ensure_home_cursor_valid();
+}
 
 BaseViewModel::~BaseViewModel() = default;
 
@@ -169,7 +177,8 @@ void BaseViewModel::go_back() {
         show_page(model::AppPage::BarcodeMenu);
         break;
     case model::AppPage::PdaEdit:
-        if (model_.pda_path() == "__calendar__" || model_.work_output().rfind("__cal_event__", 0) == 0) {
+        if (model_.pda_path() == "__calendar__" || model_.pda_path() == "__cal_edit__" ||
+            model_.work_output().rfind("__cal__", 0) == 0) {
             model_.set_work_output("");
             model_.set_pda_path("");
             show_page(model::AppPage::PdaDay);
@@ -196,6 +205,12 @@ void BaseViewModel::go_back() {
         } else {
             show_page(model::AppPage::ChannelMenu);
         }
+        break;
+    case model::AppPage::DictionaryEntry:
+        show_page(model::AppPage::DictionaryLookup);
+        break;
+    case model::AppPage::DictionaryLookup:
+        show_page(model::AppPage::ChannelMenu);
         break;
     case model::AppPage::Brightness:
     case model::AppPage::DimTime:
@@ -328,7 +343,7 @@ void BaseViewModel::go_back() {
                 }
             } else if (stage == "preview" || stage == "file" || stage == "edit" || stage == "rename" ||
                        stage == "dorename" || stage == "confirmdel" || stage == "dodel" || stage == "props" ||
-                       stage == "paste") {
+                       stage == "paste" || stage == "sheet" || stage == "sheetedit") {
                 std::string root, rel;
                 if (split_root_rel(arg, root, rel)) {
                     open_tool(model::ToolId::FilesBrowser,
@@ -359,7 +374,11 @@ void BaseViewModel::go_back() {
         show_page(model::AppPage::ShortcutMenu);
         break;
     case model::AppPage::ShortcutMenu:
+    case model::AppPage::HomeLayout:
         show_page(model::AppPage::ConfigMenu);
+        break;
+    case model::AppPage::HomeLayoutTable:
+        show_page(model::AppPage::HomeLayout);
         break;
     case model::AppPage::CodecMenu:
     case model::AppPage::EngCalcMenu:
@@ -450,6 +469,10 @@ void BaseViewModel::open_tool(model::ToolId id, std::string param) {
         open_calculator();
         return;
     }
+    if (id == model::ToolId::Dictionary) {
+        open_dictionary();
+        return;
+    }
     // Tool screens all use ToolRun/ToolPrompt. ScreenManager skips a rebuild when the
     // AppPage enum is unchanged, so nested tool→tool opens (NFC Classic… → Dict, etc.)
     // must bounce between ToolRun and ToolPrompt to force a new screen.
@@ -483,10 +506,201 @@ void BaseViewModel::open_shortcut_list() {
     show_page(model::AppPage::ShortcutList);
 }
 
-void BaseViewModel::begin_shortcut_bind(bool hold) {
+void BaseViewModel::begin_shortcut_bind(bool hold, std::string launch_id) {
     model_.set_shortcut_bind_hold(hold);
+    if (!launch_id.empty() && model::find_launch_target(launch_id)) {
+        choose_shortcut_target(std::move(launch_id));
+        return;
+    }
     model_.set_shortcut_bind_target("");
     show_page(model::AppPage::ShortcutPick);
+}
+
+model::HomeLayout& BaseViewModel::home_layout() {
+    return home_layout_;
+}
+
+const model::HomeLayout& BaseViewModel::home_layout() const {
+    return home_layout_;
+}
+
+void BaseViewModel::reload_home_layout_if_changed() {
+    const auto fresh = model::HomeLayout::load();
+    if (!home_layout_.file_present && !fresh.file_present) return;
+    if (home_layout_.file_present && fresh.file_present &&
+        home_layout_.mtime_ns == fresh.mtime_ns) {
+        return;
+    }
+    home_layout_ = fresh;
+    home_draft_ = home_layout_;
+    if (!home_boot_applied_) {
+        home_page_ = home_layout_.boot_absolute_page();
+        home_slot_ = 0;
+        home_boot_applied_ = true;
+    }
+    ensure_home_cursor_valid();
+}
+
+void BaseViewModel::commit_home_layout() {
+    home_layout_.normalize();
+    home_layout_.save();
+    home_layout_ = model::HomeLayout::load();
+    home_draft_ = home_layout_;
+    ensure_home_cursor_valid();
+}
+
+void BaseViewModel::reset_home_layout() {
+    home_layout_ = model::HomeLayout::catalog_default();
+    home_layout_.file_present = true;
+    home_layout_.save();
+    home_layout_ = model::HomeLayout::load();
+    home_draft_ = home_layout_;
+    home_page_ = home_layout_.absolute_page_for_channel_page(0);
+    home_slot_ = 0;
+    ensure_home_cursor_valid();
+    go_home();
+}
+
+void BaseViewModel::open_home_layout() {
+    home_draft_ = home_layout_;
+    if (!home_draft_.file_present) {
+        home_draft_ = model::HomeLayout::catalog_default();
+        home_draft_.file_present = true;
+    }
+    show_page(model::AppPage::HomeLayout);
+}
+
+void BaseViewModel::open_home_layout_table() {
+    show_page(model::AppPage::HomeLayoutTable);
+}
+
+void BaseViewModel::set_home_cursor(int page, int slot) {
+    home_page_ = page;
+    home_slot_ = slot;
+    ensure_home_cursor_valid();
+}
+
+void BaseViewModel::ensure_home_cursor_valid() {
+    const auto& L = home_rearrange_ ? home_draft_ : home_layout_;
+    const int pages = std::max(1, L.total_page_count());
+    if (home_page_ < 0) home_page_ = 0;
+    if (home_page_ >= pages) home_page_ = pages - 1;
+    const int slots = std::max(1, L.slots());
+    if (home_slot_ < 0) home_slot_ = 0;
+    if (home_slot_ >= slots) home_slot_ = slots - 1;
+
+    // Keep the cursor on a live tile (favorites count or visible channels on page).
+    const int ch_page = L.channel_page_for(home_page_);
+    if (ch_page < 0) {
+        if (!L.favorites.empty()) {
+            home_slot_ = std::min(home_slot_, static_cast<int>(L.favorites.size()) - 1);
+        } else {
+            home_slot_ = 0;
+        }
+    } else {
+        const auto vis = L.visible_channel_ids();
+        const int base = ch_page * slots;
+        const int live = std::max(0, static_cast<int>(vis.size()) - base);
+        if (live > 0) home_slot_ = std::min(home_slot_, live - 1);
+        else home_slot_ = 0;
+    }
+
+    const int cat = home_selected_catalog_index();
+    if (cat >= 0) set_channel_index(cat);
+
+    // Persist last channel page when on a channel page and not rearranging.
+    if (!home_rearrange_ && L.file_present) {
+        if (ch_page >= 0 && home_layout_.last_page != ch_page) {
+            home_layout_.last_page = ch_page;
+            home_layout_.save();
+            home_layout_.mtime_ns = model::HomeLayout::load().mtime_ns;
+        }
+    }
+}
+
+bool BaseViewModel::home_on_favorites_page() const {
+    const auto& L = home_rearrange_ ? home_draft_ : home_layout_;
+    return L.channel_page_for(home_page_) < 0;
+}
+
+std::string BaseViewModel::home_selected_launch_id() const {
+    const auto& L = home_rearrange_ ? home_draft_ : home_layout_;
+    const int ch_page = L.channel_page_for(home_page_);
+    if (ch_page < 0) {
+        if (home_slot_ >= 0 && home_slot_ < static_cast<int>(L.favorites.size())) {
+            return L.favorites[static_cast<size_t>(home_slot_)];
+        }
+        return {};
+    }
+    const auto visible = L.visible_channel_ids();
+    const size_t idx = static_cast<size_t>(ch_page * L.slots() + home_slot_);
+    if (idx >= visible.size()) return {};
+    return model::HomeLayout::channel_launch_id(visible[idx]);
+}
+
+int BaseViewModel::home_selected_catalog_index() const {
+    const auto& L = home_rearrange_ ? home_draft_ : home_layout_;
+    const int ch_page = L.channel_page_for(home_page_);
+    if (ch_page < 0) return -1;
+    const auto visible = L.visible_channel_ids();
+    const size_t idx = static_cast<size_t>(ch_page * L.slots() + home_slot_);
+    if (idx >= visible.size()) return -1;
+    return model::HomeLayout::catalog_index(visible[idx]);
+}
+
+void BaseViewModel::begin_home_rearrange(bool pickup_selected) {
+    (void)pickup_selected;
+    // Remember the channel page so enabling Favorites does not dump the user on
+    // an empty Favorites page.
+    const int prev_abs = home_page_;
+    const int prev_ch = home_layout_.file_present ? home_layout_.channel_page_for(prev_abs)
+                                                  : prev_abs;
+    home_draft_ = home_layout_;
+    if (!home_draft_.file_present) {
+        home_draft_ = model::HomeLayout::catalog_default();
+        home_draft_.file_present = true;
+    }
+    home_rearrange_snapshot_ = home_draft_;
+    home_rearrange_ = true;
+    // Stay on a channel page (or keep Favorites if we were already there with pins).
+    if (prev_ch < 0 && !home_draft_.favorites.empty()) {
+        home_page_ = 0;
+    } else {
+        home_page_ = home_draft_.absolute_page_for_channel_page(std::max(0, prev_ch));
+    }
+    ensure_home_cursor_valid();
+}
+
+void BaseViewModel::request_home_rearrange(bool pickup_selected) {
+    if (home_rearrange_listener_) home_rearrange_listener_(pickup_selected);
+    else begin_home_rearrange(pickup_selected);
+}
+
+void BaseViewModel::cancel_home_rearrange() {
+    if (!home_rearrange_) return;
+    home_draft_ = home_rearrange_snapshot_;
+    home_rearrange_ = false;
+    ensure_home_cursor_valid();
+}
+
+bool BaseViewModel::confirm_home_rearrange() {
+    if (!home_rearrange_) return false;
+    home_layout_ = home_draft_;
+    home_layout_.file_present = true;
+    home_layout_.save();
+    home_layout_ = model::HomeLayout::load();
+    home_draft_ = home_layout_;
+    home_rearrange_ = false;
+    ensure_home_cursor_valid();
+    return true;
+}
+
+model::HomeLayout& BaseViewModel::home_draft() {
+    return home_draft_;
+}
+
+const model::HomeLayout& BaseViewModel::home_draft() const {
+    return home_draft_;
 }
 
 void BaseViewModel::choose_shortcut_target(std::string id) {
@@ -657,6 +871,10 @@ void BaseViewModel::open_keys() {
 
 void BaseViewModel::open_counter() {
     show_page(model::AppPage::Counter);
+}
+
+void BaseViewModel::open_guitar_chords() {
+    show_page(model::AppPage::GuitarChords);
 }
 
 void BaseViewModel::open_metronome() {
@@ -904,6 +1122,15 @@ void BaseViewModel::open_pda_stock_calc() {
 void BaseViewModel::open_calculator() {
     model_.set_pda_path("");
     show_page(model::AppPage::Calculator);
+}
+
+void BaseViewModel::open_dictionary() {
+    show_page(model::AppPage::DictionaryLookup);
+}
+
+void BaseViewModel::open_dictionary_entry(const std::string& word) {
+    model_.set_work_output(word);
+    show_page(model::AppPage::DictionaryEntry);
 }
 
 void BaseViewModel::open_brightness() {

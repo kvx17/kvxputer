@@ -53,9 +53,11 @@ struct Alarm {
 };
 
 struct Event {
-    std::string date;  // YYYY-MM-DD
-    std::string time;  // HH:MM
+    std::string date;      // YYYY-MM-DD
+    std::string time;      // HH:MM
     std::string title;
+    std::string duration;  // free text, e.g. "1h", "30m" (optional)
+    std::string location;  // free text (optional)
     size_t line_index = 0;
 };
 

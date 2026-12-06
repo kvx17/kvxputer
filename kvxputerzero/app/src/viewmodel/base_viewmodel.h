@@ -1,11 +1,13 @@
 #pragma once
 
 #include "base_model.h"
+#include "home_layout.h"
 #include "subjects.h"
 
 #include "lvgl.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -55,8 +57,45 @@ public:
     void open_search();
     void open_shortcut_menu();
     void open_shortcut_list();
-    void begin_shortcut_bind(bool hold);
+    void begin_shortcut_bind(bool hold, std::string launch_id = {});
     void choose_shortcut_target(std::string id);
+
+    // Home grid layout (Favorites/layout.json).
+    model::HomeLayout& home_layout();
+    const model::HomeLayout& home_layout() const;
+    void reload_home_layout_if_changed();
+    void commit_home_layout();
+    void reset_home_layout();
+    void open_home_layout();
+    void open_home_layout_table();
+
+    int home_page() const { return home_page_; }
+    int home_slot() const { return home_slot_; }
+    void set_home_cursor(int page, int slot);
+    void ensure_home_cursor_valid();
+    bool home_on_favorites_page() const;
+    // Launch id for the tile under the home cursor, or empty.
+    std::string home_selected_launch_id() const;
+    // Catalog channel index for the home cursor when on a channel tile, else -1.
+    int home_selected_catalog_index() const;
+
+    bool home_rearrange() const { return home_rearrange_; }
+    void begin_home_rearrange(bool pickup_selected = false);
+    void cancel_home_rearrange();
+    bool confirm_home_rearrange();
+    model::HomeLayout& home_draft();
+    const model::HomeLayout& home_draft() const;
+
+    // ChannelGridScreen registers so Esc+1+Tab+Bksp can enter rearrange while home is shown.
+    using HomeRearrangeListener = std::function<void(bool pickup_selected)>;
+    void set_home_rearrange_listener(HomeRearrangeListener fn) { home_rearrange_listener_ = std::move(fn); }
+    void request_home_rearrange(bool pickup_selected = false);
+
+    // True while the home Tab panel or a home context menu is open — Esc/Tab must
+    // reach the screen instead of starting quit/lock holds.
+    using HomeOverlayCheck = std::function<bool()>;
+    void set_home_overlay_check(HomeOverlayCheck fn) { home_overlay_check_ = std::move(fn); }
+    bool home_overlay_active() const { return home_overlay_check_ && home_overlay_check_(); }
     bool commit_shortcut(uint32_t key);
     void remove_shortcut(uint32_t key, bool hold);
     void clear_shortcuts();
@@ -90,6 +129,7 @@ public:
     void open_flashlight();
     void open_keys();
     void open_counter();
+    void open_guitar_chords();
     void open_metronome();
     void open_audio();
     void open_qr_scan();
@@ -136,6 +176,8 @@ public:
     void open_pda_rebind();
     void open_pda_stock_calc();
     void open_calculator();
+    void open_dictionary();
+    void open_dictionary_entry(const std::string& word);
     void open_brightness();
     void open_dim_time();
     void open_sound_menu();
@@ -191,6 +233,15 @@ private:
     void publish_all();
 
     model::BaseModel model_;
+    model::HomeLayout home_layout_;
+    model::HomeLayout home_draft_;
+    model::HomeLayout home_rearrange_snapshot_;
+    bool home_rearrange_ = false;
+    bool home_boot_applied_ = false;
+    int home_page_ = 0;
+    int home_slot_ = 0;
+    HomeRearrangeListener home_rearrange_listener_;
+    HomeOverlayCheck home_overlay_check_;
     reactive::StringSubject<32> title_subject_;
     reactive::StringSubject<32> greeting_subject_;
     reactive::BoolSubject dark_mode_subject_;

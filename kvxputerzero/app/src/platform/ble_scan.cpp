@@ -863,6 +863,23 @@ bool ble_power_off(std::string& error) {
     return true;
 }
 
+bool ble_power_on(std::string& error) {
+    error.clear();
+    const std::string out = run_capture("bluetoothctl power on 2>&1");
+    if (out.find("succeeded") == std::string::npos && out.find("Powered: yes") == std::string::npos) {
+        if (out.empty()) {
+            error = "bluetoothctl unavailable";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ble_power_is_on() {
+    const std::string out = run_capture("bluetoothctl show 2>/dev/null");
+    return out.find("Powered: yes") != std::string::npos;
+}
+
 BleStatusResult ble_status_probe(const char* name_substr, const char* service_uuid_substr, int scan_seconds,
                                  bool* cancel) {
     BleStatusResult r;

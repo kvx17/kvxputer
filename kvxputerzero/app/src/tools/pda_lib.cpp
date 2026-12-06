@@ -157,24 +157,28 @@ std::string serialize_alarm(const Alarm& a) {
 Event parse_event_line(const std::string& line, size_t index) {
     Event e;
     e.line_index = index;
-    const auto p1 = line.find('|');
-    const auto p2 = (p1 == std::string::npos) ? std::string::npos : line.find('|', p1 + 1);
-    if (p1 == std::string::npos) {
-        e.date = line;
-        return e;
+    // date|time|title[|duration|location] — later fields are optional so old
+    // three-field files keep loading.
+    std::vector<std::string> f;
+    size_t start = 0;
+    for (int i = 0; i < 4; ++i) {
+        const auto p = line.find('|', start);
+        if (p == std::string::npos) break;
+        f.push_back(line.substr(start, p - start));
+        start = p + 1;
     }
-    e.date = line.substr(0, p1);
-    if (p2 == std::string::npos) {
-        e.time = line.substr(p1 + 1);
-        return e;
-    }
-    e.time = line.substr(p1 + 1, p2 - p1 - 1);
-    e.title = line.substr(p2 + 1);
+    f.push_back(line.substr(start));
+    if (f.size() > 0) e.date = f[0];
+    if (f.size() > 1) e.time = f[1];
+    if (f.size() > 2) e.title = f[2];
+    if (f.size() > 3) e.duration = f[3];
+    if (f.size() > 4) e.location = f[4];
     return e;
 }
 
 std::string serialize_event(const Event& e) {
-    return e.date + "|" + e.time + "|" + strip_pipes(e.title);
+    return e.date + "|" + e.time + "|" + strip_pipes(e.title) + "|" + strip_pipes(e.duration) +
+           "|" + strip_pipes(e.location);
 }
 
 std::string due_sort_key(const Task& t) {

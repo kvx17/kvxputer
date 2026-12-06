@@ -2,6 +2,7 @@
 
 #include "user_paths.h"
 
+#include <cmath>
 #include <fstream>
 #include <random>
 #include <sys/stat.h>
@@ -13,6 +14,8 @@ constexpr char kDigits[] = "0123456789";
 constexpr char kLower[] = "abcdefghijklmnopqrstuvwxyz";
 constexpr char kUpper[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 constexpr char kSymbols[] = "!#$%^&*.-_";
+// Look-alike characters removed when "avoid ambiguous" is on.
+constexpr char kAmbiguous[] = "0O1lI|";
 
 } // namespace
 
@@ -22,7 +25,35 @@ std::string build_alphabet(const Options& opt) {
     if (opt.lower) a += kLower;
     if (opt.upper) a += kUpper;
     if (opt.symbols) a += kSymbols;
+    if (opt.avoid_ambiguous) {
+        std::string filtered;
+        filtered.reserve(a.size());
+        for (char c : a) {
+            bool drop = false;
+            for (char amb : kAmbiguous) {
+                if (amb && c == amb) {
+                    drop = true;
+                    break;
+                }
+            }
+            if (!drop) filtered.push_back(c);
+        }
+        a.swap(filtered);
+    }
     return a;
+}
+
+double entropy_bits(const Options& opt) {
+    const std::string a = build_alphabet(opt);
+    if (a.empty() || opt.length <= 0) return 0.0;
+    return static_cast<double>(opt.length) * std::log2(static_cast<double>(a.size()));
+}
+
+const char* strength_label(double bits) {
+    if (bits < 40.0) return "weak";
+    if (bits < 60.0) return "fair";
+    if (bits < 80.0) return "strong";
+    return "very strong";
 }
 
 std::vector<std::string> generate(const Options& opt) {

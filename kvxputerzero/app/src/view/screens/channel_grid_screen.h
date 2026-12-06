@@ -2,9 +2,13 @@
 
 #include "action_bar.h"
 #include "channel_registry.h"
+#include "home_control_panel.h"
+#include "home_layout.h"
 #include "kvx_screen.h"
 
-#include <array>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace screen {
 
@@ -13,7 +17,9 @@ public:
     ChannelGridScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
     ~ChannelGridScreen() override;
 
-    void refresh_selection();
+    void on_shown() override;
+    void enter_rearrange(bool pickup_selected = false);
+    void refresh_all();
 
 protected:
     void build() override;
@@ -21,28 +27,73 @@ protected:
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
 private:
+    struct Tile {
+        lv_obj_t* tile = nullptr;
+        lv_obj_t* icon = nullptr;
+        lv_obj_t* label = nullptr;
+        lv_obj_t* badge = nullptr;
+    };
+
+    enum class DensityMode { Both, Icon, Label };
+
+    const model::HomeLayout& active_layout();
+    void rebuild_geometry();
     void rebuild_tiles();
+    void refresh_selection();
     void move_selection(int d_row, int d_col);
+    void change_page(int delta);
+    void open_selected();
+    void open_slot(int slot);
+    void open_tile_menu();
+    void open_control_panel();
 
-    static constexpr int kCols = 3;
-    static constexpr int kRows = 2;
-    static constexpr int kSlots = kCols * kRows;
-    static constexpr int kFooterH = 14;
-    static constexpr int kPageCount =
-        static_cast<int>((model::kChannelCount + kSlots - 1) / kSlots);
+    DensityMode resolve_density(int cell_h, int& icon_px);
+    void apply_density_to_tile(Tile& t, DensityMode mode, int icon_px, int cell_w);
 
-    lv_obj_t* footer_{nullptr};
-    lv_obj_t* footer_name_{nullptr};
-    lv_obj_t* footer_hint_{nullptr};
-    std::array<lv_obj_t*, kPageCount> page_dots_{};
-    lv_obj_t* grid_{nullptr};
-    std::array<lv_obj_t*, kSlots> tiles_{};
-    std::array<lv_obj_t*, kSlots> tile_icons_{};
-    std::array<lv_obj_t*, kSlots> tile_labels_{};
-    std::array<lv_obj_t*, kSlots> tile_badges_{};
-    lv_font_t* icon_font_{nullptr};
-    lv_font_t* badge_font_{nullptr};
-    lv_observer_t* channel_observer_{nullptr};
+    void start_wiggle();
+    void stop_wiggle();
+    void tick_wiggle();
+    static void wiggle_cb(lv_timer_t* timer);
+
+    void pickup_or_drop();
+    void swap_with_neighbor(int d_row, int d_col);
+    void undo_swap();
+    void leave_rearrange(bool save);
+    void paint_pickup();
+
+    lv_obj_t* footer_ = nullptr;
+    lv_obj_t* footer_name_ = nullptr;
+    lv_obj_t* footer_hint_ = nullptr;
+    lv_obj_t* footer_page_ = nullptr;
+    lv_obj_t* grid_ = nullptr;
+    lv_obj_t* empty_lbl_ = nullptr;
+    std::vector<lv_obj_t*> page_dots_;
+    std::vector<Tile> tiles_;
+
+    lv_font_t* icon_font_28_ = nullptr;
+    lv_font_t* badge_font_ = nullptr;
+    int icon_px_ = 28;
+    DensityMode density_mode_ = DensityMode::Both;
+
+    int cols_ = 3;
+    int rows_ = 2;
+    int cell_w_ = 100;
+    int cell_h_ = 55;
+
+    // Rearrange
+    bool picked_up_ = false;
+    int picked_page_ = -1;
+    int picked_slot_ = -1;
+    struct SwapStep {
+        bool favorites = false;
+        int a = 0;
+        int b = 0;
+    };
+    std::vector<SwapStep> undo_stack_;
+    lv_timer_t* wiggle_timer_ = nullptr;
+    int wiggle_phase_ = 0;
+
+    std::unique_ptr<view::widgets::HomeControlPanel> control_panel_;
 };
 
 } // namespace screen
