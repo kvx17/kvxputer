@@ -1,6 +1,7 @@
 #include "context_menu.h"
 
 #include "asset_manager.h"
+#include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -182,7 +183,8 @@ bool ContextMenu::handle_key(uint32_t key) {
         move(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || key == 'x' || key == 'X' || key == LV_KEY_NEXT ||
+        key == platform::kKeyTab) {
         move(1);
         return true;
     }

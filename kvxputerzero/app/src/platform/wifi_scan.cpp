@@ -178,13 +178,22 @@ bool wifi_connect_psk(const std::string& ssid, const std::string& psk, std::stri
     return nmcli_ok(cmd, error);
 }
 
-std::string wifi_saved_connection_name(const std::string& ssid) {
-    if (ssid.empty()) return {};
-    // List Wi‑Fi connection profiles, then match 802-11-wireless.ssid (skip AP/hotspot).
+WifiSavedProfilesResult wifi_saved_profiles() {
+    WifiSavedProfilesResult out;
+    // Missing binary exits immediately (shell command-not-found). Empty stdout
+    // here means nmcli is unavailable; an empty profile list still yields
+    // version text from -v.
+    const std::string ver = run_capture("nmcli -v 2>/dev/null");
+    if (ver.empty()) return out;
+    out.nmcli_ok = true;
+
     const std::string list =
         run_capture("nmcli -t -f NAME,TYPE connection show 2>/dev/null");
     std::istringstream iss(list);
     std::string line;
+    auto trim_nl = [](std::string& s) {
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+    };
     while (std::getline(iss, line)) {
         const auto colon = line.find(':');
         if (colon == std::string::npos) continue;
@@ -197,14 +206,30 @@ std::string wifi_saved_connection_name(const std::string& ssid) {
         std::string mode = run_capture(
             ("nmcli -g 802-11-wireless.mode connection show " + shell_quote(name) + " 2>/dev/null")
                 .c_str());
-        while (!mode.empty() && (mode.back() == '\n' || mode.back() == '\r')) mode.pop_back();
+        trim_nl(mode);
         if (mode == "ap") continue; // SoftAP / Hotspot profiles
 
-        std::string saved = run_capture(
+        WifiSavedProfile p;
+        p.name = name;
+        p.ssid = run_capture(
             ("nmcli -g 802-11-wireless.ssid connection show " + shell_quote(name) + " 2>/dev/null")
                 .c_str());
-        while (!saved.empty() && (saved.back() == '\n' || saved.back() == '\r')) saved.pop_back();
-        if (saved == ssid) return name;
+        trim_nl(p.ssid);
+        if (p.ssid.empty()) continue;
+        p.bssid = run_capture(
+            ("nmcli -g 802-11-wireless.bssid connection show " + shell_quote(name) + " 2>/dev/null")
+                .c_str());
+        trim_nl(p.bssid);
+        if (p.bssid == "--") p.bssid.clear();
+        out.profiles.push_back(std::move(p));
+    }
+    return out;
+}
+
+std::string wifi_saved_connection_name(const std::string& ssid) {
+    if (ssid.empty()) return {};
+    for (const auto& p : wifi_saved_profiles().profiles) {
+        if (p.ssid == ssid) return p.name;
     }
     return {};
 }

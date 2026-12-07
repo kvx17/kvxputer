@@ -67,6 +67,7 @@ enum class ToolId {
     Calculator,
     Dictionary,
     MediaPlayer,
+    WorldRadio,
     IButtonHint,
     FilesBrowser,
     FilesShareHint,
@@ -211,6 +212,10 @@ enum class ToolId {
     NfcWiring,
     NfcAddKey,
     IrConfig,
+    // Discovery libraries
+    MyNetworks,
+    DiscoveredNetworks,
+    DiscoveredDevices,
     Count,
 };
 
@@ -357,6 +362,8 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::LoraUser, "lora_user", "Username", "lora"},
     {ToolId::LoraMeshHint, "lora_mesh", "Meshtastic", "lora"},
 
+    // Internet radio (also under Tools). Listed first in the FM channel menu.
+    {ToolId::WorldRadio, "world_radio", "World Radios", "fm"},
     {ToolId::FmInfo, "fm_info", "Information", "fm"},
     {ToolId::FmStatus, "fm_status", "Module Status", "fm"},
     {ToolId::FmBroadcast, "fm_broadcast", "Broadcast", "fm"},
@@ -433,6 +440,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::Calculator, "calculator", "Calculator", "others"},
     {ToolId::Dictionary, "dictionary", "Dictionary", "others"},
     {ToolId::MediaPlayer, "media_player", "Media Player", "others"},
+    {ToolId::WorldRadio, "world_radio", "World Radios", "others"},
     {ToolId::IButtonHint, "ibutton", "iButton", "others"},
 
     {ToolId::FilesBrowser, "files_browser", "Browse", "files"},
@@ -448,6 +456,10 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::TvBGone, "tv_b_gone", "TV-B-Gone", "infrared"},
     {ToolId::TagTinker, "tagtinker", "TagTinker ESL", "infrared"},
     {ToolId::IrCarrier, "ir_carrier", "IR Carrier", "infrared"},
+
+    {ToolId::MyNetworks, "my_networks", "My Networks", "discovery"},
+    {ToolId::DiscoveredNetworks, "discovered_networks", "Discovered Networks", "discovery"},
+    {ToolId::DiscoveredDevices, "discovered_devices", "Discovered Devices", "discovery"},
 };
 
 inline constexpr size_t kToolCount = sizeof(kTools) / sizeof(kTools[0]);

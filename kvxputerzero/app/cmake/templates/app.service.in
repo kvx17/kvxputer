@@ -4,11 +4,15 @@ After=multi-user.target
 
 [Service]
 Type=simple
-User=pi
-Group=pi
-# DRM + keypad need these groups on Cardputer Zero; pi is normally already a member.
-SupplementaryGroups=video input render spi i2c dialout gpio
-ExecStart=/usr/bin/@PROJECT_NAME@
+# User/Group are rewritten by postinst to the device's primary login user
+# (uid >= 1000). Placeholder keeps the unit invalid until that runs.
+User=__KVX_USER__
+Group=__KVX_USER__
+# DRM + keypad need these groups on Cardputer Zero; the login user is normally already a member.
+SupplementaryGroups=video input render spi i2c dialout gpio audio
+# Ensure PipeWire/Pulse can find the user session (systemd User= units often omit this).
+# Create /run/user/<uid> when logind has not (common for boot-time system services).
+ExecStart=/bin/sh -c 'uid=$(id -u); mkdir -p -m 700 "/run/user/$uid"; export XDG_RUNTIME_DIR="/run/user/$uid"; exec /usr/bin/@PROJECT_NAME@'
 Restart=on-failure
 RestartSec=2
 

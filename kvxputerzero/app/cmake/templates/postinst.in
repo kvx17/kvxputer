@@ -1,6 +1,43 @@
 #!/bin/sh
-# Reload units shipped by this package. Does not change ownership or modes.
+# Bind the systemd unit to the device's primary login user, then reload.
 set -e
+
+unit="/usr/lib/systemd/system/@PROJECT_NAME@.service"
+
+detect_login_user() {
+    # Prefer an active graphical/seat session (uid >= 1000).
+    if command -v loginctl >/dev/null 2>&1; then
+        u=$(loginctl list-users --no-legend 2>/dev/null \
+            | awk '$1+0 >= 1000 { print $2; exit }')
+        if [ -n "$u" ] && getent passwd "$u" >/dev/null 2>&1; then
+            printf '%s\n' "$u"
+            return 0
+        fi
+    fi
+    # Installer context: the invoking sudo user.
+    if [ -n "${SUDO_USER:-}" ] && [ "$(id -u "$SUDO_USER" 2>/dev/null || echo 0)" -ge 1000 ]; then
+        printf '%s\n' "$SUDO_USER"
+        return 0
+    fi
+    # First regular account from passwd (skip nobody).
+    u=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }')
+    if [ -n "$u" ]; then
+        printf '%s\n' "$u"
+        return 0
+    fi
+    return 1
+}
+
+if [ -f "$unit" ]; then
+    user=$(detect_login_user || true)
+    if [ -n "$user" ]; then
+        # Rewrite placeholder or any previous User=/Group= so upgrades follow renames.
+        sed -i \
+            -e "s/^User=.*/User=${user}/" \
+            -e "s/^Group=.*/Group=${user}/" \
+            "$unit"
+    fi
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload 2>/dev/null || true

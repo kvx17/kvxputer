@@ -1,6 +1,7 @@
 #include "base_viewmodel.h"
 
 #include "launch_catalog.h"
+#include "world_radio_session.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -294,6 +295,37 @@ void BaseViewModel::go_back() {
                 return;
             }
             // stage == "" (Learn menu): fall through to leave the tool.
+        }
+        // World Radios: Esc walks back one stage.
+        if (model_.active_tool_id() == model::ToolId::WorldRadio) {
+            const std::string& p = model_.tool_param();
+            const std::string stage = p.substr(0, p.find(':'));
+            if (stage == "qname" || stage == "qplace" || stage == "qtag" || stage == "countries") {
+                open_tool(model::ToolId::WorldRadio, "search");
+                return;
+            }
+            if (stage == "results") {
+                const std::string& mode = platform::world_radio_session().results_mode;
+                if (mode == "country") {
+                    open_tool(model::ToolId::WorldRadio, "countries");
+                    return;
+                }
+                if (mode == "geo") {
+                    open_tool(model::ToolId::WorldRadio, "globe");
+                    return;
+                }
+                open_tool(model::ToolId::WorldRadio, "search");
+                return;
+            }
+            if (stage == "search" || stage == "globe" || stage == "fav" || stage == "settings") {
+                open_tool(model::ToolId::WorldRadio, "home");
+                return;
+            }
+            if (!stage.empty() && stage != "home") {
+                open_tool(model::ToolId::WorldRadio, "home");
+                return;
+            }
+            platform::world_radio_leave();
         }
         // Files browser: Esc walks up the tree instead of leaving the tool.
         if (model_.active_tool_id() == model::ToolId::FilesBrowser) {

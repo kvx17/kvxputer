@@ -7,7 +7,7 @@
 include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
-set(APP_DEBIAN_REVISION "rev14" CACHE STRING "Debian package revision/vendor suffix")
+set(APP_DEBIAN_REVISION "rev15" CACHE STRING "Debian package revision/vendor suffix")
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
@@ -156,7 +156,10 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 # matching libcamera-ipa version, which collides as Raspberry Pi OS migrates
 # 0.7 -> 0.8. libcamera is instead a Recommends: apt pulls whatever is current,
 # the plugin uses it if the soname matches, and the app runs regardless.
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, dosfstools, mtools")
+# curl + mpv are required for World Radios (HTTPS directory + stream playback).
+# Shipping them as Depends means installing the app package pulls them in — the
+# user does not need a separate apt install.
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, dosfstools, mtools, curl, mpv")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcamera0.8 | libcamera0.7 | libcamera0.6 | libcamera0.5 | libcamera0.4 | libcamera0.3 | libcamera0.2 | libcamera0.1 | libcamera0")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")

@@ -1,0 +1,1434 @@
+#include "world_radio_screen.h"
+
+#include "asset_manager.h"
+#include "audio.h"
+#include "device_status.h"
+#include "kvx_style.h"
+#include "linux_input.h"
+#include "radio_player.h"
+#include "theme.h"
+#include "ui_const.h"
+#include "world_radio_session.h"
+
+#include "tool_registry.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+
+#include "../../platform/world_land_mask.inc"
+#include "../../platform/world_capitals.inc"
+
+namespace screen {
+namespace {
+
+// Content below the in-screen header is ~116px; keep the disc inside that strip.
+constexpr int kGlobeW = 110;
+constexpr int kGlobeH = 110;
+constexpr int kGlobeTop = 20; // below make_header (18px)
+constexpr int kRadii[] = {25, 50, 100, 200, 500, 1000};
+constexpr int kRadiusCount = 6;
+constexpr int kZoomMin = 1;
+constexpr int kZoomMax = 8;
+
+
+uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
+    return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
+void put_px(uint8_t* d, int stride, int w, int h, int x, int y, uint16_t c) {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    reinterpret_cast<uint16_t*>(d + y * stride)[x] = c;
+}
+
+// Natural Earth 110m land, 1° equirectangular bit mask (row 0 = north).
+bool is_land(double lat, double lon) {
+    while (lon < -180.0) lon += 360.0;
+    while (lon >= 180.0) lon -= 360.0;
+    lat = std::clamp(lat, -89.999, 89.999);
+    const int lon_i = std::clamp(static_cast<int>(lon + 180.0), 0, kLandMaskW - 1);
+    const int lat_i = std::clamp(static_cast<int>(90.0 - lat), 0, kLandMaskH - 1);
+    const int idx = lat_i * kLandMaskW + lon_i;
+    return (kLandMask[idx >> 3] & (1u << (idx & 7))) != 0;
+}
+
+struct MiniBtn {
+    lv_obj_t* box{nullptr};
+    lv_obj_t* icon{nullptr};
+    lv_obj_t* key{nullptr};
+};
+
+struct MiniPlayer {
+    app::AssetManager* assets{nullptr};
+    viewmodel::BaseViewModel* vm{nullptr};
+    lv_obj_t* root{nullptr};
+    lv_obj_t* panel{nullptr};
+    lv_obj_t* name{nullptr};
+    lv_obj_t* detail{nullptr};
+    lv_obj_t* state{nullptr};
+    lv_obj_t* icy{nullptr};
+    lv_obj_t* vol{nullptr};
+    MiniBtn prev{};
+    MiniBtn play{};
+    MiniBtn next{};
+    MiniBtn mute{};
+    MiniBtn vol_down{};
+    MiniBtn vol_up{};
+    bool visible{false};
+    bool built{false};
+};
+
+MiniPlayer& mini() {
+    static MiniPlayer m;
+    return m;
+}
+
+std::string trunc(const std::string& s, size_t n) {
+    if (s.size() <= n) return s;
+    return s.substr(0, n - 1) + "…";
+}
+
+MiniBtn make_mini_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_font_t* icon_font,
+                      const lv_font_t* key_font, const char* icon, const char* key_label, int x,
+                      int y) {
+    MiniBtn b;
+    b.box = lv_obj_create(parent);
+    lv_obj_remove_style_all(b.box);
+    lv_obj_set_size(b.box, 44, 36);
+    lv_obj_set_pos(b.box, x, y);
+    lv_obj_set_style_bg_color(b.box, tok.bar, 0);
+    lv_obj_set_style_bg_opa(b.box, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(b.box, 4, 0);
+    lv_obj_set_style_border_width(b.box, 1, 0);
+    lv_obj_set_style_border_color(b.box, tok.accent, 0);
+    lv_obj_clear_flag(b.box, LV_OBJ_FLAG_SCROLLABLE);
+
+    b.icon = lv_label_create(b.box);
+    lv_label_set_text(b.icon, icon);
+    lv_obj_set_style_text_font(b.icon, icon_font, 0);
+    lv_obj_set_style_text_color(b.icon, tok.ink, 0);
+    lv_obj_align(b.icon, LV_ALIGN_TOP_MID, 0, 2);
+
+    b.key = lv_label_create(b.box);
+    lv_label_set_text(b.key, key_label);
+    lv_obj_set_style_text_font(b.key, key_font, 0);
+    lv_obj_set_style_text_color(b.key, tok.ink_dim, 0);
+    lv_obj_align(b.key, LV_ALIGN_BOTTOM_MID, 0, -1);
+    return b;
+}
+
+} // namespace
+
+void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel& vm) {
+    auto& m = mini();
+    m.assets = &assets;
+    m.vm = &vm;
+    if (m.built) return;
+
+    m.root = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(m.root);
+    lv_obj_set_size(m.root, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_style_bg_color(m.root, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(m.root, LV_OPA_60, 0);
+    lv_obj_add_flag(m.root, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(m.root, LV_OBJ_FLAG_SCROLLABLE);
+
+    const auto tokens = view::make_tokens(vm.pri_color(), vm.sec_color(), vm.bg_color());
+    m.panel = lv_obj_create(m.root);
+    lv_obj_remove_style_all(m.panel);
+    lv_obj_set_size(m.panel, 308, 156);
+    lv_obj_center(m.panel);
+    lv_obj_set_style_bg_color(m.panel, tokens.surface, 0);
+    lv_obj_set_style_bg_opa(m.panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(m.panel, 6, 0);
+    lv_obj_set_style_border_width(m.panel, 1, 0);
+    lv_obj_set_style_border_color(m.panel, tokens.accent, 0);
+    lv_obj_set_style_pad_all(m.panel, 6, 0);
+    lv_obj_clear_flag(m.panel, LV_OBJ_FLAG_SCROLLABLE);
+
+    const lv_font_t* font = assets.load_standard_font(12);
+    if (!font) font = &lv_font_montserrat_12;
+    const lv_font_t* small = assets.load_standard_font(10);
+    if (!small) small = font;
+    const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 14);
+    if (!icon_font) icon_font = font;
+
+    auto mk = [&](lv_obj_t*& out, int y, const lv_font_t* f) {
+        out = lv_label_create(m.panel);
+        lv_obj_set_width(out, 292);
+        lv_label_set_long_mode(out, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(out, f, 0);
+        lv_obj_set_style_text_color(out, tokens.ink, 0);
+        lv_obj_align(out, LV_ALIGN_TOP_LEFT, 4, y);
+        lv_label_set_text(out, "");
+    };
+    mk(m.name, 0, font);
+    mk(m.detail, 16, small);
+    mk(m.state, 30, small);
+    mk(m.icy, 44, small);
+    mk(m.vol, 58, small);
+
+    // Transport row: W prev · Q/Space play · E next
+    m.prev = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_BACK, "W", 20, 78);
+    m.play = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLAY, "Q/Sp", 132, 78);
+    m.next = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_FORWARD, "E", 244, 78);
+    // Volume row: A mute · S down · D up
+    m.mute = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SPEAKER, "A", 20, 118);
+    m.vol_down = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_MINUS, "S", 132, 118);
+    m.vol_up = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLUS, "D", 244, 118);
+
+    m.built = true;
+}
+
+void world_radio_mini_refresh() {
+    auto& m = mini();
+    if (!m.built || !m.visible) return;
+    const auto st = platform::RadioPlayer::instance().status();
+    lv_label_set_text(m.name, st.station.name.empty() ? "(no station)" : trunc(st.station.name, 40).c_str());
+    char detail[128];
+    std::snprintf(detail, sizeof(detail), "%s · %s · %d kbps",
+                  st.station.country.empty() ? "-" : st.station.country.c_str(),
+                  st.station.codec.empty() ? "-" : st.station.codec.c_str(), st.station.bitrate);
+    lv_label_set_text(m.detail, detail);
+
+    std::string state = platform::radio_play_state_text(st.state);
+    if (st.state == platform::RadioPlayState::Error && !st.error.empty()) state += ": " + st.error;
+    lv_label_set_text(m.state, state.c_str());
+    lv_label_set_text(m.icy, st.icy_title.empty() ? "" : trunc(st.icy_title, 42).c_str());
+
+    platform::OutputLevel level;
+    if (platform::get_output_volume(level)) {
+        char vbuf[40];
+        if (level.muted) std::snprintf(vbuf, sizeof(vbuf), "Vol muted · Esc close");
+        else std::snprintf(vbuf, sizeof(vbuf), "Vol %d%% · Esc close", level.percent);
+        lv_label_set_text(m.vol, vbuf);
+    } else {
+        lv_label_set_text(m.vol, "Vol n/a · Esc close");
+    }
+
+    if (m.play.icon) {
+        const bool paused = st.state == platform::RadioPlayState::Paused ||
+                            st.state == platform::RadioPlayState::Stopped;
+        lv_label_set_text(m.play.icon, paused ? view::ICON_PLAY : view::ICON_STOP);
+    }
+}
+
+void world_radio_mini_show() {
+    auto& m = mini();
+    if (!m.built) return;
+    m.visible = true;
+    lv_obj_remove_flag(m.root, LV_OBJ_FLAG_HIDDEN);
+    world_radio_mini_refresh();
+}
+
+void world_radio_mini_hide() {
+    auto& m = mini();
+    if (!m.built) return;
+    m.visible = false;
+    lv_obj_add_flag(m.root, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool world_radio_mini_visible() { return mini().visible; }
+
+bool world_radio_mini_handle_key(uint32_t key) {
+    if (!mini().visible) return false;
+    auto& player = platform::RadioPlayer::instance();
+    if (key == LV_KEY_ESC) {
+        world_radio_mini_hide();
+        return true;
+    }
+    // Q / Space = play-pause, W = previous, E = next (A/S/D = mute / vol− / vol+).
+    if (key == 'q' || key == 'Q' || key == ' ') {
+        player.toggle_pause();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'w' || key == 'W') {
+        player.previous();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'e' || key == 'E') {
+        player.next();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'a' || key == 'A') {
+        platform::OutputLevel level;
+        platform::toggle_output_mute(level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 's' || key == 'S') {
+        platform::OutputLevel level;
+        platform::adjust_output_volume(-5, level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'd' || key == 'D') {
+        platform::OutputLevel level;
+        platform::adjust_output_volume(5, level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'f' || key == 'F') {
+        // Swallow bare F while overlay open (conflicts with up-nav letter).
+        return true;
+    }
+    if (key == LV_KEY_ENTER) {
+        auto st = player.status();
+        if (!st.station.uuid.empty()) {
+            platform::world_radio_session_ensure();
+            auto& sess = platform::world_radio_session();
+            platform::world_radio_toggle_favorite(sess.store, st.station);
+            world_radio_mini_refresh();
+        }
+        return true;
+    }
+    if (key == LV_KEY_BACKSPACE || key == 8) {
+        player.stop();
+        world_radio_mini_refresh();
+        return true;
+    }
+    return true; // consume while open
+}
+
+void world_radio_mini_shutdown() {
+    world_radio_mini_hide();
+    auto& m = mini();
+    if (m.root) {
+        lv_obj_delete(m.root);
+        m = MiniPlayer{};
+    }
+}
+
+WorldRadioScreen::WorldRadioScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets,
+                                   WorldRadioMode mode)
+    : KvxScreen(view_model, assets), mode_(mode) {
+    platform::world_radio_session_ensure();
+    world_radio_mini_ensure(assets, view_model);
+    platform::world_radio_set_mini_hide_hook(+[]() { world_radio_mini_hide(); });
+    init();
+}
+
+WorldRadioScreen::~WorldRadioScreen() {
+    cancel_ = true;
+    if (poll_) {
+        lv_timer_delete(poll_);
+        poll_ = nullptr;
+    }
+    if (worker_.joinable()) worker_.join();
+    if (draw_buf_) {
+        lv_draw_buf_destroy(draw_buf_);
+        draw_buf_ = nullptr;
+    }
+}
+
+void WorldRadioScreen::on_shown() {
+    poll_ = lv_timer_create(poll_cb, 250, this);
+    if (mode_ == WorldRadioMode::Results) {
+        auto& sess = platform::world_radio_session();
+        if (sess.need_search) {
+            sess.need_search = false;
+            sess.results_loading = true;
+            const std::string mode = sess.results_mode;
+            const std::string query = sess.results_query;
+            const std::string title = sess.results_title;
+            const std::string snap = sess.globe_snap_name;
+            start_search_worker(
+                [mode, query, snap](std::string& err) {
+                    auto& s = platform::world_radio_session();
+                    auto opts = platform::world_radio_search_opts(s.store.settings, 0);
+                    if (mode == "name") return platform::radio_search_name(query, opts, err);
+                    if (mode == "place") return platform::radio_search_place(query, opts, err);
+                    if (mode == "tag") return platform::radio_search_tag(query, opts, err);
+                    if (mode == "country") return platform::radio_search_countrycode(query, opts, err);
+                    if (mode == "geo") {
+                        auto list =
+                            platform::radio_search_geo(s.globe_lat, s.globe_lon, s.globe_radius_km, opts, err);
+                        // Capitals often lack dense geo tags — fall back to place name.
+                        if (list.empty() && !snap.empty()) {
+                            err.clear();
+                            list = platform::radio_search_place(snap, opts, err);
+                        }
+                        return list;
+                    }
+                    err = "bad mode";
+                    return std::vector<platform::RadioStation>{};
+                },
+                title.empty() ? "Results" : title);
+        }
+    } else if (mode_ == WorldRadioMode::Countries) {
+        auto& sess = platform::world_radio_session();
+        if (sess.need_countries || sess.countries.empty()) {
+            sess.need_countries = false;
+            start_countries_worker();
+        }
+    }
+}
+
+void WorldRadioScreen::poll_cb(lv_timer_t* t) {
+    auto* self = static_cast<WorldRadioScreen*>(lv_timer_get_user_data(t));
+    if (self) self->on_poll();
+}
+
+void WorldRadioScreen::tick_loading_anim() {
+    if (!loading_label_) return;
+    static const char* frames[] = {"|", "/", "-", "\\"};
+    ++loading_tick_;
+    lv_label_set_text(loading_label_, frames[loading_tick_ % 4]);
+}
+
+void WorldRadioScreen::on_poll() {
+    platform::RadioPlayer::instance().poll();
+    apply_pending_results();
+    apply_pending_countries();
+    tick_loading_anim();
+    if (world_radio_mini_visible()) world_radio_mini_refresh();
+}
+
+void WorldRadioScreen::build() {
+    filter_input_ = nullptr;
+    loading_label_ = nullptr;
+    text_entry_ = false;
+    platform::set_text_entry(false);
+    country_index_.clear();
+
+    font_ = assets().load_standard_font(12);
+    if (!font_) font_ = &lv_font_montserrat_12;
+    icon_font_ = assets().load_font("Phosphor-Fill.ttf", 14);
+    if (!icon_font_) icon_font_ = font_;
+
+    switch (mode_) {
+    case WorldRadioMode::Home:
+        build_home();
+        break;
+    case WorldRadioMode::Results:
+        build_results();
+        break;
+    case WorldRadioMode::Countries:
+        build_countries();
+        break;
+    case WorldRadioMode::Globe:
+        build_globe();
+        break;
+    case WorldRadioMode::Favorites:
+        build_favorites();
+        break;
+    case WorldRadioMode::Settings:
+        build_settings();
+        break;
+    }
+}
+
+std::string WorldRadioScreen::station_detail(const platform::RadioStation& s) const {
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), "%s · %s · %d", s.countrycode.empty() ? s.country.c_str() : s.countrycode.c_str(),
+                  s.codec.c_str(), s.bitrate);
+    return buf;
+}
+
+void WorldRadioScreen::build_home() {
+    make_header(content(), "World Radios");
+    list_ = view::make_list(content(), 18);
+    const auto tok = tokens();
+    struct Item {
+        const char* label;
+        const char* icon;
+        const char* stage;
+    };
+    const Item items[] = {
+        {"Search", view::ICON_CH_DISCOVERY, "search"},
+        {"Globe", view::ICON_PDA_WORLD, "globe"},
+        {"Favorites", view::ICON_BADGE_STAR, "fav"},
+        {"Settings", view::ICON_CH_CONFIG, "settings"},
+    };
+    rows_.clear();
+    for (const auto& it : items) {
+        auto* row = view::make_list_row(list_, it.label, it.icon, font_, icon_font_, tok);
+        rows_.push_back(row);
+    }
+    selected_ = 0;
+    refresh_list_selection();
+    // Title
+    // BaseModel title is set by ScreenManager from tool — leave it.
+}
+
+void WorldRadioScreen::build_results() {
+    auto& sess = platform::world_radio_session();
+    make_header(content(), sess.results_title.empty() ? "Results" : trunc(sess.results_title, 22).c_str());
+    list_ = view::make_list(content(), 18);
+
+    const auto tok = tokens();
+    rows_.clear();
+    loading_label_ = nullptr;
+    if (sess.results_loading || sess.need_search) {
+        rows_.push_back(
+            view::make_list_row(list_, "Searching…", view::ICON_BADGE_SOON, font_, icon_font_, tok));
+        loading_label_ = lv_label_create(content());
+        lv_label_set_text(loading_label_, "|");
+        lv_obj_set_style_text_font(loading_label_, font_, 0);
+        lv_obj_set_style_text_color(loading_label_, tok.accent, 0);
+        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    } else if (sess.results.empty()) {
+        rows_.push_back(view::make_list_row(list_, "(no stations)", view::ICON_INFO, font_, icon_font_, tok));
+    } else {
+        for (const auto& s : sess.results) {
+            auto* row = view::make_list_row(list_, trunc(s.name, 28).c_str(), view::ICON_CH_FM, font_,
+                                           icon_font_, tok, 0, station_detail(s).c_str(), font_);
+            rows_.push_back(row);
+        }
+        if (sess.results_has_more) {
+            rows_.push_back(view::make_list_row(list_, "More…", view::ICON_PLUS, font_, icon_font_, tok));
+        }
+    }
+    selected_ = 0;
+    refresh_list_selection();
+}
+
+void WorldRadioScreen::build_countries() {
+    auto& sess = platform::world_radio_session();
+    make_header(content(), "Countries");
+    const auto tok = tokens();
+
+    filter_input_ = view::make_line_input(content(), tok, font_, view::kScreenWidth - 8);
+    lv_textarea_set_placeholder_text(filter_input_, "Filter countries");
+    lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
+    lv_obj_align(filter_input_, LV_ALIGN_TOP_MID, 0, 20);
+    platform::set_text_entry(true);
+    text_entry_ = true;
+
+    list_ = view::make_list(content(), 42);
+    rebuild_countries_list();
+}
+
+void WorldRadioScreen::rebuild_countries_list() {
+    auto& sess = platform::world_radio_session();
+    if (!list_) return;
+    while (lv_obj_get_child_count(list_) > 0) {
+        lv_obj_delete(lv_obj_get_child(list_, 0));
+    }
+    rows_.clear();
+    country_index_.clear();
+    loading_label_ = nullptr;
+    const auto tok = tokens();
+
+    if (sess.countries_loading || (sess.countries.empty() && sess.countries_error.empty())) {
+        rows_.push_back(
+            view::make_list_row(list_, "Loading countries…", view::ICON_BADGE_SOON, font_, icon_font_, tok));
+        loading_label_ = lv_label_create(content());
+        lv_label_set_text(loading_label_, "|");
+        lv_obj_set_style_text_font(loading_label_, font_, 0);
+        lv_obj_set_style_text_color(loading_label_, tok.accent, 0);
+        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    } else if (sess.countries.empty()) {
+        const char* msg = sess.countries_error.empty() ? "(no countries)" : sess.countries_error.c_str();
+        rows_.push_back(view::make_list_row(list_, trunc(msg, 36).c_str(), view::ICON_INFO, font_,
+                                           icon_font_, tok));
+    } else {
+        std::string filter = sess.country_filter;
+        for (char& c : filter) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (int i = 0; i < static_cast<int>(sess.countries.size()); ++i) {
+            const auto& c = sess.countries[static_cast<size_t>(i)];
+            if (!filter.empty()) {
+                std::string name = c.name;
+                std::string iso = c.iso2;
+                for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                for (char& ch : iso) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                if (name.find(filter) == std::string::npos && iso.find(filter) == std::string::npos) {
+                    continue;
+                }
+            }
+            char detail[32];
+            std::snprintf(detail, sizeof(detail), "%s · %d", c.iso2.c_str(), c.stationcount);
+            rows_.push_back(view::make_list_row(list_, trunc(c.name, 28).c_str(), view::ICON_PDA_WORLD, font_,
+                                               icon_font_, tok, 0, detail, font_));
+            country_index_.push_back(i);
+        }
+        if (rows_.empty()) {
+            rows_.push_back(
+                view::make_list_row(list_, "(no matches)", view::ICON_INFO, font_, icon_font_, tok));
+        }
+    }
+    if (selected_ >= static_cast<int>(rows_.size())) selected_ = 0;
+    refresh_list_selection();
+}
+
+void WorldRadioScreen::build_globe() {
+    auto& sess = platform::world_radio_session();
+    make_header(content(), "Globe");
+    canvas_ = lv_canvas_create(content());
+    draw_buf_ = lv_draw_buf_create(kGlobeW, kGlobeH, LV_COLOR_FORMAT_RGB565, 0);
+    if (draw_buf_) {
+        lv_canvas_set_draw_buf(canvas_, draw_buf_);
+        lv_obj_set_size(canvas_, kGlobeW, kGlobeH);
+        // Top-left under the content header — never overlap the status/title bars.
+        lv_obj_align(canvas_, LV_ALIGN_TOP_LEFT, 2, kGlobeTop);
+    }
+    globe_info_ = lv_label_create(content());
+    lv_obj_set_width(globe_info_, 196);
+    lv_label_set_long_mode(globe_info_, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(globe_info_, font_, 0);
+    lv_obj_set_style_text_color(globe_info_, tokens().ink, 0);
+    lv_obj_align(globe_info_, LV_ALIGN_TOP_LEFT, kGlobeW + 8, kGlobeTop + 4);
+    snap_to_capital();
+    draw_globe();
+    (void)sess;
+}
+
+void WorldRadioScreen::draw_globe() {
+    auto& sess = platform::world_radio_session();
+    if (!draw_buf_ || !canvas_) return;
+    uint8_t* data = draw_buf_->data;
+    const int stride = static_cast<int>(draw_buf_->header.stride);
+    const uint16_t ocean = pack565(20, 60, 120);
+    const uint16_t land = pack565(40, 120, 50);
+    const uint16_t edge = pack565(180, 180, 200);
+    const uint16_t cross = pack565(255, 220, 40);
+    const uint16_t capital = pack565(255, 90, 60);
+    const double lat0 = sess.globe_lat * M_PI / 180.0;
+    const double lon0 = sess.globe_lon * M_PI / 180.0;
+    const double cx = (kGlobeW - 1) * 0.5;
+    const double cy = (kGlobeH - 1) * 0.5;
+    const double R = std::min(cx, cy) - 1.0;
+    const double zoom = static_cast<double>(std::clamp(sess.globe_zoom, kZoomMin, kZoomMax));
+
+    for (int y = 0; y < kGlobeH; ++y) {
+        for (int x = 0; x < kGlobeW; ++x) {
+            // Zoom narrows the spherical cap shown in the disc.
+            const double nx = ((x - cx) / R) / zoom;
+            const double ny = ((cy - y) / R) / zoom;
+            const double rr = nx * nx + ny * ny;
+            if (rr > 1.0) {
+                put_px(data, stride, kGlobeW, kGlobeH, x, y, pack565(0, 0, 0));
+                continue;
+            }
+            const double nz = std::sqrt(std::max(0.0, 1.0 - rr));
+            const double x1 = nx;
+            const double y1 = ny * std::cos(lat0) - nz * std::sin(lat0);
+            const double z1 = ny * std::sin(lat0) + nz * std::cos(lat0);
+            const double x2 = x1 * std::cos(lon0) + z1 * std::sin(lon0);
+            const double z2 = -x1 * std::sin(lon0) + z1 * std::cos(lon0);
+            const double lat = std::asin(std::clamp(y1, -1.0, 1.0)) * 180.0 / M_PI;
+            const double lon = std::atan2(x2, z2) * 180.0 / M_PI;
+            uint16_t c = is_land(lat, lon) ? land : ocean;
+            if (rr > 0.92) c = edge;
+            put_px(data, stride, kGlobeW, kGlobeH, x, y, c);
+        }
+    }
+
+    auto project_capital = [&](double lat, double lon, int& ox, int& oy) -> bool {
+        const double la = lat * M_PI / 180.0;
+        const double lo = lon * M_PI / 180.0;
+        const double cx0 = std::cos(la) * std::sin(lo);
+        const double cy0 = std::sin(la);
+        const double cz0 = std::cos(la) * std::cos(lo);
+        const double x1 = cx0 * std::cos(lon0) - cz0 * std::sin(lon0);
+        const double z1 = cx0 * std::sin(lon0) + cz0 * std::cos(lon0);
+        const double y1 = cy0;
+        const double y2 = y1 * std::cos(lat0) + z1 * std::sin(lat0);
+        const double z2 = -y1 * std::sin(lat0) + z1 * std::cos(lat0);
+        const double x2 = x1;
+        if (z2 <= 0.05) return false;
+        const double nx = x2 * zoom;
+        const double ny = y2 * zoom;
+        if (nx * nx + ny * ny > 0.98) return false;
+        ox = static_cast<int>(std::lround(cx + nx * R));
+        oy = static_cast<int>(std::lround(cy - ny * R));
+        return true;
+    };
+    for (int i = 0; i < platform::capitals::kCapitalCount; ++i) {
+        const auto& cap = platform::capitals::kCapitals[i];
+        int px = 0, py = 0;
+        if (!project_capital(cap.lat, cap.lon, px, py)) continue;
+        put_px(data, stride, kGlobeW, kGlobeH, px, py, capital);
+        put_px(data, stride, kGlobeW, kGlobeH, px + 1, py, capital);
+        put_px(data, stride, kGlobeW, kGlobeH, px, py + 1, capital);
+    }
+
+    const int mid_x = static_cast<int>(cx);
+    const int mid_y = static_cast<int>(cy);
+    for (int i = -6; i <= 6; ++i) {
+        put_px(data, stride, kGlobeW, kGlobeH, mid_x + i, mid_y, cross);
+        put_px(data, stride, kGlobeW, kGlobeH, mid_x, mid_y + i, cross);
+    }
+    lv_obj_invalidate(canvas_);
+
+    char buf[160];
+    if (!sess.globe_snap_name.empty()) {
+        std::snprintf(buf, sizeof(buf),
+                      "%s\n%.2f  %.2f\n%dkm  Zoom %dx\nArrows move\n5/6 zoom  -/+ km",
+                      sess.globe_snap_name.c_str(), sess.globe_lat, sess.globe_lon, sess.globe_radius_km,
+                      sess.globe_zoom);
+    } else {
+        std::snprintf(buf, sizeof(buf),
+                      "%.2f  %.2f\n%dkm  Zoom %dx\nArrows move\n5/6 zoom  -/+ km",
+                      sess.globe_lat, sess.globe_lon, sess.globe_radius_km, sess.globe_zoom);
+    }
+    if (globe_info_) lv_label_set_text(globe_info_, buf);
+}
+
+void WorldRadioScreen::build_favorites() {
+    auto& sess = platform::world_radio_session();
+    make_header(content(), sess.fav_show_recent ? "Recent" : "Favorites");
+    list_ = view::make_list(content(), 18);
+
+    const auto& src = sess.fav_show_recent ? sess.store.recents : sess.store.favorites;
+    const auto tok = tokens();
+    rows_.clear();
+    if (src.empty()) {
+        auto* row = view::make_list_row(list_, "(empty)", view::ICON_INFO, font_, icon_font_, tok);
+        rows_.push_back(row);
+    } else {
+        for (const auto& s : src) {
+            auto* row = view::make_list_row(list_, trunc(s.name, 28).c_str(), view::ICON_BADGE_STAR, font_,
+                                           icon_font_, tok, 0, station_detail(s).c_str(), font_);
+            rows_.push_back(row);
+        }
+    }
+    selected_ = 0;
+    refresh_list_selection();
+
+    // Background refresh favorites uuids.
+    if (!sess.fav_show_recent && !sess.store.favorites.empty()) {
+        cancel_ = false;
+        if (worker_.joinable()) worker_.join();
+        worker_ = std::thread([this]() {
+            auto& s = platform::world_radio_session();
+            bool changed = false;
+            for (auto& st : s.store.favorites) {
+                if (cancel_) break;
+                std::string err;
+                auto fresh = platform::radio_by_uuid(st.uuid, err);
+                if (!fresh.uuid.empty()) {
+                    st = fresh;
+                    changed = true;
+                }
+            }
+            if (changed) platform::world_radio_session_save();
+        });
+    }
+}
+
+void WorldRadioScreen::build_settings() {
+    auto& sess = platform::world_radio_session();
+    auto& set = sess.store.settings;
+    make_header(content(), "Settings");
+    list_ = view::make_list(content(), 18);
+    const auto tok = tokens();
+    auto add = [&](const std::string& label) {
+        rows_.push_back(view::make_list_row(list_, label.c_str(), view::ICON_CH_CONFIG, font_, icon_font_, tok));
+    };
+    char buf[80];
+    std::snprintf(buf, sizeof(buf), "Sort: %s", set.order.c_str());
+    add(buf);
+    std::snprintf(buf, sizeof(buf), "Results: %d", set.limit);
+    add(buf);
+    std::snprintf(buf, sizeof(buf), "Hide offline: %s", set.hidebroken ? "yes" : "no");
+    add(buf);
+    std::snprintf(buf, sizeof(buf), "Globe radius: %d km", set.globe_radius_km);
+    add(buf);
+    std::snprintf(buf, sizeof(buf), "Resume last: %s", set.resume_last ? "yes" : "no");
+    add(buf);
+    std::snprintf(buf, sizeof(buf), "Sleep: %d min", set.sleep_minutes);
+    add(buf);
+    selected_ = settings_which_;
+    refresh_list_selection();
+}
+
+void WorldRadioScreen::refresh_list_selection() {
+    const auto tok = tokens();
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        view::apply_row_state(rows_[i], static_cast<int>(i) == selected_, tok);
+    }
+    if (selected_ >= 0 && selected_ < static_cast<int>(rows_.size()) && rows_[static_cast<size_t>(selected_)]) {
+        lv_obj_scroll_to_view(rows_[static_cast<size_t>(selected_)], LV_ANIM_OFF);
+    }
+}
+
+void WorldRadioScreen::leave_tool() {
+    platform::world_radio_leave();
+    view_model().go_back();
+}
+
+void WorldRadioScreen::toggle_mini_player() {
+    if (world_radio_mini_visible()) world_radio_mini_hide();
+    else world_radio_mini_show();
+}
+
+void WorldRadioScreen::play_result(int index) {
+    auto& sess = platform::world_radio_session();
+    std::vector<platform::RadioStation> list;
+    if (mode_ == WorldRadioMode::Results) {
+        list = sess.results;
+    } else if (mode_ == WorldRadioMode::Favorites) {
+        list = sess.fav_show_recent ? sess.store.recents : sess.store.favorites;
+    }
+    if (index < 0 || index >= static_cast<int>(list.size())) return;
+    platform::RadioPlayer::instance().play_list(list, index);
+    platform::world_radio_add_recent(sess.store, list[static_cast<size_t>(index)]);
+    show_toast("Playing…");
+    world_radio_mini_show();
+}
+
+void WorldRadioScreen::activate_row() {
+    auto& sess = platform::world_radio_session();
+    if (mode_ == WorldRadioMode::Home) {
+        const char* stages[] = {"search", "globe", "fav", "settings"};
+        if (selected_ >= 0 && selected_ < 4) {
+            view_model().open_tool(model::ToolId::WorldRadio, stages[selected_]);
+        }
+        return;
+    }
+    if (mode_ == WorldRadioMode::Results) {
+        if (sess.results_has_more && selected_ == static_cast<int>(sess.results.size())) {
+            const int next_off = static_cast<int>(sess.results.size());
+            const std::string mode = sess.results_mode;
+            const std::string query = sess.results_query;
+            sess.pending_append = true;
+            start_search_worker(
+                [mode, query, next_off](std::string& err) {
+                    auto& s = platform::world_radio_session();
+                    auto opts = platform::world_radio_search_opts(s.store.settings, next_off);
+                    if (mode == "name") return platform::radio_search_name(query, opts, err);
+                    if (mode == "place") return platform::radio_search_place(query, opts, err);
+                    if (mode == "tag") return platform::radio_search_tag(query, opts, err);
+                    if (mode == "country") return platform::radio_search_countrycode(query, opts, err);
+                    if (mode == "geo") {
+                        return platform::radio_search_geo(s.globe_lat, s.globe_lon, s.globe_radius_km, opts,
+                                                         err);
+                    }
+                    err = "bad mode";
+                    return std::vector<platform::RadioStation>{};
+                },
+                sess.results_title);
+            return;
+        }
+        play_result(selected_);
+        return;
+    }
+    if (mode_ == WorldRadioMode::Countries) {
+        if (selected_ < 0 || selected_ >= static_cast<int>(country_index_.size())) return;
+        const int ci = country_index_[static_cast<size_t>(selected_)];
+        if (ci < 0 || ci >= static_cast<int>(sess.countries.size())) return;
+        const auto& c = sess.countries[static_cast<size_t>(ci)];
+        sess.results_mode = "country";
+        sess.results_query = c.iso2;
+        sess.results_title = c.name;
+        sess.results.clear();
+        sess.results_offset = 0;
+        sess.results_has_more = false;
+        sess.pending_append = false;
+        sess.need_search = true;
+        sess.results_loading = true;
+        view_model().open_tool(model::ToolId::WorldRadio, "results");
+        return;
+    }
+    if (mode_ == WorldRadioMode::Favorites) {
+        play_result(selected_);
+        return;
+    }
+    if (mode_ == WorldRadioMode::Settings) {
+        cycle_setting(selected_);
+        // rebuild
+        view_model().open_tool(model::ToolId::WorldRadio, "settings");
+        return;
+    }
+}
+
+void WorldRadioScreen::open_row_menu() {
+    auto& sess = platform::world_radio_session();
+    std::vector<view::widgets::ContextAction> acts;
+    if (mode_ == WorldRadioMode::Results) {
+        if (selected_ < 0 || selected_ >= static_cast<int>(sess.results.size())) return;
+        const auto station = sess.results[static_cast<size_t>(selected_)];
+        const int idx = selected_;
+        acts.push_back({"Play", view::ICON_PLAY, [this, idx]() { play_result(idx); }});
+        acts.push_back({"Add to favorites", view::ICON_BADGE_STAR, [station]() {
+                            auto& s = platform::world_radio_session();
+                            if (!platform::world_radio_is_favorite(s.store, station.uuid)) {
+                                platform::world_radio_toggle_favorite(s.store, station);
+                            }
+                        }});
+        acts.push_back({"Vote", view::ICON_CHECK, [this, station]() {
+                            std::string err;
+                            if (platform::radio_vote(station.uuid, err)) show_toast("Voted");
+                            else show_toast(err.empty() ? "Vote failed" : err);
+                        }});
+    } else if (mode_ == WorldRadioMode::Favorites) {
+        auto& src = sess.fav_show_recent ? sess.store.recents : sess.store.favorites;
+        if (selected_ < 0 || selected_ >= static_cast<int>(src.size())) return;
+        const auto station = src[static_cast<size_t>(selected_)];
+        const int idx = selected_;
+        acts.push_back({"Play", view::ICON_PLAY, [this, idx]() { play_result(idx); }});
+        if (!sess.fav_show_recent) {
+            acts.push_back({"Remove", view::ICON_MINUS,
+                            [station]() {
+                                auto& s = platform::world_radio_session();
+                                if (platform::world_radio_is_favorite(s.store, station.uuid)) {
+                                    platform::world_radio_toggle_favorite(s.store, station);
+                                }
+                            },
+                            true});
+        } else {
+            acts.push_back({"Add to favorites", view::ICON_BADGE_STAR, [station]() {
+                                auto& s = platform::world_radio_session();
+                                if (!platform::world_radio_is_favorite(s.store, station.uuid)) {
+                                    platform::world_radio_toggle_favorite(s.store, station);
+                                }
+                            }});
+        }
+    }
+    if (!acts.empty()) open_context_menu("Station", std::move(acts));
+}
+
+void WorldRadioScreen::start_search_worker(
+    std::function<std::vector<platform::RadioStation>(std::string&)> fn, const std::string& title) {
+    auto& sess = platform::world_radio_session();
+    const auto st = platform::read_device_status();
+    if (!st.wifi_connected && !st.ethernet_connected) {
+        sess.results_loading = false;
+        show_toast("offline");
+        return;
+    }
+    if (!platform::radio_browser_available()) {
+        sess.results_loading = false;
+        show_toast("curl not installed");
+        return;
+    }
+    sess.results_loading = true;
+    if (status_label_) lv_label_set_text(status_label_, "Searching…");
+    else show_toast("Searching…");
+    cancel_ = false;
+    if (worker_.joinable()) worker_.join();
+    pending_ready_ = false;
+    pending_title_ = title;
+    worker_ = std::thread([this, fn, title]() {
+        std::string err;
+        auto list = fn(err);
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            pending_ = std::move(list);
+            pending_err_ = err;
+            pending_title_ = title;
+            pending_ready_ = true;
+        }
+    });
+}
+
+void WorldRadioScreen::apply_pending_results() {
+    std::vector<platform::RadioStation> list;
+    std::string err;
+    std::string title;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!pending_ready_) return;
+        pending_ready_ = false;
+        list = std::move(pending_);
+        err = pending_err_;
+        title = pending_title_;
+    }
+    auto& sess = platform::world_radio_session();
+    const bool want_append = sess.pending_append;
+    sess.pending_append = false;
+    sess.results_loading = false;
+    if (!err.empty() && list.empty()) {
+        show_toast(err);
+        if (status_label_) lv_label_set_text(status_label_, err.c_str());
+        view_model().open_tool(model::ToolId::WorldRadio, "results");
+        return;
+    }
+    const int fetched = static_cast<int>(list.size());
+    if (want_append && !sess.results.empty()) {
+        sess.results.insert(sess.results.end(), list.begin(), list.end());
+        sess.results_offset += sess.store.settings.limit;
+    } else {
+        sess.results = std::move(list);
+        sess.results_offset = 0;
+    }
+    sess.results_title = title;
+    sess.results_has_more = fetched >= sess.store.settings.limit;
+    view_model().open_tool(model::ToolId::WorldRadio, "results");
+}
+
+void WorldRadioScreen::start_countries_worker() {
+    const auto st = platform::read_device_status();
+    if (!st.wifi_connected && !st.ethernet_connected) {
+        auto& sess = platform::world_radio_session();
+        sess.countries_loading = false;
+        sess.countries_error = "offline";
+        show_toast("offline");
+        if (mode_ == WorldRadioMode::Countries) {
+            view_model().open_tool(model::ToolId::WorldRadio, "countries");
+        }
+        return;
+    }
+    if (!platform::radio_browser_available()) {
+        auto& sess = platform::world_radio_session();
+        sess.countries_loading = false;
+        sess.countries_error = "curl not installed";
+        show_toast("curl not installed");
+        if (mode_ == WorldRadioMode::Countries) {
+            view_model().open_tool(model::ToolId::WorldRadio, "countries");
+        }
+        return;
+    }
+    auto& sess = platform::world_radio_session();
+    sess.countries_loading = true;
+    sess.countries_error.clear();
+    show_toast("Loading countries…");
+    cancel_ = false;
+    if (worker_.joinable()) worker_.join();
+    pending_countries_ready_ = false;
+    worker_ = std::thread([this]() {
+        std::string err;
+        auto list = platform::radio_countries(err);
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            pending_countries_ = std::move(list);
+            pending_countries_err_ = err;
+            pending_countries_ready_ = true;
+        }
+    });
+}
+
+void WorldRadioScreen::apply_pending_countries() {
+    std::vector<platform::RadioCountry> list;
+    std::string err;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!pending_countries_ready_) return;
+        pending_countries_ready_ = false;
+        list = std::move(pending_countries_);
+        err = pending_countries_err_;
+    }
+    auto& sess = platform::world_radio_session();
+    sess.countries_loading = false;
+    sess.countries_error = err;
+    sess.countries = std::move(list);
+    if (!err.empty() && sess.countries.empty()) show_toast(err);
+    if (mode_ == WorldRadioMode::Countries) {
+        view_model().open_tool(model::ToolId::WorldRadio, "countries");
+    }
+}
+
+void WorldRadioScreen::snap_to_capital(const std::string& ignore_name) {
+    auto& sess = platform::world_radio_session();
+    const double zoom = static_cast<double>(std::clamp(sess.globe_zoom, kZoomMin, kZoomMax));
+    // Step must exceed snap radius so one keypress can leave a capital.
+    const double step = std::max(0.75, 3.0 / zoom);
+    const double snap_deg = std::max(0.45, step * 0.65);
+    double best = snap_deg * snap_deg;
+    const char* best_name = nullptr;
+    float best_lat = 0, best_lon = 0;
+    for (int i = 0; i < platform::capitals::kCapitalCount; ++i) {
+        const auto& c = platform::capitals::kCapitals[i];
+        if (!ignore_name.empty() && ignore_name == c.name) continue;
+        const double dlat = sess.globe_lat - c.lat;
+        double dlon = sess.globe_lon - c.lon;
+        while (dlon > 180) dlon -= 360;
+        while (dlon < -180) dlon += 360;
+        const double clat = std::cos(sess.globe_lat * M_PI / 180.0);
+        const double d2 = dlat * dlat + (dlon * clat) * (dlon * clat);
+        if (d2 < best) {
+            best = d2;
+            best_name = c.name;
+            best_lat = c.lat;
+            best_lon = c.lon;
+        }
+    }
+    if (best_name) {
+        sess.globe_lat = best_lat;
+        sess.globe_lon = best_lon;
+        sess.globe_snap_name = best_name;
+    } else {
+        sess.globe_snap_name.clear();
+    }
+}
+
+void WorldRadioScreen::rotate_globe(int dlat, int dlon) {
+    auto& sess = platform::world_radio_session();
+    const double zoom = static_cast<double>(std::clamp(sess.globe_zoom, kZoomMin, kZoomMax));
+    const double step = std::max(0.75, 3.0 / zoom);
+    // Leaving a snapped capital: one step escapes without immediately re-snapping to it.
+    const std::string prev_snap = sess.globe_snap_name;
+    sess.globe_lat = std::clamp(sess.globe_lat + dlat * step, -85.0, 85.0);
+    sess.globe_lon += dlon * step;
+    while (sess.globe_lon > 180) sess.globe_lon -= 360;
+    while (sess.globe_lon < -180) sess.globe_lon += 360;
+    snap_to_capital(prev_snap);
+    draw_globe();
+}
+
+void WorldRadioScreen::bump_radius(int dir) {
+    auto& sess = platform::world_radio_session();
+    int idx = 0;
+    for (int i = 0; i < kRadiusCount; ++i) {
+        if (kRadii[i] == sess.globe_radius_km) {
+            idx = i;
+            break;
+        }
+    }
+    idx = std::clamp(idx + dir, 0, kRadiusCount - 1);
+    sess.globe_radius_km = kRadii[idx];
+    sess.store.settings.globe_radius_km = sess.globe_radius_km;
+    platform::world_radio_session_save();
+    draw_globe();
+}
+
+void WorldRadioScreen::bump_zoom(int dir) {
+    auto& sess = platform::world_radio_session();
+    sess.globe_zoom = std::clamp(sess.globe_zoom + dir, kZoomMin, kZoomMax);
+    snap_to_capital();
+    draw_globe();
+}
+
+void WorldRadioScreen::run_geo_search() {
+    auto& sess = platform::world_radio_session();
+    sess.results_mode = "geo";
+    sess.results_query.clear();
+    sess.pending_append = false;
+    sess.results.clear();
+    sess.need_search = false;
+    sess.results_loading = true;
+    char title[64];
+    if (!sess.globe_snap_name.empty()) {
+        std::snprintf(title, sizeof(title), "%s · %dkm", sess.globe_snap_name.c_str(),
+                      sess.globe_radius_km);
+    } else {
+        std::snprintf(title, sizeof(title), "Near %.1f,%.1f %dkm", sess.globe_lat, sess.globe_lon,
+                      sess.globe_radius_km);
+    }
+    sess.results_title = title;
+    const std::string snap = sess.globe_snap_name;
+    start_search_worker(
+        [snap](std::string& err) {
+            auto& s = platform::world_radio_session();
+            auto opts = platform::world_radio_search_opts(s.store.settings, 0);
+            auto list = platform::radio_search_geo(s.globe_lat, s.globe_lon, s.globe_radius_km, opts, err);
+            if (list.empty() && !snap.empty()) {
+                err.clear();
+                list = platform::radio_search_place(snap, opts, err);
+            }
+            return list;
+        },
+        title);
+    view_model().open_tool(model::ToolId::WorldRadio, "results");
+}
+
+void WorldRadioScreen::cycle_setting(int which) {
+    auto& set = platform::world_radio_session().store.settings;
+    switch (which) {
+    case 0: {
+        const char* orders[] = {"clickcount", "votes", "name", "bitrate"};
+        int i = 0;
+        for (int n = 0; n < 4; ++n) {
+            if (set.order == orders[n]) {
+                i = n;
+                break;
+            }
+        }
+        set.order = orders[(i + 1) % 4];
+        set.reverse = (set.order != "name");
+        break;
+    }
+    case 1:
+        set.limit = set.limit == 20 ? 40 : set.limit == 40 ? 80 : 20;
+        break;
+    case 2:
+        set.hidebroken = !set.hidebroken;
+        break;
+    case 3: {
+        int idx = 0;
+        for (int i = 0; i < kRadiusCount; ++i) {
+            if (kRadii[i] == set.globe_radius_km) {
+                idx = i;
+                break;
+            }
+        }
+        set.globe_radius_km = kRadii[(idx + 1) % kRadiusCount];
+        platform::world_radio_session().globe_radius_km = set.globe_radius_km;
+        break;
+    }
+    case 4:
+        set.resume_last = !set.resume_last;
+        break;
+    case 5: {
+        const int sleeps[] = {0, 15, 30, 60, 120};
+        int i = 0;
+        for (int n = 0; n < 5; ++n) {
+            if (set.sleep_minutes == sleeps[n]) {
+                i = n;
+                break;
+            }
+        }
+        set.sleep_minutes = sleeps[(i + 1) % 5];
+        platform::RadioPlayer::instance().set_sleep_minutes(set.sleep_minutes);
+        break;
+    }
+    default:
+        break;
+    }
+    platform::world_radio_session_save();
+}
+
+const char* WorldRadioScreen::typing_hint() const {
+    if (mode_ == WorldRadioMode::Countries) return "Type to filter · Esc back";
+    return nullptr;
+}
+
+void WorldRadioScreen::go_back() {
+    if (mode_ == WorldRadioMode::Countries) {
+        platform::set_text_entry(false);
+        view_model().open_tool(model::ToolId::WorldRadio, "search");
+        return;
+    }
+    if (mode_ == WorldRadioMode::Results) {
+        const auto& mode = platform::world_radio_session().results_mode;
+        if (mode == "country") {
+            view_model().open_tool(model::ToolId::WorldRadio, "countries");
+            return;
+        }
+        if (mode == "geo") {
+            view_model().open_tool(model::ToolId::WorldRadio, "globe");
+            return;
+        }
+        view_model().open_tool(model::ToolId::WorldRadio, "search");
+        return;
+    }
+    if (mode_ == WorldRadioMode::Globe || mode_ == WorldRadioMode::Favorites ||
+        mode_ == WorldRadioMode::Settings) {
+        view_model().open_tool(model::ToolId::WorldRadio, "home");
+        return;
+    }
+    leave_tool();
+}
+
+bool WorldRadioScreen::handle_country_filter_key(uint32_t key) {
+    if (mode_ != WorldRadioMode::Countries) return false;
+    auto& sess = platform::world_radio_session();
+    if (key == LV_KEY_BACKSPACE || key == 8) {
+        if (!sess.country_filter.empty()) {
+            sess.country_filter.pop_back();
+            if (filter_input_) lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
+            selected_ = 0;
+            rebuild_countries_list();
+        }
+        return true;
+    }
+    if (key >= 32 && key <= 126) {
+        // Skip navigation/media chords that are bare letters on this device.
+        if (key == 'f' || key == 'F' || key == 'x' || key == 'X') return false;
+        sess.country_filter.push_back(static_cast<char>(key));
+        if (filter_input_) lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
+        selected_ = 0;
+        rebuild_countries_list();
+        return true;
+    }
+    return false;
+}
+
+std::array<view::widgets::ActionSlot, 5> WorldRadioScreen::nav_actions() {
+    using Slot = view::widgets::ActionSlot;
+    if (mode_ == WorldRadioMode::Home) {
+        return {
+            Slot{view::ICON_SIGN_OUT, [this]() { leave_tool(); }},
+            Slot{view::ICON_CH_DISCOVERY, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "search"); }},
+            Slot{view::ICON_PDA_WORLD, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "globe"); }},
+            Slot{view::ICON_BADGE_STAR, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "fav"); }},
+            Slot{view::ICON_CH_CONFIG, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "settings"); }},
+        };
+    }
+    if (mode_ == WorldRadioMode::Globe) {
+        // Keys 4–8: Home, Zoom−, Zoom+, Search, Player. Radius stays on -/+ keys.
+        return {
+            Slot{view::ICON_HOUSE, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "home"); }},
+            Slot{view::ICON_MINUS, [this]() { bump_zoom(-1); }},
+            Slot{view::ICON_PLUS, [this]() { bump_zoom(1); }},
+            Slot{view::ICON_CH_DISCOVERY, [this]() { run_geo_search(); }},
+            Slot{view::ICON_PLAY, [this]() { toggle_mini_player(); }},
+        };
+    }
+    return {
+        Slot{view::ICON_HOUSE, [this]() { view_model().open_tool(model::ToolId::WorldRadio, "home"); }},
+        Slot{view::ICON_CARET_UP, [this]() {
+                 if (selected_ > 0) {
+                     --selected_;
+                     refresh_list_selection();
+                 }
+             }},
+        Slot{view::ICON_CHECK, [this]() { activate_row(); }},
+        Slot{view::ICON_CARET_DOWN, [this]() {
+                 if (selected_ + 1 < static_cast<int>(rows_.size())) {
+                     ++selected_;
+                     refresh_list_selection();
+                 }
+             }},
+        Slot{view::ICON_PLAY, [this]() { toggle_mini_player(); }},
+    };
+}
+
+bool WorldRadioScreen::handle_media_key(uint32_t key) {
+    auto& player = platform::RadioPlayer::instance();
+    if (key == 'q' || key == 'Q') {
+        player.toggle_pause();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'w' || key == 'W') {
+        player.previous();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'e' || key == 'E') {
+        player.next();
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'a' || key == 'A') {
+        platform::OutputLevel level;
+        platform::toggle_output_mute(level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 's' || key == 'S') {
+        platform::OutputLevel level;
+        platform::adjust_output_volume(-5, level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    if (key == 'd' || key == 'D') {
+        platform::OutputLevel level;
+        platform::adjust_output_volume(5, level);
+        world_radio_mini_refresh();
+        return true;
+    }
+    return false;
+}
+
+bool WorldRadioScreen::handle_key(uint32_t key) {
+    if (world_radio_mini_visible()) return world_radio_mini_handle_key(key);
+
+    if (key == 'p' || key == 'P') {
+        toggle_mini_player();
+        return true;
+    }
+    if (mode_ == WorldRadioMode::Countries && handle_country_filter_key(key)) return true;
+    if (mode_ != WorldRadioMode::Countries && handle_media_key(key)) return true;
+
+    if (mode_ == WorldRadioMode::Home) {
+        if (key == LV_KEY_ESC) {
+            leave_tool();
+            return true;
+        }
+        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+            if (selected_ > 0) {
+                --selected_;
+                refresh_list_selection();
+            }
+            return true;
+        }
+        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+            if (selected_ + 1 < static_cast<int>(rows_.size())) {
+                ++selected_;
+                refresh_list_selection();
+            }
+            return true;
+        }
+        if (key == LV_KEY_ENTER || key == ' ' || key == '\n') {
+            activate_row();
+            return true;
+        }
+        return KvxScreen::handle_key(key);
+    }
+
+    if (mode_ == WorldRadioMode::Globe) {
+        if (key == LV_KEY_ESC) {
+            go_back();
+            return true;
+        }
+        // Up/Down match map motion (press Up → view moves up / selection south).
+        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+            rotate_globe(-1, 0);
+            return true;
+        }
+        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+            rotate_globe(1, 0);
+            return true;
+        }
+        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+            rotate_globe(0, -1);
+            return true;
+        }
+        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+            rotate_globe(0, 1);
+            return true;
+        }
+        // Zoom: bare 5/6 (action bar also wires zoom on those slots).
+        if (key == '5') {
+            bump_zoom(-1);
+            return true;
+        }
+        if (key == '6') {
+            bump_zoom(1);
+            return true;
+        }
+        if (key == '-' || key == '_') {
+            bump_radius(-1);
+            return true;
+        }
+        if (key == '+' || key == '=') {
+            bump_radius(1);
+            return true;
+        }
+        if (key == ' ') {
+            platform::RadioPlayer::instance().toggle_pause();
+            world_radio_mini_refresh();
+            return true;
+        }
+        if (key == LV_KEY_ENTER) {
+            run_geo_search();
+            return true;
+        }
+        return KvxScreen::handle_key(key);
+    }
+
+    if (key == LV_KEY_ESC) {
+        go_back();
+        return true;
+    }
+    if (mode_ == WorldRadioMode::Favorites && (key == 'z' || key == 'Z' || key == 'c' || key == 'C')) {
+        platform::world_radio_session().fav_show_recent = !platform::world_radio_session().fav_show_recent;
+        view_model().open_tool(model::ToolId::WorldRadio, "fav");
+        return true;
+    }
+    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (selected_ > 0) {
+            --selected_;
+            refresh_list_selection();
+        }
+        return true;
+    }
+    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (selected_ + 1 < static_cast<int>(rows_.size())) {
+            ++selected_;
+            refresh_list_selection();
+        }
+        return true;
+    }
+    if (key == LV_KEY_ENTER || key == ' ' || key == '\n') {
+        activate_row();
+        return true;
+    }
+    if (key == platform::kKeyTab || key == LV_KEY_NEXT) {
+        open_row_menu();
+        return true;
+    }
+    return KvxScreen::handle_key(key);
+}
+
+} // namespace screen
+

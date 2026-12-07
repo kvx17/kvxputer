@@ -226,6 +226,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA, 0, "page:pda"});
         add({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
              view::tool_icon(model::ToolId::MediaPlayer), 0, "tool:media_player"});
+        add({"World Radios", [this]() { view_model_.open_tool(model::ToolId::WorldRadio); },
+             view::tool_icon(model::ToolId::WorldRadio), 0, "tool:world_radio"});
         add({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER, 0, "page:timer"});
         add({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14, "page:matrix"});
         add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_INFO});

@@ -94,6 +94,27 @@ bool beep(std::string& error) {
     return play_tone(880.0f, 80, error);
 }
 
+bool play_samples_async(const std::vector<int16_t>& samples, int sample_rate, std::string& error) {
+    error.clear();
+    if (samples.empty()) return true;
+    // Rotate a few temp files so a new sound does not clobber one still playing.
+    static unsigned ctr = 0;
+    const std::string path = "/tmp/kvxputerzero_snd_" + std::to_string(ctr++ % 8) + ".raw";
+    {
+        std::ofstream out(path, std::ios::binary);
+        if (!out) {
+            error = "cannot write audio";
+            return false;
+        }
+        out.write(reinterpret_cast<const char*>(samples.data()),
+                  static_cast<std::streamsize>(samples.size() * sizeof(int16_t)));
+    }
+    // Background aplay so the UI thread never blocks on the chord's length.
+    run_cmd("aplay -q -t raw -f S16_LE -r " + std::to_string(sample_rate) + " -c 1 " + path +
+            " >/dev/null 2>&1 &");
+    return true;
+}
+
 enum class MixerKind { Unknown, None, Wpctl, Pactl, Amixer };
 
 bool have_cmd(const char* name) {
@@ -226,6 +247,17 @@ bool adjust_output_volume(int delta_percent, OutputLevel& level) {
 
 bool toggle_output_mute(OutputLevel& level) {
     return with_mixer(true, 0, level);
+}
+
+bool get_output_volume(OutputLevel& level) {
+    const MixerKind order[] = {detect_mixer(), MixerKind::Wpctl, MixerKind::Pactl, MixerKind::Amixer};
+    MixerKind tried = MixerKind::Unknown;
+    for (MixerKind kind : order) {
+        if (kind == MixerKind::Unknown || kind == MixerKind::None || kind == tried) continue;
+        tried = kind;
+        if (mixer_read(kind, level)) return true;
+    }
+    return false;
 }
 
 bool media_transport(const char* action, std::string& error) {

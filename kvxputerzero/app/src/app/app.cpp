@@ -25,6 +25,7 @@
 #include "tool_registry.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -51,7 +52,7 @@
 #endif
 
 #ifndef APP_FRAMEBUFFER_DEVICE
-#define APP_FRAMEBUFFER_DEVICE "/dev/fb0"
+#define APP_FRAMEBUFFER_DEVICE "/dev/fb_lcd"
 #endif
 
 #ifndef APP_DRM_DEVICE
@@ -1339,6 +1340,27 @@ private:
 #endif
 
 #if !USE_DESKTOP
+// Prefer the build-time path, then the CardputerZero LCD symlink, then fb1/fb0.
+const char* resolve_framebuffer_device() {
+    static const char* cached = nullptr;
+    if (cached) return cached;
+    static const char* const kCandidates[] = {
+        APP_FRAMEBUFFER_DEVICE,
+        "/dev/fb_lcd",
+        "/dev/fb1",
+        "/dev/fb0",
+    };
+    for (const char* path : kCandidates) {
+        if (!path || !path[0]) continue;
+        if (::access(path, R_OK | W_OK) == 0) {
+            cached = path;
+            return cached;
+        }
+    }
+    cached = APP_FRAMEBUFFER_DEVICE;
+    return cached;
+}
+
 lv_display_t* init_device_display() {
 #if APP_USE_DRM
     auto* display = lv_linux_drm_create();
@@ -1354,22 +1376,25 @@ lv_display_t* init_device_display() {
     platform::init_key_input(display);
     return display;
 #else
+    const char* fb_path = resolve_framebuffer_device();
     auto* display = lv_linux_fbdev_create();
     if (!display) {
         return nullptr;
     }
 
-    if (lv_linux_fbdev_set_file(display, APP_FRAMEBUFFER_DEVICE) != LV_RESULT_OK) {
+    if (lv_linux_fbdev_set_file(display, fb_path) != LV_RESULT_OK) {
+        LOG_ERROR("cannot open framebuffer device {}: {}", fb_path, std::strerror(errno));
         lv_display_delete(display);
         return nullptr;
     }
+    LOG_INFO("framebuffer: {}", fb_path);
 
     // The CardputerZero SPI panel is a deferred-I/O framebuffer: with MMAP flush
     // the kernel coalesces frames (~18/s), merging animation frames into one or
     // two. fsync()'ing the device after each rendered frame forces the panel to
     // push that frame now (~panel refresh rate while moving, nothing while idle)
     // so metronome/level/motion/audio animate at full rate. Mirrors pocket-zero.
-    static int fb_fd = ::open(APP_FRAMEBUFFER_DEVICE, O_RDWR | O_CLOEXEC);
+    static int fb_fd = ::open(fb_path, O_RDWR | O_CLOEXEC);
     if (fb_fd >= 0) {
         lv_display_add_event_cb(
             display, [](lv_event_t*) { ::fsync(fb_fd); }, LV_EVENT_RENDER_READY, nullptr);

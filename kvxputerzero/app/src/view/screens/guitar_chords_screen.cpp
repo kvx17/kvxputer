@@ -7,12 +7,10 @@
 #include "theme.h"
 #include "ui_const.h"
 
-#include <atomic>
-#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace screen {
@@ -55,28 +53,46 @@ float midi_to_freq(int midi) {
     return 440.0f * std::pow(2.0f, static_cast<float>(midi - 69) / 12.0f);
 }
 
-// A note (freq<=0 = a rest of `ms`). Played on a detached thread so the UI never
-// blocks; a static flag guards against overlapping playback and outlives the
-// screen so a strum in flight is always safe.
-struct Note {
-    float freq;
-    int ms;
-};
-std::atomic<bool> g_playing{false};
+constexpr int kRate = 22050;
 
-void play_async(std::vector<Note> seq) {
-    if (seq.empty()) return;
-    if (g_playing.exchange(true)) return;  // a strum is already sounding
-    std::thread([seq = std::move(seq)]() {
-        std::string err;
-        for (const Note& n : seq) {
-            if (n.freq > 0.0f)
-                platform::play_tone(n.freq, n.ms, err);
-            else
-                std::this_thread::sleep_for(std::chrono::milliseconds(n.ms));
-        }
-        g_playing.store(false);
-    }).detach();
+// Add one plucked string (sine with exponential decay) into a float mix buffer.
+void add_note(std::vector<float>& buf, int start, float freq, float len_s, float amp) {
+    const int n = static_cast<int>(len_s * kRate);
+    for (int i = 0; i < n && start + i < static_cast<int>(buf.size()); ++i) {
+        const float t = static_cast<float>(i) / kRate;
+        const float env = std::exp(-t * 3.2f);
+        buf[static_cast<size_t>(start + i)] +=
+            amp * env * std::sin(2.0f * 3.14159265f * freq * t);
+    }
+}
+
+std::vector<int16_t> to_pcm(const std::vector<float>& buf) {
+    std::vector<int16_t> out(buf.size());
+    for (size_t i = 0; i < buf.size(); ++i) {
+        float v = buf[i] * 5200.0f;
+        if (v > 32000.0f) v = 32000.0f;
+        if (v < -32000.0f) v = -32000.0f;
+        out[i] = static_cast<int16_t>(v);
+    }
+    return out;
+}
+
+// Render a strum: the given string frequencies, each starting slightly after the
+// previous one, mixed into one buffer.
+void render_strum(std::vector<float>& buf, int at, const std::vector<float>& freqs,
+                  float len_s = 0.62f, float stagger_s = 0.03f) {
+    for (size_t k = 0; k < freqs.size(); ++k)
+        add_note(buf, at + static_cast<int>(static_cast<float>(k) * stagger_s * kRate), freqs[k],
+                 len_s, 1.0f);
+}
+
+int strum_len_samples(size_t voices, float len_s = 0.62f, float stagger_s = 0.03f) {
+    return static_cast<int>((stagger_s * static_cast<float>(voices ? voices - 1 : 0) + len_s) * kRate) + 1;
+}
+
+void play_buffer(const std::vector<float>& buf) {
+    std::string err;
+    platform::play_samples_async(to_pcm(buf), kRate, err);
 }
 
 lv_obj_t* make_rect(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t color) {
@@ -339,12 +355,14 @@ void GuitarChordsScreen::load_chord(int root, int quality) {
 void GuitarChordsScreen::strum() {
     if (voicing_count_ <= 0) return;
     const tools::guitar::Shape& s = voicings_[voicing_];
-    std::vector<Note> seq;
+    std::vector<float> freqs;
     for (int i = 0; i < 6; ++i) {
         if (s.fret[i] < 0) continue;
-        seq.push_back({midi_to_freq(kOpenMidi[i] + s.fret[i] + capo_), 60});
+        freqs.push_back(midi_to_freq(kOpenMidi[i] + s.fret[i] + capo_));
     }
-    play_async(std::move(seq));
+    std::vector<float> buf(static_cast<size_t>(strum_len_samples(freqs.size())), 0.0f);
+    render_strum(buf, 0, freqs);
+    play_buffer(buf);
 }
 
 void GuitarChordsScreen::add_to_progression() {
@@ -355,18 +373,23 @@ void GuitarChordsScreen::add_to_progression() {
 
 void GuitarChordsScreen::play_progression() {
     if (prog_.empty()) return;
-    std::vector<Note> seq;
-    for (const ProgEntry& e : prog_) {
+    const float chord_s = 0.5f;  // spacing between chord starts
+    const int step = static_cast<int>(chord_s * kRate);
+    const int total = step * static_cast<int>(prog_.size()) + strum_len_samples(6);
+    std::vector<float> buf(static_cast<size_t>(total), 0.0f);
+    for (size_t c = 0; c < prog_.size(); ++c) {
+        const ProgEntry& e = prog_[c];
         tools::guitar::Shape sh[1];
         const int sroot = ((e.root - capo_) % 12 + 12) % 12;
         tools::guitar::voicings(sroot, e.quality, sh, 1);
+        std::vector<float> freqs;
         for (int i = 0; i < 6; ++i) {
             if (sh[0].fret[i] < 0) continue;
-            seq.push_back({midi_to_freq(kOpenMidi[i] + sh[0].fret[i] + capo_), 45});
+            freqs.push_back(midi_to_freq(kOpenMidi[i] + sh[0].fret[i] + capo_));
         }
-        seq.push_back({0.0f, 90});  // short rest between chords
+        render_strum(buf, static_cast<int>(c) * step, freqs, 0.46f, 0.022f);
     }
-    play_async(std::move(seq));
+    play_buffer(buf);
 }
 
 void GuitarChordsScreen::clear_progression() {
@@ -394,9 +417,13 @@ void GuitarChordsScreen::set_tuning(Tuning t) {
 }
 
 void GuitarChordsScreen::play_open_strings() {
-    std::vector<Note> seq;
-    for (int i = 0; i < 6; ++i) seq.push_back({midi_to_freq(tuning_midi(tuning_, i)), 220});
-    play_async(std::move(seq));
+    const float step_s = 0.34f;  // each string rings a moment before the next
+    const int step = static_cast<int>(step_s * kRate);
+    const int total = step * 6 + static_cast<int>(0.5f * kRate);
+    std::vector<float> buf(static_cast<size_t>(total), 0.0f);
+    for (int i = 0; i < 6; ++i)
+        add_note(buf, i * step, midi_to_freq(tuning_midi(tuning_, i)), 0.5f, 1.2f);
+    play_buffer(buf);
 }
 
 void GuitarChordsScreen::open_capo_menu() {
@@ -436,10 +463,14 @@ void GuitarChordsScreen::open_options_menu() {
     items.push_back({"Strum chord", view::ICON_PLAY, [this]() { strum(); }, false, true});
     items.push_back(
         {"Add to progression", view::ICON_PLUS, [this]() { add_to_progression(); }, false, true});
-    items.push_back({"Play progression", view::ICON_PLAY, [this]() { play_progression(); }, false,
-                     !prog_.empty()});
-    items.push_back({"Clear progression", view::ICON_MINUS, [this]() { clear_progression(); }, true,
-                     !prog_.empty()});
+    // Only offer progression playback/clear when there is one, so every row in
+    // the menu is selectable (the menu skips disabled rows during navigation).
+    if (!prog_.empty()) {
+        items.push_back(
+            {"Play progression", view::ICON_PLAY, [this]() { play_progression(); }, false, true});
+        items.push_back(
+            {"Clear progression", view::ICON_MINUS, [this]() { clear_progression(); }, true, true});
+    }
     items.push_back({std::string("Capo: ") + (capo_ ? std::to_string(capo_) : "off"), nullptr,
                      [this]() { open_capo_menu(); }, false, true});
     items.push_back({"Key chords...", nullptr, [this]() { open_key_menu(); }, false, true});

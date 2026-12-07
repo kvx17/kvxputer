@@ -75,6 +75,8 @@ const char* tool_icon(model::ToolId id) {
     case model::ToolId::MediaPlayer:
     case model::ToolId::FmBroadcast:
         return ICON_PLAY;
+    case model::ToolId::WorldRadio:
+        return ICON_CH_FM;
     case model::ToolId::FmStop:
         return ICON_STOP;
     case model::ToolId::Dtmf:

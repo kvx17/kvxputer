@@ -57,14 +57,17 @@ void place_cursor_at_end(lv_obj_t* ta) {
 } // namespace
 
 CsvSheetScreen::CsvSheetScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string root,
-                               std::string rel, std::string bytes, bool start_edit)
-    : KvxScreen(view_model, assets), root_(std::move(root)), rel_(std::move(rel)), edit_mode_(start_edit) {
+                               std::string rel, std::string bytes, bool start_edit, bool library_mode)
+    : KvxScreen(view_model, assets), root_(std::move(root)), rel_(std::move(rel)), edit_mode_(start_edit),
+      library_mode_(library_mode) {
+    if (library_mode_) edit_mode_ = false;
     auto table = tools::parse_csv_table(bytes, kMaxCols, kMaxDataRows);
     header_ = std::move(table.header);
     rows_ = std::move(table.rows);
     truncated_ = table.truncated;
     if (header_.empty()) header_.push_back({});
     pad();
+    if (library_mode_) rebuild_visible();
     init();
 }
 
@@ -80,13 +83,44 @@ int CsvSheetScreen::cols() const {
     return std::max(1, static_cast<int>(header_.size()));
 }
 
+int CsvSheetScreen::data_row_count() const {
+    if (library_mode_) return static_cast<int>(visible_.size());
+    return static_cast<int>(rows_.size());
+}
+
+int CsvSheetScreen::real_data_index(int display_row) const {
+    if (display_row <= 0) return -1;
+    const int di = display_row - 1;
+    if (library_mode_) {
+        if (di < 0 || di >= static_cast<int>(visible_.size())) return -1;
+        return visible_[static_cast<size_t>(di)];
+    }
+    if (di < 0 || di >= static_cast<int>(rows_.size())) return -1;
+    return di;
+}
+
+const std::string& CsvSheetScreen::library_cell(int data_row, int col) const {
+    if (data_row < 0 || data_row >= static_cast<int>(rows_.size())) return kEmpty;
+    const auto& r = rows_[static_cast<size_t>(data_row)];
+    if (col < 0 || col >= static_cast<int>(r.size())) return kEmpty;
+    return r[static_cast<size_t>(col)];
+}
+
+int CsvSheetScreen::library_col_index(const char* header_name) const {
+    if (!header_name) return -1;
+    for (size_t i = 0; i < header_.size(); ++i) {
+        if (header_[i] == header_name) return static_cast<int>(i);
+    }
+    return -1;
+}
+
 std::string& CsvSheetScreen::cell(int col, int row) {
     if (row <= 0) {
         if (col < 0 || col >= static_cast<int>(header_.size())) header_.resize(static_cast<size_t>(std::max(col + 1, 1)));
         return header_[static_cast<size_t>(col)];
     }
-    const int i = row - 1;
-    if (i >= static_cast<int>(rows_.size())) return header_[0];
+    const int i = real_data_index(row);
+    if (i < 0 || i >= static_cast<int>(rows_.size())) return header_[0];
     auto& r = rows_[static_cast<size_t>(i)];
     if (col < 0 || col >= static_cast<int>(r.size())) r.resize(static_cast<size_t>(std::max(col + 1, 1)));
     return r[static_cast<size_t>(col)];
@@ -97,7 +131,7 @@ const std::string& CsvSheetScreen::cell(int col, int row) const {
         if (col < 0 || col >= static_cast<int>(header_.size())) return kEmpty;
         return header_[static_cast<size_t>(col)];
     }
-    const int i = row - 1;
+    const int i = real_data_index(row);
     if (i < 0 || i >= static_cast<int>(rows_.size())) return kEmpty;
     const auto& r = rows_[static_cast<size_t>(i)];
     if (col < 0 || col >= static_cast<int>(r.size())) return kEmpty;
@@ -116,16 +150,61 @@ void CsvSheetScreen::clamp_cursor() {
     const int c = cols();
     if (cursor_col_ < 0) cursor_col_ = 0;
     if (cursor_col_ >= c) cursor_col_ = c - 1;
-    const int max_row = static_cast<int>(rows_.size());
+    const int max_row = data_row_count();
     if (cursor_row_ < 0) cursor_row_ = 0;
     if (cursor_row_ > max_row) cursor_row_ = max_row;
 }
 
+int CsvSheetScreen::measure_text_px(const std::string& text) const {
+    const lv_font_t* font = font_ ? font_ : &lv_font_montserrat_12;
+    lv_point_t size{};
+    lv_text_get_size(&size, text.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return static_cast<int>(size.x);
+}
+
+int CsvSheetScreen::col_width(int col) const {
+    if (library_mode_ && col >= 0 && col < static_cast<int>(col_widths_.size())) {
+        return col_widths_[static_cast<size_t>(col)];
+    }
+    return kColW;
+}
+
+void CsvSheetScreen::rebuild_col_widths() {
+    col_widths_.clear();
+    if (!library_mode_) return;
+    const int n = cols();
+    col_widths_.assign(static_cast<size_t>(n), 24);
+    auto grow = [&](int col, const std::string& text) {
+        if (col < 0 || col >= n) return;
+        // Pad for cell inset (2px each side) so the full string fits without wrap/dot.
+        const int need = std::max(24, measure_text_px(text) + 8);
+        if (need > col_widths_[static_cast<size_t>(col)]) {
+            col_widths_[static_cast<size_t>(col)] = need;
+        }
+    };
+    for (int c = 0; c < n; ++c) grow(c, cell(c, 0));
+    const int n_rows = data_row_count();
+    for (int r = 0; r < n_rows; ++r) {
+        for (int c = 0; c < n; ++c) grow(c, cell(c, r + 1));
+    }
+}
+
 void CsvSheetScreen::ensure_visible() {
-    const int vis_cols = std::max(1, view::kScreenWidth / kColW);
-    if (cursor_col_ < view_col_) view_col_ = cursor_col_;
-    if (cursor_col_ >= view_col_ + vis_cols) view_col_ = cursor_col_ - vis_cols + 1;
-    if (view_col_ < 0) view_col_ = 0;
+    if (library_mode_ && !col_widths_.empty()) {
+        if (cursor_col_ < view_col_) view_col_ = cursor_col_;
+        while (view_col_ < cursor_col_) {
+            int span = 0;
+            for (int c = view_col_; c <= cursor_col_; ++c) span += col_width(c);
+            if (span <= view::kScreenWidth) break;
+            ++view_col_;
+        }
+        if (view_col_ < 0) view_col_ = 0;
+    } else {
+        const int vis_cols = std::max(1, view::kScreenWidth / kColW);
+        if (cursor_col_ < view_col_) view_col_ = cursor_col_;
+        if (cursor_col_ >= view_col_ + vis_cols) view_col_ = cursor_col_ - vis_cols + 1;
+        if (view_col_ < 0) view_col_ = 0;
+    }
 
     const int grid_top = input_ == Input::None ? 34 : 56;
     const int grid_h = std::max(kRowH, view::kContentHeight - grid_top);
@@ -169,9 +248,20 @@ int CsvSheetScreen::ci_cmp(const std::string& a, const std::string& b) {
 void CsvSheetScreen::refresh_status() {
     if (!status_) return;
     std::string text = col_name(cursor_col_) + std::to_string(cursor_row_);
-    if (edit_mode_) text += " edit";
-    if (!status_note_.empty()) text += "  " + status_note_;
-    else if (truncated_) text += "  truncated";
+    if (edit_mode_ && !library_mode_) text += " edit";
+    if (library_mode_) {
+        const int filters = count_active_predicates(filter_preds_);
+        const int searches = count_active_predicates(search_preds_);
+        text += "  " + std::to_string(data_row_count()) + " rows";
+        if (filters > 0) text += "  f" + std::to_string(filters);
+        if (searches > 0) text += "  s" + std::to_string(searches);
+        if (!base_status_note_.empty()) text += "  " + base_status_note_;
+        if (!status_note_.empty()) text += "  " + status_note_;
+    } else if (!status_note_.empty()) {
+        text += "  " + status_note_;
+    } else if (truncated_) {
+        text += "  truncated";
+    }
     lv_label_set_text(status_, text.c_str());
 }
 
@@ -185,6 +275,7 @@ void CsvSheetScreen::build() {
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
     if (!font_) font_ = &lv_font_montserrat_12;
+    if (library_mode_) rebuild_col_widths();
 
     status_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_, font_, 0);
@@ -222,17 +313,17 @@ void CsvSheetScreen::paint() {
     lv_obj_set_size(grid_, view::kScreenWidth, grid_h);
     lv_obj_clean(grid_);
 
-    const int vis_cols = std::max(1, view::kScreenWidth / kColW);
     const int vis_rows = std::max(1, (grid_h - kRowH) / kRowH);
     const int n_cols = cols();
-    const int n_rows = static_cast<int>(rows_.size());
+    const int n_rows = data_row_count();
+    if (library_mode_ && col_widths_.size() != static_cast<size_t>(n_cols)) rebuild_col_widths();
 
-    auto add_cell = [&](lv_obj_t* parent, int col, int row, int x) {
+    auto add_cell = [&](lv_obj_t* parent, int col, int row, int x, int w) {
         const bool header = row == 0;
         const bool selected = col == cursor_col_ && row == cursor_row_;
         auto* box = lv_obj_create(parent);
         lv_obj_remove_style_all(box);
-        lv_obj_set_size(box, kColW, kRowH);
+        lv_obj_set_size(box, w, kRowH);
         lv_obj_set_pos(box, x, 0);
         lv_obj_set_style_bg_opa(box, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(box, tok.surface_sel, 0);
@@ -248,12 +339,29 @@ void CsvSheetScreen::paint() {
         if (header && sort_col_ == col) text += sort_asc_ ? " ^" : " v";
         auto* label = lv_label_create(box);
         lv_label_set_text(label, text.c_str());
-        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, kColW - 4);
+        // Library sheets size columns to the full string; never wrap or ellipsize.
+        // Files editor keeps the fixed-width clip/dot behavior.
+        if (library_mode_) {
+            lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+            lv_obj_set_width(label, std::max(1, w - 4));
+        } else {
+            lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+            lv_obj_set_width(label, kColW - 4);
+        }
         lv_obj_set_style_text_font(label, font_, 0);
         lv_color_t ink = header ? tok.accent : (selected ? tok.ink : tok.ink_dim);
         lv_obj_set_style_text_color(label, ink, 0);
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 2, 0);
+    };
+
+    auto paint_row = [&](lv_obj_t* line, int row) {
+        int x = 0;
+        for (int col = view_col_; col < n_cols; ++col) {
+            const int w = col_width(col);
+            if (x >= view::kScreenWidth) break;
+            add_cell(line, col, row, x, w);
+            x += w;
+        }
     };
 
     auto* head = lv_obj_create(grid_);
@@ -264,11 +372,7 @@ void CsvSheetScreen::paint() {
     lv_obj_set_style_border_width(head, 1, 0);
     lv_obj_set_style_border_color(head, tok.rule, 0);
     lv_obj_set_style_border_opa(head, LV_OPA_COVER, 0);
-    for (int i = 0; i < vis_cols; ++i) {
-        const int col = view_col_ + i;
-        if (col >= n_cols) break;
-        add_cell(head, col, 0, i * kColW);
-    }
+    paint_row(head, 0);
 
     for (int r = 0; r < vis_rows; ++r) {
         const int di = view_row_ + r;
@@ -277,11 +381,7 @@ void CsvSheetScreen::paint() {
         lv_obj_remove_style_all(line);
         lv_obj_set_size(line, view::kScreenWidth, kRowH);
         lv_obj_set_pos(line, 0, kRowH + r * kRowH);
-        for (int i = 0; i < vis_cols; ++i) {
-            const int col = view_col_ + i;
-            if (col >= n_cols) break;
-            add_cell(line, col, di + 1, i * kColW);
-        }
+        paint_row(line, di + 1);
     }
 }
 
@@ -302,6 +402,10 @@ void CsvSheetScreen::on_cell_clicked(int col, int row) {
     cursor_col_ = col;
     cursor_row_ = row;
     clamp_cursor();
+    if (library_mode_) {
+        paint();
+        return;
+    }
     if (edit_mode_) {
         begin_cell_edit();
         return;
@@ -323,6 +427,13 @@ void CsvSheetScreen::move_cursor(int dcol, int drow) {
 }
 
 void CsvSheetScreen::activate_cursor() {
+    if (library_mode_) {
+        if (cursor_row_ > 0 && library_enter_) {
+            const int ri = real_data_index(cursor_row_);
+            if (ri >= 0) library_enter_(ri);
+        }
+        return;
+    }
     if (edit_mode_) {
         begin_cell_edit();
         return;
@@ -364,6 +475,24 @@ void CsvSheetScreen::close_input(bool commit) {
     if (input_ == Input::Find && input_ta_) {
         const char* text = lv_textarea_get_text(input_ta_);
         find_query_ = text ? text : "";
+        if (commit && predicate_edit_ != PredicateKind::None) {
+            auto& preds = predicate_edit_ == PredicateKind::Filter ? filter_preds_ : search_preds_;
+            // Replace any existing predicate for this column (or any-column).
+            preds.erase(std::remove_if(preds.begin(), preds.end(),
+                                       [this](const Predicate& p) { return p.col == predicate_edit_col_; }),
+                        preds.end());
+            if (!find_query_.empty()) {
+                preds.push_back({predicate_edit_col_, find_query_});
+            }
+            predicate_edit_ = PredicateKind::None;
+            predicate_edit_col_ = -1;
+            rebuild_visible();
+            clamp_cursor();
+        }
+    }
+    if (!commit && predicate_edit_ != PredicateKind::None) {
+        predicate_edit_ = PredicateKind::None;
+        predicate_edit_col_ = -1;
     }
     input_ = Input::None;
     sync_text_entry();
@@ -381,6 +510,10 @@ bool CsvSheetScreen::input_key(uint32_t key) {
     }
     if (key == LV_KEY_ENTER || key == '\n') {
         if (input_ == Input::Find) {
+            if (predicate_edit_ != PredicateKind::None) {
+                close_input(true);
+                return true;
+            }
             const char* text = lv_textarea_get_text(input_ta_);
             find_query_ = text ? text : "";
             find_next();
@@ -421,7 +554,7 @@ void CsvSheetScreen::find_next() {
         return;
     }
     const int n_cols = cols();
-    const int n_pos = (1 + static_cast<int>(rows_.size())) * n_cols;
+    const int n_pos = (1 + data_row_count()) * n_cols;
     if (n_pos <= 0) {
         status_note_ = "no match";
         refresh_status();
@@ -445,6 +578,7 @@ void CsvSheetScreen::find_next() {
 }
 
 void CsvSheetScreen::push(Step step) {
+    if (library_mode_) return;
     undo_.push_back(std::move(step));
     if (undo_.size() > kUndoCap) undo_.erase(undo_.begin());
     redo_.clear();
@@ -527,6 +661,7 @@ void CsvSheetScreen::apply(const Step& step, bool forward) {
 }
 
 void CsvSheetScreen::set_cell(int col, int row, const std::string& value) {
+    if (library_mode_) return;
     if (cell(col, row) == value) return;
     Step step;
     step.kind = Step::Kind::Cell;
@@ -540,6 +675,7 @@ void CsvSheetScreen::set_cell(int col, int row, const std::string& value) {
 }
 
 void CsvSheetScreen::sort_column(int col, bool ascending) {
+    if (library_mode_) return;
     if (rows_.empty()) {
         sort_col_ = col;
         sort_asc_ = ascending;
@@ -599,6 +735,7 @@ void CsvSheetScreen::sort_column(int col, bool ascending) {
 }
 
 void CsvSheetScreen::insert_row() {
+    if (library_mode_) return;
     if (rows_.size() >= kMaxDataRows) {
         show_toast("Row limit");
         return;
@@ -615,6 +752,7 @@ void CsvSheetScreen::insert_row() {
 }
 
 void CsvSheetScreen::delete_row() {
+    if (library_mode_) return;
     if (cursor_row_ <= 0) return;
     const int at = cursor_row_ - 1;
     if (at < 0 || at >= static_cast<int>(rows_.size())) return;
@@ -630,6 +768,7 @@ void CsvSheetScreen::delete_row() {
 }
 
 void CsvSheetScreen::insert_column() {
+    if (library_mode_) return;
     if (cols() >= static_cast<int>(kMaxCols)) {
         show_toast("Column limit");
         return;
@@ -649,6 +788,7 @@ void CsvSheetScreen::insert_column() {
 }
 
 void CsvSheetScreen::delete_column() {
+    if (library_mode_) return;
     if (cols() <= 1) return;
     const int at = cursor_col_;
     Step step;
@@ -675,6 +815,7 @@ void CsvSheetScreen::copy_cell() {
 }
 
 void CsvSheetScreen::cut_cell() {
+    if (library_mode_) return;
     const std::string cur = cell(cursor_col_, cursor_row_);
     tools::clipboard_set(cur);
     set_cell(cursor_col_, cursor_row_, {});
@@ -683,17 +824,20 @@ void CsvSheetScreen::cut_cell() {
 }
 
 void CsvSheetScreen::paste_cell() {
+    if (library_mode_) return;
     if (!tools::clipboard_has()) return;
     set_cell(cursor_col_, cursor_row_, tools::clipboard_get());
     paint();
 }
 
 void CsvSheetScreen::clear_cell() {
+    if (library_mode_) return;
     set_cell(cursor_col_, cursor_row_, {});
     paint();
 }
 
 void CsvSheetScreen::undo() {
+    if (library_mode_) return;
     if (undo_.empty()) return;
     Step step = std::move(undo_.back());
     undo_.pop_back();
@@ -705,6 +849,7 @@ void CsvSheetScreen::undo() {
 }
 
 void CsvSheetScreen::redo() {
+    if (library_mode_) return;
     if (redo_.empty()) return;
     Step step = std::move(redo_.back());
     redo_.pop_back();
@@ -716,6 +861,7 @@ void CsvSheetScreen::redo() {
 }
 
 bool CsvSheetScreen::save() {
+    if (library_mode_) return false;
     std::string err;
     const std::string path = platform::resolve_under_root(root_, rel_, err);
     if (path.empty() || !platform::path_is_under_root(root_, path)) {
@@ -760,12 +906,28 @@ bool CsvSheetScreen::save() {
 }
 
 void CsvSheetScreen::toggle_edit() {
+    if (library_mode_) return;
     if (input_ == Input::Cell) close_input(true);
     edit_mode_ = !edit_mode_;
     paint();
 }
 
 void CsvSheetScreen::open_menu() {
+    if (library_mode_) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Filter", view::ICON_CH_DISCOVERY, [this]() { open_predicate_menu(PredicateKind::Filter); }});
+        acts.push_back({"Search", view::ICON_CH_DISCOVERY, [this]() { open_predicate_menu(PredicateKind::Search); }});
+        acts.push_back({"Copy", view::ICON_INFO, [this]() { copy_cell(); }});
+        if (library_extras_) {
+            const int ri = real_data_index(cursor_row_);
+            if (ri >= 0) {
+                auto extras = library_extras_(ri);
+                for (auto& a : extras) acts.push_back(std::move(a));
+            }
+        }
+        open_context_menu(col_name(cursor_col_) + std::to_string(cursor_row_), std::move(acts));
+        return;
+    }
     const bool on_header = cursor_row_ <= 0;
     const bool one_col = cols() <= 1;
     std::vector<view::widgets::ContextAction> acts;
@@ -789,6 +951,18 @@ void CsvSheetScreen::open_menu() {
 }
 
 void CsvSheetScreen::request_leave(bool home) {
+    if (library_mode_) {
+        if (home) {
+            view_model().go_home();
+            return;
+        }
+        if (library_back_) {
+            library_back_();
+            return;
+        }
+        view_model().go_back();
+        return;
+    }
     auto go = [this, home]() {
         if (home) view_model().go_home();
         else view_model().go_back();
@@ -806,12 +980,28 @@ void CsvSheetScreen::request_leave(bool home) {
 }
 
 const char* CsvSheetScreen::typing_hint() const {
-    if (input_ == Input::Find) return "Find  Enter next  Esc close";
+    if (input_ == Input::Find) {
+        if (predicate_edit_ == PredicateKind::Filter) return "Filter  Enter set  Esc cancel";
+        if (predicate_edit_ == PredicateKind::Search) return "Search  Enter set  Esc cancel";
+        return "Find  Enter next  Esc close";
+    }
     if (input_ == Input::Cell) return "Edit cell  Enter keep  Esc cancel";
     return nullptr;
 }
 
 std::array<view::widgets::ActionSlot, 5> CsvSheetScreen::nav_actions() {
+    if (library_mode_) {
+        return {{
+            {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
+            {view::ICON_CH_TOOLS, [this]() { open_menu(); }},
+            {nullptr, {}},
+            {nullptr, {}},
+            {view::ICON_HOUSE, [this]() {
+                 if (input_ == Input::Find) close_input(false);
+                 request_leave(true);
+             }},
+        }};
+    }
     return {{
         {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
         {view::ICON_CH_TOOLS, [this]() { open_menu(); }},
@@ -830,7 +1020,8 @@ bool CsvSheetScreen::handle_key(uint32_t key) {
     if (input_ != Input::None) return input_key(key);
 
     if (key == platform::kKeyTab || key == LV_KEY_NEXT) {
-        begin_find();
+        if (library_mode_) open_menu();
+        else begin_find();
         return true;
     }
     if (key == LV_KEY_LEFT) {
@@ -854,6 +1045,10 @@ bool CsvSheetScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_ESC) {
+        if (library_mode_) {
+            request_leave(false);
+            return true;
+        }
         if (edit_mode_) {
             edit_mode_ = false;
             paint();
@@ -863,6 +1058,118 @@ bool CsvSheetScreen::handle_key(uint32_t key) {
         return true;
     }
     return false;
+}
+
+int CsvSheetScreen::count_active_predicates(const std::vector<Predicate>& preds) const {
+    int n = 0;
+    for (const auto& p : preds) {
+        if (!p.text.empty()) ++n;
+    }
+    return n;
+}
+
+bool CsvSheetScreen::row_matches_predicates(int row_index, const std::vector<Predicate>& preds,
+                                            bool require_all) const {
+    if (preds.empty()) return true;
+    bool any_active = false;
+    bool any_match = false;
+    for (const auto& p : preds) {
+        if (p.text.empty()) continue;
+        any_active = true;
+        bool hit = false;
+        if (p.col < 0) {
+            for (int c = 0; c < cols(); ++c) {
+                const auto& r = rows_[static_cast<size_t>(row_index)];
+                const std::string& v =
+                    c < static_cast<int>(r.size()) ? r[static_cast<size_t>(c)] : kEmpty;
+                if (contains_ci(v, p.text)) {
+                    hit = true;
+                    break;
+                }
+            }
+        } else {
+            const auto& r = rows_[static_cast<size_t>(row_index)];
+            const std::string& v =
+                p.col < static_cast<int>(r.size()) ? r[static_cast<size_t>(p.col)] : kEmpty;
+            hit = contains_ci(v, p.text);
+        }
+        if (require_all && !hit) return false;
+        if (!require_all && hit) any_match = true;
+    }
+    if (!any_active) return true;
+    return require_all ? true : any_match;
+}
+
+void CsvSheetScreen::rebuild_visible() {
+    visible_.clear();
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        if (!row_matches_predicates(static_cast<int>(i), filter_preds_, true)) continue;
+        if (!row_matches_predicates(static_cast<int>(i), search_preds_, false)) continue;
+        visible_.push_back(static_cast<int>(i));
+    }
+    if (library_mode_ && font_) rebuild_col_widths();
+}
+
+std::string CsvSheetScreen::predicate_label(const Predicate& p, const char* fallback) const {
+    std::string name = fallback ? fallback : "Any column";
+    if (p.col >= 0 && p.col < static_cast<int>(header_.size()) && !header_[static_cast<size_t>(p.col)].empty()) {
+        name = header_[static_cast<size_t>(p.col)];
+    } else if (p.col < 0) {
+        name = "Any column";
+    }
+    if (p.text.empty()) return name;
+    return name + ": " + p.text;
+}
+
+void CsvSheetScreen::begin_predicate_edit(PredicateKind kind, int col) {
+    predicate_edit_ = kind;
+    predicate_edit_col_ = col;
+    // Seed the input with the existing predicate text for this column, if any.
+    find_query_.clear();
+    const auto& preds = kind == PredicateKind::Filter ? filter_preds_ : search_preds_;
+    for (const auto& p : preds) {
+        if (p.col == col) {
+            find_query_ = p.text;
+            break;
+        }
+    }
+    begin_find();
+}
+
+void CsvSheetScreen::open_predicate_menu(PredicateKind kind) {
+    auto& preds = kind == PredicateKind::Filter ? filter_preds_ : search_preds_;
+    auto find_pred = [&](int col) -> Predicate {
+        for (const auto& p : preds) {
+            if (p.col == col) return p;
+        }
+        return {};
+    };
+
+    std::vector<view::widgets::ContextAction> acts;
+    {
+        Predicate any = find_pred(-1);
+        any.col = -1;
+        acts.push_back({predicate_label(any, "Any column"), view::ICON_CH_DISCOVERY,
+                        [this, kind]() { begin_predicate_edit(kind, -1); }});
+    }
+    for (int c = 0; c < cols(); ++c) {
+        Predicate p = find_pred(c);
+        p.col = c;
+        const std::string label =
+            predicate_label(p, header_[static_cast<size_t>(c)].empty() ? col_name(c).c_str()
+                                                                       : header_[static_cast<size_t>(c)].c_str());
+        acts.push_back({label, view::ICON_INFO, [this, kind, c]() { begin_predicate_edit(kind, c); }});
+    }
+    acts.push_back({"Clear", view::ICON_MINUS,
+                    [this, kind]() {
+                        if (kind == PredicateKind::Filter) filter_preds_.clear();
+                        else search_preds_.clear();
+                        rebuild_visible();
+                        clamp_cursor();
+                        paint();
+                    },
+                    true});
+    open_context_menu(kind == PredicateKind::Filter ? "Filter" : "Search", std::move(acts));
 }
 
 } // namespace screen

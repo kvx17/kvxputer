@@ -169,6 +169,9 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
     // Same set as the Cardputer ADV catalog items flagged discovery, keeping
     // only the tools this port actually ships.
     static const std::vector<DiscoveryEntry> entries = {
+        {ToolId::MyNetworks, "My Networks"},
+        {ToolId::DiscoveredNetworks, "Discovered Networks"},
+        {ToolId::DiscoveredDevices, "Discovered Devices"},
         {ToolId::BleScan, "BLE Scan"},
         {ToolId::BleHunter, "BLE Hunter"},
         {ToolId::WallOfFlipper, "Wall Of Flipper"},

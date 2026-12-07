@@ -14,6 +14,7 @@
 #include "asset_manager.h"
 #include "device_status.h"
 #include "kvx_style.h"
+#include "radio_player.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -127,6 +128,10 @@ void TitleBar::build() {
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(label, tokens.ink, 0);
     };
+    playing_label_ = lv_label_create(status);
+    style_status(playing_label_, icon_font, 14);
+    lv_label_set_text(playing_label_, ICON_PLAY);
+    set_visible(playing_label_, false);
     wifi_label_ = lv_label_create(status);
     style_status(wifi_label_, icon_font, 14);
     ethernet_label_ = lv_label_create(status);
@@ -159,6 +164,8 @@ void TitleBar::refresh_time() {
 void TitleBar::refresh_device_status() {
     const auto status = platform::read_device_status();
 
+    set_visible(playing_label_, platform::RadioPlayer::instance().is_active());
+
     lv_label_set_text(wifi_label_, wifi_icon(status.wifi_strength_percent, status.wifi_connected));
     set_visible(wifi_label_, status.wifi_connected);
 
@@ -182,6 +189,8 @@ void TitleBar::refresh_timer_cb(lv_timer_t* timer) {
         return;
     }
     title_bar->refresh_time();
+    // Playing glyph updates every second; Wi-Fi / battery every 5s.
+    set_visible(title_bar->playing_label_, platform::RadioPlayer::instance().is_active());
     if (++title_bar->refresh_tick_ >= kDeviceRefreshTicks) {
         title_bar->refresh_tick_ = 0;
         title_bar->refresh_device_status();

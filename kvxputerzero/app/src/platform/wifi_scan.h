@@ -24,6 +24,22 @@ bool wifi_connect_open(const std::string& ssid, std::string& error);
 // Passphrase is passed to nmcli on the command line; never written to a world-readable file.
 bool wifi_connect_psk(const std::string& ssid, const std::string& psk, std::string& error);
 
+// One saved infrastructure Wi‑Fi profile (Hotspot / AP mode omitted).
+struct WifiSavedProfile {
+    std::string name;  // NM connection id
+    std::string ssid;
+    std::string bssid; // empty when unset
+};
+
+struct WifiSavedProfilesResult {
+    std::vector<WifiSavedProfile> profiles;
+    bool nmcli_ok{false}; // false when the nmcli binary is missing
+};
+
+// All infrastructure Wi‑Fi profiles. Empty profiles with nmcli_ok false means
+// nmcli is unavailable; empty with nmcli_ok true means no saved networks.
+WifiSavedProfilesResult wifi_saved_profiles();
+
 // NM connection id for a previously saved infrastructure Wi‑Fi profile matching `ssid`.
 // Empty when none (caller should prompt for a password on secured networks).
 std::string wifi_saved_connection_name(const std::string& ssid);

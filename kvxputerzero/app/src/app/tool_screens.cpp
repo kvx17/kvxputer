@@ -22,6 +22,7 @@
 #include "launch_catalog.h"
 #include "cap_screens.h"
 #include "gps_screens.h"
+#include "network_library.h"
 #include "audio.h"
 #include "ble_scan.h"
 #include "dns_query.h"
@@ -64,6 +65,8 @@
 #include "mass_storage_screen.h"
 #include "jam_detect_screen.h"
 #include "radio_screen.h"
+#include "world_radio_screen.h"
+#include "world_radio_session.h"
 #include "usb_probe.h"
 #include "wifi_analyzer_screen.h"
 #include "elevate.h"
@@ -6602,10 +6605,94 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
             e.push_back(std::move(entry));
         }
         for (const auto* d : tools) add_tool(d);
+    } else if (cid == "fm") {
+        // World Radios first, then Si4713 hardware tools from the registry.
+        for (const auto* d : tools) add_tool(d);
     } else {
         for (const auto* d : tools) add_tool(d);
     }
     return make_options(vm, assets, ch.label ? ch.label : "Tools", std::move(e));
+}
+
+Screen make_discovered_networks(VM& vm, AssetManager& assets) {
+    auto built = netlib::build_discovered_sheet();
+    auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Discovered Networks",
+                                                          std::move(built.bytes), false, true);
+    if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+    return sheet;
+}
+
+Screen make_discovered_devices(VM& vm, AssetManager& assets) {
+    auto built = netlib::build_discovered_devices_sheet();
+    auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Discovered Devices",
+                                                          std::move(built.bytes), false, true);
+    if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+    return sheet;
+}
+
+Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
+    if (st.name == "scans") {
+        const std::string ssid = st.arg;
+        auto built = netlib::build_past_scans_sheet(ssid);
+        auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", ssid.empty() ? "Past scans" : ssid,
+                                                              std::move(built.bytes), false, true);
+        if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+        sheet->set_library_back([&vm]() { nav(vm, ToolId::MyNetworks, ""); });
+        return sheet;
+    }
+
+    auto built = netlib::build_my_networks_sheet();
+    auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "My Networks", std::move(built.bytes),
+                                                          false, true);
+    if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+
+    const bool nmcli_ok = built.nmcli_ok;
+    auto* raw = sheet.get();
+    const int ssid_col = raw->library_col_index("SSID");
+    const int profile_col = raw->library_col_index("Profile");
+    const int connected_col = raw->library_col_index("Connected");
+
+    auto open_scans = [&vm](const std::string& ssid) {
+        if (ssid.empty()) return;
+        nav(vm, ToolId::MyNetworks, "scans", ssid);
+    };
+
+    sheet->set_library_enter([open_scans, raw, ssid_col](int data_row) {
+        open_scans(raw->library_cell(data_row, ssid_col));
+    });
+
+    sheet->set_library_extras(
+        [raw, ssid_col, profile_col, connected_col, nmcli_ok, open_scans](int data_row) {
+            std::vector<view::widgets::ContextAction> extras;
+            const std::string ssid = raw->library_cell(data_row, ssid_col);
+            extras.push_back({"Past scans", view::ICON_CH_DISCOVERY, [open_scans, ssid]() { open_scans(ssid); }});
+            if (nmcli_ok) {
+                const std::string profile = raw->library_cell(data_row, profile_col);
+                const std::string connected = raw->library_cell(data_row, connected_col);
+                if (!profile.empty()) {
+                    extras.push_back({"Connect", view::ICON_CH_WIFI, [raw, ssid]() {
+                                          std::string err;
+                                          if (platform::wifi_connect_known(ssid, err)) {
+                                              raw->flash_status("connected");
+                                          } else {
+                                              raw->flash_status(err.empty() ? "connect failed" : err);
+                                          }
+                                      }});
+                }
+                if (connected == "yes") {
+                    extras.push_back({"Disconnect", view::ICON_WIFI_OFF, [raw]() {
+                                          std::string err;
+                                          if (platform::wifi_disconnect(err)) {
+                                              raw->flash_status("disconnected");
+                                          } else {
+                                              raw->flash_status(err.empty() ? "disconnect failed" : err);
+                                          }
+                                      }});
+                }
+            }
+            return extras;
+        });
+    return sheet;
 }
 
 std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewModel& vm, AssetManager& assets) {
@@ -6617,7 +6704,11 @@ std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewMode
     }
     for (const auto& item : model::discovery_entries()) {
         const ToolId tid = item.id;
-        e.push_back({item.label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)});
+        MenuEntry entry{item.label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
+        if (const auto* d = model::find_tool(tid); d && d->key) {
+            entry.launch_id = std::string("tool:") + d->key;
+        }
+        e.push_back(std::move(entry));
     }
     if (e.empty()) e.push_back({"(no discovery tools)", [&vm]() { vm.go_back(); }});
     return make_options(vm, assets, "Discovery", std::move(e));
@@ -6629,6 +6720,9 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     const Stage st = parse_stage(param);
 
     switch (id) {
+    case ToolId::MyNetworks: return make_my_networks(vm, assets, st);
+    case ToolId::DiscoveredNetworks: return make_discovered_networks(vm, assets);
+    case ToolId::DiscoveredDevices: return make_discovered_devices(vm, assets);
     case ToolId::WifiRadio: return std::make_unique<screen::RadioScreen>(vm, assets);
     // --- Net -----------------------------------------------------------------------------
     case ToolId::NetToolkit: return make_net_toolkit(vm, assets, st);
@@ -6717,6 +6811,69 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::Dictionary:
         return make_info(vm, assets, "Dictionary", "Open Tools → Dictionary");
     case ToolId::MediaPlayer: return make_media_player(vm, assets, st);
+    case ToolId::WorldRadio: {
+        if (st.name.empty() || st.name == "home") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Home);
+        }
+        if (st.name == "search") {
+            std::vector<MenuEntry> e;
+            e.push_back({"By name", [&vm]() { nav(vm, ToolId::WorldRadio, "qname"); }, view::ICON_CH_DISCOVERY});
+            e.push_back({"By place", [&vm]() { nav(vm, ToolId::WorldRadio, "qplace"); }, view::ICON_PDA_WORLD});
+            e.push_back({"By tag", [&vm]() { nav(vm, ToolId::WorldRadio, "qtag"); }, view::ICON_BADGE_STAR});
+            e.push_back({"Country List",
+                         [&vm]() {
+                             platform::world_radio_session_ensure();
+                             auto& sess = platform::world_radio_session();
+                             sess.need_countries = true;
+                             nav(vm, ToolId::WorldRadio, "countries");
+                         },
+                         view::ICON_PDA_WORLD});
+            return make_options(vm, assets, "Search", std::move(e));
+        }
+        if (st.name == "countries") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Countries);
+        }
+        if (st.name == "qname" || st.name == "qplace" || st.name == "qtag") {
+            const std::string mode = st.name == "qname" ? "name" : st.name == "qplace" ? "place" : "tag";
+            const char* hint = mode == "name"    ? "Station name"
+                               : mode == "place" ? "Country or ISO2"
+                                                 : "Tag (jazz, news…)";
+            return make_prompt(vm, assets, "Search", hint, "", [&vm, mode](const std::string& q) {
+                auto query = q;
+                while (!query.empty() && query.front() == ' ') query.erase(query.begin());
+                while (!query.empty() && query.back() == ' ') query.pop_back();
+                if (query.empty()) {
+                    nav(vm, ToolId::WorldRadio, "search");
+                    return;
+                }
+                platform::world_radio_session_ensure();
+                auto& sess = platform::world_radio_session();
+                sess.results_mode = mode;
+                sess.results_query = query;
+                sess.results_title = query;
+                sess.results.clear();
+                sess.results_offset = 0;
+                sess.results_has_more = false;
+                sess.pending_append = false;
+                sess.need_search = true;
+                sess.results_loading = true;
+                nav(vm, ToolId::WorldRadio, "results");
+            });
+        }
+        if (st.name == "results") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Results);
+        }
+        if (st.name == "globe") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Globe);
+        }
+        if (st.name == "fav") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Favorites);
+        }
+        if (st.name == "settings") {
+            return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Settings);
+        }
+        return std::make_unique<screen::WorldRadioScreen>(vm, assets, screen::WorldRadioMode::Home);
+    }
     case ToolId::IButtonHint: return make_info(vm, assets, "iButton", "Needs a 1-Wire accessory.");
     case ToolId::FilesBrowser: return make_files_browser(vm, assets, st);
     case ToolId::FilesShareHint:

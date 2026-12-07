@@ -54,6 +54,8 @@ std::vector<Entry> build() {
                        "GUI-only display rain; no action to trigger"));
     out.push_back(make("tools", "media_player", "Media Player", Tid::MediaPlayer, Kind::Log, tools_media_player(),
                        false, false, {{"path", "wav path", true}}));
+    out.push_back(make("tools", "world_radio", "World Radios", Tid::WorldRadio, Kind::Info,
+                       tools_info("Internet radio — open Tools → World Radios.")));
     out.push_back(make("tools", "dtmf", "Tone Dialer", Tid::Dtmf, Kind::Log, tools_dtmf(), false, false,
                        {{"digits", "0-9*#", true}}));
     out.push_back(make("tools", "morse", "Morse", Tid::Morse, Kind::Log, tools_morse(), false, false,
@@ -437,6 +439,8 @@ std::vector<Entry> build() {
     out.push_back(make("others", "dictionary", "Dictionary", Tid::Dictionary, Kind::Info,
                        tools_info("Offline WordNet dictionary. Open Tools → Dictionary.")));
     out.push_back(make("others", "media_player", "Media Player", Tid::MediaPlayer, Kind::Log, tools_media_player()));
+    out.push_back(make("others", "world_radio", "World Radios", Tid::WorldRadio, Kind::Info,
+                       tools_info("Internet radio — open Tools → World Radios.")));
     out.push_back(make("others", "ibutton", "iButton", Tid::IButtonHint, Kind::Info,
                        tools_info("Needs a 1-Wire accessory.")));
 
