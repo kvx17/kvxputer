@@ -63,6 +63,11 @@ void OptionsListScreen::build() {
                                         entries_[i].swatch,
                                         has_detail ? entries_[i].detail.c_str() : nullptr,
                                         italic_font);
+        if (!entries_[i].inline_icons.empty()) {
+            view::append_row_inline_icons(row, entries_[i].inline_icons.data(),
+                                          entries_[i].inline_icons.size(),
+                                          font ? font : &lv_font_montserrat_14, icon_font, tok);
+        }
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
         lv_obj_add_event_cb(row, on_row_clicked, LV_EVENT_CLICKED, this);

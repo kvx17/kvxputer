@@ -130,6 +130,7 @@ public:
     void open_keys();
     void open_counter();
     void open_guitar_chords();
+    void open_audio_bypass();
     void open_metronome();
     void open_audio();
     void open_qr_scan();

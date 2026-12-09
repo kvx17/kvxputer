@@ -454,6 +454,9 @@ void BaseViewModel::open_selected_channel() {
     case model::ChannelKind::ToolsFill:
         show_page(model::AppPage::ChannelMenu);
         break;
+    case model::ChannelKind::MultimediaFill:
+        show_page(model::AppPage::MultimediaMenu);
+        break;
     case model::ChannelKind::ConfigFill:
         show_page(model::AppPage::ConfigMenu);
         break;
@@ -907,6 +910,10 @@ void BaseViewModel::open_counter() {
 
 void BaseViewModel::open_guitar_chords() {
     show_page(model::AppPage::GuitarChords);
+}
+
+void BaseViewModel::open_audio_bypass() {
+    show_page(model::AppPage::AudioBypass);
 }
 
 void BaseViewModel::open_metronome() {

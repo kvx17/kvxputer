@@ -71,6 +71,8 @@ enum class AppPage {
     ChargeFace,
     Camera,
     Gallery,
+    MultimediaMenu,
+    AudioBypass,
     FilesBrowser,
     MediaPlayer,
     Brightness,

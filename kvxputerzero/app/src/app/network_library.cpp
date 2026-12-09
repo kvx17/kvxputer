@@ -457,15 +457,13 @@ SheetBuild build_discovered_sheet() {
     return sheet_from_rows(merge_by_identity(load_all_sightings()), true);
 }
 
-SheetBuild build_my_networks_sheet() {
-    SheetBuild build;
+std::vector<NetworkRow> load_my_network_rows(bool& nmcli_ok) {
     const auto profiles = platform::wifi_saved_profiles();
-    build.nmcli_ok = profiles.nmcli_ok;
+    nmcli_ok = profiles.nmcli_ok;
     const auto link = platform::wifi_active_link();
     const bool active_ok = link.associated && lower(link.mode) != "ap" && !link.ssid.empty();
 
     auto all = load_all_sightings();
-    // Index sightings by SSID.
     std::unordered_map<std::string, std::vector<Sighting>> by_ssid;
     for (const auto& s : all) {
         if (s.ssid.empty()) continue;
@@ -515,13 +513,18 @@ SheetBuild build_my_networks_sheet() {
             add_ssid(link.ssid, pname, pbssid);
         }
     } else {
-        build.status_note = "no saved networks";
-        // One scan-only row per scanned SSID.
         for (const auto& kv : by_ssid) add_ssid(kv.first, {}, {});
     }
+    return rows;
+}
+
+SheetBuild build_my_networks_sheet() {
+    SheetBuild build;
+    auto rows = load_my_network_rows(build.nmcli_ok);
+    if (!build.nmcli_ok) build.status_note = "no saved networks";
 
     trim_newest(rows, kMaxSheetRows, build);
-    if (!profiles.nmcli_ok) {
+    if (!build.nmcli_ok) {
         // Prefer the missing-nmcli note; append truncate note if needed.
         if (build.total_rows > build.shown_rows && build.shown_rows > 0) {
             build.status_note = "no saved networks; showing " + std::to_string(build.shown_rows) + " of " +
@@ -900,6 +903,155 @@ SheetBuild build_discovered_devices_sheet() {
     for (const auto& r : rows) data.push_back(device_to_cells(r));
     build.bytes = tools::write_csv_table(devices_header(), data);
     return build;
+}
+
+std::pair<std::string, int> oui_vendor_guess(const std::string& mac) {
+    tools::oui::ensure_loaded();
+    const auto m = tools::oui::lookup(mac);
+    if (!m.found) return {{}, 0};
+    int conf = 40;
+    if (m.bit_length >= 36) conf = 95;
+    else if (m.bit_length >= 28) conf = 85;
+    else if (m.bit_length >= 24) conf = 70;
+    else if (m.bit_length >= 12) conf = 50;
+    return {m.vendor, conf};
+}
+
+namespace {
+
+void append_shown(DetailFields& out, const char* label, const std::string& value) {
+    out.push_back({label, value.empty() ? std::string("—") : value});
+}
+
+void append_sources(DetailFields& out, const std::string& sources_csv,
+                    const std::vector<std::string>& source_list) {
+    std::vector<std::string> files = source_list;
+    if (files.empty() && !sources_csv.empty()) {
+        std::string cur;
+        for (char c : sources_csv) {
+            if (c == ',') {
+                if (!cur.empty()) files.push_back(cur);
+                cur.clear();
+            } else {
+                cur.push_back(c);
+            }
+        }
+        if (!cur.empty()) files.push_back(cur);
+    }
+    append_shown(out, "Files", std::to_string(files.size()));
+    for (size_t i = 0; i < files.size(); ++i) {
+        out.push_back({"File " + std::to_string(i + 1), files[i].empty() ? std::string("—") : files[i]});
+    }
+}
+
+DetailFields fields_from_network(const NetworkRow& row) {
+    DetailFields out;
+    append_shown(out, "SSID", row.ssid);
+    append_shown(out, "BSSID", row.bssid);
+    auto oui = oui_vendor_guess(row.bssid);
+    const std::string vendor = !row.vendor.empty() ? row.vendor : oui.first;
+    append_shown(out, "Vendor", vendor);
+    if (oui.second > 0 || !vendor.empty()) {
+        append_shown(out, "Vendor confidence",
+                     oui.second > 0 ? (std::to_string(oui.second) + "%") : "—");
+    }
+    append_shown(out, "Channel", row.channel);
+    append_shown(out, "Frequency", row.frequency);
+    append_shown(out, "Security", row.security);
+    append_shown(out, "Hidden", row.hidden);
+    append_shown(out, "Best RSSI", row.best_rssi);
+    append_shown(out, "First seen", row.first_seen);
+    append_shown(out, "Last seen", row.last_seen);
+    append_shown(out, "Times seen", std::to_string(row.times_seen));
+    append_shown(out, "Latitude", row.latitude);
+    append_shown(out, "Longitude", row.longitude);
+    append_shown(out, "Profile", row.profile);
+    append_shown(out, "Connected", row.connected);
+    std::vector<std::string> files;
+    for (const auto& s : row.sightings) {
+        if (s.source.empty()) continue;
+        if (std::find(files.begin(), files.end(), s.source) == files.end()) files.push_back(s.source);
+    }
+    append_sources(out, row.sources, files);
+    return out;
+}
+
+DetailFields fields_from_device(const DeviceRow& row) {
+    DetailFields out;
+    append_shown(out, "Name", row.name);
+    append_shown(out, "Address", row.address);
+    auto oui = oui_vendor_guess(row.address);
+    const std::string vendor = !row.vendor.empty() ? row.vendor : oui.first;
+    append_shown(out, "Vendor", vendor);
+    const std::string conf =
+        !row.confidence.empty() ? row.confidence
+                                : (oui.second > 0 ? (std::to_string(oui.second) + "%") : std::string());
+    append_shown(out, "Vendor confidence", conf);
+    append_shown(out, "Type", row.type);
+    append_shown(out, "Best RSSI", row.best_rssi);
+    append_shown(out, "First seen", row.first_seen);
+    append_shown(out, "Last seen", row.last_seen);
+    append_shown(out, "Times seen", std::to_string(row.times_seen));
+    append_shown(out, "Services", row.services);
+    append_shown(out, "Mfg", row.mfg);
+    append_shown(out, "Est. distance", row.distance);
+    append_shown(out, "Match", row.match);
+    append_shown(out, "State", row.state);
+    append_shown(out, "Battery", row.battery);
+    append_shown(out, "Key", row.key);
+    append_shown(out, "Latitude", row.latitude);
+    append_shown(out, "Longitude", row.longitude);
+    std::vector<std::string> files;
+    for (const auto& s : row.sightings) {
+        if (s.source.empty()) continue;
+        if (std::find(files.begin(), files.end(), s.source) == files.end()) files.push_back(s.source);
+    }
+    append_sources(out, row.sources, files);
+    return out;
+}
+
+} // namespace
+
+DetailFields network_detail_fields(const std::string& identity) {
+    if (identity.empty()) return {{"Status", "not found"}};
+    auto rows = merge_by_identity(load_all_sightings());
+    attach_profiles(rows);
+    const std::string hex = only_hex_upper(identity);
+    for (const auto& row : rows) {
+        if (row.identity == identity || (!hex.empty() && only_hex_upper(row.bssid) == hex) ||
+            row.ssid == identity) {
+            return fields_from_network(row);
+        }
+    }
+    return {{"Status", "not found"}, {"Identity", identity}};
+}
+
+DetailFields device_detail_fields(const std::string& identity) {
+    if (identity.empty()) return {{"Status", "not found"}};
+    const auto rows = merge_devices_by_address(load_all_device_sightings());
+    const std::string hex = only_hex_upper(identity);
+    for (const auto& row : rows) {
+        if (row.identity == identity || (!hex.empty() && only_hex_upper(row.address) == hex) ||
+            row.name == identity) {
+            return fields_from_device(row);
+        }
+    }
+    return {{"Status", "not found"}, {"Identity", identity}};
+}
+
+DetailFields my_network_detail_fields(const std::string& ssid_or_identity) {
+    if (ssid_or_identity.empty()) return {{"Status", "not found"}};
+    bool nmcli_ok = true;
+    const auto rows = load_my_network_rows(nmcli_ok);
+    (void)nmcli_ok;
+    const std::string hex = only_hex_upper(ssid_or_identity);
+    for (const auto& row : rows) {
+        if (row.ssid == ssid_or_identity || row.identity == ssid_or_identity ||
+            (!hex.empty() && only_hex_upper(row.bssid) == hex)) {
+            return fields_from_network(row);
+        }
+    }
+    return network_detail_fields(ssid_or_identity);
 }
 
 } // namespace app::netlib

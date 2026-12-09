@@ -32,6 +32,7 @@
 #include "matrix_screen.h"
 #include "flashlight_screen.h"
 #include "keys_screen.h"
+#include "audio_bypass_screen.h"
 #include "counter_screen.h"
 #include "guitar_chords_screen.h"
 #include "metronome_screen.h"
@@ -224,19 +225,11 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({"QRCodes", [this]() { view_model_.open_qr_menu(); }, view::ICON_MENU_QR, 0, "page:qr"});
         add({"Barcode", [this]() { view_model_.open_barcode_menu(); }, view::ICON_MENU_BARCODE, 0, "page:barcode"});
         add({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA, 0, "page:pda"});
-        add({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
-             view::tool_icon(model::ToolId::MediaPlayer), 0, "tool:media_player"});
-        add({"World Radios", [this]() { view_model_.open_tool(model::ToolId::WorldRadio); },
-             view::tool_icon(model::ToolId::WorldRadio), 0, "tool:world_radio"});
         add({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER, 0, "page:timer"});
         add({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14, "page:matrix"});
         add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_INFO});
         add({"Keys", [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
         add({"Counter", [this]() { view_model_.open_counter(); }, view::ICON_MENU_COMBO, 0, "page:counter"});
-        add({"Guitar Chords", [this]() { view_model_.open_guitar_chords(); }, view::ICON_SPEAKER, 0,
-             "page:guitar"});
-        add({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_MENU_TIMER});
-        add({"Audio", [this]() { view_model_.open_audio(); }, view::tool_icon(model::ToolId::Microphone)});
         add({"QR Scan", [this]() { view_model_.open_qr_scan(); }, view::ICON_MENU_QR});
         add({"Level", [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
         add({"Motion", [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
@@ -247,8 +240,6 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::tool_icon(model::ToolId::Morse), 0, "tool:morse"});
         add({"Text to SAM", [this]() { view_model_.open_tool(model::ToolId::TextToSam); },
              view::tool_icon(model::ToolId::TextToSam), 0, "tool:text2sam"});
-        add({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
-             view::tool_icon(model::ToolId::Microphone), 0, "tool:microphone"});
         add({"MQTT", [this]() { view_model_.open_tool(model::ToolId::Mqtt); },
              view::tool_icon(model::ToolId::Mqtt), 0, "tool:mqtt"});
         add({"LLM Chat", [this]() { view_model_.open_tool(model::ToolId::LlmChat); },
@@ -259,6 +250,32 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::tool_icon(model::ToolId::IButtonHint), 0, "tool:ibutton"});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Tools", std::move(entries));
     }
+
+    case model::AppPage::MultimediaMenu: {
+        std::vector<MenuEntry> entries;
+        auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
+        add({"Audio Bypass", [this]() { view_model_.open_audio_bypass(); }, view::ICON_SPEAKER, 0,
+             "page:audio_bypass"});
+        add({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
+             view::tool_icon(model::ToolId::MediaPlayer), 0, "tool:media_player"});
+        add({"World Radios", [this]() { view_model_.open_tool(model::ToolId::WorldRadio); },
+             view::tool_icon(model::ToolId::WorldRadio), 0, "tool:world_radio"});
+        add({"Guitar Chords", [this]() { view_model_.open_guitar_chords(); }, view::ICON_SPEAKER, 0,
+             "page:guitar"});
+        add({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_MENU_TIMER});
+        add({"Audio", [this]() { view_model_.open_audio(); }, view::tool_icon(model::ToolId::Microphone)});
+        add({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
+             view::tool_icon(model::ToolId::Microphone), 0, "tool:microphone"});
+        add({"Gallery", [this]() { view_model_.show_page(model::AppPage::Gallery); },
+             view::ICON_CH_GALLERY});
+        add({"Camera", [this]() { view_model_.show_page(model::AppPage::Camera); },
+             view::ICON_CH_CAMERA});
+        return std::make_unique<OptionsListScreen>(view_model_, assets_, "Multimedia",
+                                                   std::move(entries));
+    }
+
+    case model::AppPage::AudioBypass:
+        return std::make_unique<screen::AudioBypassScreen>(view_model_, assets_);
 
     case model::AppPage::ToolMenu:
         return make_channel_tool_menu(view_model_, assets_);

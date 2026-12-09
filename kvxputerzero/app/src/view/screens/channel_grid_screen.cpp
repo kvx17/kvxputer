@@ -573,8 +573,27 @@ void ChannelGridScreen::move_selection(int d_row, int d_col) {
             refresh_selection();
             return;
         }
+        // Off the left edge of Favorites → last main-menu channel (wrap).
+        if (on_fav && d_col < 0) {
+            const auto vis = L.visible_channel_ids();
+            if (!vis.empty()) {
+                const int last = static_cast<int>(vis.size()) - 1;
+                view_model().set_home_cursor(L.absolute_page_for_channel_page(last / slots),
+                                             last % slots);
+                refresh_selection();
+                return;
+            }
+        }
         // Off the left edge of the first channel page → Favorites (when present).
         if (!on_fav && d_col < 0 && L.has_favorites_page() && ch_page == 0 && col == 0) {
+            const int fav_slot = std::min(row, std::max(0, static_cast<int>(L.favorites.size()) - 1));
+            view_model().set_home_cursor(0, fav_slot);
+            refresh_selection();
+            return;
+        }
+        // Past the last main-menu channel → Favorites (wrap).
+        if (!on_fav && d_col > 0 && L.has_favorites_page() &&
+            index + rows_ >= static_cast<int>(items.size())) {
             const int fav_slot = std::min(row, std::max(0, static_cast<int>(L.favorites.size()) - 1));
             view_model().set_home_cursor(0, fav_slot);
             refresh_selection();

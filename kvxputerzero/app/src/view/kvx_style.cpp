@@ -209,11 +209,47 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
         lv_obj_set_style_border_width(row, 0, 0);
     }
 
-    if (auto* icon = row_child_by_role(row, kRoleIcon)) {
-        lv_obj_set_style_text_color(icon, selected ? tokens.icon_sel : tokens.icon_idle, 0);
+    {
+        const uint32_t n = lv_obj_get_child_count(row);
+        for (uint32_t i = 0; i < n; ++i) {
+            auto* child = lv_obj_get_child(row, i);
+            if (reinterpret_cast<uintptr_t>(lv_obj_get_user_data(child)) == kRoleIcon) {
+                lv_obj_set_style_text_color(child, selected ? tokens.icon_sel : tokens.icon_idle, 0);
+            }
+        }
     }
     if (auto* label = row_child_by_role(row, kRoleLabel)) {
         lv_obj_set_style_text_color(label, selected ? tokens.ink : tokens.ink_dim, 0);
+    }
+}
+
+void append_row_inline_icons(lv_obj_t* row,
+                             const char* const* icons,
+                             size_t count,
+                             const lv_font_t* font,
+                             const lv_font_t* icon_font,
+                             const KvxTokens& tokens) {
+    if (!row || !icons || count == 0) return;
+    // make_list_row gives the title flex_grow=1, which would shove trailing
+    // icons to the far right — shrink-wrap the title so icons sit beside it.
+    if (auto* label = row_child_by_role(row, kRoleLabel)) {
+        lv_obj_set_flex_grow(label, 0);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const char* glyph = icons[i];
+        if (!glyph || !glyph[0]) continue;
+        if (i > 0) {
+            auto* plus = lv_label_create(row);
+            lv_label_set_text(plus, "+");
+            lv_obj_set_style_text_font(plus, font ? font : &lv_font_montserrat_14, 0);
+            lv_obj_set_style_text_color(plus, tokens.ink_dim, 0);
+        }
+        auto* ic = lv_label_create(row);
+        lv_label_set_text(ic, glyph);
+        lv_obj_set_user_data(ic, reinterpret_cast<void*>(kRoleIcon));
+        if (icon_font) lv_obj_set_style_text_font(ic, icon_font, 0);
+        lv_obj_set_style_text_color(ic, tokens.icon_idle, 0);
     }
 }
 

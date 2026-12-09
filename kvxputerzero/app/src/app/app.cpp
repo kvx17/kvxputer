@@ -1256,6 +1256,10 @@ private:
             vm_.open_passgen();
         } else if (lower == "guitar" || lower == "guitar_chords") {
             vm_.open_guitar_chords();
+        } else if (lower == "audio_bypass" || lower == "bypass") {
+            vm_.open_audio_bypass();
+        } else if (lower == "multimedia") {
+            vm_.show_page(model::AppPage::MultimediaMenu);
         } else if (lower == "counter") {
             vm_.open_counter();
         } else if (lower == "totp" || lower == "totp_menu") {

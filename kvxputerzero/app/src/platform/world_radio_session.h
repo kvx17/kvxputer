@@ -22,6 +22,8 @@ struct WorldRadioSession {
     bool need_search{false};
     bool results_loading{false};
     std::vector<RadioCountry> countries;
+    // Lowercase "name\niso2" keys built once when countries load — filter is O(n) substring only.
+    std::vector<std::string> country_search_keys;
     bool need_countries{false};
     bool countries_loading{false};
     std::string countries_error;

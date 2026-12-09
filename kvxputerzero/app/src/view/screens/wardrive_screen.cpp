@@ -9,10 +9,13 @@
 #include "user_paths.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <unordered_set>
 
 namespace screen {
 namespace {
@@ -22,10 +25,21 @@ void poll_cb(lv_timer_t* t) {
     if (self) self->flush_pending();
 }
 
-void set_label(lv_obj_t* label, const char* text, lv_color_t color) {
-    if (!label) return;
-    lv_label_set_text(label, text ? text : "");
-    lv_obj_set_style_text_color(label, color, 0);
+constexpr int kRowH = 16;
+constexpr int kHeaderY = 18;  // detail panel under title bar
+constexpr int kStatusY = 18;  // status line tight under title
+constexpr int kListTop = 30;  // table flush under status (no wasted gap)
+
+std::string lower_copy(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool is_reserved_detail_key(const std::string& key) {
+    const std::string k = lower_copy(key);
+    return k == "ssid" || k == "name" || k == "mac" || k == "bssid" || k == "address" || k == "channel" ||
+           k == "ch" || k == "rssi" || k == "dbm" || k == "device" || k == "type" || k == "vendor" ||
+           k == "confidence" || k == "radio" || k == "method";
 }
 
 // Colour for a device-type / security badge, so the unified list reads at a
@@ -63,6 +77,8 @@ bool badge_color(const std::string& m, lv_color_t& out) {
         {"CAST", 0xE040FB},      // magenta
         {"PRINTER", 0xBCAAA4},   // taupe
         {"AP", 0x8FA0B3},        // muted slate (generic AP)
+        {"ANDROID", 0x3DDC84},   // android green
+        {"IOS", 0xA2AAAD},       // apple grey
         // Wi-Fi security marks.
         {"OPN", 0xFF1744},       // alert red (open)
         {"OPEN", 0xFF1744},
@@ -141,48 +157,16 @@ WardriveScreen::~WardriveScreen() {
     stop_worker();
 }
 
-WardriveScreen::Cols WardriveScreen::make_cols(lv_obj_t* parent, int width) {
-    Cols cols;
-    cols.row = lv_obj_create(parent);
-    lv_obj_remove_style_all(cols.row);
-    lv_obj_set_size(cols.row, width, 16);
-    lv_obj_set_flex_flow(cols.row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(cols.row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(cols.row, 2, 0);
-    lv_obj_set_style_pad_left(cols.row, 4, 0);
-    lv_obj_clear_flag(cols.row, LV_OBJ_FLAG_SCROLLABLE);
-
-    auto add = [&](int w, const lv_font_t* f) {
-        auto* label = lv_label_create(cols.row);
-        lv_obj_set_width(label, w);
-        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_style_text_font(label, f, 0);
-        lv_label_set_text(label, "");
-        return label;
-    };
-    // Type (badge) is a long word, dBm is short — give Type more room, dBm less.
-    // Hidden columns widen the name so the row still fills the 320px width.
-    cols.radio = add(14, icon_font_ ? icon_font_ : font_);
-    int name_w = 150;
-    if (!show_channel_) name_w += 26;
-    if (!show_rssi_) name_w += 36;
-    cols.name = add(name_w, font_);
-    cols.channel = show_channel_ ? add(26, font_) : nullptr;
-    cols.rssi = show_rssi_ ? add(show_channel_ ? 36 : 40, font_) : nullptr;
-    cols.mark = add(show_channel_ && show_rssi_ ? 72 : 76, font_);
-    return cols;
-}
-
 void WardriveScreen::set_show_channel(bool show) {
     if (show_channel_ == show) return;
     show_channel_ = show;
-    if (list_) rebuild_table_chrome();
+    if (grid_) rebuild_table_chrome();
 }
 
 void WardriveScreen::set_show_rssi(bool show) {
     if (show_rssi_ == show) return;
     show_rssi_ = show;
-    if (list_) rebuild_table_chrome();
+    if (grid_) rebuild_table_chrome();
 }
 
 void WardriveScreen::set_column_headers(std::string channel_header, std::string rssi_header,
@@ -190,48 +174,146 @@ void WardriveScreen::set_column_headers(std::string channel_header, std::string 
     channel_header_ = std::move(channel_header);
     rssi_header_ = std::move(rssi_header);
     mark_header_ = std::move(mark_header);
-    if (list_) rebuild_table_chrome();
+    if (grid_) rebuild_table_chrome();
 }
 
 void WardriveScreen::rebuild_table_chrome() {
-    if (!list_ || !content()) return;
-    constexpr int kHeaderY = 36;
-    constexpr int kListTop = 52;
-    constexpr int kRowW = view::kScreenWidth - 4;
-    const auto tok = tokens();
-
-    if (header_ && lv_obj_is_valid(header_)) {
-        lv_obj_delete(header_);
-        header_ = nullptr;
-    }
-    {
-        Cols head = make_cols(content(), kRowW);
-        header_ = head.row;
-        lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
-        const char* ch = channel_header_.empty() ? "CH" : channel_header_.c_str();
-        const char* rssi = rssi_header_.empty() ? "dBm" : rssi_header_.c_str();
-        const char* mark = !mark_header_.empty() ? mark_header_.c_str()
-                                                 : (title_ != "Wardrive" ? "Type" : "Sec");
-        set_label(head.name, name_column_.c_str(), tok.ink_dim);
-        set_label(head.channel, ch, tok.ink_dim);
-        set_label(head.rssi, rssi, tok.ink_dim);
-        set_label(head.mark, mark, tok.ink_dim);
-        lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(header_, 1, 0);
-        lv_obj_set_style_border_color(header_, tok.rule, 0);
-        lv_obj_set_style_border_opa(header_, LV_OPA_COVER, 0);
-    }
-
-    lv_obj_clean(list_);
-    rows_ui_.clear();
-    const int vis = std::max(1, (view::kContentHeight - kListTop) / 16);
-    rows_ui_.reserve(static_cast<size_t>(vis));
-    for (int i = 0; i < vis; ++i) {
-        Cols cols = make_cols(list_, kRowW);
-        lv_obj_add_event_cb(cols.row, on_row_clicked, LV_EVENT_CLICKED, this);
-        rows_ui_.push_back(cols);
-    }
+    rebuild_columns();
+    rebuild_col_widths();
+    ensure_col_visible();
     refresh_table();
+}
+
+int WardriveScreen::measure_text_px(const std::string& text) const {
+    const lv_font_t* font = font_ ? font_ : &lv_font_montserrat_12;
+    // Method column uses the icon font when present.
+    lv_point_t size{};
+    lv_text_get_size(&size, text.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return static_cast<int>(size.x);
+}
+
+int WardriveScreen::col_width(int col) const {
+    if (col >= 0 && col < static_cast<int>(col_widths_.size())) return col_widths_[static_cast<size_t>(col)];
+    return 24;
+}
+
+void WardriveScreen::rebuild_columns() {
+    col_defs_.clear();
+    col_defs_.push_back({ColId::Method, view::ICON_MAGNIFYING_GLASS, {}});
+    col_defs_.push_back({ColId::Name, name_column_.empty() ? "SSID" : name_column_, {}});
+    col_defs_.push_back({ColId::Mac, "MAC", {}});
+    if (show_rssi_) {
+        col_defs_.push_back({ColId::Rssi, rssi_header_.empty() ? "dBm" : rssi_header_, {}});
+    }
+    col_defs_.push_back({ColId::Device, mark_header_.empty() ? "Device" : mark_header_, {}});
+    if (show_channel_) {
+        col_defs_.push_back({ColId::Channel, channel_header_.empty() ? "CH" : channel_header_, {}});
+    }
+    col_defs_.push_back({ColId::Confidence, "Vendor", {}});
+    col_defs_.push_back({ColId::Vendor, "Vendor name", {}});
+
+    // Extra capture fields (first-seen order), excluding ones already shown.
+    std::unordered_set<std::string> seen;
+    for (const auto& r : rows_) {
+        for (const auto& kv : r.details) {
+            if (kv.first.empty() || is_reserved_detail_key(kv.first)) continue;
+            if (!seen.insert(kv.first).second) continue;
+            col_defs_.push_back({ColId::Extra, kv.first, kv.first});
+        }
+    }
+    if (cursor_col_ >= col_count()) cursor_col_ = std::max(0, col_count() - 1);
+    if (view_col_ >= col_count()) view_col_ = 0;
+}
+
+void WardriveScreen::rebuild_col_widths() {
+    const int n = col_count();
+    col_widths_.assign(static_cast<size_t>(n), 24);
+    auto grow = [&](int col, const std::string& text, bool icon_col) {
+        if (col < 0 || col >= n) return;
+        int need = 24;
+        if (icon_col) {
+            const lv_font_t* font = icon_font_ ? icon_font_ : font_;
+            lv_point_t size{};
+            lv_text_get_size(&size, text.c_str(), font ? font : &lv_font_montserrat_12, 0, 0, LV_COORD_MAX,
+                             LV_TEXT_FLAG_NONE);
+            need = std::max(18, static_cast<int>(size.x) + 8);
+        } else {
+            need = std::max(24, measure_text_px(text) + 8);
+        }
+        if (need > col_widths_[static_cast<size_t>(col)]) col_widths_[static_cast<size_t>(col)] = need;
+    };
+    for (int c = 0; c < n; ++c) {
+        grow(c, col_defs_[static_cast<size_t>(c)].header, col_defs_[static_cast<size_t>(c)].id == ColId::Method);
+    }
+    for (const auto& row : rows_) {
+        for (int c = 0; c < n; ++c) {
+            grow(c, cell_text(c, &row), col_defs_[static_cast<size_t>(c)].id == ColId::Method);
+        }
+    }
+}
+
+void WardriveScreen::ensure_col_visible() {
+    const int n = col_count();
+    if (n <= 0) {
+        view_col_ = 0;
+        cursor_col_ = 0;
+        return;
+    }
+    if (cursor_col_ < 0) cursor_col_ = 0;
+    if (cursor_col_ >= n) cursor_col_ = n - 1;
+    if (cursor_col_ < view_col_) view_col_ = cursor_col_;
+    while (view_col_ < cursor_col_) {
+        int span = 0;
+        for (int c = view_col_; c <= cursor_col_; ++c) span += col_width(c);
+        if (span <= view::kScreenWidth) break;
+        ++view_col_;
+    }
+    if (view_col_ < 0) view_col_ = 0;
+}
+
+std::string WardriveScreen::cell_text(int col, const WardriveRow* row) const {
+    if (col < 0 || col >= col_count()) return {};
+    const ColDef& def = col_defs_[static_cast<size_t>(col)];
+    if (!row) return def.header;
+    switch (def.id) {
+    case ColId::Method:
+        if (row->radio == "wifi") return view::ICON_CH_WIFI;
+        if (row->radio == "ble") return view::ICON_CH_BLE;
+        return {};
+    case ColId::Name: return row->name;
+    case ColId::Mac: return row->mac;
+    case ColId::Rssi: return row->rssi;
+    case ColId::Device: return row->mark;
+    case ColId::Channel: return row->channel;
+    case ColId::Confidence: return row->confidence;
+    case ColId::Vendor: return row->vendor;
+    case ColId::Extra:
+        for (const auto& kv : row->details) {
+            if (kv.first == def.extra_key) return kv.second;
+        }
+        return {};
+    }
+    return {};
+}
+
+lv_color_t WardriveScreen::cell_color(int col, const WardriveRow* row, lv_color_t ink) const {
+    if (!row || col < 0 || col >= col_count()) return ink;
+    const ColDef& def = col_defs_[static_cast<size_t>(col)];
+    lv_color_t c;
+    switch (def.id) {
+    case ColId::Method:
+        if (row->radio == "wifi") return lv_color_hex(0x34A853);
+        if (row->radio == "ble") return lv_color_hex(0x1E6FFF);
+        return ink;
+    case ColId::Device:
+        return badge_color(row->mark, c) ? c : ink;
+    case ColId::Channel:
+        return channel_color(row->channel, c) ? c : ink;
+    case ColId::Rssi:
+        return rssi_color(row->rssi, c) ? c : ink;
+    default:
+        return ink;
+    }
 }
 
 void WardriveScreen::build() {
@@ -241,58 +323,32 @@ void WardriveScreen::build() {
     if (!font_) font_ = &lv_font_montserrat_12;
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 12);
 
+    gps_label_ = lv_label_create(content());
+    lv_label_set_text(gps_label_, "");
+    lv_obj_set_style_text_font(gps_label_, font_, 0);
+    lv_obj_set_style_text_color(gps_label_, tok.ink_dim, 0);
+    lv_label_set_long_mode(gps_label_, LV_LABEL_LONG_CLIP);
+    lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+
     status_label_ = lv_label_create(content());
     lv_label_set_text(status_label_, "starting...");
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(status_label_, font_, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
     lv_obj_set_width(status_label_, view::kScreenWidth - 8);
-    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
 
-    constexpr int kHeaderY = 36;
-    constexpr int kListTop = 52;
-    constexpr int kRowW = view::kScreenWidth - 4;
-    {
-        Cols head = make_cols(content(), kRowW);
-        header_ = head.row;
-        lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
-        // The 4th column is a security flag for the wardrive, a device type for
-        // Recon and the BLE detectors. Callers may override via set_column_headers.
-        const char* ch = channel_header_.empty() ? "CH" : channel_header_.c_str();
-        const char* rssi = rssi_header_.empty() ? "dBm" : rssi_header_.c_str();
-        const char* mark = !mark_header_.empty() ? mark_header_.c_str()
-                                                 : (title_ != "Wardrive" ? "Type" : "Sec");
-        set_label(head.name, name_column_.c_str(), tok.ink_dim);
-        set_label(head.channel, ch, tok.ink_dim);
-        set_label(head.rssi, rssi, tok.ink_dim);
-        set_label(head.mark, mark, tok.ink_dim);
-        lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(header_, 1, 0);
-        lv_obj_set_style_border_color(header_, tok.rule, 0);
-        lv_obj_set_style_border_opa(header_, LV_OPA_COVER, 0);
-    }
-
-    list_ = lv_obj_create(content());
-    lv_obj_remove_style_all(list_);
-    lv_obj_set_size(list_, view::kScreenWidth, view::kContentHeight - kListTop);
-    lv_obj_align(list_, LV_ALIGN_TOP_MID, 0, kListTop);
-    lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 0, 0);
-    lv_obj_clear_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
-
-    const int vis = std::max(1, (view::kContentHeight - kListTop) / 16);
-    rows_ui_.reserve(static_cast<size_t>(vis));
-    for (int i = 0; i < vis; ++i) {
-        Cols cols = make_cols(list_, kRowW);
-        lv_obj_add_event_cb(cols.row, on_row_clicked, LV_EVENT_CLICKED, this);
-        rows_ui_.push_back(cols);
-    }
+    grid_ = lv_obj_create(content());
+    lv_obj_remove_style_all(grid_);
+    lv_obj_set_size(grid_, view::kScreenWidth, view::kContentHeight - kListTop);
+    lv_obj_align(grid_, LV_ALIGN_TOP_LEFT, 0, kListTop);
+    lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     empty_label_ = lv_label_create(content());
     lv_label_set_text(empty_label_, "Scanning\xE2\x80\xA6");
     lv_obj_set_style_text_font(empty_label_, font_, 0);
     lv_obj_set_style_text_color(empty_label_, tok.ink_dim, 0);
-    lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, 8, 74);
+    lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, 8, kListTop + kRowH + 6);
 
     detail_ = view::make_panel(content(), kHeaderY, tok);
     lv_obj_set_style_pad_top(detail_, 2, 0);
@@ -313,6 +369,8 @@ void WardriveScreen::build() {
     lv_obj_set_style_text_color(blank_label, tok.ink_dim, 0);
     lv_obj_align(blank_label, LV_ALIGN_CENTER, 0, 0);
 
+    rebuild_columns();
+    rebuild_col_widths();
     refresh_table();
     poll_timer_ = lv_timer_create(poll_cb, 100, this);
     platform::set_early_key_listener(on_early_key, this);
@@ -337,82 +395,126 @@ void WardriveScreen::build() {
     });
 }
 
-void WardriveScreen::on_row_clicked(lv_event_t* event) {
+void WardriveScreen::on_cell_clicked(lv_event_t* event) {
     auto* self = static_cast<WardriveScreen*>(lv_event_get_user_data(event));
-    auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
-    if (!self || !row || self->expanded_) return;
-    const auto index = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(row)));
+    auto* box = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
+    if (!self || !box || self->expanded_) return;
+    const auto packed = reinterpret_cast<intptr_t>(lv_obj_get_user_data(box));
+    const int row = static_cast<int>(packed >> 16);
+    const int col = static_cast<int>(packed & 0xffff);
+    if (row <= 0) {
+        // Header click: jump horizontal focus to that column.
+        if (col >= 0 && col < self->col_count()) {
+            self->cursor_col_ = col;
+            self->ensure_col_visible();
+            self->refresh_table();
+        }
+        return;
+    }
+    const int index = row - 1;
     if (index < 0 || index >= static_cast<int>(self->rows_.size())) return;
     self->selection_pinned_ = true;
     self->selected_ = index;
     self->selected_key_ = self->rows_[static_cast<size_t>(index)].key;
+    if (col >= 0 && col < self->col_count()) self->cursor_col_ = col;
     self->activate_row();
 }
 
-void WardriveScreen::paint_row(const Cols& cols, const WardriveRow* data, bool selected) {
-    const auto tok = tokens();
-    const lv_color_t ink = selected ? tok.ink : tok.ink_dim;
-    if (!data) {
-        set_label(cols.radio, "", ink);
-        set_label(cols.name, "", ink);
-        set_label(cols.channel, "", ink);
-        set_label(cols.rssi, "", ink);
-        set_label(cols.mark, "", ink);
-        lv_obj_set_style_bg_opa(cols.row, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(cols.row, 0, 0);
-        return;
-    }
-    // Per-row radio icon so Wi-Fi vs BLE reads instantly.
-    if (data->radio == "wifi") set_label(cols.radio, view::ICON_CH_WIFI, lv_color_hex(0x5AC8FA));
-    else if (data->radio == "ble") set_label(cols.radio, view::ICON_CH_BLE, lv_color_hex(0x4AA3FF));
-    else set_label(cols.radio, "", ink);
-    set_label(cols.name, data->name.c_str(), ink);
-    // Channel coloured by band; RSSI by signal strength; badge by type/security.
-    lv_color_t cc;
-    set_label(cols.channel, data->channel.c_str(), channel_color(data->channel, cc) ? cc : ink);
-    lv_color_t rc;
-    set_label(cols.rssi, data->rssi.c_str(), rssi_color(data->rssi, rc) ? rc : ink);
-    lv_color_t bc;
-    set_label(cols.mark, data->mark.c_str(), badge_color(data->mark, bc) ? bc : ink);
-    lv_obj_set_style_bg_color(cols.row, tok.surface_sel, 0);
-    lv_obj_set_style_bg_opa(cols.row, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_side(cols.row, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(cols.row, 1, 0);
-    lv_obj_set_style_border_color(cols.row, selected ? tok.accent : tok.rule, 0);
-    lv_obj_set_style_border_opa(cols.row, LV_OPA_COVER, 0);
-}
-
 void WardriveScreen::refresh_table() {
+    if (!grid_ || expanded_) return;
     const int count = static_cast<int>(rows_.size());
-    const int vis = static_cast<int>(rows_ui_.size());
     if (count == 0) selected_ = 0;
     else if (selected_ < 0) selected_ = 0;
     else if (selected_ >= count) selected_ = count - 1;
 
+    rebuild_columns();
+    rebuild_col_widths();
+    ensure_col_visible();
+
+    const auto tok = tokens();
+    lv_obj_clean(grid_);
+
+    const int grid_h = view::kContentHeight - kListTop;
+    const int vis_rows = std::max(1, (grid_h - kRowH) / kRowH);
     int start = 0;
     if (count > 0) {
-        start = selected_ - vis / 2;
+        start = selected_ - vis_rows / 2;
         if (start < 0) start = 0;
-        if (start > count - vis) start = std::max(0, count - vis);
+        if (start > count - vis_rows) start = std::max(0, count - vis_rows);
     }
 
-    for (int i = 0; i < vis; ++i) {
-        auto& cols = rows_ui_[static_cast<size_t>(i)];
-        const int index = start + i;
-        const bool live = index >= 0 && index < count;
-        if (live) {
-            lv_obj_clear_flag(cols.row, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(cols.row, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_user_data(cols.row, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
-            paint_row(cols, &rows_[static_cast<size_t>(index)], index == selected_);
-        } else {
-            lv_obj_add_flag(cols.row, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(cols.row, LV_OBJ_FLAG_CLICKABLE);
-            paint_row(cols, nullptr, false);
+    auto add_cell = [&](lv_obj_t* parent, int col, int data_row, int x, int w, bool header) {
+        const bool selected =
+            !header && data_row == selected_ && col == cursor_col_;
+        const bool row_sel = !header && data_row == selected_;
+        auto* box = lv_obj_create(parent);
+        lv_obj_remove_style_all(box);
+        lv_obj_set_size(box, w, kRowH);
+        lv_obj_set_pos(box, x, 0);
+        lv_obj_set_style_bg_opa(box, (selected || (row_sel && col == cursor_col_)) ? LV_OPA_COVER
+                                  : (row_sel ? LV_OPA_40 : LV_OPA_TRANSP),
+                               0);
+        lv_obj_set_style_bg_color(box, tok.surface_sel, 0);
+        lv_obj_set_style_border_side(box, LV_BORDER_SIDE_FULL, 0);
+        lv_obj_set_style_border_width(box, selected ? 1 : 0, 0);
+        lv_obj_set_style_border_color(box, tok.accent, 0);
+        lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+        const int paint_row = header ? 0 : (data_row + 1);
+        const auto packed = (static_cast<intptr_t>(paint_row) << 16) | (col & 0xffff);
+        lv_obj_set_user_data(box, reinterpret_cast<void*>(packed));
+        lv_obj_add_event_cb(box, on_cell_clicked, LV_EVENT_CLICKED, this);
+
+        const WardriveRow* row = header ? nullptr : &rows_[static_cast<size_t>(data_row)];
+        const std::string text = cell_text(col, row);
+        auto* label = lv_label_create(box);
+        lv_label_set_text(label, text.c_str());
+        lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(label, std::max(1, w - 4));
+        const bool icon_col = col_defs_[static_cast<size_t>(col)].id == ColId::Method;
+        lv_obj_set_style_text_font(label, icon_col && icon_font_ ? icon_font_ : font_, 0);
+        const lv_color_t ink = header ? tok.ink_dim : (row_sel ? tok.ink : tok.ink_dim);
+        lv_obj_set_style_text_color(label, header ? tok.ink_dim : cell_color(col, row, ink), 0);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 2, 0);
+    };
+
+    auto paint_line = [&](lv_obj_t* line, int data_row, bool header) {
+        int x = 0;
+        for (int col = view_col_; col < col_count(); ++col) {
+            const int w = col_width(col);
+            if (x >= view::kScreenWidth) break;
+            add_cell(line, col, data_row, x, w, header);
+            x += w;
         }
+    };
+
+    auto* head = lv_obj_create(grid_);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, view::kScreenWidth, kRowH);
+    lv_obj_set_pos(head, 0, 0);
+    lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(head, 1, 0);
+    lv_obj_set_style_border_color(head, tok.rule, 0);
+    lv_obj_set_style_border_opa(head, LV_OPA_COVER, 0);
+    paint_line(head, 0, true);
+
+    for (int r = 0; r < vis_rows; ++r) {
+        const int index = start + r;
+        if (index >= count) break;
+        auto* line = lv_obj_create(grid_);
+        lv_obj_remove_style_all(line);
+        lv_obj_set_size(line, view::kScreenWidth, kRowH);
+        lv_obj_set_pos(line, 0, kRowH + r * kRowH);
+        if (index == selected_) {
+            lv_obj_set_style_border_side(line, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_width(line, 1, 0);
+            lv_obj_set_style_border_color(line, tok.accent, 0);
+            lv_obj_set_style_border_opa(line, LV_OPA_COVER, 0);
+        }
+        paint_line(line, index, false);
     }
+
     if (empty_label_) {
-        if (count == 0 && !expanded_) lv_obj_clear_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
+        if (count == 0) lv_obj_clear_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
     }
 }
@@ -427,6 +529,13 @@ void WardriveScreen::move_selection(int delta) {
     const int count = static_cast<int>(rows_.size());
     selected_ = (selected_ + delta + count) % count;
     selected_key_ = rows_[static_cast<size_t>(selected_)].key;
+    refresh_table();
+}
+
+void WardriveScreen::move_column(int delta) {
+    if (expanded_ || col_count() <= 0) return;
+    cursor_col_ = (cursor_col_ + delta + col_count()) % col_count();
+    ensure_col_visible();
     refresh_table();
 }
 
@@ -477,8 +586,7 @@ void WardriveScreen::expand_selected() {
     if (rows_.empty() || selected_ < 0 || selected_ >= static_cast<int>(rows_.size())) return;
     expanded_ = true;
     expanded_key_ = rows_[static_cast<size_t>(selected_)].key;
-    if (list_) lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
-    if (header_) lv_obj_add_flag(header_, LV_OBJ_FLAG_HIDDEN);
+    if (grid_) lv_obj_add_flag(grid_, LV_OBJ_FLAG_HIDDEN);
     if (empty_label_) lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
     if (detail_) lv_obj_clear_flag(detail_, LV_OBJ_FLAG_HIDDEN);
     rebuild_detail();
@@ -487,8 +595,7 @@ void WardriveScreen::expand_selected() {
 void WardriveScreen::collapse() {
     expanded_ = false;
     if (detail_) lv_obj_add_flag(detail_, LV_OBJ_FLAG_HIDDEN);
-    if (header_) lv_obj_clear_flag(header_, LV_OBJ_FLAG_HIDDEN);
-    if (list_) lv_obj_clear_flag(list_, LV_OBJ_FLAG_HIDDEN);
+    if (grid_) lv_obj_clear_flag(grid_, LV_OBJ_FLAG_HIDDEN);
     refresh_table();
 }
 
@@ -507,7 +614,7 @@ void WardriveScreen::flush_pending() {
         }
         done = worker_done_;
     }
-    if (status_label_ && !status.empty()) lv_label_set_text(status_label_, status.c_str());
+    if (!status.empty()) apply_status_line(status);
     if (dirty) {
         rows_ = std::move(incoming);
         if (!selection_pinned_) {
@@ -604,6 +711,171 @@ void WardriveScreen::wake_display() {
     if (blank_cover_) lv_obj_add_flag(blank_cover_, LV_OBJ_FLAG_HIDDEN);
 }
 
+void WardriveScreen::apply_status_line(const std::string& status) {
+    if (!status_label_) return;
+    const auto tok = tokens();
+    // GPS chip is the leading token: "fix" / "weak" / "no fix" / "no GPS".
+    std::string gps;
+    std::string rest = status;
+    auto take = [&](const char* prefix) {
+        const size_t n = std::strlen(prefix);
+        if (status.size() >= n && status.compare(0, n, prefix) == 0 &&
+            (status.size() == n || status[n] == ' ')) {
+            gps = prefix;
+            rest = status.size() > n ? status.substr(n) : std::string();
+            while (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
+            return true;
+        }
+        return false;
+    };
+    lv_color_t gps_color = tok.ink_dim;
+    if (take("no fix") || take("no GPS")) {
+        gps_color = lv_color_hex(0xFF3B30); // red
+    } else if (take("fix")) {
+        gps_color = lv_color_hex(0x34A853); // green
+    } else if (take("weak")) {
+        gps_color = lv_color_hex(0xF0B429); // amber
+    }
+
+    if (gps_label_) {
+        if (gps.empty()) {
+            lv_label_set_text(gps_label_, "");
+            lv_obj_add_flag(gps_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_width(status_label_, view::kScreenWidth - 8);
+            lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+            lv_label_set_text(status_label_, rest.c_str());
+        } else {
+            lv_obj_clear_flag(gps_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(gps_label_, gps.c_str());
+            lv_obj_set_style_text_color(gps_label_, gps_color, 0);
+            lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+            lv_obj_update_layout(gps_label_);
+            const lv_coord_t gps_w = lv_obj_get_width(gps_label_);
+            const int rest_x = 4 + static_cast<int>(gps_w) + 6;
+            lv_obj_set_width(status_label_, std::max(40, view::kScreenWidth - rest_x - 4));
+            lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, rest_x, kStatusY);
+            lv_label_set_text(status_label_, rest.c_str());
+        }
+    } else {
+        lv_label_set_text(status_label_, status.c_str());
+    }
+    lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
+}
+
+void WardriveScreen::ensure_stats_overlay() {
+    if (stats_backdrop_ || !root()) return;
+    const auto tok = tokens();
+
+    stats_backdrop_ = lv_obj_create(root());
+    lv_obj_remove_style_all(stats_backdrop_);
+    lv_obj_set_size(stats_backdrop_, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_pos(stats_backdrop_, 0, 0);
+    lv_obj_set_style_bg_color(stats_backdrop_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(stats_backdrop_, LV_OPA_60, 0);
+    lv_obj_add_flag(stats_backdrop_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(stats_backdrop_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(stats_backdrop_, stats_backdrop_clicked, LV_EVENT_CLICKED, this);
+    lv_obj_add_flag(stats_backdrop_, LV_OBJ_FLAG_HIDDEN);
+
+    constexpr int kPanelW = view::kScreenWidth - 8;
+    constexpr int kPanelH = view::kScreenHeight - 8;
+    stats_panel_ = lv_obj_create(stats_backdrop_);
+    lv_obj_remove_style_all(stats_panel_);
+    lv_obj_set_size(stats_panel_, kPanelW, kPanelH);
+    lv_obj_center(stats_panel_);
+    lv_obj_set_style_radius(stats_panel_, 6, 0);
+    lv_obj_set_style_bg_color(stats_panel_, tok.surface, 0);
+    lv_obj_set_style_bg_opa(stats_panel_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(stats_panel_, 1, 0);
+    lv_obj_set_style_border_color(stats_panel_, tok.accent, 0);
+    lv_obj_set_style_pad_all(stats_panel_, 6, 0);
+    lv_obj_clear_flag(stats_panel_, LV_OBJ_FLAG_SCROLLABLE);
+
+    stats_title_ = lv_label_create(stats_panel_);
+    lv_obj_set_style_text_font(stats_title_, font_ ? font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(stats_title_, tok.ink_dim, 0);
+    lv_label_set_long_mode(stats_title_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_width(stats_title_, kPanelW - 12);
+    lv_obj_align(stats_title_, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    stats_grid_ = lv_obj_create(stats_panel_);
+    lv_obj_remove_style_all(stats_grid_);
+    lv_obj_set_size(stats_grid_, kPanelW - 12, kPanelH - 28);
+    lv_obj_align(stats_grid_, LV_ALIGN_TOP_LEFT, 0, 18);
+    lv_obj_set_flex_flow(stats_grid_, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(stats_grid_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(stats_grid_, 2, 0);
+    lv_obj_set_style_pad_column(stats_grid_, 4, 0);
+    lv_obj_clear_flag(stats_grid_, LV_OBJ_FLAG_SCROLLABLE);
+}
+
+void WardriveScreen::stats_backdrop_clicked(lv_event_t* event) {
+    auto* self = static_cast<WardriveScreen*>(lv_event_get_user_data(event));
+    if (!self || !self->stats_open_) return;
+    if (lv_event_get_target(event) != self->stats_backdrop_) return;
+    self->hide_stats_grid();
+}
+
+void WardriveScreen::show_stats_grid(std::string title,
+                                     std::vector<std::pair<std::string, std::string>> fields) {
+    ensure_stats_overlay();
+    if (!stats_backdrop_ || !stats_grid_ || !stats_title_) return;
+    const auto tok = tokens();
+    lv_obj_set_style_bg_color(stats_panel_, tok.surface, 0);
+    lv_obj_set_style_border_color(stats_panel_, tok.accent, 0);
+    lv_obj_set_style_text_color(stats_title_, tok.ink_dim, 0);
+    lv_label_set_text(stats_title_, title.empty() ? "Stats" : title.c_str());
+    lv_obj_clean(stats_grid_);
+
+    constexpr int kCellW = (view::kScreenWidth - 8 - 12 - 4) / 2; // panel pad + gap
+    constexpr int kGridH = view::kScreenHeight - 8 - 28;
+    const int row_count = std::max(1, (static_cast<int>(fields.size()) + 1) / 2);
+    // Fit every cell on screen when possible; fall back to a scrollable grid.
+    const int cell_h = std::clamp(kGridH / row_count, 14, 28);
+    const bool need_scroll = cell_h * row_count > kGridH;
+    if (need_scroll) {
+        lv_obj_add_flag(stats_grid_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(stats_grid_, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(stats_grid_, LV_SCROLLBAR_MODE_AUTO);
+    } else {
+        lv_obj_clear_flag(stats_grid_, LV_OBJ_FLAG_SCROLLABLE);
+    }
+
+    auto* body_font = font_ ? font_ : &lv_font_montserrat_12;
+    for (const auto& f : fields) {
+        auto* cell = lv_obj_create(stats_grid_);
+        lv_obj_remove_style_all(cell);
+        lv_obj_set_size(cell, kCellW, cell_h);
+        lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_row(cell, 0, 0);
+        lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+
+        auto* key = lv_label_create(cell);
+        lv_label_set_text(key, f.first.c_str());
+        lv_obj_set_style_text_font(key, body_font, 0);
+        lv_obj_set_style_text_color(key, tok.ink_dim, 0);
+        lv_label_set_long_mode(key, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(key, kCellW);
+
+        auto* val = lv_label_create(cell);
+        lv_label_set_text(val, f.second.empty() ? "—" : f.second.c_str());
+        lv_obj_set_style_text_font(val, body_font, 0);
+        lv_obj_set_style_text_color(val, tok.ink, 0);
+        lv_label_set_long_mode(val, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(val, kCellW);
+    }
+
+    stats_open_ = true;
+    lv_obj_clear_flag(stats_backdrop_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(stats_backdrop_);
+}
+
+void WardriveScreen::hide_stats_grid() {
+    stats_open_ = false;
+    if (stats_backdrop_) lv_obj_add_flag(stats_backdrop_, LV_OBJ_FLAG_HIDDEN);
+}
+
 bool WardriveScreen::on_early_key(uint32_t key, const char*, bool long_pressed, void* user_data) {
     auto* self = static_cast<WardriveScreen*>(user_data);
     if (!self) return false;
@@ -655,6 +927,7 @@ void WardriveScreen::request_exit(bool home) {
 }
 
 void WardriveScreen::do_exit(bool home) {
+    hide_stats_grid();
     cancel_display_blank();
     wake_display();
     stop_worker();
@@ -679,7 +952,7 @@ void WardriveScreen::save_csv() {
     for (const auto& r : rows_)
         for (const auto& kv : r.details) add_key(kv.first);
     const bool use_base = keys.empty();
-    if (use_base) keys = {"Name", "Type", "Radio", "Channel", "RSSI"};
+    if (use_base) keys = {"Name", "MAC", "Vendor", "Confidence", "Type", "Radio", "Channel", "RSSI"};
 
     auto esc = [](const std::string& v) {
         if (v.find_first_of(",\"\n\r") == std::string::npos) return v;
@@ -705,7 +978,7 @@ void WardriveScreen::save_csv() {
 
     std::ofstream out(path, std::ios::trunc);
     if (!out) {
-        if (status_label_) lv_label_set_text(status_label_, "save failed");
+        apply_status_line("save failed");
         return;
     }
     for (size_t i = 0; i < keys.size(); ++i) out << (i ? "," : "") << esc(keys[i]);
@@ -717,6 +990,9 @@ void WardriveScreen::save_csv() {
             if (use_base) {
                 const std::string& k = keys[i];
                 if (k == "Name") val = r.name;
+                else if (k == "MAC") val = r.mac;
+                else if (k == "Vendor") val = r.vendor;
+                else if (k == "Confidence") val = r.confidence;
                 else if (k == "Type") val = r.mark;
                 else if (k == "Radio") val = r.radio;
                 else if (k == "Channel") val = r.channel;
@@ -734,11 +1010,35 @@ void WardriveScreen::save_csv() {
         out << "\n";
     }
     out.flush();
-    if (status_label_) lv_label_set_text(status_label_, ("Saved " + path).c_str());
+    apply_status_line("Saved " + path);
 }
 
 bool WardriveScreen::handle_key(uint32_t key) {
+    if (stats_open_) {
+        if (key == LV_KEY_ESC || key == LV_KEY_ENTER || key == '\n' || key == ' ') {
+            hide_stats_grid();
+            return true;
+        }
+        if (stats_grid_ && lv_obj_has_flag(stats_grid_, LV_OBJ_FLAG_SCROLLABLE)) {
+            if (key == LV_KEY_DOWN) {
+                lv_obj_scroll_by(stats_grid_, 0, -24, LV_ANIM_OFF);
+                return true;
+            }
+            if (key == LV_KEY_UP) {
+                lv_obj_scroll_by(stats_grid_, 0, 24, LV_ANIM_OFF);
+                return true;
+            }
+        }
+        return true; // swallow while overlay is up
+    }
     if (key == platform::kKeyTab) {
+        if (tab_menu_) {
+            auto acts = tab_menu_();
+            if (!acts.empty()) {
+                open_context_menu("Options", std::move(acts));
+                return true;
+            }
+        }
         arm_display_blank();
         return true;
     }
@@ -756,6 +1056,14 @@ bool WardriveScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_UP) {
         move_selection(-1);
+        return true;
+    }
+    if (key == LV_KEY_LEFT) {
+        move_column(-1);
+        return true;
+    }
+    if (key == LV_KEY_RIGHT) {
+        move_column(1);
         return true;
     }
     if (key == LV_KEY_ENTER || key == '\n') {

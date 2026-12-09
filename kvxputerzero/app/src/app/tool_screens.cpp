@@ -1842,13 +1842,19 @@ Screen make_open_networks(VM& vm, AssetManager& assets, const Stage& st) {
                     screen::WardriveRow row;
                     row.key = "w:" + id;
                     row.name = ap.ssid;
+                    row.mac = ap.bssid;
+                    row.vendor = tag.vendor;
+                    row.confidence = std::to_string(tag.confidence) + "%";
                     row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                     row.rssi = std::to_string(ap.rssi);
                     row.mark = tag.tag.empty() ? "OPN" : tag.tag;
                     row.radio = "wifi";
                     row.details = {
                         {"Type", tag.label},
+                        {"Device", row.mark},
+                        {"MAC", shown(ap.bssid)},
                         {"Vendor", shown(tag.vendor)},
+                        {"Confidence", row.confidence},
                         {"SSID", ap.ssid},
                         {"BSSID", shown(ap.bssid)},
                         {"Channel", row.channel},
@@ -1925,13 +1931,20 @@ Screen make_ap_detail(VM& vm, AssetManager& assets, const Stage&) {
                     screen::WardriveRow row;
                     row.key = "w:" + id;
                     row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                    row.mac = ap.bssid;
+                    row.vendor = tag.vendor;
+                    row.confidence = std::to_string(tag.confidence) + "%";
                     row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                     row.rssi = std::to_string(ap.rssi);
                     row.mark = tag.tag;
                     row.radio = "wifi";
                     row.details = {
                         {"SSID", row.name},
+                        {"MAC", shown(ap.bssid)},
                         {"BSSID", shown(ap.bssid)},
+                        {"Device", tag.tag},
+                        {"Vendor", shown(tag.vendor)},
+                        {"Confidence", row.confidence},
                         {"Channel", row.channel},
                         {"RSSI", sfmt("%d dBm", ap.rssi)},
                         {"Security", sec},
@@ -2726,14 +2739,19 @@ screen::WardriveScreen::WorkerFn ble_wall_worker(BleMode mode) {
                 screen::WardriveRow row;
                 row.key = d.address;
                 row.name = clean_name.empty() ? d.address : clean_name;
+                row.mac = d.address;
+                row.vendor = cls.vendor;
+                row.confidence = std::to_string(cls.confidence) + "%";
                 row.channel = "-";
                 row.rssi = std::to_string(d.rssi);
                 row.mark = badge;
                 row.radio = "ble";
                 row.details = {
                     {"Type", cls.label},
+                    {"Device", badge},
+                    {"MAC", d.address},
                     {"Vendor", shown(cls.vendor)},
-                    {"Confidence", std::to_string(cls.confidence) + "%"},
+                    {"Confidence", row.confidence},
                     {"Name", clean_name.empty() ? std::string("(no name)") : clean_name},
                     {"Address", d.address},
                     {"RSSI", sfmt("%d dBm", d.rssi)},
@@ -5643,15 +5661,25 @@ Screen make_wifi_connect(VM& vm, AssetManager& assets, const Stage& st) {
                     screen::WardriveRow row;
                     row.key = "w:" + id;
                     row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
+                    row.mac = ap.bssid;
+                    row.vendor = tag.vendor;
+                    row.confidence = std::to_string(tag.confidence) + "%";
                     row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                     row.rssi = std::to_string(ap.rssi);
                     row.mark = tag.tag;
                     row.radio = "wifi";
                     row.details = {
-                        {"Type", tag.label},          {"Vendor", shown(tag.vendor)},
-                        {"SSID", row.name},            {"BSSID", shown(ap.bssid)},
-                        {"Channel", row.channel},      {"RSSI", sfmt("%d dBm", ap.rssi)},
-                        {"Security", sec},             {"Open", ap.open ? "yes" : "no"},
+                        {"Type", tag.label},
+                        {"Device", tag.tag},
+                        {"MAC", shown(ap.bssid)},
+                        {"Vendor", shown(tag.vendor)},
+                        {"Confidence", row.confidence},
+                        {"SSID", row.name},
+                        {"BSSID", shown(ap.bssid)},
+                        {"Channel", row.channel},
+                        {"RSSI", sfmt("%d dBm", ap.rssi)},
+                        {"Security", sec},
+                        {"Open", ap.open ? "yes" : "no"},
                         {"Seen", std::to_string(s.hits)},
                     };
                     s.row = std::move(row);
@@ -6614,23 +6642,67 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
     return make_options(vm, assets, ch.label ? ch.label : "Tools", std::move(e));
 }
 
-Screen make_discovered_networks(VM& vm, AssetManager& assets) {
+Screen make_library_detail(VM& vm, AssetManager& assets, const std::string& title,
+                           netlib::DetailFields fields) {
+    screen::InfoScreen::Fields info;
+    info.reserve(fields.size());
+    for (auto& kv : fields) info.push_back({std::move(kv.first), std::move(kv.second)});
+    return make_info_card(vm, assets, title, std::move(info));
+}
+
+Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
+    if (st.name == "detail") {
+        auto fields = netlib::network_detail_fields(st.arg);
+        const std::string title = st.arg.empty() ? "Network" : st.arg;
+        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+                                   std::move(fields));
+    }
     auto built = netlib::build_discovered_sheet();
     auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Discovered Networks",
                                                           std::move(built.bytes), false, true);
     if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+    auto* raw = sheet.get();
+    const int bssid_col = raw->library_col_index("BSSID");
+    const int ssid_col = raw->library_col_index("SSID");
+    sheet->set_library_enter([&vm, raw, bssid_col, ssid_col](int data_row) {
+        std::string id = raw->library_cell(data_row, bssid_col);
+        if (id.empty()) id = raw->library_cell(data_row, ssid_col);
+        if (id.empty()) return;
+        nav(vm, ToolId::DiscoveredNetworks, "detail", id);
+    });
     return sheet;
 }
 
-Screen make_discovered_devices(VM& vm, AssetManager& assets) {
+Screen make_discovered_devices(VM& vm, AssetManager& assets, const Stage& st) {
+    if (st.name == "detail") {
+        auto fields = netlib::device_detail_fields(st.arg);
+        const std::string title = st.arg.empty() ? "Device" : st.arg;
+        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+                                   std::move(fields));
+    }
     auto built = netlib::build_discovered_devices_sheet();
     auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Discovered Devices",
                                                           std::move(built.bytes), false, true);
     if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
+    auto* raw = sheet.get();
+    const int addr_col = raw->library_col_index("Address");
+    const int name_col = raw->library_col_index("Name");
+    sheet->set_library_enter([&vm, raw, addr_col, name_col](int data_row) {
+        std::string id = raw->library_cell(data_row, addr_col);
+        if (id.empty()) id = raw->library_cell(data_row, name_col);
+        if (id.empty()) return;
+        nav(vm, ToolId::DiscoveredDevices, "detail", id);
+    });
     return sheet;
 }
 
 Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
+    if (st.name == "detail") {
+        auto fields = netlib::my_network_detail_fields(st.arg);
+        const std::string title = st.arg.empty() ? "Network" : st.arg;
+        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+                                   std::move(fields));
+    }
     if (st.name == "scans") {
         const std::string ssid = st.arg;
         auto built = netlib::build_past_scans_sheet(ssid);
@@ -6638,6 +6710,15 @@ Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
                                                               std::move(built.bytes), false, true);
         if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
         sheet->set_library_back([&vm]() { nav(vm, ToolId::MyNetworks, ""); });
+        auto* raw = sheet.get();
+        const int bssid_col = raw->library_col_index("BSSID");
+        const int ssid_col = raw->library_col_index("SSID");
+        sheet->set_library_enter([&vm, raw, bssid_col, ssid_col](int data_row) {
+            std::string id = raw->library_cell(data_row, bssid_col);
+            if (id.empty()) id = raw->library_cell(data_row, ssid_col);
+            if (id.empty()) return;
+            nav(vm, ToolId::DiscoveredNetworks, "detail", id);
+        });
         return sheet;
     }
 
@@ -6656,15 +6737,20 @@ Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
         if (ssid.empty()) return;
         nav(vm, ToolId::MyNetworks, "scans", ssid);
     };
+    auto open_detail = [&vm](const std::string& ssid) {
+        if (ssid.empty()) return;
+        nav(vm, ToolId::MyNetworks, "detail", ssid);
+    };
 
-    sheet->set_library_enter([open_scans, raw, ssid_col](int data_row) {
-        open_scans(raw->library_cell(data_row, ssid_col));
+    sheet->set_library_enter([open_detail, raw, ssid_col](int data_row) {
+        open_detail(raw->library_cell(data_row, ssid_col));
     });
 
     sheet->set_library_extras(
-        [raw, ssid_col, profile_col, connected_col, nmcli_ok, open_scans](int data_row) {
+        [raw, ssid_col, profile_col, connected_col, nmcli_ok, open_scans, open_detail](int data_row) {
             std::vector<view::widgets::ContextAction> extras;
             const std::string ssid = raw->library_cell(data_row, ssid_col);
+            extras.push_back({"Details", view::ICON_INFO, [open_detail, ssid]() { open_detail(ssid); }});
             extras.push_back({"Past scans", view::ICON_CH_DISCOVERY, [open_scans, ssid]() { open_scans(ssid); }});
             if (nmcli_ok) {
                 const std::string profile = raw->library_cell(data_row, profile_col);
@@ -6708,6 +6794,9 @@ std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewMode
         if (const auto* d = model::find_tool(tid); d && d->key) {
             entry.launch_id = std::string("tool:") + d->key;
         }
+        if (tid == ToolId::GpsScanBoth) {
+            entry.inline_icons = {view::ICON_CH_BLE, view::ICON_CH_WIFI};
+        }
         e.push_back(std::move(entry));
     }
     if (e.empty()) e.push_back({"(no discovery tools)", [&vm]() { vm.go_back(); }});
@@ -6721,8 +6810,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
 
     switch (id) {
     case ToolId::MyNetworks: return make_my_networks(vm, assets, st);
-    case ToolId::DiscoveredNetworks: return make_discovered_networks(vm, assets);
-    case ToolId::DiscoveredDevices: return make_discovered_devices(vm, assets);
+    case ToolId::DiscoveredNetworks: return make_discovered_networks(vm, assets, st);
+    case ToolId::DiscoveredDevices: return make_discovered_devices(vm, assets, st);
     case ToolId::WifiRadio: return std::make_unique<screen::RadioScreen>(vm, assets);
     // --- Net -----------------------------------------------------------------------------
     case ToolId::NetToolkit: return make_net_toolkit(vm, assets, st);

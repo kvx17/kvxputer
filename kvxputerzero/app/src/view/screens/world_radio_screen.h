@@ -43,6 +43,10 @@ private:
     void build_results();
     void build_countries();
     void rebuild_countries_list();
+    void refresh_countries_filter();
+    void filter_countries_index();
+    void paint_countries_window();
+    int countries_nav_count() const;
     void build_globe();
     void build_favorites();
     void build_settings();
@@ -79,7 +83,9 @@ private:
     lv_obj_t* globe_info_{nullptr};
     lv_obj_t* loading_label_{nullptr};
     std::vector<lv_obj_t*> rows_;
-    std::vector<int> country_index_; // maps visible row → sess.countries index
+    std::vector<int> country_index_; // filtered matches → sess.countries index
+    int country_window_{0};          // first painted match index
+    bool countries_virtual_{false};  // fixed row pool for Countries mode
     int selected_{0};
     int settings_which_{0};
     int loading_tick_{0};

@@ -2,6 +2,7 @@
 
 #include "lvgl.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace view {
@@ -61,6 +62,14 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* detail_font = nullptr);
 
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens);
+
+// Append Phosphor glyphs after a make_list_row label, joined by "+" (body font).
+void append_row_inline_icons(lv_obj_t* row,
+                             const char* const* icons,
+                             size_t count,
+                             const lv_font_t* font,
+                             const lv_font_t* icon_font,
+                             const KvxTokens& tokens);
 
 // Log lines: no per-line surface; selected line gets surface_sel fill, no border.
 void apply_log_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens);

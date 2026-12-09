@@ -18,6 +18,8 @@ struct MenuEntry {
     uint32_t swatch = 0; // 0 = none
     std::string launch_id; // optional; enables default Tab favorite menu
     std::string detail;    // optional right-aligned italic suffix (e.g. an IR code)
+    // Optional Phosphor glyphs drawn after the label (joined with "+"), e.g. BLE+WiFi.
+    std::vector<const char*> inline_icons;
 };
 
 class OptionsListScreen final : public KvxScreen {

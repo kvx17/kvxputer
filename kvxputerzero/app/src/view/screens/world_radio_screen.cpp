@@ -77,6 +77,11 @@ struct MiniPlayer {
     MiniBtn mute{};
     MiniBtn vol_down{};
     MiniBtn vol_up{};
+    lv_color_t btn_idle{};
+    lv_color_t btn_active{};
+    lv_color_t btn_border{};
+    MiniBtn* lit{nullptr};
+    int lit_ticks{0};
     bool visible{false};
     bool built{false};
 };
@@ -91,17 +96,48 @@ std::string trunc(const std::string& s, size_t n) {
     return s.substr(0, n - 1) + "…";
 }
 
+std::string lower_ascii(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+void style_mini_btn(MiniBtn& b, bool active) {
+    auto& m = mini();
+    if (!b.box) return;
+    lv_obj_set_style_bg_color(b.box, active ? m.btn_active : m.btn_idle, 0);
+    lv_obj_set_style_border_color(b.box, m.btn_border, 0);
+    if (b.icon) {
+        lv_obj_set_style_text_color(b.icon, active ? m.btn_idle : m.btn_border, 0);
+    }
+}
+
+void flash_mini_btn(MiniBtn& b) {
+    auto& m = mini();
+    if (m.lit && m.lit != &b) style_mini_btn(*m.lit, false);
+    m.lit = &b;
+    m.lit_ticks = 3; // ~750ms at 250ms poll
+    style_mini_btn(b, true);
+}
+
+void tick_mini_btn_flash() {
+    auto& m = mini();
+    if (!m.lit || m.lit_ticks <= 0) return;
+    if (--m.lit_ticks > 0) return;
+    style_mini_btn(*m.lit, false);
+    m.lit = nullptr;
+}
+
 MiniBtn make_mini_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_font_t* icon_font,
                       const lv_font_t* key_font, const char* icon, const char* key_label, int x,
                       int y) {
     MiniBtn b;
     b.box = lv_obj_create(parent);
     lv_obj_remove_style_all(b.box);
-    lv_obj_set_size(b.box, 44, 36);
+    lv_obj_set_size(b.box, 36, 28);
     lv_obj_set_pos(b.box, x, y);
     lv_obj_set_style_bg_color(b.box, tok.bar, 0);
     lv_obj_set_style_bg_opa(b.box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(b.box, 4, 0);
+    lv_obj_set_style_radius(b.box, 3, 0);
     lv_obj_set_style_border_width(b.box, 1, 0);
     lv_obj_set_style_border_color(b.box, tok.accent, 0);
     lv_obj_clear_flag(b.box, LV_OBJ_FLAG_SCROLLABLE);
@@ -109,14 +145,14 @@ MiniBtn make_mini_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_fon
     b.icon = lv_label_create(b.box);
     lv_label_set_text(b.icon, icon);
     lv_obj_set_style_text_font(b.icon, icon_font, 0);
-    lv_obj_set_style_text_color(b.icon, tok.ink, 0);
-    lv_obj_align(b.icon, LV_ALIGN_TOP_MID, 0, 2);
+    lv_obj_set_style_text_color(b.icon, tok.accent, 0);
+    lv_obj_align(b.icon, LV_ALIGN_TOP_MID, 0, 1);
 
     b.key = lv_label_create(b.box);
     lv_label_set_text(b.key, key_label);
     lv_obj_set_style_text_font(b.key, key_font, 0);
     lv_obj_set_style_text_color(b.key, tok.ink_dim, 0);
-    lv_obj_align(b.key, LV_ALIGN_BOTTOM_MID, 0, -1);
+    lv_obj_align(b.key, LV_ALIGN_BOTTOM_MID, 0, 0);
     return b;
 }
 
@@ -137,9 +173,13 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
     lv_obj_clear_flag(m.root, LV_OBJ_FLAG_SCROLLABLE);
 
     const auto tokens = view::make_tokens(vm.pri_color(), vm.sec_color(), vm.bg_color());
+    m.btn_idle = tokens.bar;
+    m.btn_active = tokens.accent;
+    m.btn_border = tokens.accent;
+
     m.panel = lv_obj_create(m.root);
     lv_obj_remove_style_all(m.panel);
-    lv_obj_set_size(m.panel, 308, 156);
+    lv_obj_set_size(m.panel, 280, 148);
     lv_obj_center(m.panel);
     lv_obj_set_style_bg_color(m.panel, tokens.surface, 0);
     lv_obj_set_style_bg_opa(m.panel, LV_OPA_COVER, 0);
@@ -153,12 +193,12 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
     if (!font) font = &lv_font_montserrat_12;
     const lv_font_t* small = assets.load_standard_font(10);
     if (!small) small = font;
-    const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 14);
+    const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 12);
     if (!icon_font) icon_font = font;
 
     auto mk = [&](lv_obj_t*& out, int y, const lv_font_t* f) {
         out = lv_label_create(m.panel);
-        lv_obj_set_width(out, 292);
+        lv_obj_set_width(out, 264);
         lv_label_set_long_mode(out, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_font(out, f, 0);
         lv_obj_set_style_text_color(out, tokens.ink, 0);
@@ -171,14 +211,25 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
     mk(m.icy, 44, small);
     mk(m.vol, 58, small);
 
-    // Transport row: W prev · Q/Space play · E next
-    m.prev = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_BACK, "W", 20, 78);
-    m.play = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLAY, "Q/Sp", 132, 78);
-    m.next = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_FORWARD, "E", 244, 78);
-    // Volume row: A mute · S down · D up
-    m.mute = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SPEAKER, "A", 20, 118);
-    m.vol_down = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_MINUS, "S", 132, 118);
-    m.vol_up = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLUS, "D", 244, 118);
+    // Packed 36×28 buttons: 3-across with 8px gaps, centered in 268px content.
+    constexpr int kBtn = 36;
+    constexpr int kGap = 8;
+    constexpr int kRowW = 3 * kBtn + 2 * kGap; // 124
+    constexpr int kContentW = 268;
+    const int x0 = (kContentW - kRowW) / 2; // ~72
+    const int x1 = x0 + kBtn + kGap;
+    const int x2 = x1 + kBtn + kGap;
+    constexpr int y0 = 74;
+    constexpr int y1 = 108;
+
+    // Transport: W prev · Q/Space play · E next
+    m.prev = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_BACK, "W", x0, y0);
+    m.play = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLAY, "Q", x1, y0);
+    m.next = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SKIP_FORWARD, "E", x2, y0);
+    // Volume: A mute · S down · D up
+    m.mute = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_SPEAKER, "A", x0, y1);
+    m.vol_down = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_MINUS, "S", x1, y1);
+    m.vol_up = make_mini_btn(m.panel, tokens, icon_font, small, view::ICON_PLUS, "D", x2, y1);
 
     m.built = true;
 }
@@ -234,7 +285,8 @@ void world_radio_mini_hide() {
 bool world_radio_mini_visible() { return mini().visible; }
 
 bool world_radio_mini_handle_key(uint32_t key) {
-    if (!mini().visible) return false;
+    auto& m = mini();
+    if (!m.visible) return false;
     auto& player = platform::RadioPlayer::instance();
     if (key == LV_KEY_ESC) {
         world_radio_mini_hide();
@@ -242,33 +294,39 @@ bool world_radio_mini_handle_key(uint32_t key) {
     }
     // Q / Space = play-pause, W = previous, E = next (A/S/D = mute / vol− / vol+).
     if (key == 'q' || key == 'Q' || key == ' ') {
+        flash_mini_btn(m.play);
         player.toggle_pause();
         world_radio_mini_refresh();
         return true;
     }
     if (key == 'w' || key == 'W') {
+        flash_mini_btn(m.prev);
         player.previous();
         world_radio_mini_refresh();
         return true;
     }
     if (key == 'e' || key == 'E') {
+        flash_mini_btn(m.next);
         player.next();
         world_radio_mini_refresh();
         return true;
     }
     if (key == 'a' || key == 'A') {
+        flash_mini_btn(m.mute);
         platform::OutputLevel level;
         platform::toggle_output_mute(level);
         world_radio_mini_refresh();
         return true;
     }
     if (key == 's' || key == 'S') {
+        flash_mini_btn(m.vol_down);
         platform::OutputLevel level;
         platform::adjust_output_volume(-5, level);
         world_radio_mini_refresh();
         return true;
     }
     if (key == 'd' || key == 'D') {
+        flash_mini_btn(m.vol_up);
         platform::OutputLevel level;
         platform::adjust_output_volume(5, level);
         world_radio_mini_refresh();
@@ -387,7 +445,10 @@ void WorldRadioScreen::on_poll() {
     apply_pending_results();
     apply_pending_countries();
     tick_loading_anim();
-    if (world_radio_mini_visible()) world_radio_mini_refresh();
+    if (world_radio_mini_visible()) {
+        world_radio_mini_refresh();
+        tick_mini_btn_flash();
+    }
 }
 
 void WorldRadioScreen::build() {
@@ -505,6 +566,99 @@ void WorldRadioScreen::build_countries() {
     rebuild_countries_list();
 }
 
+void WorldRadioScreen::refresh_countries_filter() {
+    auto& sess = platform::world_radio_session();
+    if (!list_ || sess.countries.empty() || sess.countries_loading) {
+        rebuild_countries_list();
+        return;
+    }
+    filter_countries_index();
+    // Keep the fixed row pool when we still have matches; otherwise rebuild status UI.
+    if (country_index_.empty() || !countries_virtual_ ||
+        static_cast<int>(rows_.size()) != 5) {
+        rebuild_countries_list();
+        return;
+    }
+    selected_ = 0;
+    paint_countries_window();
+}
+
+void WorldRadioScreen::filter_countries_index() {
+    auto& sess = platform::world_radio_session();
+    country_index_.clear();
+    if (sess.countries.empty()) return;
+
+    // Rebuild search keys once when countries arrive (or size drifted).
+    if (sess.country_search_keys.size() != sess.countries.size()) {
+        sess.country_search_keys.clear();
+        sess.country_search_keys.reserve(sess.countries.size());
+        for (const auto& c : sess.countries) {
+            sess.country_search_keys.push_back(lower_ascii(c.name) + '\n' + lower_ascii(c.iso2));
+        }
+    }
+
+    const std::string filter = lower_ascii(sess.country_filter);
+    country_index_.reserve(sess.countries.size());
+    for (int i = 0; i < static_cast<int>(sess.countries.size()); ++i) {
+        if (!filter.empty()) {
+            const auto& key = sess.country_search_keys[static_cast<size_t>(i)];
+            if (key.find(filter) == std::string::npos) continue;
+        }
+        country_index_.push_back(i);
+    }
+}
+
+int WorldRadioScreen::countries_nav_count() const {
+    if (mode_ == WorldRadioMode::Countries && countries_virtual_ && !country_index_.empty()) {
+        return static_cast<int>(country_index_.size());
+    }
+    return static_cast<int>(rows_.size());
+}
+
+void WorldRadioScreen::paint_countries_window() {
+    auto& sess = platform::world_radio_session();
+    if (!countries_virtual_ || rows_.empty()) {
+        refresh_list_selection();
+        return;
+    }
+    const auto tok = tokens();
+    const int n = static_cast<int>(country_index_.size());
+    if (n <= 0) {
+        // Single "(no matches)" / status row already in rows_.
+        refresh_list_selection();
+        return;
+    }
+
+    constexpr int kVisible = 5;
+    if (selected_ < 0) selected_ = 0;
+    if (selected_ >= n) selected_ = n - 1;
+    if (n <= kVisible) country_window_ = 0;
+    else country_window_ = std::clamp(selected_ - kVisible / 2, 0, n - kVisible);
+
+    for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+        auto* row = rows_[static_cast<size_t>(i)];
+        if (!row) continue;
+        const int idx = country_window_ + i;
+        if (idx < 0 || idx >= n || i >= kVisible) {
+            lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
+        const int ci = country_index_[static_cast<size_t>(idx)];
+        const auto& c = sess.countries[static_cast<size_t>(ci)];
+        // Children: icon, name (static), detail (static)
+        if (lv_obj_t* name = lv_obj_get_child(row, 1)) {
+            lv_label_set_text(name, trunc(c.name, 28).c_str());
+        }
+        if (lv_obj_t* det = lv_obj_get_child(row, 2)) {
+            char detail[32];
+            std::snprintf(detail, sizeof(detail), "%s · %d", c.iso2.c_str(), c.stationcount);
+            lv_label_set_text(det, detail);
+        }
+        view::apply_row_state(row, idx == selected_, tok);
+    }
+}
+
 void WorldRadioScreen::rebuild_countries_list() {
     auto& sess = platform::world_radio_session();
     if (!list_) return;
@@ -513,6 +667,8 @@ void WorldRadioScreen::rebuild_countries_list() {
     }
     rows_.clear();
     country_index_.clear();
+    countries_virtual_ = false;
+    country_window_ = 0;
     loading_label_ = nullptr;
     const auto tok = tokens();
 
@@ -524,37 +680,37 @@ void WorldRadioScreen::rebuild_countries_list() {
         lv_obj_set_style_text_font(loading_label_, font_, 0);
         lv_obj_set_style_text_color(loading_label_, tok.accent, 0);
         lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -2);
-    } else if (sess.countries.empty()) {
+        selected_ = 0;
+        refresh_list_selection();
+        return;
+    }
+    if (sess.countries.empty()) {
         const char* msg = sess.countries_error.empty() ? "(no countries)" : sess.countries_error.c_str();
         rows_.push_back(view::make_list_row(list_, trunc(msg, 36).c_str(), view::ICON_INFO, font_,
                                            icon_font_, tok));
-    } else {
-        std::string filter = sess.country_filter;
-        for (char& c : filter) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        for (int i = 0; i < static_cast<int>(sess.countries.size()); ++i) {
-            const auto& c = sess.countries[static_cast<size_t>(i)];
-            if (!filter.empty()) {
-                std::string name = c.name;
-                std::string iso = c.iso2;
-                for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                for (char& ch : iso) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                if (name.find(filter) == std::string::npos && iso.find(filter) == std::string::npos) {
-                    continue;
-                }
-            }
-            char detail[32];
-            std::snprintf(detail, sizeof(detail), "%s · %d", c.iso2.c_str(), c.stationcount);
-            rows_.push_back(view::make_list_row(list_, trunc(c.name, 28).c_str(), view::ICON_PDA_WORLD, font_,
-                                               icon_font_, tok, 0, detail, font_));
-            country_index_.push_back(i);
-        }
-        if (rows_.empty()) {
-            rows_.push_back(
-                view::make_list_row(list_, "(no matches)", view::ICON_INFO, font_, icon_font_, tok));
-        }
+        selected_ = 0;
+        refresh_list_selection();
+        return;
     }
-    if (selected_ >= static_cast<int>(rows_.size())) selected_ = 0;
-    refresh_list_selection();
+
+    filter_countries_index();
+    if (country_index_.empty()) {
+        rows_.push_back(
+            view::make_list_row(list_, "(no matches)", view::ICON_INFO, font_, icon_font_, tok));
+        selected_ = 0;
+        refresh_list_selection();
+        return;
+    }
+
+    // Fixed pool — filter only repaints labels, never recreates hundreds of rows.
+    constexpr int kVisible = 5;
+    countries_virtual_ = true;
+    for (int i = 0; i < kVisible; ++i) {
+        rows_.push_back(view::make_list_row(list_, "", view::ICON_PDA_WORLD, font_, icon_font_, tok, 0,
+                                           "  ·  ", font_));
+    }
+    if (selected_ >= static_cast<int>(country_index_.size())) selected_ = 0;
+    paint_countries_window();
 }
 
 void WorldRadioScreen::build_globe() {
@@ -589,7 +745,9 @@ void WorldRadioScreen::draw_globe() {
     const uint16_t edge = pack565(180, 180, 200);
     const uint16_t cross = pack565(255, 220, 40);
     const uint16_t capital = pack565(255, 90, 60);
-    const double lat0 = sess.globe_lat * M_PI / 180.0;
+    // Rx(+lat) on the view axis maps the crosshair to geographic -lat; negate so
+    // sess.globe_lat/lon match what the disc shows (Buenos Aires stays in the south).
+    const double lat0 = -sess.globe_lat * M_PI / 180.0;
     const double lon0 = sess.globe_lon * M_PI / 180.0;
     const double cx = (kGlobeW - 1) * 0.5;
     const double cy = (kGlobeH - 1) * 0.5;
@@ -623,15 +781,16 @@ void WorldRadioScreen::draw_globe() {
     auto project_capital = [&](double lat, double lon, int& ox, int& oy) -> bool {
         const double la = lat * M_PI / 180.0;
         const double lo = lon * M_PI / 180.0;
-        const double cx0 = std::cos(la) * std::sin(lo);
-        const double cy0 = std::sin(la);
-        const double cz0 = std::cos(la) * std::cos(lo);
-        const double x1 = cx0 * std::cos(lon0) - cz0 * std::sin(lon0);
-        const double z1 = cx0 * std::sin(lon0) + cz0 * std::cos(lon0);
-        const double y1 = cy0;
+        const double wx = std::cos(la) * std::sin(lo);
+        const double wy = std::sin(la);
+        const double wz = std::cos(la) * std::cos(lo);
+        // Inverse of draw: Ry(-lon0) then Rx(-lat0).
+        const double x1 = wx * std::cos(lon0) - wz * std::sin(lon0);
+        const double z1 = wx * std::sin(lon0) + wz * std::cos(lon0);
+        const double y1 = wy;
+        const double x2 = x1;
         const double y2 = y1 * std::cos(lat0) + z1 * std::sin(lat0);
         const double z2 = -y1 * std::sin(lat0) + z1 * std::cos(lat0);
-        const double x2 = x1;
         if (z2 <= 0.05) return false;
         const double nx = x2 * zoom;
         const double ny = y2 * zoom;
@@ -740,6 +899,10 @@ void WorldRadioScreen::build_settings() {
 }
 
 void WorldRadioScreen::refresh_list_selection() {
+    if (mode_ == WorldRadioMode::Countries && countries_virtual_ && !country_index_.empty()) {
+        paint_countries_window();
+        return;
+    }
     const auto tok = tokens();
     for (size_t i = 0; i < rows_.size(); ++i) {
         view::apply_row_state(rows_[i], static_cast<int>(i) == selected_, tok);
@@ -1009,6 +1172,11 @@ void WorldRadioScreen::apply_pending_countries() {
     sess.countries_loading = false;
     sess.countries_error = err;
     sess.countries = std::move(list);
+    sess.country_search_keys.clear();
+    sess.country_search_keys.reserve(sess.countries.size());
+    for (const auto& c : sess.countries) {
+        sess.country_search_keys.push_back(lower_ascii(c.name) + '\n' + lower_ascii(c.iso2));
+    }
     if (!err.empty() && sess.countries.empty()) show_toast(err);
     if (mode_ == WorldRadioMode::Countries) {
         view_model().open_tool(model::ToolId::WorldRadio, "countries");
@@ -1018,9 +1186,8 @@ void WorldRadioScreen::apply_pending_countries() {
 void WorldRadioScreen::snap_to_capital(const std::string& ignore_name) {
     auto& sess = platform::world_radio_session();
     const double zoom = static_cast<double>(std::clamp(sess.globe_zoom, kZoomMin, kZoomMax));
-    // Step must exceed snap radius so one keypress can leave a capital.
-    const double step = std::max(0.75, 3.0 / zoom);
-    const double snap_deg = std::max(0.45, step * 0.65);
+    // Wide magnetic pull so capitals are easy to catch while free-roaming.
+    const double snap_deg = std::max(2.5, 8.0 / zoom);
     double best = snap_deg * snap_deg;
     const char* best_name = nullptr;
     float best_lat = 0, best_lon = 0;
@@ -1052,13 +1219,53 @@ void WorldRadioScreen::snap_to_capital(const std::string& ignore_name) {
 void WorldRadioScreen::rotate_globe(int dlat, int dlon) {
     auto& sess = platform::world_radio_session();
     const double zoom = static_cast<double>(std::clamp(sess.globe_zoom, kZoomMin, kZoomMax));
-    const double step = std::max(0.75, 3.0 / zoom);
-    // Leaving a snapped capital: one step escapes without immediately re-snapping to it.
+    const double step = std::max(1.0, 4.0 / zoom);
     const std::string prev_snap = sess.globe_snap_name;
+
+    // When locked on a capital, arrows hop to the next capital in that direction.
+    if (!prev_snap.empty() && (dlat != 0 || dlon != 0)) {
+        const double dir_lat = static_cast<double>(dlat);
+        const double dir_lon = static_cast<double>(dlon);
+        const double dir_n = std::sqrt(dir_lat * dir_lat + dir_lon * dir_lon);
+        double best_score = 1e9;
+        const char* best_name = nullptr;
+        float best_lat = 0, best_lon = 0;
+        for (int i = 0; i < platform::capitals::kCapitalCount; ++i) {
+            const auto& c = platform::capitals::kCapitals[i];
+            if (prev_snap == c.name) continue;
+            double vlat = c.lat - sess.globe_lat;
+            double vlon = c.lon - sess.globe_lon;
+            while (vlon > 180) vlon -= 360;
+            while (vlon < -180) vlon += 360;
+            const double clat = std::cos(sess.globe_lat * M_PI / 180.0);
+            vlon *= clat;
+            const double dist = std::sqrt(vlat * vlat + vlon * vlon);
+            if (dist < 0.5 || dist > 75.0) continue;
+            const double dot = (vlat * dir_lat + vlon * dir_lon) / (dist * dir_n);
+            if (dot < 0.35) continue; // must be roughly ahead
+            // Prefer closer capitals still aligned with the move.
+            const double score = dist / (0.2 + dot);
+            if (score < best_score) {
+                best_score = score;
+                best_name = c.name;
+                best_lat = c.lat;
+                best_lon = c.lon;
+            }
+        }
+        if (best_name) {
+            sess.globe_lat = best_lat;
+            sess.globe_lon = best_lon;
+            sess.globe_snap_name = best_name;
+            draw_globe();
+            return;
+        }
+    }
+
     sess.globe_lat = std::clamp(sess.globe_lat + dlat * step, -85.0, 85.0);
     sess.globe_lon += dlon * step;
     while (sess.globe_lon > 180) sess.globe_lon -= 360;
     while (sess.globe_lon < -180) sess.globe_lon += 360;
+    // Ignore previous capital for one step so we can leave, then pull to others.
     snap_to_capital(prev_snap);
     draw_globe();
 }
@@ -1214,8 +1421,7 @@ bool WorldRadioScreen::handle_country_filter_key(uint32_t key) {
         if (!sess.country_filter.empty()) {
             sess.country_filter.pop_back();
             if (filter_input_) lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
-            selected_ = 0;
-            rebuild_countries_list();
+            refresh_countries_filter();
         }
         return true;
     }
@@ -1224,8 +1430,7 @@ bool WorldRadioScreen::handle_country_filter_key(uint32_t key) {
         if (key == 'f' || key == 'F' || key == 'x' || key == 'X') return false;
         sess.country_filter.push_back(static_cast<char>(key));
         if (filter_input_) lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
-        selected_ = 0;
-        rebuild_countries_list();
+        refresh_countries_filter();
         return true;
     }
     return false;
@@ -1262,7 +1467,7 @@ std::array<view::widgets::ActionSlot, 5> WorldRadioScreen::nav_actions() {
              }},
         Slot{view::ICON_CHECK, [this]() { activate_row(); }},
         Slot{view::ICON_CARET_DOWN, [this]() {
-                 if (selected_ + 1 < static_cast<int>(rows_.size())) {
+                 if (selected_ + 1 < countries_nav_count()) {
                      ++selected_;
                      refresh_list_selection();
                  }
@@ -1413,7 +1618,7 @@ bool WorldRadioScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
-        if (selected_ + 1 < static_cast<int>(rows_.size())) {
+        if (selected_ + 1 < countries_nav_count()) {
             ++selected_;
             refresh_list_selection();
         }

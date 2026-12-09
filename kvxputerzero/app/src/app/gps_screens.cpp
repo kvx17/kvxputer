@@ -16,6 +16,7 @@
 #include "csv_util.h"
 #include "shell_util.h"
 #include "user_paths.h"
+#include "ui_const.h"
 #include "wardrive_screen.h"
 #include "wifi_scan.h"
 
@@ -297,13 +298,13 @@ LogFix resolve_log_fix(const platform::GpsSessionState& st, const platform::WdCo
     const std::string now = st.time_utc.empty() ? std::string("—") : st.time_utc;
 
     if (!st.open && st.bytes == 0) {
-        out.status_note = "GPS: not connected";
+        out.status_note = "no GPS";
     } else if (!out.has_fix) {
-        out.status_note = "GPS: detecting location";
+        out.status_note = "no fix";
     } else if (out.accuracy_ok) {
-        out.status_note = "GPS: fix OK";
+        out.status_note = "fix";
     } else {
-        out.status_note = "GPS: logging (weak/no HDOP)";
+        out.status_note = "weak";
     }
 
     if (cfg.gps_log_mode == "fix_only") {
@@ -340,7 +341,7 @@ LogFix resolve_log_fix(const platform::GpsSessionState& st, const platform::WdCo
             last_lat = st.lat;
             last_lon = st.lon;
         } else {
-            out.status_note = "Logging @ 0,0 (no fix)";
+            out.status_note = "no fix";
         }
     }
     out.datetime = now;
@@ -828,6 +829,24 @@ Screen make_wd_config(VM& vm, AssetManager& assets, const Stage& st) {
     return make_options(vm, assets, "WD Config", std::move(e));
 }
 
+void apply_wifi_row_meta(screen::WardriveRow& row, const platform::WifiAp& ap) {
+    const auto tag = platform::classify_wifi(ap);
+    row.mac = ap.bssid;
+    row.vendor = tag.vendor;
+    row.confidence = std::to_string(tag.confidence) + "%";
+    row.mark = tag.tag;
+    row.radio = "wifi";
+}
+
+void apply_ble_row_meta(screen::WardriveRow& row, const platform::BleDevice& d) {
+    const auto tag = platform::classify_ble(d);
+    row.mac = d.address;
+    row.vendor = tag.vendor;
+    row.confidence = std::to_string(tag.confidence) + "%";
+    row.mark = tag.tag;
+    row.radio = "ble";
+}
+
 // --- View Captures -----------------------------------------------------------
 
 Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
@@ -908,20 +927,46 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                         screen::WardriveRow row;
                         row.key = kv.first;
                         row.name = col(1).empty() ? kv.first : col(1);
+                        row.mac = col(0);
                         row.channel = col(4);
                         row.rssi = col(6);
-                        row.mark = col(13);
-                        row.radio = "wifi";
+                        const std::string type = col(13);
+                        if (type == "BLE") {
+                            platform::BleDevice d;
+                            d.address = col(0);
+                            d.name = col(1);
+                            d.rssi = 0;
+                            try {
+                                if (!col(6).empty()) d.rssi = std::stoi(col(6));
+                            } catch (...) {
+                            }
+                            d.mfg_hex = col(12);
+                            apply_ble_row_meta(row, d);
+                        } else {
+                            platform::WifiAp ap;
+                            ap.bssid = col(0);
+                            ap.ssid = col(1);
+                            try {
+                                if (!col(4).empty()) ap.channel = std::stoi(col(4));
+                                if (!col(6).empty()) ap.rssi = std::stoi(col(6));
+                            } catch (...) {
+                            }
+                            apply_wifi_row_meta(row, ap);
+                        }
                         row.details = {
                             {"SSID", row.name},
+                            {"MAC", col(0)},
                             {"BSSID", col(0)},
+                            {"Device", row.mark},
+                            {"Vendor", row.vendor.empty() ? "—" : row.vendor},
+                            {"Confidence", row.confidence.empty() ? "—" : row.confidence},
                             {"Auth", col(2)},
                             {"FirstSeen", col(3)},
                             {"Channel", col(4)},
                             {"RSSI", col(6)},
                             {"Lat", col(7)},
                             {"Lon", col(8)},
-                            {"Type", col(13)},
+                            {"Type", type},
                         };
                         rows.push_back(std::move(row));
                     }
@@ -929,6 +974,7 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                     set_rows(std::move(rows));
                     status(n == 0 ? "(no networks)" : (std::to_string(n) + " networks"));
                 });
+            scr->set_column_headers("CH", "dBm", "Device");
             return scr;
         }
         std::ifstream in(path);
@@ -964,13 +1010,20 @@ struct WdCtrls {
     std::atomic<bool> flag_pulse{false};
     std::atomic<bool> muted{false};
     std::atomic<bool> show_help{false};
+    std::atomic<bool> reconnect_gps{false};
     std::atomic<int> blank_pct{-1};
+};
+
+struct GpsLiveSnap {
+    std::mutex mu;
+    platform::GpsSessionState st;
 };
 
 Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
     const std::string name_col = mode == "ble" ? "Device" : "SSID";
     auto ctrls = std::make_shared<WdCtrls>();
     auto summary_text = std::make_shared<std::string>();
+    auto gps_snap = std::make_shared<GpsLiveSnap>();
 
     screen::WardriveScreen::KeyFn on_key = [ctrls](uint32_t key) -> bool {
         char c = 0;
@@ -1006,9 +1059,9 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
         nav(vm, ToolId::None, "info", text);
     };
 
-    return std::make_unique<screen::WardriveScreen>(
+    auto scr = std::make_unique<screen::WardriveScreen>(
         vm, assets, "Wardrive", name_col,
-        [mode, ctrls, summary_text](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+        [mode, ctrls, summary_text, gps_snap](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
                                    const screen::WardriveScreen::StatusFn& status) {
             const platform::WdConfig cfg = load_wd_cfg();
             maybe_auto_upload(cfg, status, cancel);
@@ -1106,9 +1159,19 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
 
             while (!cancel) {
                 if (ctrls->show_help.exchange(false)) {
-                    status("H help  P pause  X wifi  F flag  S mute  B blank  hold Tab 3s blanks  Esc");
+                    status("H help  P pause  X wifi  F flag  S mute  B blank  Tab=GPS  Esc");
+                }
+                if (ctrls->reconnect_gps.exchange(false)) {
+                    session.stop();
+                    std::string err;
+                    if (start_gps_session(session, err)) status("GPS reconnecting…");
+                    else status(err.empty() ? "GPS reconnect failed" : err);
                 }
                 const auto st = session.state();
+                {
+                    std::lock_guard<std::mutex> lock(gps_snap->mu);
+                    gps_snap->st = st;
+                }
                 LogFix fix = resolve_log_fix(st, cfg, ever_fix, last_lat, last_lon);
                 if (fix.has_fix && fix.can_log && (fix.lat != 0 || fix.lon != 0)) {
                     if (have_prev) distance_m += haversine_m(prev_lat, prev_lon, fix.lat, fix.lon);
@@ -1154,14 +1217,18 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                         row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
                         row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                         row.rssi = std::to_string(ap.rssi);
-                        row.mark = sec_mark(ap);
-                        row.radio = "wifi";
+                        apply_wifi_row_meta(row, ap);
                         row.details = {
                             {"SSID", row.name},
+                            {"MAC", shown(ap.bssid)},
                             {"BSSID", shown(ap.bssid)},
+                            {"Device", row.mark},
+                            {"Vendor", shown(row.vendor)},
+                            {"Confidence", row.confidence},
                             {"Channel", row.channel},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
                             {"Security", auth},
+                            {"Sec mark", sec_mark(ap)},
                             {"Seen", std::to_string(s.hits)},
                             {"Latitude", s.located ? sfmt("%.5f", s.lat) : "0"},
                             {"Longitude", s.located ? sfmt("%.5f", s.lon) : "0"},
@@ -1193,11 +1260,14 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             row.name = d.name.empty() ? d.address : d.name;
                             row.channel = "-";
                             row.rssi = std::to_string(d.rssi);
-                            row.mark = "BLE";
-                            row.radio = "ble";
+                            apply_ble_row_meta(row, d);
                             row.details = {
                                 {"Name", shown(d.name)},
+                                {"MAC", d.address},
                                 {"Address", d.address},
+                                {"Device", row.mark},
+                                {"Vendor", shown(row.vendor)},
+                                {"Confidence", row.confidence},
                                 {"RSSI", sfmt("%d dBm", d.rssi)},
                                 {"Mfg", shown(d.mfg_hex)},
                                 {"Seen", std::to_string(s.hits)},
@@ -1213,10 +1283,11 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 publish();
                 out.flush();
 
-                status(sfmt("%s  sats %d  rows %u  wifi %u  ble %u  uniq %zu  sw %u  %.2fkm%s%s  (OS scan)",
-                            fix.status_note.c_str(), fix.sats, wifi_logged + ble_logged + flags, wifi_logged,
-                            ble_logged, unique.size(), sweeps, distance_m / 1000.0,
-                            ctrls->pause_log ? " PAUSE" : "", ctrls->wifi_stopped ? " WIFI-OFF" : ""));
+                status(sfmt("%s  sats %d/%d  rows %u  wifi %u  ble %u  uniq %zu  sw %u  %.2fkm%s%s",
+                            fix.status_note.c_str(), st.sats, st.sats_in_view,
+                            wifi_logged + ble_logged + flags, wifi_logged, ble_logged, unique.size(), sweeps,
+                            distance_m / 1000.0, ctrls->pause_log ? " PAUSE" : "",
+                            ctrls->wifi_stopped ? " WIFI-OFF" : ""));
 
                 if (cfg.stats_enabled && stats &&
                     std::chrono::steady_clock::now() - last_stats >
@@ -1256,6 +1327,51 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
             status(sfmt("Saved %s", fname.c_str()));
         },
         std::move(on_key), std::move(on_done));
+
+    scr->set_column_headers("CH", "dBm", "Device");
+    auto* raw = scr.get();
+    scr->set_tab_menu([ctrls, gps_snap, raw]() {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Reconnect GPS", view::ICON_CH_GPS, [ctrls]() { ctrls->reconnect_gps = true; }});
+        acts.push_back({"Current satellites", view::ICON_COMPASS, [gps_snap, raw]() {
+                            if (!raw) return;
+                            platform::GpsSessionState st;
+                            {
+                                std::lock_guard<std::mutex> lock(gps_snap->mu);
+                                st = gps_snap->st;
+                            }
+                            std::vector<std::pair<std::string, std::string>> fields;
+                            auto add = [&](const std::string& k, const std::string& v) {
+                                fields.push_back({k, v});
+                            };
+                            add("Source", st.open ? (st.source_label.empty() ? st.path : st.source_label)
+                                                  : "not connected");
+                            add("Hardware", st.hardware_label.empty() ? "—" : st.hardware_label);
+                            add("Fix", st.valid ? "yes" : "no");
+                            add("Quality", std::to_string(st.quality));
+                            add("Sats used", std::to_string(st.sats));
+                            add("Sats view", std::to_string(st.sats_in_view));
+                            add("HDOP", sfmt("%.1f", st.hdop < 0 ? 0.0 : st.hdop));
+                            add("Age", sfmt("%u ms", st.age_ms == 0xFFFFFFFFu ? 0u : st.age_ms));
+                            add("Altitude", sfmt("%.1f m", st.alt_m));
+                            add("UTC", st.time_utc.empty() ? "—" : st.time_utc);
+                            add("Latitude", st.valid ? sfmt("%.5f", st.lat) : "—");
+                            add("Longitude", st.valid ? sfmt("%.5f", st.lon) : "—");
+                            if (!st.path.empty()) add("Path", st.path);
+                            add("Baud", std::to_string(st.baud));
+                            add("Bytes", std::to_string(st.bytes));
+                            add("Sentences", std::to_string(st.sentences));
+                            if (!st.last_talker.empty()) add("Talker", st.last_talker);
+                            if (!st.open_result.empty()) add("Open", st.open_result);
+                            if (!st.last_error.empty()) add("Error", st.last_error);
+                            raw->show_stats_grid("GPS satellites", std::move(fields));
+                        }});
+        acts.push_back({"Blank display", view::ICON_MOON, [raw]() {
+                            if (raw) raw->request_display_blank();
+                        }});
+        return acts;
+    });
+    return scr;
 }
 
 // After live screen returns, show summary if present — handled by opening GpsLive with stage summary
@@ -1367,12 +1483,13 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                         row.name = s.revealed_ssid.empty() ? "(hidden)" : s.revealed_ssid;
                         row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
                         row.rssi = std::to_string(ap.rssi);
-                        row.mark = tag.tag;
-                        row.radio = "wifi";
+                        apply_wifi_row_meta(row, ap);
                         const char* hidden_state =
                             !s.ever_hidden ? "no" : (s.revealed_ssid.empty() ? "yes" : "revealed");
                         row.details = {
                             {"Type", tag.label},
+                            {"Device", row.mark},
+                            {"MAC", shown(ap.bssid)},
                             {"Vendor", shown(tag.vendor)},
                             {"Confidence", std::to_string(tag.confidence) + "%"},
                             {"Radio", "Wi-Fi"},
@@ -1414,10 +1531,11 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                             row.name = d.name.empty() ? d.address : d.name;
                             row.channel = "-";
                             row.rssi = std::to_string(d.rssi);
-                            row.mark = tag.tag;
-                            row.radio = "ble";
+                            apply_ble_row_meta(row, d);
                             row.details = {
                                 {"Type", tag.label},
+                                {"Device", row.mark},
+                                {"MAC", d.address},
                                 {"Vendor", shown(tag.vendor)},
                                 {"Confidence", std::to_string(tag.confidence) + "%"},
                                 {"Radio", "BLE"},
@@ -1465,6 +1583,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
             session.stop();
         });
     screen->set_save_slug("recon");
+    screen->set_column_headers("CH", "dBm", "Device");
     return screen;
 }
 

@@ -78,4 +78,14 @@ SheetBuild build_discovered_devices_sheet();
 // Identity key used by the sheet (BSSID hex or SSID).
 std::string network_identity(const std::string& bssid, const std::string& ssid);
 
+// Detail card fields for a library identity (all sheet columns + source file list).
+using DetailFields = std::vector<std::pair<std::string, std::string>>;
+DetailFields network_detail_fields(const std::string& identity);
+DetailFields device_detail_fields(const std::string& identity);
+// My Networks: look up by SSID (profile row), falling back to identity if hex-like.
+DetailFields my_network_detail_fields(const std::string& ssid_or_identity);
+
+// OUI vendor guess + rough confidence (0–100) from prefix length.
+std::pair<std::string, int> oui_vendor_guess(const std::string& mac);
+
 } // namespace app::netlib

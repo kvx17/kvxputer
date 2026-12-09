@@ -84,7 +84,10 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:timer", "Timer", clock >= 0 ? clock : tools, AppPage::Timer);
     add_page(out, "page:matrix", "Matrix", tools, AppPage::Matrix);
     add_page(out, "page:counter", "Counter", tools, AppPage::Counter);
-    add_page(out, "page:guitar", "Guitar Chords", tools, AppPage::GuitarChords);
+    const int multimedia = channel_index_of("multimedia");
+    const int mm = multimedia >= 0 ? multimedia : tools;
+    add_page(out, "page:guitar", "Guitar Chords", mm, AppPage::GuitarChords);
+    add_page(out, "page:audio_bypass", "Audio Bypass", mm, AppPage::AudioBypass);
 
     add_page(out, "page:color_main", "Main color", config, AppPage::ColorPicker, 0);
     add_page(out, "page:color_accent", "Accent color", config, AppPage::ColorPicker, 1);
@@ -169,6 +172,9 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
     // Same set as the Cardputer ADV catalog items flagged discovery, keeping
     // only the tools this port actually ships.
     static const std::vector<DiscoveryEntry> entries = {
+        // Shown immediately after Recon (prepended in make_discovery_screen).
+        // Discovery UI appends BLE+WiFi Phosphor glyphs after this label.
+        {ToolId::GpsScanBoth, "Wardriver"},
         {ToolId::MyNetworks, "My Networks"},
         {ToolId::DiscoveredNetworks, "Discovered Networks"},
         {ToolId::DiscoveredDevices, "Discovered Devices"},
@@ -188,7 +194,6 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
         {ToolId::BadUsbHunter, "BadUSB Hunter"},
         {ToolId::RfSpectrum, "RF Spectrum"},
         {ToolId::Nrf24Spectrum, "NRF Spectrum"},
-        {ToolId::GpsScanBoth, "WD Both"},
         {ToolId::GpsSiteSurvey, "Site Survey"},
         {ToolId::GpsWdMaster, "Wardriving Master"},
         {ToolId::UpnpList, "UPnP Tools"},
