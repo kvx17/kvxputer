@@ -880,6 +880,12 @@ bool ble_power_is_on() {
     return out.find("Powered: yes") != std::string::npos;
 }
 
+bool ble_any_device_connected() {
+    // One shot: lists only currently connected devices (empty when none / BlueZ down).
+    const std::string out = run_capture("bluetoothctl devices Connected 2>/dev/null");
+    return out.find("Device ") != std::string::npos;
+}
+
 BleStatusResult ble_status_probe(const char* name_substr, const char* service_uuid_substr, int scan_seconds,
                                  bool* cancel) {
     BleStatusResult r;

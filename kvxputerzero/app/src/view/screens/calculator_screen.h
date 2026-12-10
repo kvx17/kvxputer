@@ -15,6 +15,7 @@ namespace screen {
 class CalculatorScreen final : public KvxScreen {
 public:
     CalculatorScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
+    ~CalculatorScreen() override;
 
 protected:
     void build() override;

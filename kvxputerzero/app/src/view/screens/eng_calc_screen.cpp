@@ -32,6 +32,29 @@ lv_obj_t* make_small_ta(lv_obj_t* parent, const view::KvxTokens& tok, const lv_f
     return ta;
 }
 
+// Resistor band colour by name; fg is the readable text colour over it.
+bool band_color(const std::string& name, lv_color_t& bg, lv_color_t& fg) {
+    struct C {
+        const char* n;
+        uint32_t rgb;
+        bool light;  // light background → dark text
+    };
+    static const C cs[] = {
+        {"black", 0x000000, false}, {"brown", 0x8B4513, false},  {"red", 0xD32F2F, false},
+        {"orange", 0xFF9800, true}, {"yellow", 0xFFEB3B, true},  {"green", 0x2E7D32, false},
+        {"blue", 0x1565C0, false},  {"violet", 0x7B1FA2, false}, {"grey", 0x757575, false},
+        {"white", 0xFFFFFF, true},  {"gold", 0xD4AF37, true},    {"silver", 0xBDBDBD, true},
+    };
+    for (const auto& c : cs) {
+        if (name == c.n) {
+            bg = lv_color_hex(c.rgb);
+            fg = c.light ? lv_color_black() : lv_color_white();
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 EngCalcScreen::EngCalcScreen(viewmodel::BaseViewModel& view_model,
@@ -42,7 +65,16 @@ EngCalcScreen::EngCalcScreen(viewmodel::BaseViewModel& view_model,
     init();
 }
 
+EngCalcScreen::~EngCalcScreen() {
+    // Leave bare F/X/Z/C back as D-pad arrows for the menus we return to.
+    platform::set_text_entry(false);
+}
+
 void EngCalcScreen::build() {
+    // Input model: text-entry mode is toggled *per field* in focus_field() — only
+    // letter-needing fields (hex, paste) turn it on; numeric fields keep bare
+    // F/X/Z/C as the D-pad so navigation needs no Fn chord. The destructor resets
+    // it so the menus we return to keep F/X/Z/C as arrows.
     make_header(content(), tools::engcalc::op_label(op_));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
@@ -54,15 +86,27 @@ void EngCalcScreen::build() {
     std::string initial = persist_.last_line;
     if (initial.empty()) initial = view_model().work_input();
     tools::engcalc::parse_line_into(op_, initial, mode_index_, values_);
+    // Seed the resistor picker with a familiar 4.7 kΩ 5% band so it isn't all-black.
+    if (op_ == tools::engcalc::Op::Resistor && initial.empty()) {
+        mode_index_ = 0;
+        values_ = {"yellow", "violet", "red", "gold"};
+    }
 
     int y = 20;
     if (sch.modes && sch.mode_count > 0) {
-        mode_label_ = lv_label_create(content());
-        lv_obj_set_pos(mode_label_, 4, y);
-        lv_obj_set_width(mode_label_, view::kScreenWidth - 8);
-        lv_obj_set_style_text_font(mode_label_, font10, 0);
-        lv_obj_set_style_text_color(mode_label_, tok.ink_dim, 0);
-        y += 12;
+        // Segmented tabs show every mode at once; Left/Right switch them when the
+        // tab row is focused (focus_ == -1). The box gets a subtle highlight then.
+        mode_box_ = lv_obj_create(content());
+        lv_obj_remove_style_all(mode_box_);
+        lv_obj_set_pos(mode_box_, 0, y);
+        lv_obj_set_size(mode_box_, view::kScreenWidth, 19);
+        lv_obj_set_style_radius(mode_box_, 3, 0);
+        lv_obj_clear_flag(mode_box_, LV_OBJ_FLAG_SCROLLABLE);
+        std::vector<std::string> names;
+        for (int i = 0; i < sch.mode_count; ++i) names.emplace_back(sch.modes[i].label);
+        mode_tabs_.build(mode_box_, 0, names, font10, tok);
+        mode_tabs_.set_active(std::max(0, std::min(mode_index_, sch.mode_count - 1)), false);
+        y += 21;
     }
 
     fields_row_ = lv_obj_create(content());
@@ -106,11 +150,16 @@ void EngCalcScreen::build() {
     lv_obj_set_scrollbar_mode(output_box_, LV_SCROLLBAR_MODE_AUTO);
 
     output_label_ = lv_label_create(output_box_);
-    const char* initial_out =
-        view_model().work_output().empty() ? "" : view_model().work_output().c_str();
-    lv_label_set_text(output_label_, initial_out);
-    lv_obj_set_style_text_color(output_label_, tok.ink, 0);
     lv_obj_set_style_text_font(output_label_, font, 0);
+    // Empty state: show a dim example of what to enter until the first run.
+    if (view_model().work_output().empty()) {
+        const char* ex = tools::engcalc::input_example(op_);
+        lv_label_set_text(output_label_, (ex && ex[0]) ? ex : "");
+        lv_obj_set_style_text_color(output_label_, tok.ink_dim, 0);
+    } else {
+        lv_label_set_text(output_label_, view_model().work_output().c_str());
+        lv_obj_set_style_text_color(output_label_, tok.ink, 0);
+    }
     lv_label_set_long_mode(output_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(output_label_, view::kScreenWidth - 12);
     lv_obj_set_height(output_label_, LV_SIZE_CONTENT);
@@ -125,6 +174,7 @@ void EngCalcScreen::build() {
     favorites_.build(root(), assets(), tok);
     // Always land on the first value field so typing works immediately.
     focus_field(0);
+    preview_result();  // show the seeded/restored value immediately (e.g. resistor)
     update_scroll_hint();
 }
 
@@ -143,20 +193,13 @@ void EngCalcScreen::rebuild_fields() {
     if (!font10) font10 = &lv_font_montserrat_12;
     const auto& sch = tools::engcalc::schema_for(op_);
 
-    if (mode_label_ && sch.modes && sch.mode_count > 0) {
-        const int mi = std::max(0, std::min(mode_index_, sch.mode_count - 1));
-        std::string t = "mode: ";
-        t += sch.modes[mi].label;
-        t += "  (Z/C)";
-        lv_label_set_text(mode_label_, t.c_str());
-    }
-
     if (!fields_row_ || sch.kind == tools::engcalc::FormKind::Paste) {
         fields_bottom_y_ = paste_ta_ ? 40 : 20;
         return;
     }
     lv_obj_clean(fields_row_);
     field_tas_.clear();
+    field_is_choice_.clear();
 
     int n = 0;
     const tools::engcalc::FieldDef* fields = tools::engcalc::active_fields(op_, mode_index_, n);
@@ -190,12 +233,43 @@ void EngCalcScreen::rebuild_fields() {
         lv_obj_set_style_text_color(lab, tok.ink_dim, 0);
         lv_obj_align(lab, LV_ALIGN_LEFT_MID, 0, 0);
 
-        auto* ta = make_small_ta(cell, tok, font10, cell_w - 40);
-        lv_obj_align(ta, LV_ALIGN_RIGHT_MID, 0, 0);
-        if (static_cast<size_t>(i) < values_.size()) {
-            lv_textarea_set_text(ta, values_[static_cast<size_t>(i)].c_str());
+        const tools::engcalc::FieldDef* fd =
+            fields ? &fields[sch.kind == tools::engcalc::FormKind::List ? 0 : i] : nullptr;
+        const char* choices = fd ? fd->choices : nullptr;
+        if (choices && choices[0]) {
+            // Choice field: a cyclable chip (Left/Right), not a text box.
+            int sel = tools::engcalc::choice_index_of(choices, values_[static_cast<size_t>(i)]);
+            if (sel < 0) {
+                sel = 0;
+                values_[static_cast<size_t>(i)] = tools::engcalc::choice_value(choices, 0);
+            }
+            auto* chip = lv_obj_create(cell);
+            lv_obj_remove_style_all(chip);
+            lv_obj_set_size(chip, cell_w - 40, kFieldH);
+            lv_obj_align(chip, LV_ALIGN_RIGHT_MID, 0, 0);
+            lv_obj_set_style_radius(chip, 3, 0);
+            lv_obj_set_style_border_width(chip, 1, 0);
+            lv_obj_set_style_border_color(chip, tok.rule, 0);
+            lv_obj_set_style_bg_color(chip, tok.surface, 0);
+            lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
+            lv_obj_clear_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
+            auto* cl = lv_label_create(chip);
+            lv_obj_set_style_text_font(cl, font10, 0);
+            lv_obj_set_style_text_color(cl, tok.ink, 0);
+            lv_label_set_text(cl, tools::engcalc::choice_label(choices, sel).c_str());
+            lv_obj_center(cl);
+            field_is_choice_.push_back(true);
+            field_tas_.push_back(chip);
+            recolor_swatch(i);  // paint the chip with its band colour (resistor)
+        } else {
+            auto* ta = make_small_ta(cell, tok, font10, cell_w - 40);
+            lv_obj_align(ta, LV_ALIGN_RIGHT_MID, 0, 0);
+            if (static_cast<size_t>(i) < values_.size()) {
+                lv_textarea_set_text(ta, values_[static_cast<size_t>(i)].c_str());
+            }
+            field_is_choice_.push_back(false);
+            field_tas_.push_back(ta);
         }
-        field_tas_.push_back(ta);
     }
 
     lv_obj_update_layout(fields_row_);
@@ -214,6 +288,7 @@ void EngCalcScreen::focus_field(int index) {
         lv_obj_set_style_border_color(field_tas_[i], on ? tok.accent : tok.rule, 0);
         lv_obj_set_style_border_width(field_tas_[i], on ? 2 : 1, 0);
         lv_obj_set_style_bg_color(field_tas_[i], on ? tok.surface_sel : tok.surface, 0);
+        recolor_swatch(static_cast<int>(i));  // keep colour chips painted (focus = border only)
     }
     if (paste_ta_) {
         const bool on = focus_ == 0;
@@ -221,9 +296,34 @@ void EngCalcScreen::focus_field(int index) {
         lv_obj_set_style_border_width(paste_ta_, on ? 2 : 1, 0);
         lv_obj_set_style_bg_color(paste_ta_, on ? tok.surface_sel : tok.surface, 0);
     }
-    if (mode_label_) {
-        lv_obj_set_style_text_color(mode_label_, focus_ < 0 ? tok.accent : tok.ink_dim, 0);
+    if (mode_box_) {
+        // Subtle fill (no border → no layout shift) marks the tab row as focused.
+        lv_obj_set_style_bg_color(mode_box_, tok.surface_sel, 0);
+        lv_obj_set_style_bg_opa(mode_box_, focus_ < 0 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     }
+    // Only letter-needing fields type bare letters; numeric fields keep F/X/Z/C
+    // as the D-pad so navigation needs no Fn chord.
+    platform::set_text_entry(field_wants_text(index));
+}
+
+bool EngCalcScreen::field_wants_text(int index) const {
+    const auto& sch = tools::engcalc::schema_for(op_);
+    if (sch.kind == tools::engcalc::FormKind::Paste) return true;  // free text / hashes
+    if (index < 0) return false;                                   // mode tab row
+    int n = 0;
+    const tools::engcalc::FieldDef* fields = tools::engcalc::active_fields(op_, mode_index_, n);
+    const tools::engcalc::FieldDef* fd =
+        fields ? &fields[sch.kind == tools::engcalc::FormKind::List ? 0 : index] : nullptr;
+    return fd && fd->alpha;
+}
+
+void EngCalcScreen::focus_keys() {
+    // Focus the on-screen symbol bar for navigation, but keep the current field as
+    // the insertion target (focus_ unchanged) so a chosen glyph lands there. Keep
+    // F/X/Z/C as the D-pad (text-entry off) so the bar navigates without an Fn chord.
+    result_focus_ = false;
+    platform::set_text_entry(false);
+    keys_.set_focused(true);
 }
 
 void EngCalcScreen::cycle_mode(int delta) {
@@ -231,10 +331,12 @@ void EngCalcScreen::cycle_mode(int delta) {
     if (!sch.modes || sch.mode_count <= 0) return;
     sync_values_from_ui();
     mode_index_ = (mode_index_ + delta + sch.mode_count) % sch.mode_count;
+    mode_tabs_.set_active(mode_index_, true);
     const int n = sch.modes[mode_index_].field_count;
     values_.assign(static_cast<size_t>(n), "");
     rebuild_fields();
-    focus_field(0);
+    focus_field(-1);  // stay on the tab row so Left/Right keeps switching modes
+    preview_result();  // refresh the output for the new mode's fields
 }
 
 void EngCalcScreen::sync_values_from_ui() {
@@ -246,6 +348,7 @@ void EngCalcScreen::sync_values_from_ui() {
     }
     values_.resize(field_tas_.size());
     for (size_t i = 0; i < field_tas_.size(); ++i) {
+        if (i < field_is_choice_.size() && field_is_choice_[i]) continue;  // chip value already in values_
         const char* t = lv_textarea_get_text(field_tas_[i]);
         values_[i] = t ? t : "";
     }
@@ -254,9 +357,10 @@ void EngCalcScreen::sync_values_from_ui() {
 void EngCalcScreen::apply_line(const std::string& line) {
     tools::engcalc::parse_line_into(op_, line, mode_index_, values_);
     const auto& sch = tools::engcalc::schema_for(op_);
+    if (sch.modes && sch.mode_count > 0)
+        mode_tabs_.set_active(std::max(0, std::min(mode_index_, sch.mode_count - 1)), false);
     if (sch.kind == tools::engcalc::FormKind::Paste && paste_ta_) {
         lv_textarea_set_text(paste_ta_, values_.empty() ? "" : values_[0].c_str());
-        if (mode_label_) rebuild_fields();
     } else {
         rebuild_fields();
     }
@@ -266,9 +370,73 @@ void EngCalcScreen::apply_line(const std::string& line) {
 lv_obj_t* EngCalcScreen::active_ta() const {
     if (paste_ta_ && focus_ == 0) return paste_ta_;
     if (focus_ >= 0 && focus_ < static_cast<int>(field_tas_.size())) {
+        if (focus_ < static_cast<int>(field_is_choice_.size()) && field_is_choice_[focus_])
+            return nullptr;  // a choice chip, not a text box
         return field_tas_[static_cast<size_t>(focus_)];
     }
     return nullptr;
+}
+
+bool EngCalcScreen::is_choice_field(int index) const {
+    return index >= 0 && index < static_cast<int>(field_is_choice_.size()) &&
+           field_is_choice_[static_cast<size_t>(index)];
+}
+
+void EngCalcScreen::cycle_choice(int index, int delta) {
+    const auto& sch = tools::engcalc::schema_for(op_);
+    int n = 0;
+    const tools::engcalc::FieldDef* fields = tools::engcalc::active_fields(op_, mode_index_, n);
+    const tools::engcalc::FieldDef* fd =
+        fields ? &fields[sch.kind == tools::engcalc::FormKind::List ? 0 : index] : nullptr;
+    if (!fd || !fd->choices) return;
+    const int cnt = tools::engcalc::choice_count(fd->choices);
+    if (cnt <= 0) return;
+    int sel = tools::engcalc::choice_index_of(fd->choices, values_[static_cast<size_t>(index)]);
+    if (sel < 0) sel = 0;
+    sel = (sel + delta + cnt) % cnt;
+    values_[static_cast<size_t>(index)] = tools::engcalc::choice_value(fd->choices, sel);
+    if (index < static_cast<int>(field_tas_.size())) {
+        lv_obj_t* lbl = lv_obj_get_child(field_tas_[static_cast<size_t>(index)], 0);
+        if (lbl) lv_label_set_text(lbl, tools::engcalc::choice_label(fd->choices, sel).c_str());
+    }
+    recolor_swatch(index);
+    result_focus_ = false;
+    preview_result();  // live update as the user cycles (e.g. resistor value)
+}
+
+void EngCalcScreen::recolor_swatch(int index) {
+    const auto& sch = tools::engcalc::schema_for(op_);
+    int n = 0;
+    const tools::engcalc::FieldDef* fields = tools::engcalc::active_fields(op_, mode_index_, n);
+    const tools::engcalc::FieldDef* fd =
+        fields ? &fields[sch.kind == tools::engcalc::FormKind::List ? 0 : index] : nullptr;
+    if (!fd || !fd->color_swatch) return;
+    if (index >= static_cast<int>(field_tas_.size())) return;
+    lv_obj_t* chip = field_tas_[static_cast<size_t>(index)];
+    lv_color_t bg, fg;
+    if (!band_color(values_[static_cast<size_t>(index)], bg, fg)) return;
+    lv_obj_set_style_bg_color(chip, bg, 0);
+    lv_obj_t* lbl = lv_obj_get_child(chip, 0);
+    if (lbl) lv_obj_set_style_text_color(lbl, fg, 0);
+}
+
+void EngCalcScreen::preview_result() {
+    if (!output_label_) return;
+    sync_values_from_ui();
+    const std::string input = tools::engcalc::build_line(op_, mode_index_, values_);
+    bool blank = true;
+    for (const auto& v : values_)
+        if (!v.empty() && v != "-") {
+            blank = false;
+            break;
+        }
+    if (input.empty() || blank) return;
+    bool ok = true;
+    std::string out = tools::engcalc::run(op_, input, ok);
+    if (!ok && out.empty()) return;
+    lv_label_set_text(output_label_, out.c_str());
+    lv_obj_set_style_text_color(output_label_, tokens().ink, 0);
+    view_model().set_work_output(out);
 }
 
 tools::engcalc::AutoFormat EngCalcScreen::active_format() const {
@@ -311,6 +479,8 @@ bool EngCalcScreen::type_key(uint32_t key) {
     if (!ta) return false;
     if (key == LV_KEY_BACKSPACE || key == 8) {
         result_focus_ = false;
+        const char* cur = lv_textarea_get_text(ta);
+        if ((!cur || cur[0] == '\0') && try_remove_list_row()) return true;
         lv_textarea_delete_char(ta);
         reformat_active_field();
         return true;
@@ -362,9 +532,9 @@ void EngCalcScreen::update_scroll_hint() {
         lv_label_set_text(scroll_hint_, "");
         return;
     }
-    if (bottom <= 2) lv_label_set_text(scroll_hint_, "^ X/F");
-    else if (scroll_y <= 2) lv_label_set_text(scroll_hint_, "v X/F");
-    else lv_label_set_text(scroll_hint_, "^v X/F");
+    if (bottom <= 2) lv_label_set_text(scroll_hint_, "^");
+    else if (scroll_y <= 2) lv_label_set_text(scroll_hint_, "v");
+    else lv_label_set_text(scroll_hint_, "^v");
 }
 
 void EngCalcScreen::run_now() {
@@ -379,6 +549,7 @@ void EngCalcScreen::run_now() {
     }
     if (input.empty() || all_blank) {
         lv_label_set_text(output_label_, "fill a field | Tab help");
+        lv_obj_set_style_text_color(output_label_, tokens().ink_dim, 0);
         result_focus_ = false;
         return;
     }
@@ -388,6 +559,7 @@ void EngCalcScreen::run_now() {
     if (!ok && out.empty()) out = "error";
     view_model().set_work_output(out);
     lv_label_set_text(output_label_, out.c_str());
+    lv_obj_set_style_text_color(output_label_, tokens().ink, 0);  // clear empty-state dim
     lv_obj_set_width(output_label_, view::kScreenWidth - 12);
     lv_obj_set_height(output_label_, LV_SIZE_CONTENT);
     if (output_box_) lv_obj_scroll_to_y(output_box_, 0, LV_ANIM_OFF);
@@ -439,27 +611,42 @@ void EngCalcScreen::add_current_favorite() {
     open_favorites();
 }
 
-uint32_t EngCalcScreen::map_nav_letter(uint32_t key) {
-    switch (key) {
-    case 'f':
-    case 'F':
-        return LV_KEY_UP;
-    case 'x':
-    case 'X':
-        return LV_KEY_DOWN;
-    case 'z':
-    case 'Z':
-        return LV_KEY_LEFT;
-    case 'c':
-    case 'C':
-        return LV_KEY_RIGHT;
-    default:
-        return key;
-    }
+bool EngCalcScreen::add_list_row() {
+    const auto& sch = tools::engcalc::schema_for(op_);
+    if (sch.kind != tools::engcalc::FormKind::List) return false;
+    sync_values_from_ui();
+    if (static_cast<int>(values_.size()) >= sch.list_max) return false;
+    // Only grow once the current last row has something in it.
+    if (!values_.empty() && values_.back().empty()) return false;
+    values_.emplace_back();
+    rebuild_fields();
+    focus_field(static_cast<int>(values_.size()) - 1);
+    return true;
+}
+
+bool EngCalcScreen::try_remove_list_row() {
+    const auto& sch = tools::engcalc::schema_for(op_);
+    if (sch.kind != tools::engcalc::FormKind::List) return false;
+    sync_values_from_ui();
+    // Remove only an empty trailing row, never below the minimum.
+    if (focus_ < 0 || focus_ != static_cast<int>(values_.size()) - 1) return false;
+    if (static_cast<int>(values_.size()) <= sch.list_min) return false;
+    if (!values_.empty() && !values_.back().empty()) return false;
+    values_.pop_back();
+    rebuild_fields();
+    focus_field(static_cast<int>(values_.size()) - 1);
+    return true;
 }
 
 const char* EngCalcScreen::typing_hint() const {
-    return "Tab help | Enter run | F/X fields | Esc";
+    const auto& sch = tools::engcalc::schema_for(op_);
+    if (sch.kind == tools::engcalc::FormKind::List)
+        return "Enter=run  Down=+row  Bksp=-row";
+    if (sch.kind == tools::engcalc::FormKind::Paste)
+        return "Enter=run  Sym=symbols  Tab=help";
+    if (sch.modes && sch.mode_count > 0)
+        return "Enter=run  arrows=fields/mode  Sym";
+    return "Enter=run  arrows=move  Sym=symbols";
 }
 
 std::array<view::widgets::ActionSlot, 5> EngCalcScreen::nav_actions() {
@@ -509,86 +696,69 @@ bool EngCalcScreen::handle_key(uint32_t key) {
         return true;
     }
 
-    const bool editing_value = !keys_.focused() && !result_focus_ && focus_ >= 0;
-    if (editing_value) {
-        if (key == 'f' || key == 'F') {
-            const auto& sch = tools::engcalc::schema_for(op_);
-            const bool has_mode = sch.modes && sch.mode_count > 0;
-            focus_field(std::max(has_mode ? -1 : 0, focus_ - 1));
+    const auto& sch = tools::engcalc::schema_for(op_);
+
+    const int n = sch.kind == tools::engcalc::FormKind::Paste
+                      ? 1
+                      : static_cast<int>(field_tas_.size());
+    const bool has_mode = sch.modes && sch.mode_count > 0;
+    const bool has_keys = keys_built_;
+    const bool out_scroll = output_box_ && lv_obj_get_scroll_bottom(output_box_) > 2;
+
+    // Left/Right: cycle the mode (on the tab row) or a choice chip; otherwise it
+    // falls through to the text cursor (type_key) or the symbol bar.
+    if ((key == LV_KEY_LEFT || key == LV_KEY_RIGHT) && !keys_.focused() && !result_focus_) {
+        if (has_mode && focus_ < 0) {
+            cycle_mode(key == LV_KEY_RIGHT ? 1 : -1);
             return true;
         }
-        if (key == 'x' || key == 'X') {
-            const int n = paste_ta_ ? 1 : static_cast<int>(field_tas_.size());
-            if (focus_ + 1 < n) focus_field(focus_ + 1);
-            else if (output_box_ && lv_obj_get_scroll_bottom(output_box_) > 2) {
+        if (is_choice_field(focus_)) {  // cyclable chip (e.g. base converter)
+            cycle_choice(focus_, key == LV_KEY_RIGHT ? 1 : -1);
+            return true;
+        }
+    }
+
+    // Up/Down: one vertical chain — mode row, fields, symbol bar, result. Numeric
+    // fields keep bare F/X/Z/C as the D-pad (text-entry is per-field), so this
+    // needs no Fn chord there. List rows: Down past the last field adds a row;
+    // Backspace on an empty trailing field removes it (see type_key).
+    if (key == LV_KEY_UP || key == LV_KEY_DOWN) {
+        if (result_focus_) {
+            if (key == LV_KEY_UP && output_box_ && lv_obj_get_scroll_y(output_box_) <= 0) {
+                if (has_keys) focus_keys();
+                else focus_field(n > 0 ? n - 1 : -1);
+            } else {
+                scroll_result(key == LV_KEY_DOWN ? kLineScroll : -kLineScroll);
+            }
+            return true;
+        }
+        if (keys_.focused()) {
+            if (key == LV_KEY_UP) {
+                if (n > 0) focus_field(n - 1);
+                else if (has_mode) focus_field(-1);
+            } else if (out_scroll) {
+                keys_.set_focused(false);
                 scroll_result(kLineScroll);
             }
             return true;
         }
-    } else {
-        key = map_nav_letter(key);
-    }
-
-    const auto& sch = tools::engcalc::schema_for(op_);
-
-    if (result_focus_ && output_box_ && (key == LV_KEY_UP || key == LV_KEY_DOWN)) {
-        if (key == LV_KEY_UP && lv_obj_get_scroll_y(output_box_) <= 0) {
-            result_focus_ = false;
-            keys_.set_focused(true);
-            return true;
+        if (key == LV_KEY_UP) {
+            if (focus_ > 0) focus_field(focus_ - 1);
+            else if (focus_ == 0 && has_mode) focus_field(-1);
+        } else {  // DOWN
+            if (focus_ < 0) {
+                if (n > 0) focus_field(0);
+            } else if (focus_ < n - 1) {
+                focus_field(focus_ + 1);
+            } else if (sch.kind == tools::engcalc::FormKind::List && add_list_row()) {
+                // a new list row was appended and focused
+            } else if (has_keys) {
+                focus_keys();
+            } else if (out_scroll) {
+                scroll_result(kLineScroll);
+            }
         }
-        scroll_result(key == LV_KEY_DOWN ? kLineScroll : -kLineScroll);
         return true;
-    }
-
-    if (!keys_.focused() && !result_focus_) {
-        if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT) {
-            if (sch.modes && sch.mode_count > 0 && focus_ < 0) {
-                cycle_mode(key == LV_KEY_RIGHT ? 1 : -1);
-                return true;
-            }
-        }
-        if (key == LV_KEY_UP || key == LV_KEY_DOWN) {
-            const int n = sch.kind == tools::engcalc::FormKind::Paste
-                              ? 1
-                              : static_cast<int>(field_tas_.size());
-            const bool has_mode = sch.modes && sch.mode_count > 0;
-            int max_f = n - 1;
-            int min_f = has_mode ? -1 : 0;
-            if (key == LV_KEY_UP) {
-                if (focus_ > min_f) focus_field(focus_ - 1);
-                else if (has_mode) focus_field(-1);
-                else keys_.set_focused(true);
-            } else {
-                if (focus_ < max_f) focus_field(focus_ + 1);
-                else if (output_box_ && lv_obj_get_scroll_bottom(output_box_) > 2) {
-                    scroll_result(kLineScroll);
-                }
-            }
-            return true;
-        }
-        if (sch.kind == tools::engcalc::FormKind::List) {
-            if (key == '+' || key == '=') {
-                sync_values_from_ui();
-                if (static_cast<int>(values_.size()) < sch.list_max) {
-                    values_.emplace_back();
-                    rebuild_fields();
-                    focus_field(static_cast<int>(values_.size()) - 1);
-                }
-                return true;
-            }
-            if ((key == '-' || key == '_') && focus_ >= 0) {
-                // Only remove a row when the active field is empty; otherwise type '-'.
-                sync_values_from_ui();
-                if (focus_ < static_cast<int>(values_.size()) && values_[static_cast<size_t>(focus_)].empty() &&
-                    static_cast<int>(values_.size()) > sch.list_min) {
-                    values_.pop_back();
-                    rebuild_fields();
-                    focus_field(static_cast<int>(values_.size()) - 1);
-                    return true;
-                }
-            }
-        }
     }
 
     if (keys_.handle_key(key)) {

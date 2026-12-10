@@ -73,8 +73,9 @@ four concrete reasons:
   engineering screen's field/keybar/format logic into a reusable unit; make the
   basic Calculator use it, or align it field-for-field).
 - **Separate "punctuation" from "units."** The on-screen symbol bar carries only
-  punctuation the field can accept; **unit prefixes (k/M/µ/n…) become a per-field
-  unit affordance** (suffix chip / cycle), not fake punctuation.
+  punctuation the field can accept; **[Confirmed] unit prefixes (k/M/µ/n, °C/°F…)
+  become a per-field unit chip you cycle** (e.g. Ω → kΩ → MΩ), not fake
+  punctuation in the symbol row.
 - **Complete, consistent symbol bar:** every calc exposes the punctuation its
   fields actually accept (derive from field `AutoFormat`/grammar) — no empty bars,
   no missing `/` or `:`.
@@ -84,8 +85,10 @@ four concrete reasons:
   the formatter normalizes it, or visibly show it's auto — don't silently drop it.
 - **Per-calc hint bar** that lists that calc's real keys (fields, mode, units,
   list add/remove).
-- Consider enabling `text_entry_mode` within fields so bare keys type, with an
-  explicit nav affordance — **decision needed** (see Open Questions).
+- **[Confirmed] Enable `text_entry_mode` inside fields** so bare keys type their
+  character; move field-to-field nav onto an explicit modifier affordance
+  (Fn+arrows and/or an on-screen control). This is the agreed "normal keyboard"
+  behaviour, applied identically to every calculator.
 
 ---
 
@@ -198,21 +201,62 @@ chips, symbol bar, hint, solve-blank captions).
 
 ---
 
-## 6. Suggested implementation phases (post-approval)
-1. **Keyboard unification** (highest priority, user's main ask): shared input
-   component; split units from punctuation; complete symbol bars; de-overload
-   `+`/`-`; per-calc hint bar. One system for all calculators.
-2. **Cross-cutting UI polish:** mode selector widget, solve-blank captions,
-   label/placeholder cleanup, empty-state placeholders.
-3. **Per-calc schema tuning** group by group (labels, modes, unit chips).
-4. **Bespoke layouts** for the 4–5 candidates in §5.
+## 6. Implementation phases
+1. **Keyboard unification** (highest priority) — **✅ IMPLEMENTED (device test pending)**:
+   - `text_entry_mode` enabled for the lifetime of both calculator screens
+     (`EngCalcScreen` + `CalculatorScreen`), reset in their destructors. Now
+     **every printable key — letters, digits and Sym punctuation — types** into
+     the focused field, identically in all calculators. Fixes "can't type c/f/x/z"
+     (e.g. `cos`, `sqrt`) and inconsistent symbol entry.
+   - Removed the bare-letter→arrow remap (`map_nav_letter`) and the `f`/`x`
+     field-nav interception. **Navigation is now arrow-only** (the device's Fn
+     layer on F/X/Z/C): Up/Down = fields, Left/Right = mode on the mode row / text
+     cursor in a field.
+   - **De-overloaded `+`/`-`** in List calcs: they now type. Row add = **Down past
+     the last field**; row remove = **Backspace on an empty trailing row**
+     (`add_list_row` / `try_remove_list_row`).
+   - **Per-calc hint bar** (`typing_hint`) now reflects each calc's real keys
+     (fields/mode vs list +row/-row vs paste), trimmed to fit ~41 chars.
+   - *Deferred to a later pass (not blocking):* extracting one physically-shared
+     input component — behaviour is already unified across both screens.
+   - *Still in this workstream (next):* symbol bar = punctuation only + **unit
+     cycle chip** per numeric field (moved to phase 2 widgets since it needs the
+     new chip widget).
+2. **Shared widgets** — **partially done**:
+   - **✅ Segmented-tab mode selector** — multi-mode calcs now show all modes as
+     tabs (`SectionTabs`) with a gliding accent underline, replacing the terse
+     `mode: X (Z/C)` label. Focus the tab row (Up) → Left/Right switch; the row
+     gets a subtle fill when focused. (`mode_tabs_`/`mode_box_` in EngCalcScreen.)
+   - **✅ Empty-state placeholder** — the result area shows the calc's dim input
+     example until the first run (clears to full ink on run).
+   - **⚠ Unit cycle chip** per numeric field — **deferred**: the SI suffix parsing
+     is **per-calc and inconsistent** (e.g. in the resistor calc `'m'` means *mega*,
+     not milli — `eng_calc_lib.cpp:261`). A single generic unit widget would have to
+     match each calc's own parser, so this is folded into phase-3 per-calc tuning
+     rather than a blind generic rollout.
+   - **☐ Solve-blank captions** — fold into phase-3 per-calc tuning (it's per-calc).
+   - **✅ Reusable choice-field** (bonus) — `FieldDef.choices` renders a field as a
+     cyclable chip (Left/Right) instead of a text box; guarded by `choices != null`
+     so the other 40 calcs are untouched. Used by the Base converter (phase 4).
+3. **Per-calc schema tuning** group by group (labels, modes, units, hints,
+   label/placeholder cleanup, truncation fixes).
+4. **Bespoke layouts — all five:**
+   - **✅ Base-converter base chips** — `from`/`to` are now HEX/DEC/BIN/OCT/ALL
+     cyclable chips (via the reusable choice-field); `width`→`bits`. Verified:
+     `FF` HEX→DEC = 255, and the `ALL` mode (which must lead the line) builds
+     correctly via a small `build_line` reorder.
+   - **✅ Resistor-color picker** — bands are now **colour-swatch chips** (painted
+     the real colour, contrasting text) built on the choice-field; **4/5/6-band**
+     via the segmented tabs; the value computes **live** as you cycle a band or
+     switch band count (`band_color`, `recolor_swatch`, `preview_result`). Seeds a
+     familiar 4.7 kΩ 5% (yellow-violet-red-gold). Verified in the emulator.
+   - **☐ Units pickers**, **☐ Temp/Length/AWG picker**, **☐ CRC mode selector** —
+     remaining.
 
-## 7. Open questions for user
-- **`text_entry_mode` in fields:** should bare keys type the letter inside a field
-  (with nav moved to an explicit affordance), or keep today's F/X nav + Sym-for-
-  punctuation model? This is the core "same keyboard logic" decision.
-- **Unit entry:** prefer per-field **unit chips you cycle**, a **suffix dropdown**,
-  or keep typing `k/M/u` inline (just shown consistently)?
-- **Bespoke scope:** OK to do all 5 bespoke candidates in §5, or start with
-  Resistor-color + Base-converter only?
-- **Mode selector style:** segmented tabs vs a cycling chip for multi-mode calcs?
+## 7. Decisions (confirmed with user)
+- **Key model:** *Letters type inside fields* (`text_entry_mode` on), field nav on
+  an explicit modifier affordance. One identical model for all calculators.
+- **Units:** *Per-field unit chip you cycle* (keeps the symbol bar pure
+  punctuation).
+- **Bespoke scope:** *All five* candidates in §5.
+- **Mode selector:** *Segmented tabs* for multi-mode calcs.

@@ -21,9 +21,40 @@ const ModeDef kSubnetModes[] = {
     {"v6", "v6", kV6, 2},
 };
 
-const FieldDef kBase[] = {{"val", "value"}, {"from", "from"}, {"to", "to"}, {"w", "width"}};
+const char kBaseChoices[] = "16:HEX|10:DEC|2:BIN|8:OCT";
+const char kBaseToChoices[] = "10:DEC|16:HEX|2:BIN|8:OCT|all:ALL";
+const FieldDef kBase[] = {{"val", "value", AutoFormat::None, nullptr, /*alpha=*/true},
+                          {"from", "from", AutoFormat::None, kBaseChoices},
+                          {"to", "to", AutoFormat::None, kBaseToChoices},
+                          {"w", "bits"}};
 const FieldDef kBytes[] = {{"n", "count"}, {"u", "unit"}};
-const FieldDef kResistor[] = {{"c", "colors/rev"}};
+// Resistor colour-band picker: each band is a colour chip (choice field with a
+// colour swatch). The calc reads bare colour names in order, inferring 4/5/6-band
+// from the count, so the mode tokens are empty.
+const char kDigitCol[] =
+    "black:Blk|brown:Brn|red:Red|orange:Org|yellow:Yel|green:Grn|blue:Blu|violet:Vio|grey:Gry|white:Wht";
+const char kMultCol[] =
+    "black:x1|brown:x10|red:x100|orange:1k|yellow:10k|green:100k|blue:1M|violet:10M|gold:x.1|silver:x.01";
+const char kTolCol[] =
+    "brown:1%|red:2%|green:.5%|blue:.25%|violet:.1%|gold:5%|silver:10%";
+const char kTcCol[] = "brown:100|red:50|orange:15|yellow:25|blue:10|violet:5";
+#define DIG(k, l) {k, l, AutoFormat::None, kDigitCol, false, true}
+const FieldDef kBand4[] = {DIG("d1", "1"), DIG("d2", "2"),
+                           {"m", "x", AutoFormat::None, kMultCol, false, true},
+                           {"t", "±", AutoFormat::None, kTolCol, false, true}};
+const FieldDef kBand5[] = {DIG("d1", "1"), DIG("d2", "2"), DIG("d3", "3"),
+                           {"m", "x", AutoFormat::None, kMultCol, false, true},
+                           {"t", "±", AutoFormat::None, kTolCol, false, true}};
+const FieldDef kBand6[] = {DIG("d1", "1"), DIG("d2", "2"), DIG("d3", "3"),
+                           {"m", "x", AutoFormat::None, kMultCol, false, true},
+                           {"t", "±", AutoFormat::None, kTolCol, false, true},
+                           {"tc", "tc", AutoFormat::None, kTcCol, false, true}};
+#undef DIG
+const ModeDef kResistorModes[] = {
+    {"", "4-band", kBand4, 4},
+    {"", "5-band", kBand5, 5},
+    {"", "6-band", kBand6, 6},
+};
 const FieldDef kLed[] = {{"vs", "Vs"}, {"vf", "Vf"}, {"ma", "mA"}};
 const FieldDef kDiv[] = {{"r1", "R1"}, {"r2", "R2"}, {"vin", "Vin"}};
 const FieldDef kDesign[] = {{"vin", "Vin"}, {"vout", "Vout"}, {"r1", "R1"}};
@@ -159,7 +190,7 @@ const OpSchema kSchemas[] = {
     /* Subnet */ {FormKind::Labeled, ".:/", kSubnetModes, 5, nullptr, 0, 0, 0},
     /* BaseConvert */ {FormKind::Labeled, "x", nullptr, 0, kBase, 4, 0, 0},
     /* ByteUnits */ {FormKind::Labeled, ".kMGT", nullptr, 0, kBytes, 2, 0, 0},
-    /* Resistor */ {FormKind::Labeled, " ", nullptr, 0, kResistor, 1, 0, 0},
+    /* Resistor */ {FormKind::Labeled, "", kResistorModes, 3, nullptr, 0, 0, 0},
     /* LedResistor */ {FormKind::Labeled, ".", nullptr, 0, kLed, 3, 0, 0},
     /* VoltageDivider */ {FormKind::Labeled, ".kMu", kDividerModes, 3, nullptr, 0, 0, 0},
     /* Baud */ {FormKind::Labeled, "", nullptr, 0, kBaud, 2, 0, 0},
@@ -216,8 +247,54 @@ const ModeDef* active_mode(const OpSchema& sch, int mode_index) {
     if (mode_index >= sch.mode_count) mode_index = sch.mode_count - 1;
     return &sch.modes[mode_index];
 }
-
 } // namespace
+
+namespace {
+// Split "a:A|b:B|c" into its items; each item is kept whole ("value:label").
+std::vector<std::string> split_choices(const char* choices) {
+    std::vector<std::string> out;
+    if (!choices) return out;
+    std::string cur;
+    for (const char* p = choices; *p; ++p) {
+        if (*p == '|') {
+            out.push_back(cur);
+            cur.clear();
+        } else {
+            cur.push_back(*p);
+        }
+    }
+    if (!cur.empty()) out.push_back(cur);
+    return out;
+}
+} // namespace
+
+int choice_count(const char* choices) { return static_cast<int>(split_choices(choices).size()); }
+
+std::string choice_value(const char* choices, int index) {
+    const auto items = split_choices(choices);
+    if (index < 0 || index >= static_cast<int>(items.size())) return "";
+    const std::string& it = items[static_cast<size_t>(index)];
+    const auto c = it.find(':');
+    return c == std::string::npos ? it : it.substr(0, c);
+}
+
+std::string choice_label(const char* choices, int index) {
+    const auto items = split_choices(choices);
+    if (index < 0 || index >= static_cast<int>(items.size())) return "";
+    const std::string& it = items[static_cast<size_t>(index)];
+    const auto c = it.find(':');
+    return c == std::string::npos ? it : it.substr(c + 1);
+}
+
+int choice_index_of(const char* choices, const std::string& value) {
+    const auto items = split_choices(choices);
+    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+        const std::string& it = items[static_cast<size_t>(i)];
+        const auto c = it.find(':');
+        if ((c == std::string::npos ? it : it.substr(0, c)) == value) return i;
+    }
+    return -1;
+}
 
 const OpSchema& schema_for(Op op) {
     const int i = static_cast<int>(op);
@@ -305,6 +382,16 @@ std::string build_line(Op op, int mode_index, const std::vector<std::string>& va
         for (const auto& v : values) {
             if (!v.empty() && v != "-") append(v);
         }
+        return out;
+    }
+    // Base converter: a "to" of "all" must lead the line ("all value from [bits]"),
+    // because the calc only recognises the mode token in the first position.
+    if (op == Op::BaseConvert && values.size() >= 3 && values[2] == "all") {
+        append("all");
+        append(values[0]);                       // value
+        append(values[1]);                       // from base
+        if (values.size() >= 4) append(values[3]);  // optional bits
+        if (!out.empty() && out.back() == ' ') out.pop_back();
         return out;
     }
     if (const ModeDef* mode = active_mode(sch, mode_index)) {

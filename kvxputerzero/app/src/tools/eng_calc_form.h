@@ -27,7 +27,24 @@ struct FieldDef {
     const char* key;
     const char* label;
     AutoFormat format{AutoFormat::None};
+    // Optional fixed choices: a cyclable chip instead of a text box. Format is
+    // "value:Label|value:Label|..." (":" and label optional; value is what goes
+    // into the calc line). nullptr = a normal free-text field.
+    const char* choices{nullptr};
+    // true when the field needs letter keys (hex digits, text). Such fields turn
+    // on text-entry mode so bare F/X/Z/C type; numeric fields leave them as the
+    // D-pad so navigation needs no Fn chord.
+    bool alpha{false};
+    // true when the (choice) chip is painted with the colour named by its value —
+    // used by the resistor colour-band picker.
+    bool color_swatch{false};
 };
+
+// Choice-field helpers (no-ops / empty when choices is null).
+int choice_count(const char* choices);
+std::string choice_value(const char* choices, int index);  // what the calc line gets
+std::string choice_label(const char* choices, int index);  // what the chip shows
+int choice_index_of(const char* choices, const std::string& value);  // -1 if absent
 
 struct ModeDef {
     const char* token; // "" = no leading token

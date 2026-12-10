@@ -1299,7 +1299,11 @@ void WorldRadioScreen::run_geo_search() {
     sess.results_query.clear();
     sess.pending_append = false;
     sess.results.clear();
-    sess.need_search = false;
+    sess.results_offset = 0;
+    sess.results_has_more = false;
+    // Hand off to Results screen — starting the worker here would be destroyed
+    // when open_tool replaces this Globe instance (country search already does this).
+    sess.need_search = true;
     sess.results_loading = true;
     char title[64];
     if (!sess.globe_snap_name.empty()) {
@@ -1310,19 +1314,6 @@ void WorldRadioScreen::run_geo_search() {
                       sess.globe_radius_km);
     }
     sess.results_title = title;
-    const std::string snap = sess.globe_snap_name;
-    start_search_worker(
-        [snap](std::string& err) {
-            auto& s = platform::world_radio_session();
-            auto opts = platform::world_radio_search_opts(s.store.settings, 0);
-            auto list = platform::radio_search_geo(s.globe_lat, s.globe_lon, s.globe_radius_km, opts, err);
-            if (list.empty() && !snap.empty()) {
-                err.clear();
-                list = platform::radio_search_place(snap, opts, err);
-            }
-            return list;
-        },
-        title);
     view_model().open_tool(model::ToolId::WorldRadio, "results");
 }
 

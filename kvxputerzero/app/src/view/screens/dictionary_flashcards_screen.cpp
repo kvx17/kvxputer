@@ -86,13 +86,15 @@ void DictionaryFlashcardsScreen::build() {
     lv_obj_set_style_text_font(stats_, font, 0);
     lv_obj_set_style_text_color(stats_, tok.accent, 0);
     lv_obj_set_width(stats_, view::kScreenWidth - 8);
+    lv_obj_set_height(stats_, 14);
+    lv_label_set_long_mode(stats_, LV_LABEL_LONG_DOT);
     lv_obj_align(stats_, LV_ALIGN_TOP_LEFT, 4, 20);
     lv_label_set_text(stats_, "");
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
-    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 34);
-    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, 34);
+    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 36);
+    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, 36);
     lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(body_, 2, 0);
     lv_obj_set_style_pad_hor(body_, 4, 0);
@@ -173,12 +175,11 @@ void DictionaryFlashcardsScreen::refresh_stats() {
         break;
     case Mode::LangPick:
         if (study_ == StudyKind::Definition) {
-            std::snprintf(buf, sizeof(buf), "Study language: %s",
-                          lang_a_.empty() ? "-" : lang_a_.c_str());
+            std::snprintf(buf, sizeof(buf), "%s", lang_a_.empty() ? "pick language" : lang_a_.c_str());
         } else {
-            std::snprintf(buf, sizeof(buf), "Prompt %s -> Answer %s",
-                          lang_a_.empty() ? "-" : lang_a_.c_str(),
-                          lang_b_.empty() ? "-" : lang_b_.c_str());
+            const std::string a = lang_a_.empty() ? "?" : pack_code(lang_a_);
+            const std::string b = lang_b_.empty() ? "?" : pack_code(lang_b_);
+            std::snprintf(buf, sizeof(buf), "%s -> %s", a.c_str(), b.c_str());
         }
         lv_label_set_text(stats_, buf);
         break;
@@ -186,7 +187,7 @@ void DictionaryFlashcardsScreen::refresh_stats() {
         lv_label_set_text(stats_, "Practice a list");
         break;
     case Mode::ListsManage:
-        lv_label_set_text(stats_, "Lists · Enter open · Tab delete");
+        lv_label_set_text(stats_, "Lists | Enter open | Tab delete");
         break;
     case Mode::ListDetail:
         lv_label_set_text(stats_, detail_list_id_.c_str());
@@ -216,7 +217,7 @@ void DictionaryFlashcardsScreen::refresh_stats() {
     }
     case Mode::Review:
     case Mode::Done:
-        std::snprintf(buf, sizeof(buf), "%s · due %d · learned %d · streak %d",
+        std::snprintf(buf, sizeof(buf), "%s | due %d | learned %d | streak %d",
                       pack_lang_.empty() ? "?" : pack_lang_.c_str(), due_count_, learned_count_,
                       streak_);
         lv_label_set_text(stats_, buf);
@@ -337,6 +338,8 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
     for (const auto& p : installed) have.insert(p.id);
 
     rows_.clear();
+    // Start stays at the top so it is always reachable without scrolling past the list.
+    rows_.push_back({PickKind::Action, "Start", "continue", {}, {}});
     rows_.push_back({PickKind::Header,
                      study_ == StudyKind::Definition ? "- Language -" : "- Prompt / Answer -",
                      {},
@@ -363,7 +366,7 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
         r.kind = PickKind::Available;
         r.available = p;
         r.id = p.id();
-        r.label = p.name_en + " " + p.tier + " · " + format_size(p.bytes_gz);
+        r.label = p.name_en + " " + p.tier + " - " + format_size(p.bytes_gz);
         rows_.push_back(std::move(r));
         any = true;
     }
@@ -374,12 +377,12 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
                          {},
                          {}});
     }
-    rows_.push_back({PickKind::Action, "Start", "continue", {}, {}});
 }
 
 void DictionaryFlashcardsScreen::rebuild_lang_pick() {
     mode_ = Mode::LangPick;
     refresh_lang_data(); // always re-fetch so newly published packs appear
+    if (sel_ >= static_cast<int>(rows_.size())) sel_ = 0;
     if (!body_) return;
     lv_obj_set_layout(body_, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
@@ -420,7 +423,7 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
                 else if (r.id == lang_b_) mark = " [Answer]";
             }
             const std::string name =
-                r.installed.name_en.empty() ? r.id : (r.installed.name_en + " · " + r.id);
+                r.installed.name_en.empty() ? r.id : (r.installed.name_en + " - " + r.id);
             std::snprintf(line, sizeof(line), "%s%s", name.c_str(), mark);
         } else if (r.kind == PickKind::Available) {
             std::snprintf(line, sizeof(line), "+ %s", r.label.c_str());
@@ -710,13 +713,13 @@ void DictionaryFlashcardsScreen::activate() {
             study_ = StudyKind::Definition;
             lang_b_.clear();
             practice_list_id_.clear();
-            sel_ = 0;
+            sel_ = 0; // Start row
             refresh_lang_data();
             rebuild_lang_pick();
         } else if (id == "word") {
             study_ = StudyKind::Word;
             practice_list_id_.clear();
-            sel_ = 0;
+            sel_ = 0; // Start row
             refresh_lang_data();
             rebuild_lang_pick();
         } else if (id == "practice") {

@@ -19,7 +19,15 @@ CalculatorScreen::CalculatorScreen(viewmodel::BaseViewModel& view_model, app::As
     init();
 }
 
+CalculatorScreen::~CalculatorScreen() {
+    platform::set_text_entry(false);
+}
+
 void CalculatorScreen::build() {
+    // Same input model as the engineering calcs: all printable keys type into the
+    // expression (so 'c'/'f'/'x'/'z' in cos/sqrt work); nav is on the Fn arrow
+    // layer. Reset in the destructor so menus keep bare F/X/Z/C as D-pad arrows.
+    platform::set_text_entry(true);
     make_header(content(), "Calculator");
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
@@ -164,7 +172,7 @@ void CalculatorScreen::open_help() {
 }
 
 const char* CalculatorScreen::typing_hint() const {
-    return "Tab help | Enter run | up ops | Esc";
+    return "Enter=run  Up=symbols  Sym=punctuation";
 }
 
 std::array<view::widgets::ActionSlot, 5> CalculatorScreen::nav_actions() {

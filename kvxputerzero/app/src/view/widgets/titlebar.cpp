@@ -12,6 +12,7 @@
 #include <ctime>
 
 #include "asset_manager.h"
+#include "ble_scan.h"
 #include "device_status.h"
 #include "kvx_style.h"
 #include "radio_player.h"
@@ -39,6 +40,13 @@ const char* wifi_icon(int32_t strength_percent, bool connected, bool radio_on) {
     }
     // Radio enabled but not associated → wifi-x; radio off → wifi-slash.
     return radio_on ? ICON_WIFI_X : ICON_WIFI_OFF;
+}
+
+const char* bluetooth_icon(bool radio_on, bool connected) {
+    if (!radio_on) {
+        return ICON_BLE_SLASH;
+    }
+    return connected ? ICON_BLE_CONNECTED : ICON_BLE_X;
 }
 
 const char* battery_icon(int32_t capacity_percent, bool charging) {
@@ -139,6 +147,8 @@ void TitleBar::build() {
     set_visible(playing_label_, false);
     wifi_label_ = lv_label_create(status);
     style_status(wifi_label_, icon_font, 14);
+    bluetooth_label_ = lv_label_create(status);
+    style_status(bluetooth_label_, icon_font, 14);
     ethernet_label_ = lv_label_create(status);
     style_status(ethernet_label_, icon_font, 14);
     battery_icon_label_ = lv_label_create(status);
@@ -175,6 +185,11 @@ void TitleBar::refresh_device_status() {
     lv_label_set_text(wifi_label_,
                       wifi_icon(status.wifi_strength_percent, status.wifi_connected, wifi_radio_on));
     set_visible(wifi_label_, true);
+
+    const bool ble_on = platform::ble_power_is_on();
+    const bool ble_connected = ble_on && platform::ble_any_device_connected();
+    lv_label_set_text(bluetooth_label_, bluetooth_icon(ble_on, ble_connected));
+    set_visible(bluetooth_label_, true);
 
     lv_label_set_text(ethernet_label_, status.ethernet_connected ? ICON_ETHERNET : ICON_NETWORK_SLASH);
     set_visible(ethernet_label_, true);

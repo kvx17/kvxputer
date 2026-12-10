@@ -31,6 +31,8 @@ bool ble_power_off(std::string& error);
 bool ble_power_on(std::string& error);
 // True when bluetoothctl show reports Powered: yes.
 bool ble_power_is_on();
+// True when at least one BlueZ device reports Connected.
+bool ble_any_device_connected();
 
 struct BleStatusResult {
     bool ok{false};

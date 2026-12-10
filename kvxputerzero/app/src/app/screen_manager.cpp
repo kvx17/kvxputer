@@ -257,8 +257,12 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
     case model::AppPage::MultimediaMenu: {
         std::vector<MenuEntry> entries;
         auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
-        add({"Audio Bypass", [this]() { view_model_.open_audio_bypass(); }, view::ICON_SPEAKER, 0,
-             "page:audio_bypass"});
+        // Audio Bypass hidden from the menu for now: the A2DP sink works at the
+        // protocol level (pair/connect/metadata/controls all fine) but audio
+        // delivery is unreliable on this board (A2DP RTP packet loss / Wi-Fi+BT
+        // 2.4 GHz coexistence under investigation). Re-enable once resolved.
+        // add({"Audio Bypass", [this]() { view_model_.open_audio_bypass(); }, view::ICON_SPEAKER, 0,
+        //      "page:audio_bypass"});
         add({"Media Player", [this]() { view_model_.open_tool(model::ToolId::MediaPlayer); },
              view::tool_icon(model::ToolId::MediaPlayer), 0, "tool:media_player"});
         add({"World Radios", [this]() { view_model_.open_tool(model::ToolId::WorldRadio); },
