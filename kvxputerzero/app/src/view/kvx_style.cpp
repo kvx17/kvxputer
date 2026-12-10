@@ -104,7 +104,7 @@ void apply_tile_state(lv_obj_t* tile,
     }
     if (badge) {
         if (state.kind == TileKind::ComingSoon) {
-            lv_label_set_text(badge, ICON_BADGE_SOON);
+            lv_label_set_text(badge, ICON_BULLDOZER);
             lv_obj_clear_flag(badge, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_text_color(badge, tokens.ink_dim, 0);
             lv_obj_set_style_opa(badge, LV_OPA_COVER, 0);
@@ -242,8 +242,10 @@ void append_row_inline_icons(lv_obj_t* row,
         if (i > 0) {
             auto* plus = lv_label_create(row);
             lv_label_set_text(plus, "+");
+            // Same role/color as the flanking icons so selection keeps them matched.
+            lv_obj_set_user_data(plus, reinterpret_cast<void*>(kRoleIcon));
             lv_obj_set_style_text_font(plus, font ? font : &lv_font_montserrat_14, 0);
-            lv_obj_set_style_text_color(plus, tokens.ink_dim, 0);
+            lv_obj_set_style_text_color(plus, tokens.icon_idle, 0);
         }
         auto* ic = lv_label_create(row);
         lv_label_set_text(ic, glyph);

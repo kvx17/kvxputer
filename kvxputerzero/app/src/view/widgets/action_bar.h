@@ -15,6 +15,8 @@ namespace view::widgets {
 struct ActionSlot {
     const char* icon{nullptr};
     std::function<void()> on_press;
+    // When set, the slot draws this short label (10px) instead of a Phosphor icon.
+    const char* label{nullptr};
 };
 
 // Optional click-only icons drawn on the hint bar. They do not register as

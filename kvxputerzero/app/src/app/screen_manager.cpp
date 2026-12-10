@@ -4,7 +4,10 @@
 #include "backlight.h"
 #include "calculator_screen.h"
 #include "dictionary_entry_screen.h"
+#include "dictionary_flashcards_screen.h"
+#include "dictionary_languages_screen.h"
 #include "dictionary_lookup_screen.h"
+#include "dictionary_manage_screen.h"
 #include "camera_screen.h"
 #include "camera_settings_screen.h"
 #include "channel_grid_screen.h"
@@ -208,11 +211,11 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
     case model::AppPage::ChannelMenu: {
         std::vector<MenuEntry> entries;
         auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
-        add({"Calculator", [this]() { view_model_.open_calculator(); }, view::ICON_MENU_CALCS, 0,
+        add({"Calculator", [this]() { view_model_.open_calculator(); }, view::ICON_PDA_CALC, 0,
              "tool:calculator"});
         add({"Dictionary", [this]() { view_model_.open_dictionary(); }, view::ICON_MENU_DICT, 0,
              "tool:dictionary"});
-        add({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_MENU_CALCS, 0, "page:engcalc"});
+        add({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_PDA_CALC, 0, "page:engcalc"});
         add({"Vendor MAC Search",
              [this]() {
                  view_model_.open_standalone_eng_calc(static_cast<int>(tools::engcalc::Op::Oui));
@@ -227,13 +230,13 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA, 0, "page:pda"});
         add({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER, 0, "page:timer"});
         add({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14, "page:matrix"});
-        add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_INFO});
+        add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_FLASHLIGHT});
         add({"Keys", [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
         add({"Counter", [this]() { view_model_.open_counter(); }, view::ICON_MENU_COMBO, 0, "page:counter"});
         add({"QR Scan", [this]() { view_model_.open_qr_scan(); }, view::ICON_MENU_QR});
         add({"Level", [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
         add({"Motion", [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
-        add({"System", [this]() { view_model_.open_system_info(); }, view::ICON_CH_CONFIG});
+        add({"System", [this]() { view_model_.open_system_info(); }, view::ICON_LINUX_LOGO});
         add({"Tone Dialer", [this]() { view_model_.open_tool(model::ToolId::Dtmf); },
              view::tool_icon(model::ToolId::Dtmf), 0, "tool:dtmf"});
         add({"Morse", [this]() { view_model_.open_tool(model::ToolId::Morse); },
@@ -262,8 +265,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::tool_icon(model::ToolId::WorldRadio), 0, "tool:world_radio"});
         add({"Guitar Chords", [this]() { view_model_.open_guitar_chords(); }, view::ICON_SPEAKER, 0,
              "page:guitar"});
-        add({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_MENU_TIMER});
-        add({"Audio", [this]() { view_model_.open_audio(); }, view::tool_icon(model::ToolId::Microphone)});
+        add({"Metronome", [this]() { view_model_.open_metronome(); }, view::ICON_METRONOME});
+        add({"Audio", [this]() { view_model_.open_audio(); }, view::ICON_SPEAKER});
         add({"Microphone", [this]() { view_model_.open_tool(model::ToolId::Microphone); },
              view::tool_icon(model::ToolId::Microphone), 0, "tool:microphone"});
         add({"Gallery", [this]() { view_model_.show_page(model::AppPage::Gallery); },
@@ -466,7 +469,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::ClockSubMenu: {
         std::vector<MenuEntry> entries;
-        entries.push_back({"World Clock", [this]() { view_model_.open_clock_world(); }, view::ICON_CH_CLOCK});
+        entries.push_back({"World Clock", [this]() { view_model_.open_clock_world(); }, view::ICON_PDA_WORLD});
         entries.push_back({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER});
         entries.push_back({"Chronometer", [this]() { view_model_.open_chronometer(model::AppPage::ClockSubMenu); },
                           view::ICON_MENU_TIMER});
@@ -579,14 +582,14 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                 }
                 ok = true;
                 view_model_.open_totp_menu();
-                return std::string("saved (plaintext totp.json)");
+                return std::string("saved to encrypted vault");
             });
 
     case model::AppPage::TotpHelp: {
         std::vector<MenuEntry> entries;
         entries.push_back({"RFC 6238 · 6 digits · 30s", []() {}});
-        entries.push_back({"Storage: ~/.config/kvxputerzero/totp.json", []() {}});
-        entries.push_back({"Plaintext secrets — not encrypted", []() {}});
+        entries.push_back({"Storage: encrypted vault (PDA Tab)", []() {}});
+        entries.push_back({"Unlock vault before adding accounts", []() {}});
         entries.push_back({"Needs correct system time", []() {}});
         entries.push_back({"Back", [this]() { view_model_.go_back(); }});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "TOTP Help", std::move(entries));
@@ -767,16 +770,16 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                                view_model_.reset_colors();
                                view_model_.go_home();
                            }, view::ICON_MENU_RESET});
-        entries.push_back({"Brightness", [this]() { view_model_.open_brightness(); }, view::ICON_SUN});
+        entries.push_back({"Brightness", [this]() { view_model_.open_brightness(); }, view::ICON_SUN_BRIGHT});
         {
             const int dim = view_model_.model().dim_seconds();
             const std::string dim_label =
                 dim <= 0 ? "Dim time: Off" : "Dim time: " + std::to_string(dim) + "s";
             entries.push_back({dim_label, [this]() { view_model_.open_dim_time(); }, view::ICON_MOON});
         }
-        entries.push_back({"Sound", [this]() { view_model_.open_sound_menu(); }, view::ICON_CH_FM});
-        entries.push_back({"Power", [this]() { view_model_.open_power_menu(); }, view::ICON_CH_CHARGE});
-        entries.push_back({"Shortcuts", [this]() { view_model_.open_shortcut_menu(); }, view::ICON_CH_CONFIG});
+        entries.push_back({"Sound", [this]() { view_model_.open_sound_menu(); }, view::ICON_SPEAKER});
+        entries.push_back({"Power", [this]() { view_model_.open_power_menu(); }, view::ICON_BAT_CHARGING});
+        entries.push_back({"Shortcuts", [this]() { view_model_.open_shortcut_menu(); }, view::ICON_OPTION});
         entries.push_back({"Home layout", [this]() { view_model_.open_home_layout(); }, view::ICON_CH_TOOLS});
         entries.push_back({"About", [this]() { view_model_.open_about(); }, view::ICON_MENU_ABOUT});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Config", std::move(entries));
@@ -852,7 +855,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                                s.rgb});
         }
         entries.push_back({"Custom hex...", [this]() { view_model_.open_color_hex(); },
-                           view::ICON_MENU_CUSTOM});
+                           view::ICON_PALETTE});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, title, std::move(entries));
     }
 
@@ -942,11 +945,32 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
     case model::AppPage::Calculator:
         return std::make_unique<screen::CalculatorScreen>(view_model_, assets_);
 
+    case model::AppPage::DictionaryHub: {
+        std::vector<MenuEntry> entries;
+        entries.push_back({"Search Word", [this]() { view_model_.open_dictionary_lookup(); },
+                           view::ICON_MENU_DICT});
+        entries.push_back({"Flash Cards", [this]() { view_model_.open_dictionary_flashcards(); },
+                           view::ICON_MENU_DICT});
+        entries.push_back({"Manage Languages", [this]() { view_model_.open_dictionary_manage(); },
+                           view::ICON_INFO});
+        return std::make_unique<OptionsListScreen>(view_model_, assets_, "Dictionary",
+                                                   std::move(entries));
+    }
+
     case model::AppPage::DictionaryLookup:
         return std::make_unique<screen::DictionaryLookupScreen>(view_model_, assets_);
 
     case model::AppPage::DictionaryEntry:
         return std::make_unique<screen::DictionaryEntryScreen>(view_model_, assets_);
+
+    case model::AppPage::DictionaryLanguages:
+        return std::make_unique<screen::DictionaryManageScreen>(view_model_, assets_);
+
+    case model::AppPage::DictionaryManage:
+        return std::make_unique<screen::DictionaryManageScreen>(view_model_, assets_);
+
+    case model::AppPage::DictionaryFlashcards:
+        return std::make_unique<screen::DictionaryFlashcardsScreen>(view_model_, assets_);
 
     case model::AppPage::FilesBrowser:
     case model::AppPage::MediaPlayer:

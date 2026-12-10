@@ -617,6 +617,7 @@ add_custom_target(dictionary_blob DEPENDS "${DICT_BLOB_BIN}" "${DICT_LICENSE_OUT
 add_library(${PROJECT_NAME}_tools
     STATIC
     ${TOOLS_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher.c"
 )
 add_dependencies(${PROJECT_NAME}_tools oui_table dictionary_blob)
 
@@ -624,11 +625,18 @@ target_include_directories(${PROJECT_NAME}_tools
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/third_party"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher"
 )
 target_compile_definitions(${PROJECT_NAME}_tools
     PUBLIC
         OUI_TABLE_BUILD_PATH="${OUI_TABLE_BIN}"
         DICT_BLOB_BUILD_PATH="${DICT_BLOB_BIN}"
+)
+
+# gzip inflate for dictionary pack installs (DCT2.gz → DCT2).
+target_link_libraries(${PROJECT_NAME}_tools
+    PUBLIC
+        ZLIB::ZLIB
 )
 
 # Camera session encodes JPEG/PNG and applies filters from tools.

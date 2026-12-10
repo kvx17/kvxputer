@@ -1,6 +1,7 @@
 #include "base_viewmodel.h"
 
 #include "launch_catalog.h"
+#include "vault_lib.h"
 #include "world_radio_session.h"
 
 #include <algorithm>
@@ -194,6 +195,12 @@ void BaseViewModel::go_back() {
         show_page(model::AppPage::PdaCalendar);
         break;
     case model::AppPage::PdaList:
+        if (tools::vault::notes_mode()) {
+            tools::vault::set_notes_mode(false);
+            tools::vault::lock();
+        }
+        show_page(model::AppPage::PdaHub);
+        break;
     case model::AppPage::PdaCalendar:
     case model::AppPage::PdaWorldClock:
     case model::AppPage::PdaRebind:
@@ -210,7 +217,13 @@ void BaseViewModel::go_back() {
     case model::AppPage::DictionaryEntry:
         show_page(model::AppPage::DictionaryLookup);
         break;
+    case model::AppPage::DictionaryLanguages:
+    case model::AppPage::DictionaryManage:
+    case model::AppPage::DictionaryFlashcards:
     case model::AppPage::DictionaryLookup:
+        show_page(model::AppPage::DictionaryHub);
+        break;
+    case model::AppPage::DictionaryHub:
         show_page(model::AppPage::ChannelMenu);
         break;
     case model::AppPage::Brightness:
@@ -251,6 +264,13 @@ void BaseViewModel::go_back() {
         break;
     case model::AppPage::Matrix:
         show_page(model::AppPage::ChannelMenu);
+        break;
+    case model::AppPage::AudioBypass:
+    case model::AppPage::GuitarChords:
+        show_page(model::AppPage::MultimediaMenu);
+        break;
+    case model::AppPage::MultimediaMenu:
+        show_page(model::AppPage::ChannelGrid);
         break;
     case model::AppPage::Flashlight:
     case model::AppPage::Keys:
@@ -1164,12 +1184,31 @@ void BaseViewModel::open_calculator() {
 }
 
 void BaseViewModel::open_dictionary() {
+    const std::string key =
+        "page:" + std::to_string(static_cast<int>(model::AppPage::DictionaryHub)) + ":Dictionary";
+    set_menu_cursor(key, 0); // Search Word autoselected
+    show_page(model::AppPage::DictionaryHub);
+}
+
+void BaseViewModel::open_dictionary_lookup() {
     show_page(model::AppPage::DictionaryLookup);
 }
 
 void BaseViewModel::open_dictionary_entry(const std::string& word) {
     model_.set_work_output(word);
     show_page(model::AppPage::DictionaryEntry);
+}
+
+void BaseViewModel::open_dictionary_languages() {
+    show_page(model::AppPage::DictionaryManage);
+}
+
+void BaseViewModel::open_dictionary_manage() {
+    show_page(model::AppPage::DictionaryManage);
+}
+
+void BaseViewModel::open_dictionary_flashcards() {
+    show_page(model::AppPage::DictionaryFlashcards);
 }
 
 void BaseViewModel::open_brightness() {

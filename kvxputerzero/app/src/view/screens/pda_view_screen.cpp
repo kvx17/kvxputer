@@ -5,6 +5,7 @@
 #include "pda_lib.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "vault_lib.h"
 
 namespace screen {
 
@@ -161,7 +162,13 @@ std::array<view::widgets::ActionSlot, 5> PdaViewScreen::nav_actions() {
         {},
         {view::ICON_CHECK, [this]() { open_edit(); }},
         {},
-        {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
+        {view::ICON_HOUSE, [this]() {
+             if (tools::vault::notes_mode()) {
+                 tools::vault::set_notes_mode(false);
+                 tools::vault::lock();
+             }
+             view_model().go_home();
+         }},
     }};
 }
 

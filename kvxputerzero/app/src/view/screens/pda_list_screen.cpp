@@ -2,8 +2,10 @@
 
 #include "asset_manager.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "vault_lib.h"
 
 #include <cctype>
 #include <cstdio>
@@ -12,6 +14,7 @@ namespace screen {
 namespace {
 
 const char* title_for(model::PdaKind kind) {
+    if (kind == model::PdaKind::Notes && tools::vault::notes_mode()) return "Vault";
     switch (kind) {
     case model::PdaKind::Notes:
         return "Notes";
@@ -39,10 +42,39 @@ PdaListScreen::PdaListScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
     init();
 }
 
+void PdaListScreen::leave_vault(bool home) {
+    if (tools::vault::notes_mode()) {
+        tools::vault::set_notes_mode(false);
+        tools::vault::lock();
+    }
+    if (home) view_model().go_home();
+    else view_model().go_back();
+}
+
+void PdaListScreen::maybe_offer_import() {
+    if (import_prompted_ || !tools::vault::notes_mode() || !tools::vault::offer_import()) return;
+    import_prompted_ = true;
+    std::vector<view::widgets::ContextAction> acts;
+    acts.push_back({"Import", view::ICON_CHECK, [this]() {
+                        std::string error;
+                        if (!tools::vault::import_plaintext_secrets(error)) {
+                            show_toast(error.empty() ? "Import failed" : error);
+                        } else {
+                            show_toast("Imported");
+                        }
+                    }});
+    acts.push_back({"Not now", nullptr, []() {
+                        std::string error;
+                        tools::vault::mark_import_done(error);
+                    }});
+    open_context_menu("Import existing secrets?", std::move(acts));
+}
+
 void PdaListScreen::build() {
     make_header(content(), title_for(view_model().model().pda_kind()));
     list_ = view::make_list(content(), 18);
     reload();
+    maybe_offer_import();
 }
 
 void PdaListScreen::reload() {
@@ -245,6 +277,38 @@ void PdaListScreen::activate() {
 }
 
 bool PdaListScreen::handle_key(uint32_t key) {
+    if (pass_prompt_ != PassPrompt::None) {
+        if (key == LV_KEY_ESC) {
+            cancel_change_pass();
+            return true;
+        }
+        if (key == LV_KEY_ENTER || key == '\n') {
+            finish_change_pass();
+            return true;
+        }
+        if (!pass_ta_) return true;
+        if (key >= 32 && key < 127) {
+            lv_textarea_add_char(pass_ta_, key);
+            return true;
+        }
+        if (key == LV_KEY_BACKSPACE || key == 8) {
+            lv_textarea_delete_char(pass_ta_);
+            return true;
+        }
+        if (key == LV_KEY_DEL || key == 127) {
+            lv_textarea_delete_char_forward(pass_ta_);
+            return true;
+        }
+        if (key == LV_KEY_LEFT) {
+            lv_textarea_cursor_left(pass_ta_);
+            return true;
+        }
+        if (key == LV_KEY_RIGHT) {
+            lv_textarea_cursor_right(pass_ta_);
+            return true;
+        }
+        return true;
+    }
     if (key == LV_KEY_DOWN) {
         move_selection(1);
         return true;
@@ -349,16 +413,177 @@ bool PdaListScreen::handle_key(uint32_t key) {
         }
         return true;
     }
+    if ((key == platform::kKeyTab || key == LV_KEY_NEXT) && tools::vault::notes_mode()) {
+        open_vault_menu();
+        return true;
+    }
+    if (key == LV_KEY_ESC && tools::vault::notes_mode()) {
+        leave_vault(false);
+        return true;
+    }
     return KvxScreen::handle_key(key);
 }
 
+const char* PdaListScreen::typing_hint() const {
+    // Modal drives text-entry via set_text_entry(); keep the action-bar icons.
+    return nullptr;
+}
+
+void PdaListScreen::open_vault_menu() {
+    if (pass_prompt_ != PassPrompt::None) return;
+    std::vector<view::widgets::ContextAction> acts;
+    acts.push_back({"Change password", view::ICON_PDA_NOTES, [this]() { begin_change_pass(); }});
+    open_context_menu("Vault", std::move(acts));
+}
+
+void PdaListScreen::ensure_pass_modal() {
+    if (pass_overlay_) return;
+    const auto tok = tokens();
+    const lv_font_t* font = assets().load_standard_font(14);
+    const lv_font_t* small = assets().load_standard_font(11);
+    if (!font) font = &lv_font_montserrat_14;
+    if (!small) small = &lv_font_montserrat_12;
+
+    pass_overlay_ = lv_obj_create(root());
+    lv_obj_remove_style_all(pass_overlay_);
+    lv_obj_set_size(pass_overlay_, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_style_bg_color(pass_overlay_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(pass_overlay_, LV_OPA_70, 0);
+    lv_obj_add_flag(pass_overlay_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(pass_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+
+    auto* panel = lv_obj_create(pass_overlay_);
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, 292, 118);
+    lv_obj_center(panel);
+    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_bg_color(panel, tok.surface, 0);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(panel, tok.accent, 0);
+    lv_obj_set_style_border_width(panel, 2, 0);
+    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+
+    pass_title_ = lv_label_create(panel);
+    lv_obj_set_style_text_font(pass_title_, font, 0);
+    lv_obj_set_style_text_color(pass_title_, tok.ink, 0);
+    lv_obj_align(pass_title_, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    pass_note_ = lv_label_create(panel);
+    lv_obj_set_style_text_font(pass_note_, small, 0);
+    lv_obj_set_style_text_color(pass_note_, tok.ink_dim, 0);
+    lv_obj_set_width(pass_note_, 268);
+    lv_label_set_long_mode(pass_note_, LV_LABEL_LONG_WRAP);
+    lv_obj_align(pass_note_, LV_ALIGN_TOP_LEFT, 0, 20);
+
+    pass_ta_ = view::make_line_input(panel, tok, small, 268);
+    lv_textarea_set_password_mode(pass_ta_, true);
+    lv_textarea_set_password_show_time(pass_ta_, 0);
+    lv_obj_set_style_border_color(pass_ta_, tok.accent, LV_PART_MAIN);
+    lv_obj_set_style_border_width(pass_ta_, 2, LV_PART_MAIN);
+    lv_obj_align(pass_ta_, LV_ALIGN_LEFT_MID, 0, 12);
+
+    auto* keys = lv_label_create(panel);
+    lv_obj_set_style_text_font(keys, small, 0);
+    lv_obj_set_style_text_color(keys, tok.ink, 0);
+    lv_label_set_text(keys, "Enter = OK     Esc = Cancel");
+    lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+}
+
+void PdaListScreen::update_pass_modal_copy() {
+    if (!pass_title_ || !pass_note_ || !pass_ta_) return;
+    if (pass_prompt_ == PassPrompt::New1) {
+        lv_label_set_text(pass_title_, "Change password");
+        lv_label_set_text(pass_note_, "Choose a new passphrase. Confirm it next.");
+        lv_textarea_set_placeholder_text(pass_ta_, "new passphrase");
+    } else {
+        lv_label_set_text(pass_title_, "Confirm passphrase");
+        lv_label_set_text(pass_note_, "Type the same passphrase again.");
+        lv_textarea_set_placeholder_text(pass_ta_, "confirm passphrase");
+    }
+}
+
+void PdaListScreen::show_pass_modal() {
+    ensure_pass_modal();
+    update_pass_modal_copy();
+    if (pass_ta_) lv_textarea_set_text(pass_ta_, "");
+    if (pass_overlay_) {
+        lv_obj_clear_flag(pass_overlay_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(pass_overlay_);
+    }
+    platform::set_text_entry(true);
+    rebuild_action_bar();
+}
+
+void PdaListScreen::hide_pass_modal() {
+    if (pass_overlay_) lv_obj_add_flag(pass_overlay_, LV_OBJ_FLAG_HIDDEN);
+    platform::set_text_entry(false);
+    rebuild_action_bar();
+}
+
+void PdaListScreen::begin_change_pass() {
+    if (pass_prompt_ != PassPrompt::None || !tools::vault::notes_mode()) return;
+    pending_pass_.clear();
+    pass_prompt_ = PassPrompt::New1;
+    show_pass_modal();
+}
+
+void PdaListScreen::cancel_change_pass() {
+    if (pass_prompt_ == PassPrompt::None) return;
+    pass_prompt_ = PassPrompt::None;
+    pending_pass_.clear();
+    hide_pass_modal();
+}
+
+void PdaListScreen::finish_change_pass() {
+    if (pass_prompt_ == PassPrompt::None || !pass_ta_) return;
+    const char* raw = lv_textarea_get_text(pass_ta_);
+    const std::string pass = raw ? raw : "";
+    if (pass_prompt_ == PassPrompt::New1) {
+        if (pass.empty()) {
+            show_toast("Passphrase required");
+            return;
+        }
+        pending_pass_ = pass;
+        pass_prompt_ = PassPrompt::New2;
+        lv_textarea_set_text(pass_ta_, "");
+        update_pass_modal_copy();
+        rebuild_action_bar();
+        return;
+    }
+    if (pass != pending_pass_) {
+        show_toast("Passphrases do not match");
+        pending_pass_.clear();
+        pass_prompt_ = PassPrompt::New1;
+        lv_textarea_set_text(pass_ta_, "");
+        update_pass_modal_copy();
+        rebuild_action_bar();
+        return;
+    }
+    std::string error;
+    if (!tools::vault::change_passphrase(pass, error)) {
+        show_toast(error.empty() ? "Change failed" : error);
+        return;
+    }
+    show_toast("Password changed");
+    cancel_change_pass();
+}
+
 std::array<view::widgets::ActionSlot, 5> PdaListScreen::nav_actions() {
+    const bool prompting = pass_prompt_ != PassPrompt::None;
     return {{
-        {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
-        {view::ICON_CARET_UP, [this]() { move_selection(-1); }},
-        {view::ICON_CHECK, [this]() { activate(); }},
-        {view::ICON_CARET_DOWN, [this]() { move_selection(1); }},
-        {view::ICON_PLUS, [this]() { create_new(); }},
+        {view::ICON_ARROW_BACK, [this, prompting]() {
+             if (prompting) cancel_change_pass();
+             else if (tools::vault::notes_mode()) leave_vault(false);
+             else view_model().go_back();
+         }},
+        {view::ICON_CARET_UP, [this, prompting]() { if (!prompting) move_selection(-1); }},
+        {view::ICON_CHECK, [this, prompting]() {
+             if (prompting) finish_change_pass();
+             else activate();
+         }},
+        {view::ICON_CARET_DOWN, [this, prompting]() { if (!prompting) move_selection(1); }},
+        {view::ICON_PLUS, [this, prompting]() { if (!prompting) create_new(); }},
     }};
 }
 

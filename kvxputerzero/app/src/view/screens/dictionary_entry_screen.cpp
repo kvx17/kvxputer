@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "clipboard.h"
+#include "dictionary_flashcards.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "sam_tts.h"
@@ -10,6 +11,8 @@
 
 #include <cstdio>
 #include <sstream>
+#include <string>
+#include <vector>
 
 namespace screen {
 namespace {
@@ -181,8 +184,7 @@ void DictionaryEntryScreen::build() {
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
     lv_obj_set_width(body_, view::kScreenWidth);
-    lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(body_, 4, 0);
+    // No flex on the scroll parent — a single wrapped label (see rebuild_ui).
     lv_obj_set_style_pad_hor(body_, 4, 0);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
@@ -294,68 +296,79 @@ void DictionaryEntryScreen::rebuild_ui() {
         return;
     }
 
-    for (int fi = 0; fi < static_cast<int>(filtered_.size()); ++fi) {
-        const int sense_i = filtered_[static_cast<size_t>(fi)];
-        const auto& sense = entry_.senses[static_cast<size_t>(sense_i)];
-
-        auto* block = lv_obj_create(body_);
-        lv_obj_remove_style_all(block);
-        lv_obj_set_width(block, view::kScreenWidth - 8);
-        lv_obj_set_flex_flow(block, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(block, 1, 0);
-        lv_obj_set_style_pad_hor(block, 0, 0);
-        lv_obj_clear_flag(block, LV_OBJ_FLAG_SCROLLABLE);
-
-        auto* hdr = lv_label_create(block);
-        char hdr_buf[48];
-        std::snprintf(hdr_buf, sizeof(hdr_buf), "%d  %s", fi + 1, pos_word(sense.pos));
-        lv_label_set_text(hdr, hdr_buf);
-        lv_obj_set_style_text_font(hdr, font10, 0);
-        lv_obj_set_style_text_color(hdr, tok.accent, 0);
-
-        auto* def = lv_label_create(block);
-        lv_label_set_text(def, sense.definition.c_str());
-        lv_obj_set_width(def, view::kScreenWidth - 16);
-        lv_obj_set_style_text_font(def, font12, 0);
-        lv_obj_set_style_text_color(def, tok.ink, 0);
-        lv_label_set_long_mode(def, LV_LABEL_LONG_WRAP);
-
-        if (!sense.example.empty()) {
-            auto* ex = lv_label_create(block);
-            const std::string line = std::string("a. ") + sense.example;
-            lv_label_set_text(ex, line.c_str());
-            lv_obj_set_width(ex, view::kScreenWidth - 16);
-            lv_obj_set_style_text_font(ex, font10, 0);
-            lv_obj_set_style_text_color(ex, tok.ink_dim, 0);
-            lv_label_set_long_mode(ex, LV_LABEL_LONG_WRAP);
-        }
-
-        auto add_word_row = [&](const char* prefix, const std::vector<std::string>& words) {
-            if (words.empty()) return;
-            std::string line = prefix;
-            line += ' ';
-            for (size_t wi = 0; wi < words.size(); ++wi) {
-                if (wi) line += ", ";
-                line += words[wi];
-            }
-            auto* lab = lv_label_create(block);
-            lv_label_set_text(lab, line.c_str());
-            lv_obj_set_width(lab, view::kScreenWidth - 16);
-            lv_obj_set_style_text_font(lab, font10, 0);
-            lv_obj_set_style_text_color(lab, tok.ink_dim, 0);
-            lv_label_set_long_mode(lab, LV_LABEL_LONG_WRAP);
+    // One wrapped label inside the scroll box — avoids flex children expanding to
+    // ~viewport height (huge blank gaps between senses).
+    if (body_) {
+        std::string text;
+        auto append_line = [&](const std::string& line) {
+            if (line.empty()) return;
+            if (!text.empty()) text.push_back('\n');
+            text += line;
+        };
+        auto append_blank = [&]() {
+            if (!text.empty() && text.back() != '\n') text.push_back('\n');
         };
 
-        add_word_row("Syn", sense.synonyms);
-        add_word_row("Ant", sense.antonyms);
+        if (!entry_.translations.empty()) {
+            append_line(std::string("EN  ") + entry_.translations.front());
+            append_blank();
+        }
+        for (const auto& hit : tools::dictionary::cross_lookups(entry_.lemma)) {
+            const std::string title =
+                hit.lang.empty() ? hit.pack_id
+                                 : (hit.name_en.empty() ? hit.lang : hit.name_en + " (" + hit.lang + ")");
+            std::string gloss;
+            if (!hit.entry.translations.empty()) gloss = hit.entry.translations.front();
+            else if (!hit.entry.senses.empty()) gloss = hit.entry.senses.front().definition;
+            else gloss = hit.entry.lemma;
+            append_line(title + "  " + gloss);
+        }
+        if (!text.empty() && !filtered_.empty()) append_blank();
+
+        for (int fi = 0; fi < static_cast<int>(filtered_.size()); ++fi) {
+            if (fi) append_blank();
+            const int sense_i = filtered_[static_cast<size_t>(fi)];
+            const auto& sense = entry_.senses[static_cast<size_t>(sense_i)];
+            char hdr_buf[48];
+            std::snprintf(hdr_buf, sizeof(hdr_buf), "%d  %s", fi + 1, pos_word(sense.pos));
+            append_line(hdr_buf);
+            append_line(sense.definition);
+            if (!sense.example.empty()) append_line(std::string("a. ") + sense.example);
+            auto join_words = [](const char* prefix, const std::vector<std::string>& words) {
+                if (words.empty()) return std::string();
+                std::string line = prefix;
+                line += ' ';
+                for (size_t wi = 0; wi < words.size(); ++wi) {
+                    if (wi) line += ", ";
+                    line += words[wi];
+                }
+                return line;
+            };
+            append_line(join_words("Syn", sense.synonyms));
+            append_line(join_words("Ant", sense.antonyms));
+        }
+
+        auto* lab = lv_label_create(body_);
+        lv_label_set_text(lab, text.c_str());
+        lv_obj_set_style_text_font(lab, font12, 0);
+        lv_obj_set_style_text_color(lab, tok.ink, 0);
+        lv_obj_set_width(lab, view::kScreenWidth - 12);
+        lv_obj_set_height(lab, LV_SIZE_CONTENT);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_WRAP);
+        lv_obj_align(lab, LV_ALIGN_TOP_LEFT, 0, 0);
+        lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(body_, LV_DIR_VER);
+        lv_obj_scroll_to_y(body_, 0, LV_ANIM_OFF);
+        lv_obj_update_layout(body_);
     }
 
     if (footer_) {
         char buf[48];
         if (pos_filter_ == PosFilter::All) {
-            std::snprintf(buf, sizeof(buf), "%d senses", static_cast<int>(filtered_.size()));
+            std::snprintf(buf, sizeof(buf), "%d senses · F/X scroll", static_cast<int>(filtered_.size()));
         } else {
-            std::snprintf(buf, sizeof(buf), "%d filtered", static_cast<int>(filtered_.size()));
+            std::snprintf(buf, sizeof(buf), "%d filtered · F/X scroll",
+                          static_cast<int>(filtered_.size()));
         }
         lv_label_set_text(footer_, buf);
     }
@@ -406,20 +419,14 @@ void DictionaryEntryScreen::copy_definition() {
 }
 
 void DictionaryEntryScreen::speak_current() {
-    if (!entry_.sam_phonemes.empty()) {
-        queue_speak(entry_.sam_phonemes, true);
-    } else {
-        queue_speak(entry_.lemma, false);
-    }
+    if (entry_.sam_phonemes.empty()) return;
+    queue_speak(entry_.sam_phonemes, true);
     show_toast("Speaking…");
 }
 
 void DictionaryEntryScreen::show_credit() {
-    const std::string path = tools::dictionary::license_path_hint();
-    std::string body = "Princeton WordNet 3.0\n\nLicense:\n";
-    body += path;
-    body += "\n\nPronunciations from the CMU Pronouncing Dictionary when available.";
-    credit_.show("WordNet", body);
+    const std::string title = tools::dictionary::credit_title();
+    credit_.show(title.c_str(), tools::dictionary::credit_body());
 }
 
 void DictionaryEntryScreen::open_menu() {
@@ -432,7 +439,18 @@ void DictionaryEntryScreen::open_menu() {
                         else tools::dictionary::add_bookmark(entry_.lemma);
                         show_toast(bookmarked ? "Bookmark removed" : "Bookmarked");
                     }});
-    acts.push_back({"Speak", view::ICON_SPEAKER, [this]() { speak_current(); }});
+    if (!entry_.sam_phonemes.empty()) {
+        acts.push_back({"Speak", view::ICON_SPEAKER, [this]() { speak_current(); }});
+    }
+    if (tools::dictionary::using_pack()) {
+        acts.push_back({"Add to deck", view::ICON_MENU_DICT, [this]() {
+                            if (tools::dictionary_flashcards::add_lemma_to_deck(entry_.lemma)) {
+                                show_toast("Added to deck");
+                            } else {
+                                show_toast("Could not add");
+                            }
+                        }});
+    }
     // Up to 8 related lemmas so Enter-nav still works without sense-block selection.
     int added = 0;
     for (const auto& link : word_links_) {
@@ -442,7 +460,8 @@ void DictionaryEntryScreen::open_menu() {
                         [this, lemma]() { load_lemma(lemma, true); }});
         ++added;
     }
-    acts.push_back({"WordNet credit", view::ICON_INFO, [this]() { show_credit(); }});
+    acts.push_back({tools::dictionary::using_pack() ? "Pack credit" : "WordNet credit",
+                    view::ICON_INFO, [this]() { show_credit(); }});
     open_context_menu(entry_.lemma, std::move(acts));
 }
 
@@ -457,11 +476,11 @@ bool DictionaryEntryScreen::handle_key(uint32_t key) {
         pop_nav();
         return true;
     }
-    if (key == LV_KEY_UP) {
+    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
         scroll_body(kScrollStep);
         return true;
     }
-    if (key == LV_KEY_DOWN) {
+    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
         scroll_body(-kScrollStep);
         return true;
     }
@@ -474,7 +493,7 @@ bool DictionaryEntryScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_ENTER || key == '\n') {
-        speak_current();
+        if (!entry_.sam_phonemes.empty()) speak_current();
         return true;
     }
     if (key == platform::kKeyTab) {
@@ -490,13 +509,17 @@ const char* DictionaryEntryScreen::typing_hint() const {
 }
 
 std::array<view::widgets::ActionSlot, 5> DictionaryEntryScreen::nav_actions() {
-    return {{
+    std::array<view::widgets::ActionSlot, 5> slots{{
         {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
         {view::ICON_CARET_UP, [this]() { scroll_body(kScrollStep); }},
-        {view::ICON_SPEAKER, [this]() { speak_current(); }},
+        {nullptr, {}},
         {view::ICON_CARET_DOWN, [this]() { scroll_body(-kScrollStep); }},
         {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
     }};
+    if (!entry_.sam_phonemes.empty()) {
+        slots[2] = {view::ICON_SPEAKER, [this]() { speak_current(); }};
+    }
+    return slots;
 }
 
 } // namespace screen

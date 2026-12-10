@@ -37,6 +37,10 @@ constexpr const char* kNotoSansCjkBold =
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc";
 #endif
 
+// Latin + Latin Extended-A (Slovak, Spanish, …). Bundled under assets/fonts/.
+constexpr const char* kNotoSansRegular = "NotoSans-Regular.ttf";
+constexpr const char* kNotoSansBold = "NotoSans-Bold.ttf";
+
 bool path_exists(const std::filesystem::path& path) {
     std::error_code ec;
     return std::filesystem::exists(path, ec);
@@ -168,19 +172,48 @@ lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint3
 }
 
 lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight weight) {
-#if USE_DESKTOP
+#if LV_USE_FREETYPE
+    const char* bundled =
+        weight == StandardFontWeight::Regular ? kNotoSansRegular : kNotoSansBold;
+    auto* font = load_font(bundled, size);
+    if (!font && weight == StandardFontWeight::Bold) {
+        // Bold missing → Regular still covers the same glyphs.
+        font = load_font(kNotoSansRegular, size);
+    }
+#if !USE_DESKTOP
+    if (!font) {
+        const char* cjk = weight == StandardFontWeight::Regular ? kNotoSansCjkRegular
+                                                                : kNotoSansCjkBold;
+        // load_font only resolves under assets/fonts/; try absolute path via resolve().
+        auto path = resolve(cjk);
+        if (path.empty() && path_exists(cjk)) path = cjk;
+        if (!path.empty()) {
+            auto existing =
+                std::find_if(loaded_fonts_.begin(), loaded_fonts_.end(), [&](const auto& lf) {
+                    return lf && lf->path == path && lf->size == size;
+                });
+            if (existing != loaded_fonts_.end()) {
+                font = (*existing)->font;
+            } else {
+                font = lv_freetype_font_create(path.string().c_str(),
+                                               LV_FREETYPE_FONT_RENDER_MODE_BITMAP, size,
+                                               LV_FREETYPE_FONT_STYLE_NORMAL);
+                if (font) {
+                    loaded_fonts_.push_back(
+                        std::make_unique<LoadedFont>(LoadedFont{path, size, font}));
+                }
+            }
+        }
+    }
+    if (font) font->fallback = fallback_font(size);
+#else
+    LV_UNUSED(weight);
+#endif
+    return font;
+#else
     LV_UNUSED(size);
     LV_UNUSED(weight);
     return nullptr;
-#else
-    const char* path = weight == StandardFontWeight::Regular
-                           ? kNotoSansCjkRegular
-                           : kNotoSansCjkBold;
-    auto* font = load_font(path, size);
-    if (font) {
-        font->fallback = fallback_font(size);
-    }
-    return font;
 #endif
 }
 

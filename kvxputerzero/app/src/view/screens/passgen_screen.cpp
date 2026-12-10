@@ -244,7 +244,7 @@ void PassgenScreen::save() {
     }
     std::string path, error;
     if (tools::passgen::append_to_file(passwords_, path, error)) {
-        show_toast("Saved to passwords.txt");
+        show_toast("Saved to vault");
     } else {
         show_toast(error.empty() ? "Save failed" : error);
     }
@@ -310,7 +310,7 @@ void PassgenScreen::build_help() {
         "Enter      Toggle / generate",
         "Tap a password to copy it",
         "G          Generate fresh set",
-        "S          Save all to passwords.txt",
+        "S          Save all to encrypted vault",
         "H          This help",
         "",
         "Chips:",
@@ -323,7 +323,7 @@ void PassgenScreen::build_help() {
         "",
         "More classes + length = stronger.",
         "The bits line estimates strength.",
-        "Saved file is private (chmod 600).",
+        "Unlock vault (PDA Tab) before save.",
     };
     for (const char* text : kRows) {
         auto* row = lv_label_create(help_list_);

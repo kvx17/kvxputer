@@ -2,9 +2,11 @@
 
 #include "asset_manager.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "pda_lib.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "vault_lib.h"
 
 namespace screen {
 namespace {
@@ -203,7 +205,210 @@ void PdaHubScreen::open_bound(int key1to8) {
     view_model().open_pda_channel(ch);
 }
 
+const char* PdaHubScreen::typing_hint() const {
+    // Modal drives text-entry via set_text_entry(); keep the action-bar icons.
+    return nullptr;
+}
+
+void PdaHubScreen::open_vault_menu() {
+    if (vault_prompt_ != VaultPrompt::None) return;
+    std::vector<view::widgets::ContextAction> acts;
+    acts.push_back({"Encrypted vault", view::ICON_PDA_NOTES, [this]() { begin_vault_prompt(); }});
+    open_context_menu("PDA", std::move(acts));
+}
+
+void PdaHubScreen::ensure_vault_modal() {
+    if (vault_overlay_) return;
+    const auto tok = tokens();
+    const lv_font_t* font = assets().load_standard_font(14);
+    const lv_font_t* small = assets().load_standard_font(11);
+    if (!font) font = &lv_font_montserrat_14;
+    if (!small) small = &lv_font_montserrat_12;
+
+    vault_overlay_ = lv_obj_create(root());
+    lv_obj_remove_style_all(vault_overlay_);
+    lv_obj_set_size(vault_overlay_, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_style_bg_color(vault_overlay_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(vault_overlay_, LV_OPA_70, 0);
+    lv_obj_add_flag(vault_overlay_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(vault_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+
+    auto* panel = lv_obj_create(vault_overlay_);
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, 292, 118);
+    lv_obj_center(panel);
+    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_bg_color(panel, tok.surface, 0);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(panel, tok.accent, 0);
+    lv_obj_set_style_border_width(panel, 2, 0);
+    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+
+    vault_title_ = lv_label_create(panel);
+    lv_obj_set_style_text_font(vault_title_, font, 0);
+    lv_obj_set_style_text_color(vault_title_, tok.ink, 0);
+    lv_obj_align(vault_title_, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    vault_note_ = lv_label_create(panel);
+    lv_obj_set_style_text_font(vault_note_, small, 0);
+    lv_obj_set_style_text_color(vault_note_, tok.ink_dim, 0);
+    lv_obj_set_width(vault_note_, 268);
+    lv_label_set_long_mode(vault_note_, LV_LABEL_LONG_WRAP);
+    lv_obj_align(vault_note_, LV_ALIGN_TOP_LEFT, 0, 20);
+
+    unlock_ta_ = view::make_line_input(panel, tok, small, 268);
+    lv_textarea_set_password_mode(unlock_ta_, true);
+    lv_textarea_set_password_show_time(unlock_ta_, 0);
+    lv_obj_set_style_border_color(unlock_ta_, tok.accent, LV_PART_MAIN);
+    lv_obj_set_style_border_width(unlock_ta_, 2, LV_PART_MAIN);
+    lv_obj_align(unlock_ta_, LV_ALIGN_LEFT_MID, 0, 12);
+
+    auto* keys = lv_label_create(panel);
+    lv_obj_set_style_text_font(keys, small, 0);
+    lv_obj_set_style_text_color(keys, tok.ink, 0);
+    lv_label_set_text(keys, "Enter = OK     Esc = Cancel");
+    lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+}
+
+void PdaHubScreen::update_vault_modal_copy() {
+    if (!vault_title_ || !vault_note_ || !unlock_ta_) return;
+    if (vault_prompt_ == VaultPrompt::Create1) {
+        lv_label_set_text(vault_title_, "Create vault");
+        lv_label_set_text(vault_note_, "Choose a passphrase. You will confirm it next.");
+        lv_textarea_set_placeholder_text(unlock_ta_, "new passphrase");
+    } else if (vault_prompt_ == VaultPrompt::Create2) {
+        lv_label_set_text(vault_title_, "Confirm passphrase");
+        lv_label_set_text(vault_note_, "Type the same passphrase again.");
+        lv_textarea_set_placeholder_text(unlock_ta_, "confirm passphrase");
+    } else {
+        lv_label_set_text(vault_title_, "Unlock vault");
+        lv_label_set_text(vault_note_, "Enter the vault passphrase.");
+        lv_textarea_set_placeholder_text(unlock_ta_, "vault passphrase");
+    }
+}
+
+void PdaHubScreen::show_vault_modal() {
+    ensure_vault_modal();
+    update_vault_modal_copy();
+    if (unlock_ta_) lv_textarea_set_text(unlock_ta_, "");
+    if (vault_overlay_) {
+        lv_obj_clear_flag(vault_overlay_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(vault_overlay_);
+    }
+    // Bare F/X/Z/C must type letters, not act as arrows.
+    platform::set_text_entry(true);
+    rebuild_action_bar();
+}
+
+void PdaHubScreen::hide_vault_modal() {
+    if (vault_overlay_) lv_obj_add_flag(vault_overlay_, LV_OBJ_FLAG_HIDDEN);
+    platform::set_text_entry(false);
+    rebuild_action_bar();
+}
+
+void PdaHubScreen::begin_vault_prompt() {
+    if (vault_prompt_ != VaultPrompt::None) return;
+    pending_pass_.clear();
+    vault_prompt_ = tools::vault::exists() ? VaultPrompt::Unlock : VaultPrompt::Create1;
+    show_vault_modal();
+}
+
+void PdaHubScreen::cancel_vault_prompt() {
+    if (vault_prompt_ == VaultPrompt::None) return;
+    vault_prompt_ = VaultPrompt::None;
+    pending_pass_.clear();
+    hide_vault_modal();
+    refresh();
+}
+
+void PdaHubScreen::finish_vault_prompt() {
+    if (vault_prompt_ == VaultPrompt::None || !unlock_ta_) return;
+    const char* raw = lv_textarea_get_text(unlock_ta_);
+    const std::string pass = raw ? raw : "";
+    std::string error;
+
+    if (vault_prompt_ == VaultPrompt::Create1) {
+        if (pass.empty()) {
+            show_toast("Passphrase required");
+            return;
+        }
+        pending_pass_ = pass;
+        vault_prompt_ = VaultPrompt::Create2;
+        lv_textarea_set_text(unlock_ta_, "");
+        update_vault_modal_copy();
+        rebuild_action_bar();
+        return;
+    }
+
+    if (vault_prompt_ == VaultPrompt::Create2) {
+        if (pass != pending_pass_) {
+            show_toast("Passphrases do not match");
+            pending_pass_.clear();
+            vault_prompt_ = VaultPrompt::Create1;
+            lv_textarea_set_text(unlock_ta_, "");
+            update_vault_modal_copy();
+            rebuild_action_bar();
+            return;
+        }
+        if (!tools::vault::create(pass, error)) {
+            show_toast(error.empty() ? "Create failed" : error);
+            lv_textarea_set_text(unlock_ta_, "");
+            return;
+        }
+        tools::vault::set_notes_mode(true);
+        cancel_vault_prompt();
+        view_model().open_pda_list(model::PdaKind::Notes);
+        return;
+    }
+
+    if (!tools::vault::unlock(pass, error)) {
+        show_toast(error.empty() ? "Unlock failed" : error);
+        if (unlock_ta_) lv_textarea_set_text(unlock_ta_, "");
+        return;
+    }
+    tools::vault::set_notes_mode(true);
+    cancel_vault_prompt();
+    view_model().open_pda_list(model::PdaKind::Notes);
+}
+
 bool PdaHubScreen::handle_key(uint32_t key) {
+    if (vault_prompt_ != VaultPrompt::None) {
+        if (key == LV_KEY_ESC) {
+            cancel_vault_prompt();
+            return true;
+        }
+        if (key == LV_KEY_ENTER || key == '\n') {
+            finish_vault_prompt();
+            return true;
+        }
+        if (!unlock_ta_) return true;
+        if (key >= 32 && key < 127) {
+            lv_textarea_add_char(unlock_ta_, key);
+            return true;
+        }
+        if (key == LV_KEY_BACKSPACE || key == 8) {
+            lv_textarea_delete_char(unlock_ta_);
+            return true;
+        }
+        if (key == LV_KEY_DEL || key == 127) {
+            lv_textarea_delete_char_forward(unlock_ta_);
+            return true;
+        }
+        if (key == LV_KEY_LEFT) {
+            lv_textarea_cursor_left(unlock_ta_);
+            return true;
+        }
+        if (key == LV_KEY_RIGHT) {
+            lv_textarea_cursor_right(unlock_ta_);
+            return true;
+        }
+        return true;
+    }
+    if (key == platform::kKeyTab || key == LV_KEY_NEXT) {
+        open_vault_menu();
+        return true;
+    }
     if (key == LV_KEY_UP || key == 'w' || key == 'W') {
         move(-1, 0);
         return true;
@@ -236,12 +441,22 @@ bool PdaHubScreen::handle_key(uint32_t key) {
 }
 
 std::array<view::widgets::ActionSlot, 5> PdaHubScreen::nav_actions() {
+    const bool prompting = vault_prompt_ != VaultPrompt::None;
     return {{
-        {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
-        {view::ICON_CARET_UP, [this]() { move(-1, 0); }},
-        {view::ICON_CHECK, [this]() { activate(); }},
-        {view::ICON_CARET_DOWN, [this]() { move(1, 0); }},
-        {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
+        {view::ICON_ARROW_BACK, [this]() {
+             if (vault_prompt_ != VaultPrompt::None) cancel_vault_prompt();
+             else view_model().go_back();
+         }},
+        {view::ICON_CARET_UP, [this, prompting]() { if (!prompting) move(-1, 0); }},
+        {view::ICON_CHECK, [this, prompting]() {
+             if (prompting) finish_vault_prompt();
+             else activate();
+         }},
+        {view::ICON_CARET_DOWN, [this, prompting]() { if (!prompting) move(1, 0); }},
+        {view::ICON_HOUSE, [this]() {
+             if (vault_prompt_ != VaultPrompt::None) cancel_vault_prompt();
+             view_model().go_home();
+         }},
     }};
 }
 

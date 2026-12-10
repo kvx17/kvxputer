@@ -1,5 +1,8 @@
 #include "dictionary.h"
 
+#include "dictionary_dct2.h"
+#include "dictionary_lang_prefs.h"
+#include "dictionary_packs.h"
 #include "user_paths.h"
 
 #include <algorithm>
@@ -52,14 +55,18 @@ struct Table {
 Table g_table;
 std::string g_override;
 std::mutex g_mu;
+bool g_using_pack{false};
+std::string g_pack_lang;
+std::string g_pack_tier;
+std::string g_pack_attribution;
+std::string g_pack_name;
+
+enum class Backend { None, Dct1, Dct2 };
+Backend g_backend{Backend::None};
 
 std::string fold(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (unsigned char c : s) {
-        if (c < 128) out.push_back(static_cast<char>(std::tolower(c)));
-    }
-    return out;
+    // Prefer DCT2 diacritic fold so typed ASCII matches accented display lemmas.
+    return dct2::fold_key(s);
 }
 
 int bucket_of(const std::string& folded) {
@@ -152,18 +159,56 @@ std::vector<std::string> candidate_paths() {
     return paths;
 }
 
-bool load_locked() {
-    if (g_table.loaded) return true;
+bool load_dct1_locked() {
     std::vector<uint8_t> blob;
     for (const auto& path : candidate_paths()) {
         if (!read_file(path, blob)) continue;
         Table next;
         if (parse_blob(blob, next)) {
             g_table = std::move(next);
+            g_backend = Backend::Dct1;
+            g_using_pack = false;
+            g_pack_lang.clear();
+            g_pack_tier.clear();
+            g_pack_attribution.clear();
+            g_pack_name.clear();
             return true;
         }
     }
     return false;
+}
+
+bool load_locked() {
+    if (g_backend != Backend::None) {
+        if (g_backend == Backend::Dct2) return dct2::loaded();
+        return g_table.loaded;
+    }
+
+    // Always honor the explicit active pack (flashcards / Manage set this).
+    // Search-enabled packs only fill in when nothing is active.
+    std::string primary = tools::dictionary_packs::load_active_id();
+    if (primary.empty() || !tools::dictionary_packs::pack_installed(primary)) {
+        const auto search_ids = tools::dictionary_lang_prefs::search_pack_ids();
+        primary = search_ids.empty() ? std::string() : search_ids.front();
+    }
+    if (!primary.empty()) {
+        const std::string path = tools::dictionary_packs::pack_path(primary);
+        if (dct2::open_pack(path)) {
+            g_backend = Backend::Dct2;
+            g_using_pack = true;
+            const auto meta = dct2::meta();
+            g_pack_lang = meta.lang;
+            g_pack_tier = (meta.tier == 2) ? "full" : "lite";
+            g_pack_attribution = meta.attribution;
+            g_pack_name = meta.name_en;
+            tools::dictionary_packs::set_active_id(primary);
+            tools::dictionary_lang_prefs::ensure_pack(primary);
+            return true;
+        }
+        tools::dictionary_packs::clear_active();
+        dct2::close_pack();
+    }
+    return load_dct1_locked();
 }
 
 bool read_u32(const uint8_t* p, size_t n, size_t& i, uint32_t& out) {
@@ -326,6 +371,12 @@ void skip_ws(const std::string& s, size_t& i) {
 
 std::string dict_dir() { return tools::data_dir("dictionary"); }
 
+std::string lang_suffix() {
+    // Per-language recent/bookmarks when a pack is active.
+    if (g_using_pack && !g_pack_lang.empty()) return "." + g_pack_lang;
+    return "";
+}
+
 std::vector<std::string> load_string_array(const std::string& path) {
     std::vector<std::string> out;
     std::ifstream in(path);
@@ -366,8 +417,8 @@ bool write_string_array(const std::string& path, const std::vector<std::string>&
     return true;
 }
 
-std::string recent_path() { return dict_dir() + "/recent.json"; }
-std::string bookmarks_path() { return dict_dir() + "/bookmarks.json"; }
+std::string recent_path() { return dict_dir() + "/recent" + lang_suffix() + ".json"; }
+std::string bookmarks_path() { return dict_dir() + "/bookmarks" + lang_suffix() + ".json"; }
 
 // recent.json shape: {"query":"...","items":["a","b",...]}
 // Also accepts a bare string array for older/simple files.
@@ -404,116 +455,229 @@ bool ensure_loaded() {
     return load_locked();
 }
 
+void reload() {
+    std::lock_guard<std::mutex> lock(g_mu);
+    dct2::close_pack();
+    g_table = {};
+    g_backend = Backend::None;
+    g_using_pack = false;
+    g_pack_lang.clear();
+    g_pack_tier.clear();
+    g_pack_attribution.clear();
+    g_pack_name.clear();
+    load_locked();
+}
+
 void set_blob_path(const std::string& path) {
     std::lock_guard<std::mutex> lock(g_mu);
     g_override = path;
+    dct2::close_pack();
     g_table = {};
+    g_backend = Backend::None;
+    g_using_pack = false;
 }
 
 bool loaded() {
     std::lock_guard<std::mutex> lock(g_mu);
-    return g_table.loaded;
+    if (!load_locked()) return false;
+    return g_backend == Backend::Dct2 ? dct2::loaded() : g_table.loaded;
 }
 
 bool empty() {
     std::lock_guard<std::mutex> lock(g_mu);
     if (!load_locked()) return true;
+    if (g_backend == Backend::Dct2) return dct2::lemma_count() == 0;
     return g_table.lemma_count == 0;
 }
 
 uint32_t lemma_count() {
     std::lock_guard<std::mutex> lock(g_mu);
     if (!load_locked()) return 0;
+    if (g_backend == Backend::Dct2) return dct2::lemma_count();
     return g_table.lemma_count;
 }
 
-bool exact(const std::string& lemma, Entry& out) {
+bool using_pack() {
     std::lock_guard<std::mutex> lock(g_mu);
+    load_locked();
+    return g_using_pack;
+}
+
+bool exact_in_pack(const std::string& pack_id, const std::string& lemma, Entry& out) {
     out = {};
-    if (!load_locked() || g_table.lemma_count == 0) return false;
-    const std::string key = fold(lemma);
-    if (key.empty()) return false;
-    const int b = bucket_of(key);
-    const Bucket& buck = g_table.buckets[b];
-    if (buck.count == 0) return false;
-    const int idx = find_exact(g_table, key, buck.start, buck.start + buck.count);
-    if (idx < 0) return false;
-    const char* lem = lemma_at(g_table, g_table.index[static_cast<size_t>(idx)].lemma_off);
-    return decode_entry(g_table, g_table.index[static_cast<size_t>(idx)].record_off, lem, out);
+    if (pack_id.empty() || !tools::dictionary_packs::pack_installed(pack_id)) return false;
+    return dct2::exact_at_path(tools::dictionary_packs::pack_path(pack_id), lemma, out);
+}
+
+std::unordered_map<std::string, std::string> translation_index(const std::string& pack_id) {
+    if (pack_id.empty() || !tools::dictionary_packs::pack_installed(pack_id)) return {};
+    return dct2::translation_index_at_path(tools::dictionary_packs::pack_path(pack_id));
+}
+
+std::vector<CrossHit> cross_lookups(const std::string& lemma) {
+    std::vector<CrossHit> out;
+    const std::string primary = tools::dictionary_packs::load_active_id();
+    for (const auto& id : tools::dictionary_lang_prefs::cross_pack_ids()) {
+        if (id == primary) continue;
+        Entry e;
+        if (!exact_in_pack(id, lemma, e)) continue;
+        CrossHit hit;
+        hit.pack_id = id;
+        hit.entry = std::move(e);
+        const auto peek = tools::dictionary_packs::peek_header(tools::dictionary_packs::pack_path(id));
+        hit.lang = peek.lang;
+        hit.name_en = peek.name_en;
+        out.push_back(std::move(hit));
+    }
+    return out;
+}
+
+bool exact(const std::string& lemma, Entry& out) {
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!load_locked()) {
+            out = {};
+            return false;
+        }
+        if (g_backend == Backend::Dct2) {
+            // Release lock before dct2::exact (it takes its own).
+        } else {
+            out = {};
+            if (g_table.lemma_count == 0) return false;
+            const std::string key = fold(lemma);
+            if (key.empty()) return false;
+            const int b = bucket_of(key);
+            const Bucket& buck = g_table.buckets[b];
+            if (buck.count == 0) return false;
+            const int idx = find_exact(g_table, key, buck.start, buck.start + buck.count);
+            if (idx < 0) return false;
+            const char* lem = lemma_at(g_table, g_table.index[static_cast<size_t>(idx)].lemma_off);
+            return decode_entry(g_table, g_table.index[static_cast<size_t>(idx)].record_off, lem, out);
+        }
+    }
+    if (dct2::exact(lemma, out)) return true;
+    // Try other search-enabled packs (primary already failed).
+    const std::string primary = tools::dictionary_packs::load_active_id();
+    for (const auto& id : tools::dictionary_lang_prefs::search_pack_ids()) {
+        if (id == primary) continue;
+        if (exact_in_pack(id, lemma, out)) return true;
+    }
+    return false;
 }
 
 std::vector<std::string> prefix(const std::string& query, int limit) {
-    std::vector<std::string> out;
-    if (limit <= 0) return out;
-    std::lock_guard<std::mutex> lock(g_mu);
-    if (!load_locked() || g_table.lemma_count == 0) return out;
-    const std::string key = fold(query);
-    if (key.empty()) return out;
-    const int b = bucket_of(key);
-    const Bucket& buck = g_table.buckets[b];
-    if (buck.count == 0) return out;
-    uint32_t i = lower_bound_prefix(g_table, key, buck.start, buck.start + buck.count);
-    const uint32_t end = buck.start + buck.count;
-    for (; i < end && static_cast<int>(out.size()) < limit; ++i) {
-        const char* lem = lemma_at(g_table, g_table.index[i].lemma_off);
-        const std::string folded = fold(lem);
-        if (folded.size() < key.size() || folded.compare(0, key.size(), key) != 0) break;
-        out.emplace_back(lem);
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!load_locked() || limit <= 0) return {};
+        if (g_backend == Backend::Dct2) {
+            // fall through
+        } else {
+            std::vector<std::string> out;
+            if (g_table.lemma_count == 0) return out;
+            const std::string key = fold(query);
+            if (key.empty()) return out;
+            const int b = bucket_of(key);
+            const Bucket& buck = g_table.buckets[b];
+            if (buck.count == 0) return out;
+            uint32_t i = lower_bound_prefix(g_table, key, buck.start, buck.start + buck.count);
+            const uint32_t end = buck.start + buck.count;
+            for (; i < end && static_cast<int>(out.size()) < limit; ++i) {
+                const char* lem = lemma_at(g_table, g_table.index[i].lemma_off);
+                const std::string folded = fold(lem);
+                if (folded.size() < key.size() || folded.compare(0, key.size(), key) != 0) break;
+                out.emplace_back(lem);
+            }
+            return out;
+        }
+    }
+    std::vector<std::string> out = dct2::prefix(query, limit);
+    const auto search_ids = tools::dictionary_lang_prefs::search_pack_ids();
+    if (search_ids.size() <= 1) return out;
+    std::unordered_set<std::string> seen;
+    for (const auto& w : out) seen.insert(fold_key(w));
+    const std::string primary = tools::dictionary_packs::load_active_id();
+    for (const auto& id : search_ids) {
+        if (id == primary) continue;
+        if (static_cast<int>(out.size()) >= limit) break;
+        auto more = dct2::prefix_at_path(tools::dictionary_packs::pack_path(id), query,
+                                         limit - static_cast<int>(out.size()));
+        for (auto& w : more) {
+            if (!seen.insert(fold_key(w)).second) continue;
+            out.push_back(std::move(w));
+            if (static_cast<int>(out.size()) >= limit) break;
+        }
     }
     return out;
 }
 
 std::vector<std::string> suggest(const std::string& query, int limit) {
-    std::vector<std::string> out;
-    if (limit <= 0) return out;
-    std::lock_guard<std::mutex> lock(g_mu);
-    if (!load_locked() || g_table.lemma_count == 0) return out;
-    const std::string key = fold(query);
-    if (key.empty()) return out;
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!load_locked() || limit <= 0) return {};
+        if (g_backend == Backend::Dct2) {
+            // fall through
+        } else {
+            std::vector<std::string> out;
+            if (g_table.lemma_count == 0) return out;
+            const std::string key = fold(query);
+            if (key.empty()) return out;
 
-    const int max_d = key.size() <= 4 ? 1 : 2;
-    struct Cand {
-        int dist;
-        std::string lemma;
-    };
-    std::vector<Cand> cands;
+            const int max_d = key.size() <= 4 ? 1 : 2;
+            struct Cand {
+                int dist;
+                std::string lemma;
+            };
+            std::vector<Cand> cands;
 
-    auto consider_range = [&](uint32_t lo, uint32_t hi) {
-        for (uint32_t i = lo; i < hi; ++i) {
-            const char* lem = lemma_at(g_table, g_table.index[i].lemma_off);
-            const std::string folded = fold(lem);
-            const int d = edit_distance(key, folded, max_d);
-            if (d <= max_d && d > 0) cands.push_back({d, lem});
+            auto consider_range = [&](uint32_t lo, uint32_t hi) {
+                for (uint32_t i = lo; i < hi; ++i) {
+                    const char* lem = lemma_at(g_table, g_table.index[i].lemma_off);
+                    const std::string folded = fold(lem);
+                    const int d = edit_distance(key, folded, max_d);
+                    if (d <= max_d && d > 0) cands.push_back({d, lem});
+                }
+            };
+
+            const int b = bucket_of(key);
+            const Bucket& buck = g_table.buckets[b];
+            consider_range(buck.start, buck.start + buck.count);
+
+            if (static_cast<int>(cands.size()) < limit) {
+                uint32_t lo = buck.start > static_cast<uint32_t>(kSuggestScanExtra)
+                                  ? buck.start - static_cast<uint32_t>(kSuggestScanExtra)
+                                  : 0;
+                uint32_t hi = std::min(g_table.lemma_count,
+                                       buck.start + buck.count + static_cast<uint32_t>(kSuggestScanExtra));
+                if (lo < buck.start) consider_range(lo, buck.start);
+                if (hi > buck.start + buck.count) consider_range(buck.start + buck.count, hi);
+            }
+
+            std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
+                if (a.dist != b.dist) return a.dist < b.dist;
+                return a.lemma < b.lemma;
+            });
+            std::unordered_set<std::string> seen;
+            for (const auto& c : cands) {
+                if (!seen.insert(fold(c.lemma)).second) continue;
+                out.push_back(c.lemma);
+                if (static_cast<int>(out.size()) >= limit) break;
+            }
+            return out;
         }
-    };
-
-    const int b = bucket_of(key);
-    const Bucket& buck = g_table.buckets[b];
-    consider_range(buck.start, buck.start + buck.count);
-
-    // Bounded neighboring scan when the bucket is thin.
-    if (static_cast<int>(cands.size()) < limit) {
-        uint32_t lo = buck.start > static_cast<uint32_t>(kSuggestScanExtra)
-                          ? buck.start - static_cast<uint32_t>(kSuggestScanExtra)
-                          : 0;
-        uint32_t hi = std::min(g_table.lemma_count,
-                               buck.start + buck.count + static_cast<uint32_t>(kSuggestScanExtra));
-        // Skip the already-scanned bucket interior.
-        if (lo < buck.start) consider_range(lo, buck.start);
-        if (hi > buck.start + buck.count) consider_range(buck.start + buck.count, hi);
     }
+    return dct2::suggest(query, limit);
+}
 
-    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
-        if (a.dist != b.dist) return a.dist < b.dist;
-        return a.lemma < b.lemma;
-    });
-    std::unordered_set<std::string> seen;
-    for (const auto& c : cands) {
-        if (!seen.insert(fold(c.lemma)).second) continue;
-        out.push_back(c.lemma);
-        if (static_cast<int>(out.size()) >= limit) break;
-    }
-    return out;
+std::vector<std::string> lemmas_by_freq(uint32_t max_rank, char pos_or_0, int limit) {
+    if (!using_pack()) return {};
+    return dct2::lemmas_by_freq(max_rank, pos_or_0, limit);
+}
+
+std::vector<std::string> lemmas_by_freq_in_pack(const std::string& pack_id, uint32_t max_rank,
+                                                char pos_or_0, int limit) {
+    if (pack_id.empty() || !tools::dictionary_packs::pack_installed(pack_id)) return {};
+    return dct2::lemmas_by_freq_at_path(tools::dictionary_packs::pack_path(pack_id), max_rank,
+                                        pos_or_0, limit);
 }
 
 std::string arpa_to_respelling(const std::vector<std::string>& phones) {
@@ -763,5 +927,42 @@ std::string license_path_hint() {
     }
     return "wordnet-license.txt";
 }
+
+std::string credit_title() {
+    ensure_loaded();
+    if (using_pack()) {
+        std::lock_guard<std::mutex> lock(g_mu);
+        return g_pack_name.empty() ? "Dictionary pack" : g_pack_name;
+    }
+    return "WordNet";
+}
+
+std::string credit_body() {
+    ensure_loaded();
+    if (using_pack()) {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!g_pack_attribution.empty()) return g_pack_attribution;
+        return "Language pack attribution unavailable.";
+    }
+    const std::string path = license_path_hint();
+    std::string body = "Princeton WordNet 3.0\n\nLicense:\n";
+    body += path;
+    body += "\n\nPronunciations from the CMU Pronouncing Dictionary when available.";
+    return body;
+}
+
+std::string active_lang_code() {
+    ensure_loaded();
+    std::lock_guard<std::mutex> lock(g_mu);
+    return g_pack_lang;
+}
+
+std::string active_tier_name() {
+    ensure_loaded();
+    std::lock_guard<std::mutex> lock(g_mu);
+    return g_pack_tier;
+}
+
+std::string fold_key(const std::string& s) { return dct2::fold_key(s); }
 
 } // namespace tools::dictionary

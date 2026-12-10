@@ -350,7 +350,7 @@ void ChannelGridScreen::rebuild_tiles() {
                 lv_obj_clear_flag(t.badge, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_set_style_text_color(t.badge, tok.accent, 0);
             } else if (kind == view::TileKind::ComingSoon) {
-                lv_label_set_text(t.badge, view::ICON_BADGE_SOON);
+                lv_label_set_text(t.badge, view::ICON_BULLDOZER);
                 lv_obj_clear_flag(t.badge, LV_OBJ_FLAG_HIDDEN);
             } else if (kind == view::TileKind::UseStock) {
                 lv_label_set_text(t.badge, view::ICON_BADGE_STOCK);
@@ -684,7 +684,7 @@ void ChannelGridScreen::open_tile_menu() {
         if (cat >= 0) {
             const std::string cid = model::kChannels[static_cast<size_t>(cat)].id;
             const bool hidden = view_model().home_layout().is_hidden(cid);
-            acts.push_back({hidden ? "Unhide" : "Hide", view::ICON_INFO, [this, cid, hidden]() {
+            acts.push_back({hidden ? "Unhide" : "Hide", view::ICON_EYE_SLASH, [this, cid, hidden]() {
                                 auto& L = view_model().home_layout();
                                 if (!L.file_present) {
                                     L = model::HomeLayout::catalog_default();
@@ -698,7 +698,7 @@ void ChannelGridScreen::open_tile_menu() {
     }
 
     acts.push_back({"Move", view::ICON_ARROW_RIGHT, [this]() { enter_rearrange(true); }});
-    acts.push_back({"Bind shortcut", view::ICON_CH_CONFIG, [this, id]() {
+    acts.push_back({"Bind shortcut", view::ICON_OPTION, [this, id]() {
                         view_model().begin_shortcut_bind(false, id);
                     },
                     false, !id.empty() && model::find_launch_target(id) != nullptr});
@@ -986,7 +986,7 @@ std::array<view::widgets::ActionSlot, 5> ChannelGridScreen::nav_actions() {
     return {{
         {view::ICON_SKIP_BACK, [this]() { change_page(-1); }},
         {view::ICON_CARET_UP, [this]() { move_selection(-1, 0); }},
-        {view::ICON_CHECK, [this]() { open_selected(); }},
+        {view::ICON_CHECK_FAT, [this]() { open_selected(); }},
         {view::ICON_CARET_DOWN, [this]() { move_selection(1, 0); }},
         {view::ICON_SKIP_FORWARD, [this]() { change_page(1); }},
     }};

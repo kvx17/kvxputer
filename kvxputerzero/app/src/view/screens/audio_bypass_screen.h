@@ -50,6 +50,11 @@ private:
     void show_pw_modal();
     void hide_pw_modal();
 
+    // "Still in development" acknowledgment shown when the screen opens.
+    void build_dev_modal();
+    void show_dev_modal();
+    void hide_dev_modal();
+
     static void poll_cb(lv_timer_t* t);
     static void viz_cb(lv_timer_t* t);
 
@@ -91,9 +96,15 @@ private:
     bool ba_handled_{false};    // takeover attempted this session (avoid re-prompting)
     bool ba_we_stopped_{false}; // we stopped the system service (restore on exit)
     bool pw_modal_{false};      // administrator-password entry is open
+    int pw_attempts_{0};        // wrong tries so far (max 3)
     std::string pw_buf_;
     lv_obj_t* pw_overlay_{nullptr};
     lv_obj_t* pw_field_{nullptr};
+    lv_obj_t* pw_note_{nullptr};  // "wrong password, N left" feedback line
+
+    // One-time "in development" notice shown on open; dismissed with OK/Esc.
+    bool dev_modal_{false};
+    lv_obj_t* dev_overlay_{nullptr};
 };
 
 }  // namespace screen

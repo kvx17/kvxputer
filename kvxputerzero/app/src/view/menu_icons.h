@@ -15,6 +15,9 @@ const char* tool_icon(model::ToolId id);
 // Search and the shortcut picker. Main-menu channels, pages, and tools.
 const char* icon_for_target(const model::LaunchTarget& target);
 
+// Glyph drawn ahead of a device tag on a scan result. Empty when the tag has none.
+const char* device_mark_icon(const char* mark, const char* vendor = nullptr);
+
 // Main-menu glyphs are the accent green. Other glyphs are white.
 // On a light list the white glyph sits on a dark chip so it stays visible.
 void add_target_icon(lv_obj_t* row, const lv_font_t* icon_font, const KvxTokens& tokens,

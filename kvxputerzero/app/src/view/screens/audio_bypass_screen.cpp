@@ -145,8 +145,10 @@ void AudioBypassScreen::build() {
 
     build_pair_modal();
     build_pw_modal();
+    build_dev_modal();
     build_help();
 
+    show_dev_modal();  // one-time "in development" notice, on top of everything
     poll_timer_ = lv_timer_create(&AudioBypassScreen::poll_cb, 600, this);
     viz_timer_ = lv_timer_create(&AudioBypassScreen::viz_cb, 130, this);
     do_poll();
@@ -202,7 +204,7 @@ void AudioBypassScreen::do_poll() {
     // Prompt as soon as the screen opens, before a phone connects, so playback is
     // ready the moment one does.
     if (platform::btsink::bluealsa_conflict() && !ba_handled_ && !pw_modal_ &&
-        !pair_modal_ && !help_open_ && !context_menu_open()) {
+        !pair_modal_ && !dev_modal_ && !help_open_ && !context_menu_open()) {
         begin_bluealsa_takeover();
     }
     refresh();
@@ -437,13 +439,13 @@ void AudioBypassScreen::build_pw_modal() {
     lv_label_set_text(hdr, "Enable speaker output");
     lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
 
-    auto* note = lv_label_create(panel);
-    if (small_font_) lv_obj_set_style_text_font(note, small_font_, 0);
-    lv_obj_set_style_text_color(note, tok.ink_dim, 0);
-    lv_obj_set_width(note, 264);
-    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(note, "Enter the device password once to route Bluetooth audio.");
-    lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, 22);
+    pw_note_ = lv_label_create(panel);
+    if (small_font_) lv_obj_set_style_text_font(pw_note_, small_font_, 0);
+    lv_obj_set_style_text_color(pw_note_, tok.ink_dim, 0);
+    lv_obj_set_width(pw_note_, 264);
+    lv_label_set_long_mode(pw_note_, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
+    lv_obj_align(pw_note_, LV_ALIGN_TOP_LEFT, 0, 22);
 
     pw_field_ = lv_label_create(panel);
     if (big_font_) lv_obj_set_style_text_font(pw_field_, big_font_, 0);
@@ -459,7 +461,9 @@ void AudioBypassScreen::build_pw_modal() {
 
 void AudioBypassScreen::show_pw_modal() {
     pw_modal_ = true;
+    pw_attempts_ = 0;
     pw_buf_.clear();
+    if (pw_note_) lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
     if (pw_field_) lv_label_set_text(pw_field_, "_");
     if (pw_overlay_) {
         lv_obj_clear_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
@@ -474,6 +478,64 @@ void AudioBypassScreen::hide_pw_modal() {
     pw_modal_ = false;
     platform::set_text_entry(false);
     if (pw_overlay_) lv_obj_add_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void AudioBypassScreen::build_dev_modal() {
+    const auto tok = tokens();
+    dev_overlay_ = lv_obj_create(root());
+    lv_obj_remove_style_all(dev_overlay_);
+    lv_obj_set_size(dev_overlay_, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_style_bg_color(dev_overlay_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(dev_overlay_, LV_OPA_70, 0);
+    lv_obj_add_flag(dev_overlay_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(dev_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+
+    auto* panel = lv_obj_create(dev_overlay_);
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, 288, 120);
+    lv_obj_center(panel);
+    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_bg_color(panel, tok.surface, 0);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(panel, tok.accent, 0);
+    lv_obj_set_style_border_width(panel, 2, 0);
+    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+
+    auto* hdr = lv_label_create(panel);
+    if (font_) lv_obj_set_style_text_font(hdr, font_, 0);
+    lv_obj_set_style_text_color(hdr, tok.ink, 0);
+    lv_label_set_text(hdr, "In development");
+    lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    auto* note = lv_label_create(panel);
+    if (small_font_) lv_obj_set_style_text_font(note, small_font_, 0);
+    lv_obj_set_style_text_color(note, tok.ink_dim, 0);
+    lv_obj_set_width(note, 264);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(note,
+                      "This app is still in development and may have issues "
+                      "(playback state, metadata and audio routing vary by phone).");
+    lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, 22);
+
+    auto* keys = lv_label_create(panel);
+    if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
+    lv_obj_set_style_text_color(keys, tok.ink, 0);
+    lv_label_set_text(keys, "Enter = OK");
+    lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+}
+
+void AudioBypassScreen::show_dev_modal() {
+    dev_modal_ = true;
+    if (dev_overlay_) {
+        lv_obj_clear_flag(dev_overlay_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(dev_overlay_);
+    }
+}
+
+void AudioBypassScreen::hide_dev_modal() {
+    dev_modal_ = false;
+    if (dev_overlay_) lv_obj_add_flag(dev_overlay_, LV_OBJ_FLAG_HIDDEN);
 }
 
 void AudioBypassScreen::open_paired_menu() {
@@ -540,18 +602,40 @@ void AudioBypassScreen::open_options_menu() {
 }
 
 bool AudioBypassScreen::handle_key(uint32_t key) {
+    // One-time "in development" notice: any acknowledgment key dismisses it, and
+    // every other key is swallowed so nothing leaks through to the screen.
+    if (dev_modal_) {
+        if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == LV_KEY_ESC ||
+            key == 'q' || key == 'Q')
+            hide_dev_modal();
+        return true;
+    }
     // Administrator-password entry (to enable speaker output). Collect printable
     // characters; Enter submits, Esc cancels. Swallow everything else.
     if (pw_modal_) {
         if (key == LV_KEY_ENTER || key == '\n') {
             const std::string pw = pw_buf_;
-            hide_pw_modal();
             std::string err;
             if (platform::accept_root_password(pw, err)) {
+                hide_pw_modal();
                 stop_bluealsa_service();
+            } else if (++pw_attempts_ >= 3) {
+                hide_pw_modal();
+                ba_handled_ = true;  // give up; retry later from Options
+                show_toast("Password rejected", 2400);
             } else {
-                ba_handled_ = true;  // retry from Options
-                show_toast(err.empty() ? "Password rejected" : err, 2400);
+                // Wrong, but attempts remain: clear the field and tell the user.
+                pw_buf_.clear();
+                if (pw_field_) lv_label_set_text(pw_field_, "_");
+                if (pw_note_) {
+                    const int left = 3 - pw_attempts_;
+                    lv_label_set_text(
+                        pw_note_,
+                        (std::string("Wrong password. ") + std::to_string(left) +
+                         (left == 1 ? " try left." : " tries left."))
+                            .c_str());
+                    lv_obj_set_style_text_color(pw_note_, tokens().accent, 0);
+                }
             }
         } else if (key == LV_KEY_ESC) {
             ba_handled_ = true;  // don't re-prompt until retried from Options

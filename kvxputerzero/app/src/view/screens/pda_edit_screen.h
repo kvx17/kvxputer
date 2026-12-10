@@ -31,6 +31,7 @@ private:
 
     lv_obj_t* input_ta_{nullptr};
     std::string title_;
+    std::string initial_text_;
     bool multiline_ = false;
 };
 

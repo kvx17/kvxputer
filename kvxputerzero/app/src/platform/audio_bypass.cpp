@@ -123,7 +123,8 @@ std::string device_alias(const std::string& devpath) {
     return n;
 }
 
-NowPlaying query_now_playing() {
+NowPlaying query_now_playing(std::string* player_out = nullptr,
+                             std::string* transport_out = nullptr) {
     NowPlaying out;
     const auto paths = bluez_paths();
     std::string dev;
@@ -136,22 +137,62 @@ NowPlaying query_now_playing() {
     out.connected = true;
     out.addr = addr_from_path(dev);
     out.device = device_alias(dev);
+
+    // A device can expose several MediaPlayer1 objects (player0, player2, ...)
+    // plus sub-objects (player0/Filesystem, player0/NowPlaying) — common on
+    // iPhones. Match only a direct playerN object (not its sub-folders) and pick
+    // the one that actually has a playback Status; otherwise the empty metadata
+    // of a secondary/inactive player clobbers the real track and the transport
+    // control targets the wrong player.
+    const std::string prefix = dev + "/player";
+    std::string chosen;
     for (const auto& p : paths) {
-        if (p.rfind(dev + "/player", 0) == 0) {
-            out.status = parse_string(get_prop(p, "org.bluez.MediaPlayer1", "Status"));
-            const std::string pos = get_prop(p, "org.bluez.MediaPlayer1", "Position");
-            const auto sp = pos.find(' ');
-            if (sp != std::string::npos) out.position_s = std::atoi(pos.c_str() + sp) / 1000;
-            const std::string track = get_prop(p, "org.bluez.MediaPlayer1", "Track");
-            out.title = dict_string(track, "Title");
-            out.artist = dict_string(track, "Artist");
-            out.album = dict_string(track, "Album");
-            out.duration_s = static_cast<int>(dict_uint(track, "Duration") / 1000);
-        } else if (p.rfind(dev + "/", 0) == 0 && out.codec.empty()) {
+        if (p.rfind(prefix, 0) != 0) continue;                      // not under dev/playerN
+        if (p.find('/', prefix.size()) != std::string::npos) continue;  // a sub-object, skip
+        if (chosen.empty()) chosen = p;                             // fallback: first player
+        const std::string st = parse_string(get_prop(p, "org.bluez.MediaPlayer1", "Status"));
+        if (!st.empty()) {                                          // an active player: prefer it
+            chosen = p;
+            break;
+        }
+    }
+    if (!chosen.empty()) {
+        if (player_out) *player_out = chosen;  // for transport control (no re-scan)
+        out.status = parse_string(get_prop(chosen, "org.bluez.MediaPlayer1", "Status"));
+        const std::string pos = get_prop(chosen, "org.bluez.MediaPlayer1", "Position");
+        const auto sp = pos.find(' ');
+        if (sp != std::string::npos) out.position_s = std::atoi(pos.c_str() + sp) / 1000;
+        const std::string track = get_prop(chosen, "org.bluez.MediaPlayer1", "Track");
+        out.title = dict_string(track, "Title");
+        out.artist = dict_string(track, "Artist");
+        out.album = dict_string(track, "Album");
+        out.duration_s = static_cast<int>(dict_uint(track, "Duration") / 1000);
+    }
+
+    // Codec + live stream state live on the MediaTransport1 (the fdN object
+    // under the device). The transport State ("active"/"idle"/"pending") tells
+    // us whether audio is *actually* flowing, which is reliable even when a
+    // phone's AVRCP Status is stuck (iPhones report a permanent stale "paused").
+    std::string xport, xport_state;
+    for (const auto& p : paths) {
+        if (p.rfind(dev + "/", 0) != 0) continue;
+        if (out.codec.empty()) {
             const std::string c = get_prop(p, "org.bluez.MediaTransport1", "Codec");
             const auto sp = c.find(' ');
             if (sp != std::string::npos) out.codec = codec_name(std::atol(c.c_str() + sp));
         }
+        if (xport_state.empty()) {
+            const std::string st = parse_string(get_prop(p, "org.bluez.MediaTransport1", "State"));
+            if (!st.empty()) {
+                xport = p;
+                xport_state = st;
+            }
+        }
+    }
+    if (!xport_state.empty()) {
+        if (transport_out) *transport_out = xport;  // for the play/pause toggle
+        // Trust the real stream state over the (often stale) AVRCP status.
+        out.status = (xport_state == "active") ? "playing" : "paused";
     }
     return out;
 }
@@ -164,8 +205,10 @@ struct Manager {
     std::atomic<bool> pairing{false};
     std::atomic<int> answer{0};  // 0 none, 1 accept, 2 deny (UI -> worker)
 
-    NowPlaying np;              // guarded by m
-    bool pair_pending = false;  // guarded by m
+    NowPlaying np;                // guarded by m
+    std::string player_path;      // guarded by m: resolved MediaPlayer1 path for transport
+    std::string transport_path;   // guarded by m: resolved MediaTransport1 path (stream state)
+    bool pair_pending = false;    // guarded by m
     std::string pair_dev, pair_key, trusted_addr;
 
     sd_bus* bus = nullptr;              // worker thread only
@@ -340,15 +383,13 @@ void ensure_loopback(bool connected, const std::string& addr) {
         // ALSA `default` reaches PipeWire -> speaker). Empty MAC => all devices;
         // bluealsa-aplay keeps running and picks up the stream as it appears.
         //
-        // A large buffer keeps the ALSA/PipeWire stream alive continuously: it
-        // rides out Bluetooth packet-loss gaps (which otherwise make the player
-        // drain and tear down the PCM) and keeps the sink fed so PipeWire never
-        // suspends it. Without this the stream churns and audio only blips through
-        // on a volume change.
+        // Use bluealsa-aplay's default buffering. An oversized explicit buffer
+        // (e.g. 1s) starves/stalls the ES8389 codec's PipeWire sink -- it holds
+        // the shared PCM in a bad state and *all* audio (even a plain test tone)
+        // drops to a single click. The defaults keep the stream healthy.
         const std::string mac = addr.empty() ? "00:00:00:00:00:00" : addr;
         const std::string out =
-            run_capture("bluealsa-aplay --pcm-buffer-time=1000000 --pcm-period-time=200000 '" + mac +
-                        "' >/dev/null 2>&1 & echo $!");
+            run_capture("bluealsa-aplay '" + mac + "' >/dev/null 2>&1 & echo $!");
         g.ba_pid = std::atoi(out.c_str());
         g.loop_src = "bluealsa:" + mac;
     }
@@ -477,11 +518,14 @@ void worker_loop(std::string alias) {
         // the Bluetooth stack, which shows up as audio dropouts).
         if (++cycles >= 6) {
             cycles = 0;
-            NowPlaying np = query_now_playing();
+            std::string player, xport;
+            NowPlaying np = query_now_playing(&player, &xport);
             std::string to_trust;
             {
                 std::lock_guard<std::mutex> lk(g.m);
                 g.np = np;
+                g.player_path = player;
+                g.transport_path = xport;
                 if (np.connected && !np.addr.empty() && np.addr != g.trusted_addr) {
                     g.trusted_addr = np.addr;
                     to_trust = np.addr;
@@ -592,21 +636,34 @@ void poll(NowPlaying& out) {
 }
 
 void transport(const char* action) {
-    std::string player;
-    for (const auto& p : bluez_paths())
-        if (p.find("/player") != std::string::npos) {
-            player = p;
-            break;
-        }
+    // Use the player path the worker already resolved, so a key press doesn't
+    // repeat the busctl tree scan.
+    std::string player, xport;
+    {
+        std::lock_guard<std::mutex> lk(g.m);
+        player = g.player_path;
+        xport = g.transport_path;
+    }
     if (player.empty()) return;
     std::string method;
-    if (std::string(action) == "next")
+    if (std::string(action) == "next") {
         method = "Next";
-    else if (std::string(action) == "previous")
+    } else if (std::string(action) == "previous") {
         method = "Previous";
-    else {
-        const std::string st = parse_string(get_prop(player, "org.bluez.MediaPlayer1", "Status"));
-        method = (st == "playing") ? "Pause" : "Play";
+    } else {
+        // Play/pause toggle: decide from whether audio is *actually* flowing,
+        // read live at keypress time. Prefer the A2DP transport State (reliable)
+        // over the AVRCP Status, which some phones (iPhones) leave stuck at
+        // "paused" forever. Reading live also avoids the up-to-2s-stale cache
+        // that would otherwise make a second press repeat the same command.
+        bool playing;
+        if (!xport.empty())
+            playing =
+                parse_string(get_prop(xport, "org.bluez.MediaTransport1", "State")) == "active";
+        else
+            playing =
+                parse_string(get_prop(player, "org.bluez.MediaPlayer1", "Status")) == "playing";
+        method = playing ? "Pause" : "Play";
     }
     sh("busctl --system call org.bluez '" + player + "' org.bluez.MediaPlayer1 " + method);
 }

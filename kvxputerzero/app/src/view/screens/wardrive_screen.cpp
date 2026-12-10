@@ -4,6 +4,7 @@
 #include "backlight.h"
 #include "kvx_style.h"
 #include "linux_input.h"
+#include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
 #include "user_paths.h"
@@ -228,7 +229,7 @@ void WardriveScreen::rebuild_columns() {
 void WardriveScreen::rebuild_col_widths() {
     const int n = col_count();
     col_widths_.assign(static_cast<size_t>(n), 24);
-    auto grow = [&](int col, const std::string& text, bool icon_col) {
+    auto grow = [&](int col, const std::string& text, bool icon_col, int extra) {
         if (col < 0 || col >= n) return;
         int need = 24;
         if (icon_col) {
@@ -238,16 +239,18 @@ void WardriveScreen::rebuild_col_widths() {
                              LV_TEXT_FLAG_NONE);
             need = std::max(18, static_cast<int>(size.x) + 8);
         } else {
-            need = std::max(24, measure_text_px(text) + 8);
+            need = std::max(24, measure_text_px(text) + 8 + extra);
         }
         if (need > col_widths_[static_cast<size_t>(col)]) col_widths_[static_cast<size_t>(col)] = need;
     };
     for (int c = 0; c < n; ++c) {
-        grow(c, col_defs_[static_cast<size_t>(c)].header, col_defs_[static_cast<size_t>(c)].id == ColId::Method);
+        grow(c, col_defs_[static_cast<size_t>(c)].header, col_defs_[static_cast<size_t>(c)].id == ColId::Method, 0);
     }
     for (const auto& row : rows_) {
         for (int c = 0; c < n; ++c) {
-            grow(c, cell_text(c, &row), col_defs_[static_cast<size_t>(c)].id == ColId::Method);
+            const bool device = col_defs_[static_cast<size_t>(c)].id == ColId::Device;
+            const int extra = device && view::device_mark_icon(row.mark.c_str(), row.vendor.c_str()) ? 14 : 0;
+            grow(c, cell_text(c, &row), col_defs_[static_cast<size_t>(c)].id == ColId::Method, extra);
         }
     }
 }
@@ -466,15 +469,30 @@ void WardriveScreen::refresh_table() {
 
         const WardriveRow* row = header ? nullptr : &rows_[static_cast<size_t>(data_row)];
         const std::string text = cell_text(col, row);
+        const bool device_col = !header && col_defs_[static_cast<size_t>(col)].id == ColId::Device;
+        const char* mark_icon =
+            device_col && row ? view::device_mark_icon(row->mark.c_str(), row->vendor.c_str()) : nullptr;
+        const lv_color_t ink = header ? tok.ink_dim : (row_sel ? tok.ink : tok.ink_dim);
+        const lv_color_t color = header ? tok.ink_dim : cell_color(col, row, ink);
+        int text_x = 2;
+        int text_w = std::max(1, w - 4);
+        if (mark_icon && icon_font_) {
+            auto* glyph = lv_label_create(box);
+            lv_label_set_text(glyph, mark_icon);
+            lv_obj_set_style_text_font(glyph, icon_font_, 0);
+            lv_obj_set_style_text_color(glyph, color, 0);
+            lv_obj_align(glyph, LV_ALIGN_LEFT_MID, 1, 0);
+            text_x = 16;
+            text_w = std::max(1, w - 18);
+        }
         auto* label = lv_label_create(box);
         lv_label_set_text(label, text.c_str());
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(label, std::max(1, w - 4));
+        lv_obj_set_width(label, text_w);
         const bool icon_col = col_defs_[static_cast<size_t>(col)].id == ColId::Method;
         lv_obj_set_style_text_font(label, icon_col && icon_font_ ? icon_font_ : font_, 0);
-        const lv_color_t ink = header ? tok.ink_dim : (row_sel ? tok.ink : tok.ink_dim);
-        lv_obj_set_style_text_color(label, header ? tok.ink_dim : cell_color(col, row, ink), 0);
-        lv_obj_align(label, LV_ALIGN_LEFT_MID, 2, 0);
+        lv_obj_set_style_text_color(label, color, 0);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, text_x, 0);
     };
 
     auto paint_line = [&](lv_obj_t* line, int data_row, bool header) {

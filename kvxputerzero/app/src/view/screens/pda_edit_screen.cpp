@@ -8,6 +8,7 @@
 #include "pda_lib.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "vault_lib.h"
 
 #include <vector>
 
@@ -16,6 +17,7 @@ namespace screen {
 PdaEditScreen::PdaEditScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
     multiline_ = view_model.model().pda_multiline();
+    initial_text_ = view_model.model().work_input();
     const auto mode = view_model.model().pda_edit_mode();
     switch (mode) {
     case model::PdaEditMode::PromptDate:
@@ -434,6 +436,23 @@ void PdaEditScreen::commit() {
 
 bool PdaEditScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC) {
+        if (tools::vault::notes_mode() && view_model().model().pda_kind() == model::PdaKind::Notes &&
+            input_ta_) {
+            const char* text = lv_textarea_get_text(input_ta_);
+            const std::string body = text ? text : "";
+            if (body != initial_text_) {
+                std::vector<view::widgets::ContextAction> acts;
+                acts.push_back({"Save", view::ICON_CHECK, [this]() {
+                                    if (commit_notes()) view_model().open_pda_list(model::PdaKind::Notes);
+                                }});
+                acts.push_back({"Discard", view::ICON_MINUS,
+                                [this]() { view_model().open_pda_list(model::PdaKind::Notes); }, true});
+                open_context_menu("Save changes?", std::move(acts));
+                return true;
+            }
+            view_model().open_pda_list(model::PdaKind::Notes);
+            return true;
+        }
         view_model().go_back();
         return true;
     }
@@ -504,11 +523,17 @@ bool PdaEditScreen::handle_key(uint32_t key) {
 
 std::array<view::widgets::ActionSlot, 5> PdaEditScreen::nav_actions() {
     return {{
-        {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
+        {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
         {},
         {view::ICON_CHECK, [this]() { commit(); }},
         {},
-        {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
+        {view::ICON_HOUSE, [this]() {
+             if (tools::vault::notes_mode()) {
+                 tools::vault::set_notes_mode(false);
+                 tools::vault::lock();
+             }
+             view_model().go_home();
+         }},
     }};
 }
 

@@ -2,6 +2,7 @@
 
 #include "codec_lib.h"
 #include "user_paths.h"
+#include "vault_lib.h"
 
 #include <cstdio>
 #include <fstream>
@@ -147,88 +148,19 @@ std::string storage_path() {
 
 bool load_accounts(std::vector<Account>& accounts, std::string& error) {
     accounts.clear();
-    const std::string path = storage_path();
-    std::ifstream in(path);
-    if (!in) return true; // missing file = empty list
-    std::stringstream ss;
-    ss << in.rdbuf();
-    const std::string raw = ss.str();
-    size_t i = 0;
-    skip_ws(raw, i);
-    if (i >= raw.size() || raw[i] != '[') {
-        error = "bad totp.json";
+    if (!tools::vault::is_unlocked()) {
+        error = "Vault is locked";
         return false;
     }
-    ++i;
-    while (true) {
-        skip_ws(raw, i);
-        if (i < raw.size() && raw[i] == ']') return true;
-        if (i >= raw.size() || raw[i] != '{') {
-            error = "bad totp.json object";
-            return false;
-        }
-        ++i;
-        Account acc;
-        while (true) {
-            skip_ws(raw, i);
-            if (i < raw.size() && raw[i] == '}') {
-                ++i;
-                break;
-            }
-            std::string key;
-            if (!json_unescape(raw, i, key)) {
-                error = "bad key";
-                return false;
-            }
-            skip_ws(raw, i);
-            if (i >= raw.size() || raw[i] != ':') {
-                error = "expected :";
-                return false;
-            }
-            ++i;
-            skip_ws(raw, i);
-            std::string val;
-            if (!json_unescape(raw, i, val)) {
-                error = "bad value";
-                return false;
-            }
-            if (key == "name") acc.name = val;
-            else if (key == "secret") acc.secret_b32 = val;
-            skip_ws(raw, i);
-            if (i < raw.size() && raw[i] == ',') ++i;
-        }
-        if (!acc.name.empty() && !acc.secret_b32.empty()) accounts.push_back(std::move(acc));
-        skip_ws(raw, i);
-        if (i < raw.size() && raw[i] == ',') {
-            ++i;
-            continue;
-        }
-        if (i < raw.size() && raw[i] == ']') return true;
-        error = "bad totp.json trailing";
-        return false;
-    }
+    return tools::vault::load_totp(accounts, error);
 }
 
 bool save_accounts(const std::vector<Account>& accounts, std::string& error) {
-    const std::string path = storage_path();
-    std::ofstream out(path, std::ios::trunc);
-    if (!out) {
-        error = "cannot write totp.json";
+    if (!tools::vault::is_unlocked()) {
+        error = "Vault is locked";
         return false;
     }
-    out << "[\n";
-    for (size_t i = 0; i < accounts.size(); ++i) {
-        out << "  {\"name\":\"" << json_escape(accounts[i].name) << "\",\"secret\":\""
-            << json_escape(accounts[i].secret_b32) << "\"}";
-        if (i + 1 < accounts.size()) out << ',';
-        out << '\n';
-    }
-    out << "]\n";
-    out.close();
-#if !defined(_WIN32)
-    ::chmod(path.c_str(), 0600);
-#endif
-    return true;
+    return tools::vault::save_totp(accounts, error);
 }
 
 } // namespace tools::totp

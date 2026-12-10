@@ -181,7 +181,8 @@ int HomeLayout::absolute_page_for_channel_page(int channel_page) const {
 
 int HomeLayout::boot_absolute_page() const {
     if (boot == HomeBoot::Favorites && has_favorites_page()) return 0;
-    return absolute_page_for_channel_page(last_page);
+    // Always land on the first apps page (ignore last_page from the previous session).
+    return absolute_page_for_channel_page(0);
 }
 
 bool HomeLayout::is_hidden(const std::string& channel_id) const {

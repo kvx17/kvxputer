@@ -25,12 +25,24 @@ protected:
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
 private:
-    void save();
+    bool save();
+    bool save_to_rel(const std::string& rel, const std::string& body);
+    void open_file_menu();
+    void begin_save_as();
+    void finish_save_as();
+    void cancel_save_as();
+    void request_leave(bool home);
+    bool is_dirty() const;
+    std::string current_text() const;
+    void refresh_header();
 
     std::string root_;
     std::string rel_;
-    std::string initial_text_;
+    std::string saved_text_;
+    lv_obj_t* header_bar_{nullptr};
     lv_obj_t* input_ta_{nullptr};
+    lv_obj_t* save_as_ta_{nullptr};
+    bool save_as_mode_{false};
 };
 
 } // namespace screen

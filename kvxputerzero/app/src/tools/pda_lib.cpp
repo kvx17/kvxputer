@@ -1,6 +1,7 @@
 #include "pda_lib.h"
 
 #include "user_paths.h"
+#include "vault_lib.h"
 
 #include <algorithm>
 #include <cctype>
@@ -457,6 +458,17 @@ bool clock_looks_set() {
 
 bool list_notes(std::vector<NoteRef>& out, std::string& error) {
     out.clear();
+    if (tools::vault::notes_mode()) {
+        std::vector<tools::vault::Note> notes;
+        if (!tools::vault::list_notes(notes, error)) return false;
+        for (const auto& n : notes) {
+            NoteRef r;
+            r.path = n.id;
+            r.title = n.title;
+            out.push_back(std::move(r));
+        }
+        return true;
+    }
     std::string err;
     if (!ensure_dirs(err)) {
         error = err;
@@ -484,6 +496,9 @@ bool list_notes(std::vector<NoteRef>& out, std::string& error) {
 
 bool read_note(const std::string& path, std::string& body, std::string& error) {
     body.clear();
+    if (tools::vault::notes_mode()) {
+        return tools::vault::read_note(path, body, error);
+    }
     std::ifstream in(path);
     if (!in) {
         error = "Open failed";
@@ -496,6 +511,9 @@ bool read_note(const std::string& path, std::string& body, std::string& error) {
 }
 
 bool save_note(std::string& path, const std::string& body, std::string& error) {
+    if (tools::vault::notes_mode()) {
+        return tools::vault::save_note(path, body, error);
+    }
     std::string err;
     if (!ensure_dirs(err)) {
         error = err;
@@ -543,6 +561,9 @@ bool save_note(std::string& path, const std::string& body, std::string& error) {
 }
 
 bool delete_note(const std::string& path, std::string& error) {
+    if (tools::vault::notes_mode()) {
+        return tools::vault::delete_note(path, error);
+    }
     std::error_code ec;
     if (!fs::remove(path, ec)) {
         error = "Delete failed";

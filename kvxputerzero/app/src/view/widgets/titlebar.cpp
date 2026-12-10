@@ -17,23 +17,28 @@
 #include "radio_player.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "wifi_scan.h"
 
 namespace view::widgets {
 namespace {
 
 constexpr uint32_t kDeviceRefreshTicks = 5;
 
-const char* wifi_icon(int32_t strength_percent, bool connected) {
-    if (!connected || strength_percent < 0) {
-        return ICON_WIFI_NONE;
+const char* wifi_icon(int32_t strength_percent, bool connected, bool radio_on) {
+    if (connected) {
+        if (strength_percent < 0) {
+            return ICON_WIFI_HIGH;
+        }
+        if (strength_percent < 35) {
+            return ICON_WIFI_LOW;
+        }
+        if (strength_percent < 70) {
+            return ICON_WIFI_MEDIUM;
+        }
+        return ICON_WIFI_HIGH;
     }
-    if (strength_percent < 35) {
-        return ICON_WIFI_LOW;
-    }
-    if (strength_percent < 70) {
-        return ICON_WIFI_MEDIUM;
-    }
-    return ICON_WIFI_HIGH;
+    // Radio enabled but not associated → wifi-x; radio off → wifi-slash.
+    return radio_on ? ICON_WIFI_X : ICON_WIFI_OFF;
 }
 
 const char* battery_icon(int32_t capacity_percent, bool charging) {
@@ -166,11 +171,13 @@ void TitleBar::refresh_device_status() {
 
     set_visible(playing_label_, platform::RadioPlayer::instance().is_active());
 
-    lv_label_set_text(wifi_label_, wifi_icon(status.wifi_strength_percent, status.wifi_connected));
-    set_visible(wifi_label_, status.wifi_connected);
+    const bool wifi_radio_on = status.wifi_connected || platform::wifi_radio_is_on();
+    lv_label_set_text(wifi_label_,
+                      wifi_icon(status.wifi_strength_percent, status.wifi_connected, wifi_radio_on));
+    set_visible(wifi_label_, true);
 
-    lv_label_set_text(ethernet_label_, ICON_ETHERNET);
-    set_visible(ethernet_label_, status.ethernet_connected);
+    lv_label_set_text(ethernet_label_, status.ethernet_connected ? ICON_ETHERNET : ICON_NETWORK_SLASH);
+    set_visible(ethernet_label_, true);
 
     lv_label_set_text(battery_icon_label_,
                       battery_icon(status.battery_percent, status.battery_charging));

@@ -178,7 +178,11 @@ public:
     void open_pda_stock_calc();
     void open_calculator();
     void open_dictionary();
+    void open_dictionary_lookup();
     void open_dictionary_entry(const std::string& word);
+    void open_dictionary_languages();
+    void open_dictionary_manage();
+    void open_dictionary_flashcards();
     void open_brightness();
     void open_dim_time();
     void open_sound_menu();

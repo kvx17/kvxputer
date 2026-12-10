@@ -133,9 +133,9 @@ void ClockFaceScreen::draw_digital() {
     lv_obj_clean(body_);
     const auto tok = tokens();
     const auto color = face_color();
-    auto* font28 = assets().load_standard_font(28);
+    auto* font_big = assets().load_standard_font(46);
+    if (!font_big) font_big = assets().load_standard_font(40);
     auto* font14 = assets().load_standard_font(14);
-    auto* font12 = assets().load_standard_font(12);
     const bool clock24 = view_model().model().clock24hr();
     const auto now = tools::pda::local_now();
 
@@ -149,10 +149,10 @@ void ClockFaceScreen::draw_digital() {
     lv_obj_set_style_bg_opa(border, LV_OPA_TRANSP, 0);
 
     auto* time_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(time_l, font28 ? font28 : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(time_l, font_big ? font_big : &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(time_l, color, 0);
     lv_label_set_text(time_l, tools::pda::format_hms(now, clock24).c_str());
-    lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -10);
+    lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -8);
 
     char date_buf[32];
     format_date(now, date_buf, sizeof(date_buf));
@@ -160,19 +160,8 @@ void ClockFaceScreen::draw_digital() {
     lv_obj_set_style_text_font(date_l, font14 ? font14 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date_l, tok.ink_dim, 0);
     lv_label_set_text(date_l, date_buf);
-    lv_obj_align(date_l, LV_ALIGN_CENTER, 0, 18);
-
-    bool known = false;
-    const int bat = resolve_battery_percent(known);
-    auto* pct_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(pct_l, font12 ? font12 : &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(pct_l, color, 0);
-    if (known) {
-        lv_label_set_text_fmt(pct_l, "%d%%", bat);
-    } else {
-        lv_label_set_text(pct_l, "");
-    }
-    lv_obj_align(pct_l, LV_ALIGN_BOTTOM_MID, 0, -6);
+    lv_obj_align(date_l, LV_ALIGN_CENTER, 0, 28);
+    // Battery lives in the title bar — do not duplicate it on this face.
 }
 
 void ClockFaceScreen::ensure_weather_cache() {
@@ -198,93 +187,81 @@ void ClockFaceScreen::draw_charge_style() {
     ensure_weather_cache();
     const auto tok = tokens();
     const auto color = face_color();
-    auto* font20 = assets().load_standard_font(20);
-    auto* font14 = assets().load_standard_font(14);
+    auto* font_clock = assets().load_standard_font(36);
+    if (!font_clock) font_clock = assets().load_standard_font(30);
     auto* font12 = assets().load_standard_font(12);
     auto* font10 = assets().load_standard_font(10);
-    auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 12);
+    auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
     const bool clock24 = view_model().model().clock24hr();
     const auto now = tools::pda::local_now();
 
-    bool known = false;
-    int bat = resolve_battery_percent(known);
-    if (known) {
-        if (bat < 1) bat = 1;
-        if (bat > 100) bat = 100;
-    }
-
     constexpr int kBarH = 8;
     constexpr int margin = 4;
-    const int bar_y = view::kContentHeight - kBarH - 2;
-    int y = 2;
+    // Reserve the bottom gauge strip only in dedicated charge mode.
+    const int bar_y = charge_mode_ ? (view::kContentHeight - kBarH - 2) : (view::kContentHeight - 2);
+    const int half = view::kScreenWidth / 2;
 
-    // Row 1: date (left) + battery % (right)
+    // Date across the top (no battery — title bar already shows it).
     char date_buf[32];
     format_date(now, date_buf, sizeof(date_buf));
     auto* date_l = lv_label_create(body_);
     lv_obj_set_style_text_font(date_l, font12 ? font12 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date_l, color, 0);
     lv_label_set_text(date_l, date_buf);
-    lv_obj_set_pos(date_l, margin, y);
-
-    auto* pct_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(pct_l, font12 ? font12 : &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(pct_l, color, 0);
-    if (known) lv_label_set_text_fmt(pct_l, "%d%%", bat);
-    else lv_label_set_text(pct_l, "");
-    lv_obj_align(pct_l, LV_ALIGN_TOP_RIGHT, -margin, y);
-
+    lv_obj_set_pos(date_l, margin, 2);
     const int date_lh = lv_font_get_line_height(font12 ? font12 : &lv_font_montserrat_14);
-    y += date_lh + 1;
+    const int row_y = 2 + date_lh + 2;
 
-    // Row 2: compact time so the calendar fits below
+    // Left half: large clock with seconds.
     auto* time_l = lv_label_create(body_);
-    const lv_font_t* time_font =
-        font20 ? font20 : (font14 ? font14 : &lv_font_montserrat_14);
+    const lv_font_t* time_font = font_clock ? font_clock : &lv_font_montserrat_28;
     lv_obj_set_style_text_font(time_l, time_font, 0);
     lv_obj_set_style_text_color(time_l, color, 0);
-    lv_label_set_text(time_l, tools::pda::format_hm(now, clock24).c_str());
-    lv_obj_set_pos(time_l, margin, y);
-    y += lv_font_get_line_height(time_font) + 1;
+    lv_obj_set_width(time_l, half - margin * 2);
+    lv_obj_set_style_text_align(time_l, LV_TEXT_ALIGN_LEFT, 0);
+    lv_label_set_long_mode(time_l, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(time_l, tools::pda::format_hms(now, clock24).c_str());
+    lv_obj_set_pos(time_l, margin, row_y);
 
-    // Row 3: weather from cache (phosphor icon + temp + condition + city)
-    int wx_x = margin;
+    // Right half: weather at the same height as the clock.
+    const int wx_x = half + 2;
+    const int wx_w = view::kScreenWidth - wx_x - margin;
+    int wx_y = row_y;
     if (weather_.valid) {
         auto* icon_l = lv_label_create(body_);
         lv_obj_set_style_text_font(icon_l, icon_font ? icon_font : &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(icon_l, color, 0);
         lv_label_set_text(icon_l, platform::wx_condition_icon(weather_.weather_code, weather_.is_day));
-        lv_obj_set_pos(icon_l, wx_x, y);
-        wx_x += 16;
+        lv_obj_set_pos(icon_l, wx_x, wx_y);
+        wx_y += 16;
     }
     auto* wx_l = lv_label_create(body_);
     lv_obj_set_style_text_font(wx_l, font10 ? font10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(wx_l, color, 0);
-    lv_obj_set_width(wx_l, view::kScreenWidth - wx_x - margin);
-    lv_label_set_long_mode(wx_l, LV_LABEL_LONG_CLIP);
+    lv_obj_set_width(wx_l, wx_w);
+    lv_label_set_long_mode(wx_l, LV_LABEL_LONG_WRAP);
     if (weather_.valid) {
         const char* cond = platform::wx_condition_text(weather_.weather_code);
-        char line[96];
+        char line[128];
         if (weather_celsius_) {
-            std::snprintf(line, sizeof(line), "%.0fC %s %s", weather_.temp, cond ? cond : "",
+            std::snprintf(line, sizeof(line), "%.0fC\n%s\n%s", weather_.temp, cond ? cond : "",
                           weather_city_.c_str());
         } else {
-            std::snprintf(line, sizeof(line), "%.0fF %s %s", weather_.temp, cond ? cond : "",
+            std::snprintf(line, sizeof(line), "%.0fF\n%s\n%s", weather_.temp, cond ? cond : "",
                           weather_city_.c_str());
         }
         lv_label_set_text(wx_l, line);
     } else {
         lv_label_set_text(wx_l, "no weather");
     }
-    lv_obj_set_pos(wx_l, wx_x, y);
-    y += lv_font_get_line_height(font10 ? font10 : &lv_font_montserrat_12) + 2;
+    lv_obj_set_pos(wx_l, wx_x, wx_y);
 
-    // Compact calendar below the weather line, above the battery bar.
+    // Calendar under the clock/weather row, above the battery bar (charge mode only).
     const int year = now.tm_year + 1900;
     const int month = now.tm_mon + 1;
     const int first = tools::pda::day_of_week(year, month, 1);
     const int dim = tools::pda::days_in_month(year, month);
-    const int cal_top = y;
+    const int cal_top = row_y + lv_font_get_line_height(time_font) + 4;
     const int cal_h = bar_y - cal_top - 2;
     const int cell_w = (view::kScreenWidth - 2 * margin) / 7;
     const lv_font_t* day_font = font10 ? font10 : &lv_font_montserrat_12;
@@ -338,26 +315,35 @@ void ClockFaceScreen::draw_charge_style() {
         }
     }
 
-    auto* bar_bg = lv_obj_create(body_);
-    lv_obj_remove_style_all(bar_bg);
-    lv_obj_set_size(bar_bg, view::kScreenWidth - 16, kBarH);
-    lv_obj_set_pos(bar_bg, 8, bar_y);
-    lv_obj_set_style_radius(bar_bg, 3, 0);
-    lv_obj_set_style_border_width(bar_bg, 1, 0);
-    lv_obj_set_style_border_color(bar_bg, color, 0);
-    lv_obj_set_style_bg_color(bar_bg, tok.bg, 0);
-    lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
+    // Battery bar only in dedicated charge mode (still useful as a big gauge).
+    if (charge_mode_) {
+        bool known = false;
+        int bat = resolve_battery_percent(known);
+        if (known) {
+            if (bat < 1) bat = 1;
+            if (bat > 100) bat = 100;
+        }
+        auto* bar_bg = lv_obj_create(body_);
+        lv_obj_remove_style_all(bar_bg);
+        lv_obj_set_size(bar_bg, view::kScreenWidth - 16, kBarH);
+        lv_obj_set_pos(bar_bg, 8, bar_y);
+        lv_obj_set_style_radius(bar_bg, 3, 0);
+        lv_obj_set_style_border_width(bar_bg, 1, 0);
+        lv_obj_set_style_border_color(bar_bg, color, 0);
+        lv_obj_set_style_bg_color(bar_bg, tok.bg, 0);
+        lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
 
-    if (known) {
-        auto* bar_fill = lv_obj_create(bar_bg);
-        lv_obj_remove_style_all(bar_fill);
-        const int inner_w = view::kScreenWidth - 20;
-        const int fill_w = inner_w * bat / 100;
-        lv_obj_set_size(bar_fill, fill_w > 0 ? fill_w : 1, kBarH - 4);
-        lv_obj_set_pos(bar_fill, 2, 2);
-        lv_obj_set_style_bg_color(bar_fill, color, 0);
-        lv_obj_set_style_bg_opa(bar_fill, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(bar_fill, 2, 0);
+        if (known) {
+            auto* bar_fill = lv_obj_create(bar_bg);
+            lv_obj_remove_style_all(bar_fill);
+            const int inner_w = view::kScreenWidth - 20;
+            const int fill_w = inner_w * bat / 100;
+            lv_obj_set_size(bar_fill, fill_w > 0 ? fill_w : 1, kBarH - 4);
+            lv_obj_set_pos(bar_fill, 2, 2);
+            lv_obj_set_style_bg_color(bar_fill, color, 0);
+            lv_obj_set_style_bg_opa(bar_fill, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(bar_fill, 2, 0);
+        }
     }
 }
 
@@ -442,7 +428,8 @@ std::array<view::widgets::ActionSlot, 5> ClockFaceScreen::nav_actions() {
     return {{
         {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
         {view::ICON_SQUARE_ARROW_LEFT, [this]() { toggle_face(); }},
-        {view::ICON_CHECK, [this]() { view_model().show_page(model::AppPage::ClockSubMenu); }},
+        {charge_style_ ? view::ICON_CLOCK_USER : view::ICON_CHECK,
+         [this]() { view_model().show_page(model::AppPage::ClockSubMenu); }},
         {view::ICON_SQUARE_ARROW_RIGHT, [this]() { toggle_face(); }},
         {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
     }};

@@ -76,13 +76,19 @@ header .meta{color:var(--muted);font-size:.78rem}
 .rowlist .item{display:grid;grid-template-columns:24px 28px 1fr auto;gap:10px;align-items:center;padding:8px 10px}
 .rowlist .item .thumb{height:28px;width:28px;margin:0;font-size:.7rem}
 .rowlist .item .check{position:static}
-.preview h2{margin:0 0 8px;font-size:1rem}
+.preview h2{margin:0 0 8px;font-size:1rem;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .preview .empty{color:var(--muted);padding:24px 8px;text-align:center}
 .preview .frame{border:1px solid var(--line);border-radius:12px;background:#0c0e13;min-height:180px;
   display:grid;place-items:center;overflow:auto;padding:10px}
 .preview .frame img{max-width:100%;max-height:60vh;object-fit:contain}
 .preview pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:.82rem;line-height:1.4;
   width:100%;text-align:left;color:#d7deea}
+.preview .editbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.preview textarea.editor{width:100%;min-height:280px;max-height:70vh;resize:vertical;padding:10px;
+  border-radius:12px;border:1px solid var(--line);background:#0c0e13;color:#d7deea;
+  font:0.82rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;outline:none}
+.preview textarea.editor:focus{border-color:var(--accent2)}
+.preview .warn{color:var(--warn);font-size:.82rem;margin:0 0 8px}
 #status{position:fixed;left:16px;bottom:16px;right:16px;max-width:520px;padding:10px 12px;
   border-radius:10px;background:#1c2433ee;border:1px solid var(--line);color:var(--ink);
   font-size:.84rem;pointer-events:none;opacity:0;transform:translateY(8px);transition:.18s}
@@ -152,7 +158,17 @@ header .meta{color:var(--muted);font-size:.78rem}
       <div id="list" class="grid"></div>
     </div>
     <div class="pane preview">
-      <h2>Preview</h2>
+      <h2><span>Preview</span><button id="editBtn" class="hidden">Edit</button></h2>
+      <div class="editbar hidden" id="editBar">
+        <button class="primary" id="editSave">Save</button>
+        <button id="editCut">Cut</button>
+        <button id="editCopy">Copy</button>
+        <button id="editPaste">Paste</button>
+        <button id="editUndo">Undo</button>
+        <button id="editRedo">Redo</button>
+        <button id="editCancel">Cancel</button>
+      </div>
+      <div class="warn hidden" id="editWarn">File too large to edit safely (preview truncated).</div>
       <div class="empty" id="prevEmpty">Select a text or image file to preview.</div>
       <div class="frame hidden" id="prevFrame"></div>
       <div class="meta" id="prevMeta" style="margin-top:8px;color:var(--muted);font-size:.8rem"></div>
@@ -164,6 +180,7 @@ header .meta{color:var(--muted);font-size:.78rem}
 const $=id=>document.getElementById(id);
 let path='/', items=[], selected=new Set(), clipboard={mode:null,paths:[]}, writable=true;
 let statusTimer=0, showHidden=false;
+let edit={active:false,path:'',text:'',saved:'',truncated:false,undo:[],redo:[],ta:null};
 
 // Append ?hidden=1 (or &hidden=1) when the "Show hidden files" box is ticked, so
 // the server lists and serves dot-files/folders for this request.
@@ -233,6 +250,7 @@ function esc(s){ return String(s).replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;
 function escAttr(s){ return esc(s).replace(/`/g,'') }
 
 async function loadList(){
+  if(!(await leaveEditorIfNeeded())) return;
   toast('Loading…');
   const r=await api('/api/list?path='+encodeURIComponent(path));
   if(!r.ok){ toast(await r.text()); items=[]; render(); return }
@@ -264,8 +282,8 @@ function render(){
     up.innerHTML=view==='grid'
       ?'<div class="thumb">⬆</div><div class="name">..</div><div class="sub">Parent folder</div>'
       :'<span></span><div class="icon">⬆</div><div><div class="name">..</div><div class="sub">Parent</div></div><span></span>';
-    up.ondblclick=()=>{ path=parent(path); loadList(); };
-    up.onclick=()=>{ path=parent(path); loadList(); };
+    up.ondblclick=async()=>{ if(!(await leaveEditorIfNeeded())) return; path=parent(path); loadList(); };
+    up.onclick=async()=>{ if(!(await leaveEditorIfNeeded())) return; path=parent(path); loadList(); };
     box.appendChild(up);
   }
   for(const it of list){
@@ -297,8 +315,8 @@ function render(){
       if(it.dir){ /* single click selects; open on dblclick */ previewSelection(); }
       else previewSelection();
     };
-    el.ondblclick=()=>{
-      if(it.dir){ path=full; loadList(); }
+    el.ondblclick=async()=>{
+      if(it.dir){ if(!(await leaveEditorIfNeeded())) return; path=full; loadList(); }
       else if(isPreviewable(it)) previewSelection();
       else downloadPaths([full]);
     };
@@ -326,7 +344,114 @@ function updateActions(){
   }
 }
 
+function editorDirty(){ return edit.active && edit.ta && edit.ta.value!==edit.saved; }
+async function leaveEditorIfNeeded(){
+  if(!edit.active) return true;
+  if(editorDirty() && !confirm('Discard unsaved edits?')) return false;
+  closeEditor(false);
+  return true;
+}
+function closeEditor(refresh){
+  edit={active:false,path:'',text:'',saved:'',truncated:false,undo:[],redo:[],ta:null};
+  $('editBar').classList.add('hidden');
+  $('editWarn').classList.add('hidden');
+  $('editBtn').classList.add('hidden');
+  if(refresh) previewSelection();
+}
+function pushUndo(before){
+  if(!edit.active) return;
+  if(edit.undo.length && edit.undo[edit.undo.length-1]===before) return;
+  edit.undo.push(before);
+  if(edit.undo.length>100) edit.undo.shift();
+  edit.redo=[];
+}
+function openEditor(it, text, truncated){
+  edit={active:true,path:it.path,text:text||'',saved:text||'',truncated:!!truncated,undo:[],redo:[],ta:null};
+  $('prevEmpty').classList.add('hidden');
+  $('editBar').classList.remove('hidden');
+  $('editBtn').classList.add('hidden');
+  $('editWarn').classList.toggle('hidden', !truncated);
+  $('editSave').disabled=!!truncated || !writable;
+  const frame=$('prevFrame');
+  frame.classList.remove('hidden');
+  frame.innerHTML='';
+  const ta=document.createElement('textarea');
+  ta.className='editor';
+  ta.value=text||'';
+  ta.readOnly=!!truncated || !writable;
+  frame.appendChild(ta);
+  edit.ta=ta;
+  let last=ta.value;
+  ta.addEventListener('input',()=>{
+    if(ta.value===last) return;
+    pushUndo(last);
+    last=ta.value;
+  });
+  $('prevMeta').textContent=it.name+(truncated?' · truncated · too large to save':' · editing');
+}
+async function saveEditor(){
+  if(!edit.active || !edit.ta) return;
+  if(edit.truncated){ toast('File too large to save from preview'); return; }
+  if(!writable){ toast('Read-only'); return; }
+  const body=edit.ta.value;
+  const r=await api('/api/upload?path='+encodeURIComponent(edit.path),{
+    method:'PUT',body,headers:{'Content-Type':'application/octet-stream'}});
+  if(!r.ok){ toast(await r.text()); return; }
+  edit.saved=body;
+  toast('Saved');
+  const keepPath=edit.path;
+  closeEditor(false);
+  selected.clear(); selected.add(keepPath);
+  await loadList();
+  selected.clear(); selected.add(keepPath);
+  render();
+  await previewSelection();
+}
+function selRange(){
+  const ta=edit.ta; if(!ta) return null;
+  const a=ta.selectionStart, b=ta.selectionEnd;
+  return {a,b,text:ta.value.slice(a,b)};
+}
+async function editCut(){
+  const ta=edit.ta; if(!ta || ta.readOnly) return;
+  const s=selRange(); if(!s || s.a===s.b) return;
+  pushUndo(ta.value);
+  try{ await navigator.clipboard.writeText(s.text); }catch(_){}
+  ta.setRangeText('', s.a, s.b, 'end');
+}
+async function editCopy(){
+  const s=selRange(); if(!s || s.a===s.b) return;
+  try{ await navigator.clipboard.writeText(s.text); toast('Copied'); }
+  catch(_){ toast('Copy failed'); }
+}
+async function editPaste(){
+  const ta=edit.ta; if(!ta || ta.readOnly) return;
+  let clip='';
+  try{ clip=await navigator.clipboard.readText(); }catch(_){ toast('Paste failed'); return; }
+  pushUndo(ta.value);
+  const a=ta.selectionStart, b=ta.selectionEnd;
+  ta.setRangeText(clip, a, b, 'end');
+}
+function editUndo(){
+  const ta=edit.ta; if(!ta || !edit.undo.length) return;
+  edit.redo.push(ta.value);
+  ta.value=edit.undo.pop();
+}
+function editRedo(){
+  const ta=edit.ta; if(!ta || !edit.redo.length) return;
+  edit.undo.push(ta.value);
+  ta.value=edit.redo.pop();
+}
+
 async function previewSelection(){
+  if(edit.active){
+    const sel=selectedItems();
+    if(sel.length===1 && sel[0].path===edit.path) return;
+    if(!(await leaveEditorIfNeeded())) return;
+  }
+  $('editBar').classList.add('hidden');
+  $('editWarn').classList.add('hidden');
+  $('editBtn').classList.add('hidden');
   const sel=selectedItems();
   if(sel.length!==1 || !isPreviewable(sel[0]) || sel[0].dir){
     $('prevEmpty').classList.remove('hidden');
@@ -353,6 +478,8 @@ async function previewSelection(){
     pre.textContent=j.text||'';
     frame.innerHTML=''; frame.appendChild(pre);
     if(j.truncated) $('prevMeta').textContent+=' · truncated';
+    $('editBtn').classList.toggle('hidden', !writable);
+    $('editBtn').onclick=()=>openEditor(it, j.text||'', !!j.truncated);
   }
 }
 
@@ -427,7 +554,14 @@ $('loginBtn').onclick=doLogin;
 $('pwd').addEventListener('keydown',e=>{ if(e.key==='Enter') doLogin(); });
 $('logoutBtn').onclick=doLogout;
 $('refreshBtn').onclick=()=>loadList();
-$('showHidden').onchange=e=>{ showHidden=e.target.checked; loadList(); };
+$('showHidden').onchange=async e=>{ if(!(await leaveEditorIfNeeded())){ e.target.checked=showHidden; return; } showHidden=e.target.checked; loadList(); };
+$('editSave').onclick=()=>saveEditor();
+$('editCut').onclick=()=>editCut();
+$('editCopy').onclick=()=>editCopy();
+$('editPaste').onclick=()=>editPaste();
+$('editUndo').onclick=()=>editUndo();
+$('editRedo').onclick=()=>editRedo();
+$('editCancel').onclick=async()=>{ if(!(await leaveEditorIfNeeded())) return; await previewSelection(); };
 $('search').oninput=()=>render();
 $('sort').onchange=()=>render();
 $('view').onchange=()=>render();
@@ -443,7 +577,7 @@ $('delBtn').onclick=doDelete;
 $('dlBtn').onclick=()=>downloadPaths([...selected]);
 $('selAllBtn').onclick=()=>{ items.forEach(it=>selected.add(join(path,it.name))); render(); updateActions(); };
 $('selNoneBtn').onclick=()=>{ selected.clear(); render(); updateActions(); previewSelection(); };
-$('crumbs').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; e.preventDefault(); path=a.dataset.p||'/'; loadList(); };
+$('crumbs').onclick=async e=>{ const a=e.target.closest('a'); if(!a) return; e.preventDefault(); if(!(await leaveEditorIfNeeded())) return; path=a.dataset.p||'/'; loadList(); };
 
 const drop=$('drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault(); drop.classList.add('over')}));

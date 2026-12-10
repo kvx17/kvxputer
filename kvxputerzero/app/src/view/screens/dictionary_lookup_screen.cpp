@@ -64,7 +64,14 @@ void DictionaryLookupScreen::build() {
     if (!font) font = &lv_font_montserrat_12;
 
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_, "Look up a word");
+    {
+        std::string ph = "Look up a word";
+        if (tools::dictionary::using_pack()) {
+            const std::string lang = tools::dictionary::active_lang_code();
+            if (!lang.empty()) ph = "Look up (" + lang + ")";
+        }
+        lv_textarea_set_placeholder_text(input_, ph.c_str());
+    }
     lv_textarea_set_text(input_, query_.c_str());
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
     lv_obj_update_layout(input_);
@@ -231,29 +238,43 @@ void DictionaryLookupScreen::activate() {
 
 void DictionaryLookupScreen::speak_lemma(const std::string& lemma) {
     tools::dictionary::Entry entry;
-    std::string sam;
-    if (tools::dictionary::exact(lemma, entry)) sam = entry.sam_phonemes;
-    speak_async(lemma, sam, !sam.empty());
+    if (!tools::dictionary::exact(lemma, entry) || entry.sam_phonemes.empty()) return;
+    speak_async(lemma, entry.sam_phonemes, true);
     show_toast("Speaking…");
 }
 
 void DictionaryLookupScreen::open_row_menu() {
-    if (shown_.empty() || selected_ < 0 || selected_ >= static_cast<int>(shown_.size())) return;
-    const std::string lemma = shown_[static_cast<size_t>(selected_)];
-    const bool bookmarked = tools::dictionary::is_bookmarked(lemma);
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({bookmarked ? "Remove bookmark" : "Bookmark", view::ICON_MENU_DICT,
-                    [this, lemma, bookmarked]() {
-                        if (bookmarked) tools::dictionary::remove_bookmark(lemma);
-                        else tools::dictionary::add_bookmark(lemma);
-                        show_toast(bookmarked ? "Bookmark removed" : "Bookmarked");
-                    }});
-    acts.push_back({"Speak", view::ICON_SPEAKER, [this, lemma]() { speak_lemma(lemma); }});
-    acts.push_back({"WordNet credit", view::ICON_INFO, [this]() {
-                        const std::string path = tools::dictionary::license_path_hint();
-                        show_toast(std::string("WordNet 3.0 · ") + path, 2800);
-                    }});
-    open_context_menu(lemma, std::move(acts));
+    acts.push_back({"Dictionary menu", view::ICON_MENU_DICT,
+                    [this]() { view_model().open_dictionary(); }});
+    acts.push_back({"Manage Languages", view::ICON_INFO,
+                    [this]() { view_model().open_dictionary_manage(); }});
+    acts.push_back({"Flash Cards", view::ICON_MENU_DICT,
+                    [this]() { view_model().open_dictionary_flashcards(); }});
+
+    if (!shown_.empty() && selected_ >= 0 && selected_ < static_cast<int>(shown_.size())) {
+        const std::string lemma = shown_[static_cast<size_t>(selected_)];
+        const bool bookmarked = tools::dictionary::is_bookmarked(lemma);
+        acts.push_back({bookmarked ? "Remove bookmark" : "Bookmark", view::ICON_MENU_DICT,
+                        [this, lemma, bookmarked]() {
+                            if (bookmarked) tools::dictionary::remove_bookmark(lemma);
+                            else tools::dictionary::add_bookmark(lemma);
+                            show_toast(bookmarked ? "Bookmark removed" : "Bookmarked");
+                        }});
+        tools::dictionary::Entry entry;
+        if (tools::dictionary::exact(lemma, entry) && !entry.sam_phonemes.empty()) {
+            acts.push_back({"Speak", view::ICON_SPEAKER, [this, lemma]() { speak_lemma(lemma); }});
+        }
+        acts.push_back({tools::dictionary::using_pack() ? "Pack credit" : "WordNet credit",
+                        view::ICON_INFO, [this]() {
+                            show_toast(tools::dictionary::credit_title() + " · " +
+                                           tools::dictionary::credit_body().substr(0, 80),
+                                       2800);
+                        }});
+        open_context_menu(lemma, std::move(acts));
+        return;
+    }
+    open_context_menu("Dictionary", std::move(acts));
 }
 
 bool DictionaryLookupScreen::handle_key(uint32_t key) {

@@ -17,12 +17,16 @@ This asset is dedicated to the public domain.
 You may use it for any purpose, including commercial use.
 
 ------------------------------------------------------------
-2. Noto Sans Italic (OFL)
+2. Noto Sans (OFL)
 ------------------------------------------------------------
 
-NotoSans-Italic.ttf — Copyright 2012 Google Inc.
+NotoSans-Regular.ttf, NotoSans-Bold.ttf, NotoSans-Italic.ttf —
+Copyright 2012 Google Inc.
 Licensed under the SIL Open Font License, Version 1.1.
 https://scripts.sil.org/OFL
+
+These cover Latin + Latin Extended-A used by dictionary packs
+(Slovak, Spanish, Czech, Polish, …).
 
 ------------------------------------------------------------
 3. Phosphor Icons

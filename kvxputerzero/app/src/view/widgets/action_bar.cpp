@@ -104,7 +104,12 @@ ActionBar::ActionBar(lv_obj_t* parent,
         lv_obj_set_style_text_font(key, key_font, 0);
         lv_obj_set_style_text_color(key, tokens.accent, 0);
 
-        if (slots[i].icon && slots[i].icon[0] != '\0') {
+        if (slots[i].label && slots[i].label[0] != '\0') {
+            auto* lab = lv_label_create(button);
+            lv_label_set_text(lab, slots[i].label);
+            lv_obj_set_style_text_font(lab, key_font, 0);
+            lv_obj_set_style_text_color(lab, tokens.ink, 0);
+        } else if (slots[i].icon && slots[i].icon[0] != '\0') {
             auto* icon = lv_label_create(button);
             lv_label_set_text(icon, slots[i].icon);
             lv_obj_set_style_text_font(icon, icon_font ? icon_font : &lv_font_montserrat_14, 0);

@@ -1,6 +1,7 @@
 #include "passgen_lib.h"
 
 #include "user_paths.h"
+#include "vault_lib.h"
 
 #include <cmath>
 #include <fstream>
@@ -76,18 +77,13 @@ std::vector<std::string> generate(const Options& opt) {
 }
 
 bool append_to_file(const std::vector<std::string>& passwords, std::string& path_out, std::string& error) {
-    path_out = tools::config_file("passwords.txt");
-    std::ofstream out(path_out, std::ios::app);
-    if (!out) {
-        error = "cannot open passwords.txt";
+    if (!tools::vault::is_unlocked()) {
+        path_out.clear();
+        error = "Vault is locked";
         return false;
     }
-    for (const auto& pw : passwords) out << pw << '\n';
-    out.close();
-#if !defined(_WIN32)
-    ::chmod(path_out.c_str(), 0600);
-#endif
-    return true;
+    path_out = tools::vault::storage_path();
+    return tools::vault::append_passwords(passwords, error);
 }
 
 } // namespace tools::passgen
