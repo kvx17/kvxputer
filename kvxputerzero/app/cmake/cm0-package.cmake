@@ -7,7 +7,8 @@
 include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
-set(APP_DEBIAN_REVISION "rev15" CACHE STRING "Debian package revision/vendor suffix")
+# FORCE so bumping the string in-tree always wins over a stale CMakeCache entry.
+set(APP_DEBIAN_REVISION "rev16" CACHE STRING "Debian package revision/vendor suffix" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.

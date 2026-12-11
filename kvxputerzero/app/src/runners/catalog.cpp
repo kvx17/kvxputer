@@ -87,6 +87,29 @@ std::vector<Entry> build() {
                        false, true));
     out.push_back(make("wifi", "deauth_ids", "Deauth IDS", Tid::WifiDeauthIds, Kind::Log, net_deauth_ids(), false,
                        true));
+    out.push_back(make("wifi", "change_mac", "Change MAC", Tid::WifiChangeMac, Kind::Info,
+                       tools_info("Set the active interface MAC (random or given). Run from the "
+                                  "device UI; needs root.")));
+    out.push_back(make("wifi", "sniffer", "Sniffer", Tid::WifiSniffer, Kind::Info,
+                       tools_info("Live tcpdump on the monitor adapter (802.11) or the active "
+                                  "interface. Run from the device UI; needs root and tcpdump.")));
+    out.push_back(make("wifi", "handshake", "Handshake / PMKID", Tid::WifiHandshake, Kind::Info,
+                       tools_info("Capture WPA handshakes/PMKIDs (hashcat 22000) on a monitor adapter "
+                                  "via hcxdumptool. Run from the device UI; needs root.")));
+    out.push_back(make("wifi", "evil_portal", "Evil Portal", Tid::WifiEvilPortal, Kind::Info,
+                       tools_info("Rogue open AP + captive login page that harvests credentials "
+                                  "(hostapd/dnsmasq/python3). Run from the device UI; needs root and "
+                                  "an AP-capable adapter.")));
+    out.push_back(make("wifi", "pass_recovery", "Pass Recovery", Tid::WifiPassRecovery, Kind::Info,
+                       tools_info("List this device's saved Wi-Fi networks and PSKs (NetworkManager). "
+                                  "Run from the device UI; needs root.")));
+    out.push_back(make("wifi", "probes", "Probes", Tid::WifiProbes, Kind::Info,
+                       tools_info("Passive 802.11 probe-request capture on a monitor adapter. Run from "
+                                  "the device UI; needs root and tcpdump.")));
+    out.push_back(make("wifi", "kvxgotchi", "Kvxgotchi", Tid::WifiKvxgotchi, Kind::Info,
+                       tools_info("Pwnagotchi-style passive WPA handshake/PMKID harvester (hcxdumptool) "
+                                  "with a live face/count. Run from the device UI; needs root + monitor "
+                                  "adapter.")));
     out.push_back(make("wifi", "net_toolkit", "Net Toolkit", Tid::NetToolkit, Kind::Menu, net_ping(), false, false,
                        {}, {"ping", "dig", "curl", "trace"}));
     out.push_back(make("wifi", "ping", "Ping", Tid::None, Kind::Log, net_ping(), false, false,
@@ -160,6 +183,30 @@ std::vector<Entry> build() {
                        false, false, {{"base", "IP/host[:port] or URL", true}}));
     out.push_back(make("netops", "cctv", "CCTV Scan", Tid::Cctv, Kind::Log, net_cctv(), false, false,
                        {{"seed", "seed IP (sweeps /24)", false}}));
+    out.push_back(make("netops", "responder", "Responder", Tid::NetResponder, Kind::Info,
+                       tools_info("LLMNR/NBT-NS/mDNS poisoning + NTLMv2 capture. Run from the device "
+                                  "UI (needs root and the 'responder' tool installed).")));
+    out.push_back(make("netops", "reverse_shell", "Reverse Shell", Tid::NetReverseShell, Kind::Info,
+                       tools_info("Connect-back root shell to a listener (host:port). Run from the "
+                                  "device UI; needs root.")));
+    out.push_back(make("netops", "eap_sniff", "EAP Identity Sniff", Tid::NetEapSniff, Kind::Info,
+                       tools_info("Passive 802.1X EAPOL/EAP-Identity capture on the active interface. "
+                                  "Run from the device UI; needs root and tcpdump.")));
+    out.push_back(make("netops", "ssdp_poison", "SSDP Poisoner", Tid::NetSsdpPoison, Kind::Info,
+                       tools_info("Spoof SSDP/UPnP discovery to capture credentials via a fake "
+                                  "service. Run from the device UI; needs root and evil-ssdp.")));
+    out.push_back(make("netops", "smb_enum", "SMB Enum", Tid::NetSmbEnum, Kind::Info,
+                       tools_info("SMB shares/users/policy recon (enum4linux or smbclient). Run from "
+                                  "the device UI.")));
+    out.push_back(make("netops", "switch_dns", "Switch DNS", Tid::NetSwitchDns, Kind::Info,
+                       tools_info("Point the device resolver at a chosen DNS server. Run from the "
+                                  "device UI; needs root.")));
+    out.push_back(make("netops", "arp_mitm", "Network Hijack", Tid::NetArpMitm, Kind::Info,
+                       tools_info("ARP-MITM a victim <-> gateway with IP forwarding on (intercept, "
+                                  "not cut). Run from the device UI; needs root and arpspoof.")));
+    out.push_back(make("netops", "reverse_tunnel", "Reverse Tunnel", Tid::NetReverseTunnel, Kind::Info,
+                       tools_info("Expose a device-local port on a remote host via ssh -R (key auth). "
+                                  "Run from the device UI.")));
 
     // BLE
     out.push_back(make("ble", "ble_scan", "BLE Scan", Tid::BleScan, Kind::Log, net_ble_scan(), false, true));
@@ -183,6 +230,9 @@ std::vector<Entry> build() {
                        net_ble_status("pn532", ""), false, true));
     out.push_back(make("ble", "chameleon_status", "Chameleon Status", Tid::ChameleonStatus, Kind::Log,
                        net_ble_status("chameleon", ""), false, true));
+    out.push_back(make("ble", "ibeacon", "iBeacon", Tid::BleIBeacon, Kind::Info,
+                       tools_info("Advertise an Apple iBeacon frame via btmgmt. Run from the device "
+                                  "UI; needs root.")));
 
     out.push_back(make("usb", "hid_remote", "kvxkeyboard HID", Tid::HidRemote, Kind::Info,
                        tools_info("kvxkeyboard HID runs in the screen app (USB / BLE).")));

@@ -64,9 +64,9 @@ void append_wrapped_rows(std::vector<std::string>& out, const std::string& text)
 } // namespace
 
 RunScreen::RunScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string title,
-                     WorkerFn worker, DoneFn on_done)
+                     WorkerFn worker, DoneFn on_done, std::string help)
     : KvxScreen(view_model, assets), title_(std::move(title)), worker_(std::move(worker)),
-      on_done_(std::move(on_done)) {
+      on_done_(std::move(on_done)), help_body_(std::move(help)) {
     init();
 }
 
@@ -107,6 +107,8 @@ void RunScreen::build() {
     refresh_list();
 
     poll_timer_ = lv_timer_create(poll_cb, 100, this);
+
+    if (!help_body_.empty()) help_.build(content(), assets(), tok);
 }
 
 void RunScreen::on_shown() {
@@ -231,6 +233,13 @@ void RunScreen::accept_line() {
 }
 
 bool RunScreen::handle_key(uint32_t key) {
+    if (!help_body_.empty()) {
+        if (help_.visible()) return help_.handle_key(key);
+        if (key == 'h' || key == 'H') {
+            help_.show(title_.c_str(), help_body_);
+            return true;
+        }
+    }
     if (key == LV_KEY_ESC) {
         stop_worker();
         view_model().go_back();
@@ -260,7 +269,9 @@ std::array<view::widgets::ActionSlot, 5> RunScreen::nav_actions() {
              view_model().go_back();
          }},
         {view::ICON_CARET_UP, [this]() { move_selection(-1); }},
-        {"", {}},
+        (help_body_.empty() ? view::widgets::ActionSlot{"", {}}
+                            : view::widgets::ActionSlot{view::ICON_INFO,
+                                                        [this]() { help_.show(title_.c_str(), help_body_); }}),
         {view::ICON_CARET_DOWN, [this]() { move_selection(1); }},
         {view::ICON_HOUSE,
          [this]() {

@@ -16,4 +16,9 @@ std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewMode
 std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel& vm,
                                                         AssetManager& assets);
 
+// Per-tool help text (what it does, controls, example, required peripheral) for the
+// ported attack/capture tools. Empty for tools without bespoke help. Used by the
+// global Fn+H handler so help shows on every stage of a tool (prompt / gate / run).
+std::string tool_help_text(model::ToolId id);
+
 } // namespace app

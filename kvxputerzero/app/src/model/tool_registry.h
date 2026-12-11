@@ -216,6 +216,25 @@ enum class ToolId {
     MyNetworks,
     DiscoveredNetworks,
     DiscoveredDevices,
+    // Ported attack/capture tools (Phase 1: network-attack suite)
+    NetResponder,
+    NetReverseShell,
+    NetEapSniff,
+    NetSsdpPoison,
+    NetSmbEnum,
+    NetSwitchDns,
+    NetArpMitm,
+    NetReverseTunnel,
+    // Phase 2: WiFi capture/attack (excluding deauth/DoS)
+    WifiChangeMac,
+    WifiSniffer,
+    WifiHandshake,
+    WifiEvilPortal,
+    WifiPassRecovery,
+    WifiProbes,
+    WifiKvxgotchi,
+    // Phase 3: BLE offensive (excluding spam/flood/spoof)
+    BleIBeacon,
     Count,
 };
 
@@ -236,6 +255,13 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::WifiApInfo, "wifi_ap_info", "AP info", "wifi"},
     {ToolId::WifiJamDetect, "jam_detect", "Jam Detect", "wifi"},
     {ToolId::WifiDeauthIds, "deauth_ids", "Deauth IDS", "wifi"},
+    {ToolId::WifiChangeMac, "change_mac", "Change MAC", "wifi"},
+    {ToolId::WifiSniffer, "sniffer", "Sniffer", "wifi"},
+    {ToolId::WifiHandshake, "handshake", "Handshake / PMKID", "wifi"},
+    {ToolId::WifiEvilPortal, "evil_portal", "Evil Portal", "wifi"},
+    {ToolId::WifiPassRecovery, "pass_recovery", "Pass Recovery", "wifi"},
+    {ToolId::WifiProbes, "probes", "Probes", "wifi"},
+    {ToolId::WifiKvxgotchi, "kvxgotchi", "Kvxgotchi", "wifi"},
     {ToolId::NetToolkit, "net_toolkit", "Net Toolkit", "wifi"},
     {ToolId::ScanHosts, "scan_hosts", "Scan Hosts", "wifi"},
     {ToolId::ListenTcp, "listen_tcp", "Listen TCP", "wifi"},
@@ -277,6 +303,14 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::LdapRead, "ldap_read", "LDAP Read", "netops"},
     {ToolId::WebCrawler, "web_crawler", "Web Crawler", "netops"},
     {ToolId::Cctv, "cctv", "CCTV Scan", "netops"},
+    {ToolId::NetResponder, "responder", "Responder", "netops"},
+    {ToolId::NetReverseShell, "reverse_shell", "Reverse Shell", "netops"},
+    {ToolId::NetEapSniff, "eap_sniff", "EAP Identity Sniff", "netops"},
+    {ToolId::NetSsdpPoison, "ssdp_poison", "SSDP Poisoner", "netops"},
+    {ToolId::NetSmbEnum, "smb_enum", "SMB Enum", "netops"},
+    {ToolId::NetSwitchDns, "switch_dns", "Switch DNS", "netops"},
+    {ToolId::NetArpMitm, "arp_mitm", "Network Hijack", "netops"},
+    {ToolId::NetReverseTunnel, "reverse_tunnel", "Reverse Tunnel", "netops"},
 
     {ToolId::BleScan, "ble_scan", "BLE Scan", "ble"},
     {ToolId::BleHunter, "ble_hunter", "BLE Hunter", "ble"},
@@ -291,6 +325,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::AmiiboStatus, "amiibo_status", "Amiibolink Status", "ble"},
     {ToolId::Pn532Status, "pn532_status", "PN532-BLE Status", "ble"},
     {ToolId::ChameleonStatus, "chameleon_status", "Chameleon Status", "ble"},
+    {ToolId::BleIBeacon, "ibeacon", "iBeacon", "ble"},
 
     {ToolId::ScanHosts, "scan_hosts", "Scan Hosts", "ethernet"},
 

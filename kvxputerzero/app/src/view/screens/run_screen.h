@@ -1,5 +1,6 @@
 #pragma once
 
+#include "calc_help_modal.h"
 #include "kvx_screen.h"
 
 #include <atomic>
@@ -21,12 +22,15 @@ public:
     using DoneFn = std::function<void(bool cancelled)>;
 
     RunScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string title,
-              WorkerFn worker, DoneFn on_done = {});
+              WorkerFn worker, DoneFn on_done = {}, std::string help = {});
     ~RunScreen() override;
 
     void flush_pending();
 
     void on_shown() override;
+
+    // Attach per-tool help shown by the H key / Help action (reuses CalcHelpModal).
+    void set_help(std::string body) { help_body_ = std::move(body); }
 
 protected:
     void build() override;
@@ -45,6 +49,8 @@ private:
     std::string title_;
     WorkerFn worker_;
     DoneFn on_done_;
+    std::string help_body_;              // empty => no Help affordance
+    view::widgets::CalcHelpModal help_;  // reused free-text help overlay
     bool done_notified_{false};
     lv_obj_t* status_label_{nullptr};
     lv_obj_t* list_{nullptr};

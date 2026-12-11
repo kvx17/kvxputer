@@ -1,7 +1,9 @@
 #include "elevate.h"
 
 #include <cerrno>
+#include <csignal>
 #include <cstring>
+#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
@@ -310,6 +312,125 @@ bool sudo_exec(const std::vector<std::string>& argv, std::string& output, std::s
         return true;
     }
     return sudo_with_password(g_password, argv, output, error);
+}
+
+bool run_root_stream(const std::vector<std::string>& argv, const std::function<bool()>& cancel,
+                     const std::function<void(const std::string&)>& on_line, std::string& error) {
+    error.clear();
+    if (argv.empty() || argv[0].empty()) {
+        error = "no command";
+        return false;
+    }
+    const bool am_root = (::geteuid() == 0);
+    if (!am_root && g_password.empty()) {
+        error = "administrator password required";
+        return false;
+    }
+    const char* sudo = am_root ? nullptr : sudo_path();
+    if (!am_root && !sudo) {
+        error = "sudo is not installed";
+        return false;
+    }
+
+    int in_pipe[2]{-1, -1};
+    int out_pipe[2]{-1, -1};
+    if (::pipe(out_pipe) != 0) {
+        error = "pipe failed";
+        return false;
+    }
+    if (!am_root && ::pipe(in_pipe) != 0) {
+        ::close(out_pipe[0]);
+        ::close(out_pipe[1]);
+        error = "pipe failed";
+        return false;
+    }
+
+    const pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(out_pipe[0]);
+        ::close(out_pipe[1]);
+        if (in_pipe[0] >= 0) {
+            ::close(in_pipe[0]);
+            ::close(in_pipe[1]);
+        }
+        error = "fork failed";
+        return false;
+    }
+    if (pid == 0) {
+        ::setpgid(0, 0);  // own group, so cancel can kill the whole command tree
+        if (!am_root) ::dup2(in_pipe[0], STDIN_FILENO);
+        ::dup2(out_pipe[1], STDOUT_FILENO);
+        ::dup2(out_pipe[1], STDERR_FILENO);
+        if (in_pipe[0] >= 0) {
+            ::close(in_pipe[0]);
+            ::close(in_pipe[1]);
+        }
+        ::close(out_pipe[0]);
+        ::close(out_pipe[1]);
+        std::vector<std::string> args;
+        if (am_root) {
+            args = argv;
+        } else {
+            args = {"sudo", "-S", "-p", "", "-k", "--"};
+            args.insert(args.end(), argv.begin(), argv.end());
+        }
+        std::vector<char*> av;
+        for (auto& s : args) av.push_back(const_cast<char*>(s.c_str()));
+        av.push_back(nullptr);
+        ::execv(am_root ? argv[0].c_str() : sudo, av.data());
+        _exit(127);
+    }
+
+    ::close(out_pipe[1]);
+    if (!am_root) {
+        ::close(in_pipe[0]);
+        const std::string pw = g_password + "\n";
+        for (size_t off = 0; off < pw.size();) {
+            const ssize_t w = ::write(in_pipe[1], pw.data() + off, pw.size() - off);
+            if (w <= 0) break;
+            off += static_cast<size_t>(w);
+        }
+        ::close(in_pipe[1]);
+    }
+
+    const int rfd = out_pipe[0];
+    std::string buf;
+    char chunk[512];
+    bool killed = false;
+    while (true) {
+        if (!killed && cancel && cancel()) {
+            ::kill(-pid, SIGTERM);  // closes the child's stdout -> read EOF below
+            killed = true;
+        }
+        pollfd pfd{rfd, POLLIN, 0};
+        const int pr = ::poll(&pfd, 1, 200);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) continue;  // timeout: re-check cancel
+        if (!(pfd.revents & (POLLIN | POLLHUP | POLLERR))) continue;
+        const ssize_t n = ::read(rfd, chunk, sizeof(chunk));
+        if (n <= 0) break;  // EOF or error
+        buf.append(chunk, chunk + static_cast<size_t>(n));
+        size_t nl;
+        while ((nl = buf.find('\n')) != std::string::npos) {
+            std::string line = buf.substr(0, nl);
+            while (!line.empty() && line.back() == '\r') line.pop_back();
+            if (on_line) on_line(line);
+            buf.erase(0, nl + 1);
+        }
+    }
+    if (!buf.empty() && on_line) on_line(buf);
+    ::close(rfd);
+
+    int status = 0;
+    if (killed) {
+        ::usleep(100000);       // give the group a moment to exit cleanly
+        ::kill(-pid, SIGKILL);  // escalate (no-op if already gone)
+    }
+    ::waitpid(pid, &status, 0);
+    return true;
 }
 
 } // namespace platform

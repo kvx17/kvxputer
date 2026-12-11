@@ -11,7 +11,9 @@
 #include "asset_manager.h"
 #include "backlight.h"
 #include "boot_splash.h"
+#include "calc_help_modal.h"
 #include "help_popup.h"
+#include "tool_screens.h"
 #include "logger.h"
 #include "launch_catalog.h"
 #include "linux_input.h"
@@ -444,6 +446,9 @@ public:
           pocket_ui_(view_model, assets) {
         toast_->build();
         help_popup_->build();
+        tool_help_modal_.build(lv_layer_top(), assets,
+                               view::make_tokens(view_model.pri_color(), view_model.sec_color(),
+                                                 view_model.bg_color()));
         hold_timer_ = lv_timer_create(hold_timer_cb, 40, this);
         if (hold_timer_) lv_timer_pause(hold_timer_);
         platform::set_global_key_listener(global_key_listener, this);
@@ -507,16 +512,37 @@ private:
         if (key == platform::kKeyHelp) {
             if (!long_pressed) {
                 toast_->hide();
-                if (help_popup_->visible()) {
+                const auto page = view_model_.current_page();
+                const bool tool_page = (page == model::AppPage::ToolRun ||
+                                        page == model::AppPage::ToolPrompt ||
+                                        page == model::AppPage::ToolMenu);
+                const std::string th =
+                    tool_page ? app::tool_help_text(view_model_.active_tool_id()) : std::string();
+                if (!th.empty()) {
+                    // Per-tool help: works on every stage of a tool (prompt / gate / run).
+                    if (tool_help_modal_.visible()) {
+                        tool_help_modal_.hide();
+                    }
+                    else {
+                        help_popup_->hide();
+                        const auto* desc = model::find_tool(view_model_.active_tool_id());
+                        tool_help_modal_.show(desc ? desc->label : "Help", th);
+                    }
+                }
+                else if (help_popup_->visible()) {
                     help_popup_->hide();
                 }
                 else {
-                    help_popup_->show(view_model_.current_page());
+                    help_popup_->show(page);
                 }
             }
             return true;
         }
 
+        if (tool_help_modal_.visible()) {
+            tool_help_modal_.handle_key(key);
+            return true;
+        }
         if (help_popup_->visible()) {
             if (key == LV_KEY_ESC && !long_pressed) {
                 help_popup_->hide();
@@ -883,6 +909,7 @@ private:
         platform::set_idle_blank_suspended(true);
         platform::write_brightness_percent(0);
         if (help_popup_) help_popup_->hide();
+        tool_help_modal_.hide();
         if (toast_) toast_->hide();
         meter_.hide();
         meter_visible_ = false;
@@ -1043,6 +1070,7 @@ private:
     bool customize_chord_release_guard_ = false;
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<view::widgets::HelpPopup> help_popup_;
+    view::widgets::CalcHelpModal tool_help_modal_;  // per-tool free-text help (Fn+H on tool screens)
     HoldMeter meter_;
     PocketLockUi pocket_ui_;
     lv_timer_t* hold_timer_{nullptr};

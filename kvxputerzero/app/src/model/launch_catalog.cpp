@@ -197,6 +197,22 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
         {ToolId::GpsSiteSurvey, "Site Survey"},
         {ToolId::GpsWdMaster, "Wardriving Master"},
         {ToolId::UpnpList, "UPnP Tools"},
+        {ToolId::NetResponder, "Responder"},
+        {ToolId::NetReverseShell, "Reverse Shell"},
+        {ToolId::NetEapSniff, "EAP Identity Sniff"},
+        {ToolId::NetSsdpPoison, "SSDP Poisoner"},
+        {ToolId::NetSmbEnum, "SMB Enum"},
+        {ToolId::NetSwitchDns, "Switch DNS"},
+        {ToolId::NetArpMitm, "Network Hijack"},
+        {ToolId::NetReverseTunnel, "Reverse Tunnel"},
+        {ToolId::WifiChangeMac, "Change MAC"},
+        {ToolId::WifiSniffer, "Sniffer"},
+        {ToolId::WifiHandshake, "Handshake / PMKID"},
+        {ToolId::WifiEvilPortal, "Evil Portal"},
+        {ToolId::WifiPassRecovery, "Pass Recovery"},
+        {ToolId::WifiProbes, "Probes"},
+        {ToolId::WifiKvxgotchi, "Kvxgotchi"},
+        {ToolId::BleIBeacon, "iBeacon"},
     };
     return entries;
 }
