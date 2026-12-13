@@ -1,4 +1,5 @@
 #include "ble_scan.h"
+#include "sandbox.h"
 
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/hci.h>
@@ -813,7 +814,8 @@ bool ble_scan_once(std::vector<BleDevice>& devices, std::string& error, int seco
 
     const std::string text = run_capture("bluetoothctl devices 2>/dev/null");
     if (by_addr.empty() && text.empty()) {
-        error = "BLE scan unavailable (bluetoothctl / BlueZ)";
+        error = ble_power_is_on() ? "BLE scan unavailable (bluetoothctl / BlueZ)"
+                                  : "Bluetooth is off. Enable it and try again.";
         return false;
     }
     std::istringstream iss(text);
@@ -841,7 +843,8 @@ bool ble_scan_once(std::vector<BleDevice>& devices, std::string& error, int seco
     }
 
     if (devices.empty()) {
-        error = "no BLE devices (is the adapter powered?)";
+        error = ble_power_is_on() ? "no BLE devices nearby"
+                                  : "Bluetooth is off. Enable it and try again.";
         return false;
     }
     return true;

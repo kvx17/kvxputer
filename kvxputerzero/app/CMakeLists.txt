@@ -1080,6 +1080,13 @@ if(USE_DESKTOP)
     )
     target_link_libraries(oui_lookup_test PRIVATE ${PROJECT_NAME}_tools)
     add_dependencies(oui_lookup_test oui_table)
+
+    add_executable(redteam_install_test
+        src/helpers/redteam_install_test.cpp
+    )
+    target_include_directories(redteam_install_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+    )
 endif()
 
 # Package deb

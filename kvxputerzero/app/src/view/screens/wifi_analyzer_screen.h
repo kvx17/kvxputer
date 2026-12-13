@@ -44,6 +44,8 @@ private:
     void open_detail(int ap_idx);
     void leave_mode();
     void export_csv();
+    void open_analyzer_menu();
+    void select_monitor_iface(const std::string& ifname);
 
     void move_strip(int delta);
     void set_strip(int index);
@@ -109,9 +111,9 @@ private:
     std::thread worker_;
     std::mutex data_mu_;
 
-    std::atomic<uint8_t> want_ch_{1};
+    std::atomic<uint16_t> want_freq_{2412};
     std::atomic<uint16_t> want_dwell_{350};
-    std::atomic<uint8_t> want_lock_{0};
+    std::atomic<uint16_t> want_lock_freq_{0}; // 0 = hop
 };
 
 } // namespace screen

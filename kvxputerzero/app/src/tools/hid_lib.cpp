@@ -147,7 +147,7 @@ const char* mode_label(Mode m) {
     static const char* const kLabels[kModeCount] = {
         "Presenter",     "Presenter Vertical", "Keyboard",       "Media",        "Apple Music",
         "Movie",         "Mouse",              "Shorts",         "Mouse Clicker", "Mouse Jiggler",
-        "Stealth Jiggler", "Push-to-Talk",     "System Shortcuts",
+        "Stealth Jiggler", "Push-to-Talk",     "System Shortcuts", "BadUSB Script",
     };
     const int i = static_cast<int>(m);
     if (i < 0 || i >= kModeCount) return kLabels[0];

@@ -49,6 +49,7 @@ private:
     void build_pw_modal();
     void show_pw_modal();
     void hide_pw_modal();
+    void show_sandbox_notice(const std::string& msg);
 
     // "Still in development" acknowledgment shown when the screen opens.
     void build_dev_modal();
@@ -95,7 +96,8 @@ private:
     // BlueALSA root-service takeover state.
     bool ba_handled_{false};    // takeover attempted this session (avoid re-prompting)
     bool ba_we_stopped_{false}; // we stopped the system service (restore on exit)
-    bool pw_modal_{false};      // administrator-password entry is open
+    bool pw_modal_{false};          // administrator-password entry is open
+    bool sandbox_notice_{false};    // pw overlay as read-only sandbox warning
     int pw_attempts_{0};        // wrong tries so far (max 3)
     std::string pw_buf_;
     lv_obj_t* pw_overlay_{nullptr};

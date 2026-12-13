@@ -196,7 +196,7 @@ std::vector<Entry> build() {
                        tools_info("Spoof SSDP/UPnP discovery to capture credentials via a fake "
                                   "service. Run from the device UI; needs root and evil-ssdp.")));
     out.push_back(make("netops", "smb_enum", "SMB Enum", Tid::NetSmbEnum, Kind::Info,
-                       tools_info("SMB shares/users/policy recon (enum4linux or smbclient). Run from "
+                       tools_info("SMB shares/users/policy recon (enum4linux-ng or smbclient). Run from "
                                   "the device UI.")));
     out.push_back(make("netops", "switch_dns", "Switch DNS", Tid::NetSwitchDns, Kind::Info,
                        tools_info("Point the device resolver at a chosen DNS server. Run from the "
@@ -207,6 +207,12 @@ std::vector<Entry> build() {
     out.push_back(make("netops", "reverse_tunnel", "Reverse Tunnel", Tid::NetReverseTunnel, Kind::Info,
                        tools_info("Expose a device-local port on a remote host via ssh -R (key auth). "
                                   "Run from the device UI.")));
+    out.push_back(make("netops", "rogue_dhcp", "Rogue DHCP", Tid::NetRogueDhcp, Kind::Info,
+                       tools_info("Serve rogue DHCP leases handing clients your gateway/DNS (MITM "
+                                  "redirect) via dnsmasq. Run from the device UI; needs root.")));
+    out.push_back(make("netops", "ipv6_ra_mitm", "IPv6-RA MITM", Tid::NetIpv6RaMitm, Kind::Info,
+                       tools_info("Advertise this host as the default IPv6 router (fake_router6, not a "
+                                  "flood). Run from the device UI; needs root + thc-ipv6.")));
 
     // BLE
     out.push_back(make("ble", "ble_scan", "BLE Scan", Tid::BleScan, Kind::Log, net_ble_scan(), false, true));
@@ -233,9 +239,15 @@ std::vector<Entry> build() {
     out.push_back(make("ble", "ibeacon", "iBeacon", Tid::BleIBeacon, Kind::Info,
                        tools_info("Advertise an Apple iBeacon frame via btmgmt. Run from the device "
                                   "UI; needs root.")));
+    out.push_back(make("ble", "badusb_ble", "BadUSB BLE", Tid::BleBadBle, Kind::Info,
+                       tools_info("Play a DuckyScript payload over BLE HID. Run from the device UI "
+                                  "(kvxkeyboard HID / BadUSB Script); authorized testing only.")));
 
     out.push_back(make("usb", "hid_remote", "kvxkeyboard HID", Tid::HidRemote, Kind::Info,
                        tools_info("kvxkeyboard HID runs in the screen app (USB / BLE).")));
+    out.push_back(make("usb", "badusb", "BadUSB", Tid::UsbBadUsb, Kind::Info,
+                       tools_info("Play a DuckyScript payload over USB HID. Run from the device UI "
+                                  "(kvxkeyboard HID / BadUSB Script); authorized testing only.")));
     out.push_back(make("usb", "usb_mass_storage", "USB Mass Storage", Tid::UsbMassStorage, Kind::Log,
                        tools_usb_mass_storage()));
     out.push_back(make("usb", "badusb_hunter", "BadUSB Hunter", Tid::BadUsbHunter, Kind::Log,
@@ -317,6 +329,10 @@ std::vector<Entry> build() {
                        true));
     out.push_back(make("modules", "bus_scan", "Bus Scanner", Tid::BusScan, Kind::Log, modules_bus_scan(), false,
                        true));
+    out.push_back(make("modules", "install_tools", "Install Tools", Tid::InstallTools, Kind::Info,
+                       tools_info("Guided installer for the Linux tools the red-team apps wrap. "
+                                  "Run from the device UI; Install all needs root + internet. "
+                                  "responder and enum4linux-ng are fetched from GitHub.")));
     out.push_back(make("modules", "unit_scroll", "Unit Scroll", Tid::UnitScrollStatus, Kind::Info,
                        modules_unit_scroll()));
     out.push_back(make("modules", "uart_shell", "UART Shell", Tid::UartShell, Kind::Log, net_uart_shell(), false,

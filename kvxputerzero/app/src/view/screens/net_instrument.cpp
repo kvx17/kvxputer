@@ -264,6 +264,11 @@ void NetInstrument::build_placeholder(const char* text) {
 
 void NetInstrument::build_stat() {
     lv_obj_clean(body_);
+    if (body_) {
+        lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(body_, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_ACTIVE);
+    }
     const auto tok = tokens();
     const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
 
@@ -1955,6 +1960,17 @@ bool NetInstrument::handle_key(uint32_t key) {
         begin_edit();
         return true;
     }
+    if (tab_ == Stat) {
+        if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, 24, LV_ANIM_OFF);
+            return true;
+        }
+        if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, -24, LV_ANIM_OFF);
+            return true;
+        }
+    }
+
     if (key == LV_KEY_ENTER) {
         if (tab_ == Arp || tab_ == Dhcp || tab_ == Net) {
             activate_result();  // open session / open item

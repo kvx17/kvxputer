@@ -225,6 +225,8 @@ enum class ToolId {
     NetSwitchDns,
     NetArpMitm,
     NetReverseTunnel,
+    NetRogueDhcp,
+    NetIpv6RaMitm,
     // Phase 2: WiFi capture/attack (excluding deauth/DoS)
     WifiChangeMac,
     WifiSniffer,
@@ -235,6 +237,11 @@ enum class ToolId {
     WifiKvxgotchi,
     // Phase 3: BLE offensive (excluding spam/flood/spoof)
     BleIBeacon,
+    // Phase 3/4: DuckyScript HID injection (same mode, different transport)
+    UsbBadUsb,
+    BleBadBle,
+    // Guided installer for the Linux tools the red-team apps wrap
+    InstallTools,
     Count,
 };
 
@@ -311,6 +318,8 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::NetSwitchDns, "switch_dns", "Switch DNS", "netops"},
     {ToolId::NetArpMitm, "arp_mitm", "Network Hijack", "netops"},
     {ToolId::NetReverseTunnel, "reverse_tunnel", "Reverse Tunnel", "netops"},
+    {ToolId::NetRogueDhcp, "rogue_dhcp", "Rogue DHCP", "netops"},
+    {ToolId::NetIpv6RaMitm, "ipv6_ra_mitm", "IPv6-RA MITM", "netops"},
 
     {ToolId::BleScan, "ble_scan", "BLE Scan", "ble"},
     {ToolId::BleHunter, "ble_hunter", "BLE Hunter", "ble"},
@@ -326,12 +335,14 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::Pn532Status, "pn532_status", "PN532-BLE Status", "ble"},
     {ToolId::ChameleonStatus, "chameleon_status", "Chameleon Status", "ble"},
     {ToolId::BleIBeacon, "ibeacon", "iBeacon", "ble"},
+    {ToolId::BleBadBle, "badusb_ble", "BadUSB BLE", "ble"},
 
     {ToolId::ScanHosts, "scan_hosts", "Scan Hosts", "ethernet"},
 
     {ToolId::NetAnalyzer, "net_analyzer", "Network Analyzer", "ethernet"},
 
     {ToolId::HidRemote, "hid_remote", "kvxkeyboard HID", "usb"},
+    {ToolId::UsbBadUsb, "badusb", "BadUSB", "usb"},
     {ToolId::UsbMassStorage, "usb_mass_storage", "USB Mass Storage", "usb"},
     {ToolId::BadUsbHunter, "badusb_hunter", "BadUSB Hunter", "usb"},
 
@@ -363,6 +374,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::PcConnectScripts, "pcconnect_scripts", "Browse scripts", "pcconnect"},
     {ToolId::PcConnectExport, "pcconnect_export", "Export to config", "pcconnect"},
 
+    {ToolId::InstallTools, "install_tools", "Install Tools", "modules"},
     {ToolId::BusScan, "bus_scan", "Bus Scanner", "modules"},
     {ToolId::UnitScrollStatus, "unit_scroll", "Unit Scroll", "modules"},
     {ToolId::UartShell, "uart_shell", "UART Shell", "modules"},

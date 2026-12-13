@@ -2,7 +2,9 @@
 
 #include "asset_manager.h"
 #include "audio.h"
+#include "clipboard.h"
 #include "elevate.h"
+#include "sandbox.h"
 #include "instrument.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -394,6 +396,11 @@ void AudioBypassScreen::begin_bluealsa_takeover() {
         stop_bluealsa_service();  // password already cached this session
         return;
     }
+    if (const std::string msg = platform::sandbox_root_block_message(); !msg.empty()) {
+        ba_handled_ = true;
+        show_sandbox_notice(msg);
+        return;
+    }
     show_pw_modal();  // ask once; stop the service on accept
 }
 
@@ -461,11 +468,22 @@ void AudioBypassScreen::build_pw_modal() {
 
 void AudioBypassScreen::show_pw_modal() {
     pw_modal_ = true;
+    sandbox_notice_ = false;
     pw_attempts_ = 0;
     pw_buf_.clear();
-    if (pw_note_) lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
-    if (pw_field_) lv_label_set_text(pw_field_, "_");
+    if (pw_note_) {
+        lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
+        lv_obj_set_style_text_color(pw_note_, tokens().ink_dim, 0);
+    }
+    if (pw_field_) {
+        lv_obj_clear_flag(pw_field_, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(pw_field_, "_");
+    }
     if (pw_overlay_) {
+        if (auto* panel = lv_obj_get_child(pw_overlay_, 0)) {
+            lv_obj_set_size(panel, 288, 120);
+            lv_obj_center(panel);
+        }
         lv_obj_clear_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(pw_overlay_);
     }
@@ -476,8 +494,29 @@ void AudioBypassScreen::show_pw_modal() {
 
 void AudioBypassScreen::hide_pw_modal() {
     pw_modal_ = false;
+    sandbox_notice_ = false;
     platform::set_text_entry(false);
     if (pw_overlay_) lv_obj_add_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void AudioBypassScreen::show_sandbox_notice(const std::string& msg) {
+    pw_modal_ = true;
+    sandbox_notice_ = true;
+    pw_buf_.clear();
+    if (pw_note_) {
+        lv_label_set_text(pw_note_, msg.c_str());
+        lv_obj_set_style_text_color(pw_note_, tokens().ink, 0);
+    }
+    if (pw_field_) lv_obj_add_flag(pw_field_, LV_OBJ_FLAG_HIDDEN);
+    if (pw_overlay_) {
+        if (auto* panel = lv_obj_get_child(pw_overlay_, 0)) {
+            lv_obj_set_size(panel, 300, 210);
+            lv_obj_center(panel);
+        }
+        lv_obj_clear_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(pw_overlay_);
+    }
+    platform::set_text_entry(false);
 }
 
 void AudioBypassScreen::build_dev_modal() {
@@ -613,6 +652,20 @@ bool AudioBypassScreen::handle_key(uint32_t key) {
     // Administrator-password entry (to enable speaker output). Collect printable
     // characters; Enter submits, Esc cancels. Swallow everything else.
     if (pw_modal_) {
+        if (sandbox_notice_) {
+            if (key == 'c' || key == 'C' || key == platform::kKeyTab || key == LV_KEY_NEXT) {
+                const std::string t = platform::sandbox_root_copy_text();
+                if (!t.empty()) {
+                    const bool os = tools::clipboard_set_system(t);
+                    show_toast(os ? "Copied. Paste in Terminal." : "Copied (paste in this app only)");
+                }
+                return true;
+            }
+            if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == LV_KEY_ESC || key == 'q' ||
+                key == 'Q')
+                hide_pw_modal();
+            return true;
+        }
         if (key == LV_KEY_ENTER || key == '\n') {
             const std::string pw = pw_buf_;
             std::string err;

@@ -1,7 +1,9 @@
 #include "doc_screen.h"
 
 #include "asset_manager.h"
+#include "clipboard.h"
 #include "kvx_style.h"
+#include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -16,8 +18,9 @@ constexpr int kPageScroll = 56;
 } // namespace
 
 DocScreen::DocScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string title,
-                     std::string body)
-    : KvxScreen(view_model, assets), title_(std::move(title)), body_(std::move(body)) {
+                     std::string body, std::string copy_text)
+    : KvxScreen(view_model, assets), title_(std::move(title)), body_(std::move(body)),
+      copy_text_(std::move(copy_text)) {
     init();
 }
 
@@ -93,6 +96,12 @@ void DocScreen::update_scroll_hint() {
     }
 }
 
+void DocScreen::copy_to_clipboard() {
+    if (copy_text_.empty()) return;
+    const bool os = tools::clipboard_set_system(copy_text_);
+    show_toast(os ? "Copied. Paste in Terminal." : "Copied (paste in this app only)");
+}
+
 void DocScreen::scroll_by(int px) {
     if (!panel_) return;
     const int32_t y = lv_obj_get_scroll_y(panel_);
@@ -101,6 +110,11 @@ void DocScreen::scroll_by(int px) {
 }
 
 bool DocScreen::handle_key(uint32_t key) {
+    if (!copy_text_.empty() && (key == platform::kKeyTab || key == LV_KEY_NEXT)) {
+        open_context_menu("Administrator",
+                          {{"Copy to clipboard", view::ICON_INFO, [this]() { copy_to_clipboard(); }}});
+        return true;
+    }
     if (key == LV_KEY_DOWN) {
         scroll_by(kLineScroll);
         return true;
@@ -122,10 +136,15 @@ bool DocScreen::handle_key(uint32_t key) {
 }
 
 std::array<view::widgets::ActionSlot, 5> DocScreen::nav_actions() {
+    view::widgets::ActionSlot copy_slot{};
+    if (!copy_text_.empty()) {
+        copy_slot.label = "Copy";
+        copy_slot.on_press = [this]() { copy_to_clipboard(); };
+    }
     return {{
         {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
         {view::ICON_CARET_UP, [this]() { scroll_by(-kLineScroll); }},
-        {"", {}},
+        copy_slot,
         {view::ICON_CARET_DOWN, [this]() { scroll_by(kLineScroll); }},
         {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
     }};

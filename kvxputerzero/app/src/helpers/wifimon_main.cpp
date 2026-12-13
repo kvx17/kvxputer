@@ -3,13 +3,14 @@
 //
 // Usage: kvxputerzero-wifimon <iface>
 //        kvxputerzero-wifimon <iface> --ids
-// Stdin:  "C <1-11>\n" set channel, "Q\n" quit  (frame mode only)
-// Stdout (frame mode): "OK\n" then length-prefixed (u32 LE) radiotap+802.11 frames
-// Stdout (--ids):      "OK\n" then text lines:
-//                      DEAUTH aa:bb:.. -> cc:dd:.. ch=N rssi=M
-//                      DISASSOC ...
-//                      STATS total=N rate=/s
-//         or a single error line on failure.
+//        kvxputerzero-wifimon <iface> --hold
+// Stdin:  "F <mhz>\n" set frequency, "C <ch>\n" set by channel (1-14 / 32-177),
+//         "Q\n" quit  (frame / hold modes)
+// Stderr: "T <mhz>\n" tune ok, "E <mhz>\n" tune failed (frame mode)
+// Stdout (all modes):  "OK <capture_iface>\n" on success, else one error line
+//         frame mode: then length-prefixed (u32 LE) radiotap+802.11 frames
+//         --ids:      then DEAUTH/DISASSOC/STATS text lines
+//         --hold:     keeps monitor up for tcpdump/etc until Q / EOF
 
 #include "ambient_net_caps.h"
 
@@ -111,6 +112,11 @@ bool iface_exists(const std::string& ifname) {
     return ::access(path, F_OK) == 0;
 }
 
+bool iface_is_monitor(const std::string& ifname) {
+    const std::string out = read_cmd("iw dev " + shell_quote(ifname) + " info 2>/dev/null");
+    return out.find("type monitor") != std::string::npos;
+}
+
 // Prefer sysfs — file caps on this helper do not pass to `iw` children.
 std::string iface_phy_sysfs(const std::string& ifname) {
     char path[256];
@@ -143,14 +149,42 @@ std::string iface_phy(const std::string& ifname) {
     return iface_phy_iw(ifname);
 }
 
+int channel_to_mhz(int ch) {
+    if (ch >= 1 && ch <= 13) return 2407 + ch * 5;
+    if (ch == 14) return 2484;
+    if (ch >= 32 && ch <= 177) return 5000 + ch * 5;
+    return 0;
+}
+
+int mhz_to_channel(int mhz) {
+    if (mhz == 2484) return 14;
+    if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
+    if (mhz >= 5160 && mhz <= 5885) return (mhz - 5000) / 5;
+    return 0;
+}
+
 struct Session {
     std::string requested;
     std::string capture; // may be kvxmon
     std::string phy;
     bool created_mon{false};
+    bool deleted_sta{false};
     bool unmanaged{false};
     int sock{-1};
 };
+
+bool set_freq(Session& s, int mhz) {
+    if (mhz < 2412 || mhz > 5885) return false;
+    // Prefer plain MHz; some USB drivers reject HT20. Fall back to channel number.
+    const std::string by_freq =
+        "iw dev " + shell_quote(s.capture) + " set freq " + std::to_string(mhz) + " 2>/dev/null";
+    if (run_cmd(by_freq) == 0) return true;
+    const int ch = mhz_to_channel(mhz);
+    if (ch <= 0) return false;
+    const std::string by_ch =
+        "iw dev " + shell_quote(s.capture) + " set channel " + std::to_string(ch) + " 2>/dev/null";
+    return run_cmd(by_ch) == 0;
+}
 
 void restore(Session& s) {
     if (s.sock >= 0) {
@@ -161,6 +195,11 @@ void restore(Session& s) {
         run_cmd("ip link set " + shell_quote(s.capture) + " down 2>/dev/null");
         if (s.created_mon) {
             run_cmd("iw dev " + shell_quote(s.capture) + " del 2>/dev/null");
+            if (s.deleted_sta && !s.requested.empty() && !s.phy.empty()) {
+                run_cmd("iw phy " + shell_quote(s.phy) + " interface add " + shell_quote(s.requested) +
+                        " type managed 2>/dev/null");
+                run_cmd("ip link set " + shell_quote(s.requested) + " up 2>/dev/null");
+            }
         } else {
             run_cmd("iw dev " + shell_quote(s.capture) + " set type managed 2>/dev/null");
             run_cmd("ip link set " + shell_quote(s.capture) + " up 2>/dev/null");
@@ -200,17 +239,38 @@ bool setup(Session& s, std::string& err) {
         s.capture = s.requested;
         s.created_mon = false;
     } else {
-        // Create dedicated monitor iface
-        run_cmd("iw phy " + shell_quote(s.phy) + " interface add kvxmon type monitor 2>/dev/null");
+        // Some drivers refuse type change on the STA iface — delete and add a monitor iface.
+        if (run_cmd("iw dev " + shell_quote(s.requested) + " del 2>/dev/null") == 0) {
+            s.deleted_sta = true;
+        }
+        if (run_cmd("iw phy " + shell_quote(s.phy) + " interface add kvxmon type monitor 2>/dev/null") !=
+            0) {
+            err = "failed to create monitor iface on " + s.phy;
+            return false;
+        }
+        if (!iface_exists("kvxmon")) {
+            err = "kvxmon missing after create";
+            return false;
+        }
         s.capture = "kvxmon";
         s.created_mon = true;
-        // Bring original back up managed? Leave down while session runs; restore handles it.
     }
+
+    // Promiscuous flags so other BSS beacons are delivered.
+    run_cmd("iw dev " + shell_quote(s.capture) + " set monitor otherbss control 2>/dev/null");
 
     if (run_cmd("ip link set " + shell_quote(s.capture) + " up 2>/dev/null") != 0) {
         err = "failed to bring monitor iface up";
         return false;
     }
+
+    if (!iface_is_monitor(s.capture)) {
+        err = "iface not in monitor mode (" + s.capture + ")";
+        return false;
+    }
+
+    // Park on ch1 so the first client dwell is not on an unset radio.
+    (void)set_freq(s, 2412);
 
     const int ifindex = static_cast<int>(::if_nametoindex(s.capture.c_str()));
     if (ifindex == 0) {
@@ -239,11 +299,9 @@ bool setup(Session& s, std::string& err) {
     return true;
 }
 
-bool set_channel(Session& s, int ch) {
-    if (ch < 1 || ch > 11) return false;
-    const std::string c =
-        "iw dev " + shell_quote(s.capture) + " set channel " + std::to_string(ch) + " HT20 2>/dev/null";
-    return run_cmd(c) == 0;
+void ack_tune(int mhz, bool ok) {
+    std::fprintf(stderr, "%c %d\n", ok ? 'T' : 'E', mhz);
+    std::fflush(stderr);
 }
 
 bool write_all(int fd, const void* data, size_t len) {
@@ -296,16 +354,17 @@ void mac_str(const uint8_t* m, char* out, size_t n) {
 }
 
 int run_ids_mode(Session& s) {
-    // Auto-hop channels; emit text lines for deauth / disassoc only.
+    // Auto-hop 2.4 GHz only; emit text lines for deauth / disassoc.
+    static constexpr int kHopMhz[] = {2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462};
+    static constexpr int kNhop = 11;
     uint8_t pkt[4096];
-    int hop_ch = 1;
+    int hop_i = 0;
     uint64_t total = 0;
     uint64_t window = 0;
     auto window_t0 = std::chrono::steady_clock::now();
     auto hop_t0 = window_t0;
-    set_channel(s, hop_ch);
+    set_freq(s, kHopMhz[0]);
 
-    // Non-blocking stdin (EOF / Q quits)
     {
         const int flags = ::fcntl(STDIN_FILENO, F_GETFL, 0);
         ::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
@@ -339,10 +398,11 @@ int run_ids_mode(Session& s) {
 
         const auto now = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - hop_t0).count() >= 350) {
-            hop_ch = hop_ch >= 11 ? 1 : hop_ch + 1;
-            set_channel(s, hop_ch);
+            hop_i = (hop_i + 1) % kNhop;
+            set_freq(s, kHopMhz[hop_i]);
             hop_t0 = now;
         }
+        const int hop_ch = mhz_to_channel(kHopMhz[hop_i]);
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - window_t0).count() >= 1000) {
             std::printf("STATS total=%llu rate=%llu/s ch=%d\n",
                         static_cast<unsigned long long>(total),
@@ -360,14 +420,13 @@ int run_ids_mode(Session& s) {
             if (rt == 0 || rt + 16 > static_cast<size_t>(n)) continue;
             const uint8_t* body = pkt + rt;
             const uint8_t fc0 = body[0];
-            // Management deauth 0xC0, disassoc 0xA0
             const char* kind = nullptr;
             if (fc0 == 0xC0) kind = "DEAUTH";
             else if (fc0 == 0xA0) kind = "DISASSOC";
             else continue;
             char src[24], dst[24];
-            mac_str(body + 10, src, sizeof(src)); // addr2 transmitter
-            mac_str(body + 4, dst, sizeof(dst));  // addr1 receiver
+            mac_str(body + 10, src, sizeof(src));
+            mac_str(body + 4, dst, sizeof(dst));
             const int8_t rssi = radiotap_rssi(pkt, rt);
             ++total;
             ++window;
@@ -378,10 +437,53 @@ int run_ids_mode(Session& s) {
     return 0;
 }
 
+int run_hold_mode(Session& s) {
+    // Hop 2.4 GHz so tcpdump/sniffer/probes see more than a single channel.
+    static constexpr int kHopMhz[] = {2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462};
+    static constexpr int kNhop = 11;
+    int hop_i = 0;
+    set_freq(s, kHopMhz[0]);
+    auto hop_t0 = std::chrono::steady_clock::now();
+    {
+        const int flags = ::fcntl(STDIN_FILENO, F_GETFL, 0);
+        ::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
+    }
+    std::string cmd_buf;
+    while (!g_stop) {
+        pollfd fd{};
+        fd.fd = STDIN_FILENO;
+        fd.events = POLLIN;
+        const int pr = ::poll(&fd, 1, 100);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (fd.revents & (POLLIN | POLLHUP | POLLERR)) {
+            char buf[64];
+            const ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
+            if (n == 0) break;
+            if (n > 0) {
+                cmd_buf.append(buf, buf + n);
+                if (cmd_buf.find('Q') != std::string::npos || cmd_buf.find('q') != std::string::npos) {
+                    break;
+                }
+            }
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - hop_t0).count() >= 350) {
+            hop_i = (hop_i + 1) % kNhop;
+            set_freq(s, kHopMhz[hop_i]);
+            hop_t0 = now;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const bool ids = (argc == 3 && std::strcmp(argv[2], "--ids") == 0);
-    if ((argc != 2 && !ids) || !iface_name_ok(argv[1])) {
-        std::fprintf(stderr, "usage: kvxputerzero-wifimon <iface> [--ids]\n");
+    const bool hold = (argc == 3 && std::strcmp(argv[2], "--hold") == 0);
+    if ((argc != 2 && !ids && !hold) || !iface_name_ok(argv[1])) {
+        std::fprintf(stderr, "usage: kvxputerzero-wifimon <iface> [--ids|--hold]\n");
         return 2;
     }
 
@@ -399,8 +501,14 @@ int main(int argc, char** argv) {
         restore(s);
         return 1;
     }
-    std::printf("OK\n");
+    std::printf("OK %s\n", s.capture.c_str());
     std::fflush(stdout);
+
+    if (hold) {
+        const int rc = run_hold_mode(s);
+        restore(s);
+        return rc;
+    }
 
     if (ids) {
         const int rc = run_ids_mode(s);
@@ -408,7 +516,6 @@ int main(int argc, char** argv) {
         return rc;
     }
 
-    // Non-blocking stdin
     {
         const int flags = ::fcntl(STDIN_FILENO, F_GETFL, 0);
         ::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
@@ -433,7 +540,7 @@ int main(int argc, char** argv) {
         if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
             char buf[128];
             const ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
-            if (n == 0) break; // EOF
+            if (n == 0) break;
             if (n > 0) {
                 cmd_buf.append(buf, buf + n);
                 size_t pos;
@@ -445,9 +552,18 @@ int main(int argc, char** argv) {
                         g_stop = 1;
                         break;
                     }
-                    if (line.size() >= 3 && (line[0] == 'C' || line[0] == 'c') && line[1] == ' ') {
+                    if (line.size() >= 3 && (line[0] == 'F' || line[0] == 'f') && line[1] == ' ') {
+                        int mhz = 0;
+                        if (std::sscanf(line.c_str() + 2, "%d", &mhz) == 1) {
+                            ack_tune(mhz, set_freq(s, mhz));
+                        }
+                    } else if (line.size() >= 3 && (line[0] == 'C' || line[0] == 'c') && line[1] == ' ') {
                         int ch = 0;
-                        if (std::sscanf(line.c_str() + 2, "%d", &ch) == 1) set_channel(s, ch);
+                        if (std::sscanf(line.c_str() + 2, "%d", &ch) == 1) {
+                            const int mhz = channel_to_mhz(ch);
+                            if (mhz) ack_tune(mhz, set_freq(s, mhz));
+                            else ack_tune(0, false);
+                        }
                     }
                 }
             }

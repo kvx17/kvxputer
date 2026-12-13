@@ -205,6 +205,8 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
         {ToolId::NetSwitchDns, "Switch DNS"},
         {ToolId::NetArpMitm, "Network Hijack"},
         {ToolId::NetReverseTunnel, "Reverse Tunnel"},
+        {ToolId::NetRogueDhcp, "Rogue DHCP"},
+        {ToolId::NetIpv6RaMitm, "IPv6-RA MITM"},
         {ToolId::WifiChangeMac, "Change MAC"},
         {ToolId::WifiSniffer, "Sniffer"},
         {ToolId::WifiHandshake, "Handshake / PMKID"},
@@ -213,6 +215,9 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
         {ToolId::WifiProbes, "Probes"},
         {ToolId::WifiKvxgotchi, "Kvxgotchi"},
         {ToolId::BleIBeacon, "iBeacon"},
+        {ToolId::UsbBadUsb, "BadUSB"},
+        {ToolId::BleBadBle, "BadUSB BLE"},
+        {ToolId::InstallTools, "Install Tools"},
     };
     return entries;
 }

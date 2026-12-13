@@ -3,24 +3,32 @@
 // kvxkeyboard HID: the Cardputer Zero acts as a USB or Bluetooth LE keyboard,
 // mouse, presenter and media remote. Port of the ESP32 hid_remote app.
 
+#include "ducky.h"
 #include "hid_lib.h"
 #include "hid_session.h"
 #include "kvx_screen.h"
 #include "linux_input.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace screen {
 
 class HidRemoteScreen final : public KvxScreen {
 public:
-    HidRemoteScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
+    // Optional launch seed: open straight into the BadUSB script runner on a fixed
+    // transport (USB = BadUSB, BLE = Bad BLE) instead of the transport picker.
+    enum class Seed { None, BadUsbUsb, BadUsbBle };
+    HidRemoteScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets,
+                    Seed seed = Seed::None);
     ~HidRemoteScreen() override;
 
     void on_shown() override;
@@ -123,6 +131,12 @@ private:
 
     bool handle_mode_key(uint32_t key);
     bool handle_presenter_key(uint32_t key);
+    // BadUSB / Bad BLE script runner (plays DuckyScript over the active link).
+    void badusb_refresh_files();
+    void badusb_run(const std::string& path);
+    void badusb_stop();
+    void badusb_worker(std::vector<tools::ducky::Action> actions);
+    bool handle_badusb_key(uint32_t key);
     bool handle_media_key(uint32_t key);
     bool handle_mouse_key(uint32_t key);
     bool handle_shorts_key(uint32_t key);
@@ -223,6 +237,24 @@ private:
 
     std::mt19937 rng_{std::random_device{}()};
     lv_timer_t* timer_{nullptr};
+
+    // BadUSB / Bad BLE
+    std::vector<std::string> ducky_files_;
+    int ducky_sel_{0};
+    std::thread ducky_worker_;
+    std::atomic<bool> ducky_cancel_{false};
+    std::atomic<bool> ducky_done_{false};
+    std::atomic<int> ducky_pos_{0};
+    std::atomic<int> ducky_total_{0};
+    bool ducky_running_{false};
+    std::mutex ducky_mu_;
+    std::string ducky_status_;
+
+    // Launch seed (open directly into a transport + BadUSB mode)
+    Seed seed_{Seed::None};
+    bool seed_started_{false};
+    bool has_pending_mode_{false};
+    Mode pending_mode_{Mode::Presenter};
 };
 
 } // namespace screen

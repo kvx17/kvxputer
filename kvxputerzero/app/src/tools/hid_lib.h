@@ -108,6 +108,7 @@ enum class Mode : int {
     StealthJiggler,
     PushToTalk,
     Shortcuts,
+    BadUsb, // play a DuckyScript payload (BadUSB / Bad BLE)
     Count,
 };
 constexpr int kModeCount = static_cast<int>(Mode::Count);

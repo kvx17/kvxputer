@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "elevate.h"
+#include "sandbox.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -661,6 +662,10 @@ void MassStorageScreen::start_sharing() {
     }
 #if !KVX_DESKTOP_BUILD
     if (!platform::root_session_ready()) {
+        if (const std::string msg = platform::sandbox_root_block_message(); !msg.empty()) {
+            show_message(msg, true);
+            return;
+        }
         begin_edit("Enter administrator password", "", 128, true, [this](const std::string& pw) {
             std::string err;
             if (!platform::accept_root_password(pw, err)) {

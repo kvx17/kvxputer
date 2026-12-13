@@ -1,6 +1,7 @@
 #include "elevate.h"
 
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstring>
 #include <poll.h>
@@ -397,10 +398,19 @@ bool run_root_stream(const std::vector<std::string>& argv, const std::function<b
     std::string buf;
     char chunk[512];
     bool killed = false;
+    std::chrono::steady_clock::time_point kill_at;
     while (true) {
         if (!killed && cancel && cancel()) {
-            ::kill(-pid, SIGTERM);  // closes the child's stdout -> read EOF below
+            ::kill(-pid, SIGTERM);  // ask the whole group to stop (usually closes stdout -> EOF)
             killed = true;
+            kill_at = std::chrono::steady_clock::now();
+        }
+        // A child that ignores SIGTERM and keeps printing would never hit EOF, so the
+        // worker thread (and the UI thread that joins it on Esc) would spin forever.
+        // Force it after a short grace and stop reading.
+        if (killed && std::chrono::steady_clock::now() - kill_at > std::chrono::seconds(2)) {
+            ::kill(-pid, SIGKILL);
+            break;
         }
         pollfd pfd{rfd, POLLIN, 0};
         const int pr = ::poll(&pfd, 1, 200);

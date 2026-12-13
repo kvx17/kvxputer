@@ -67,6 +67,11 @@ Cap radios default to `/dev/spidev0.1` (CE1). Cap NFC (ST25R3916) shares that SP
 
 Onboard scan goes through `nmcli`. A USB adapter in monitor mode is optional and only used when you pick it.
 
+> **Red-team tools** (the bold capture/attack entries here and in NetOps/BLE) run their
+> Linux counterpart **as root** behind the admin-password prompt. Press **Fn+H** inside any
+> tool for full instructions — controls, an example, and the exact tool/adapter it needs.
+> Use only on networks and devices you are authorized to test.
+
 | Tool | Purpose |
 | --- | --- |
 | **WiFi Analyzer** | Channel bars and SSID list. **F/X** pick a channel, **Z/C** change dwell, **Enter** lists APs on that channel, **L** lists all APs, **K** locks or hops (monitor mode), **E** exports CSV, **Esc** back. |
@@ -93,6 +98,13 @@ Onboard scan goes through `nmcli`. A USB adapter in monitor mode is optional and
 | **SSH (launcher)** | Opens the system SSH client. |
 | **Wall Of Flipper** | Flipper Zero devices seen over BLE. |
 | **Check Handshakes** | Inspect captured handshake files. |
+| **Change MAC** | Set the active interface MAC (random or a given value) via `ip link`. Root. |
+| **Sniffer** | Live `tcpdump` on the monitor adapter (802.11) or the active interface. Root. |
+| **Handshake / PMKID** | Capture WPA handshakes and PMKIDs (hashcat 22000) with `hcxdumptool`; no deauth. Saved to `/tmp/kvxputerzero-captures`. Monitor adapter + root. |
+| **Evil Portal** | Rogue open AP + captive login page that logs posted credentials (`hostapd`/`dnsmasq`/`python3`). AP-capable adapter + root. |
+| **Pass Recovery** | List this device's saved Wi‑Fi networks and PSKs (NetworkManager). Root. |
+| **Probes** | Passive 802.11 probe-request capture (`tcpdump`). Monitor adapter + root. |
+| **Kvxgotchi** | Pwnagotchi-style passive WPA harvester — a mood face + capture stats, same `hcxdumptool` backend. Monitor adapter + root. |
 
 USB monitor capture uses `/usr/lib/kvxputerzero/kvxputerzero-wifimon`. The `.deb` sets that helper up on install.
 
@@ -117,6 +129,16 @@ LAN tools that do not need a radio menu of their own. Several entries are the sa
 | **SMB Status** | Read-only SMB/NetBIOS probe. |
 | **SIP OPTIONS** | SIP OPTIONS probe. |
 | **LDAP Read** | LDAP read against a server you name. |
+| **Responder** | LLMNR/NBT-NS/mDNS poisoning + NTLMv2 capture (`responder`). Root. |
+| **Reverse Shell** | Connect-back root shell to a `host:port` listener via bash `/dev/tcp`. |
+| **Reverse Tunnel** | Expose a device-local port on a remote host via `ssh -R` (key auth). |
+| **EAP Identity Sniff** | Passive 802.1X EAPOL capture (`tcpdump`). Root. |
+| **SSDP Poisoner** | Spoof SSDP/UPnP discovery to a fake page (`evil-ssdp`). Root. |
+| **SMB Enum** | SMB shares/users/policy recon (`enum4linux`/`smbclient`). Root. |
+| **Switch DNS** | Point the device resolver at a chosen DNS server. Root. |
+| **Network Hijack** | ARP-MITM a victim ↔ gateway with IP forwarding on (`arpspoof`). Root. |
+| **Rogue DHCP** | Serve rogue DHCP leases handing out your gateway/DNS (`dnsmasq`). Root. |
+| **IPv6-RA MITM** | Advertise this host as the default IPv6 router (`fake_router6`; not a flood). Root. |
 
 ### BLE
 
@@ -134,6 +156,7 @@ Scan and identify nearby advertisers. Raw advertisements come from `/usr/lib/kvx
 | **Disconnect** | Drop the current BLE session. |
 | **kvxkeyboard HID** | The Zero as a Bluetooth LE keyboard, mouse, presenter and media remote. Same app as under **USB**. |
 | **Ninebot / Amiibolink / PN532-BLE / Chameleon Status** | Companion status: connect and read. They do not clone those devices. |
+| **iBeacon** | Advertise an Apple iBeacon frame via `btmgmt` (prompts UUID / major / minor). Root. |
 
 ### RF (Cap CC1101)
 
@@ -352,7 +375,7 @@ Grove and Cap bring-up. PORT-style modules share the Grove connector; do not put
 
 ### USB
 
-**kvxkeyboard HID** turns the Zero into a keyboard, mouse, presenter and media remote for a computer or phone, over a **USB cable** or **Bluetooth LE**. It is the Cardputer ADV app of the same name. **BadUSB Hunter** (same channel) inspects plugged-in USB devices for HID keyboard interfaces. BadUSB gadget and mass storage are not available. File copy uses the Zero’s own Linux tools (SSH, `scp`).
+**kvxkeyboard HID** turns the Zero into a keyboard, mouse, presenter and media remote for a computer or phone, over a **USB cable** or **Bluetooth LE**. It is the Cardputer ADV app of the same name. It also includes a **BadUSB Script** mode that plays a DuckyScript payload automatically — over USB this is BadUSB, over BLE it is Bad BLE (same mode, the transport is the only difference). For quick access there is a **BadUSB** entry in the USB menu and a **BadUSB BLE** entry in the Bluetooth menu that open straight into that mode on the matching transport. **BadUSB Hunter** (same channel) inspects plugged-in USB devices for HID keyboard interfaces. File copy uses the Zero’s own Linux tools (SSH, `scp`).
 
 **Connect**
 
@@ -376,6 +399,7 @@ Grove and Cap bring-up. PORT-style modules share the Grove connector; do not put
 | **Stealth Jiggler** | Random moves at random times: **Z/C** min, **U/I** max, **F/X** amount, **D** direction. |
 | **Push-to-Talk** | **Hold Space** to talk, **Enter** latches, **P** picks the key (Teams Ctrl+Shift+M, Zoom Space, Meet Ctrl+D, F13, Zoom Mac Cmd+Shift+A). |
 | **System Shortcuts** | 38 common shortcuts (Alt+Tab, Ctrl+Alt+Del, copy/paste, Win/Cmd combos, Print Screen, Lock keys …). |
+| **BadUSB Script** | Play a DuckyScript payload at the host (BadUSB over USB, Bad BLE over BLE). **Up/Down** pick a `*.txt` payload from `~/kvxputer/badusb`, **Enter** runs it, progress shows `N / total`. **Esc** stops a run, Esc again leaves. Supports `REM`, `STRING`/`STRINGLN`, `DELAY`, `DEFAULTDELAY`, `STRING_DELAY`, `REPEAT`, `WAIT_FOR_BUTTON_PRESS`, named keys (`ENTER`, arrows, `F1`–`F12`, …) and modifier combos (`GUI r`, `CTRL ALT DELETE`, `CTRL-ALT z`). US keyboard layout. For authorized testing only. |
 
 **Settings** hold the BLE name, mouse speed, jiggler / clicker / push-to-talk values, Shorts keys, and **Alt key**. The Zero keymap may report its **Sym** key as Alt, so by default Alt stays the Sym layer. Turn **Alt key: sends Alt to host** on if your Alt key is separate; switch it back if Sym punctuation starts arriving as Alt chords. Settings and host slots are saved in `~/.config/kvxputerzero/hid_remote.txt`.
 

@@ -22,14 +22,14 @@ def run(session: PcConnectSession) -> str:
     def build_lines() -> List[str]:
         cols, _rows = term_size()
         lines = [f"Jam Detect  thr={threshold}/s", "-" * min(48, cols)]
-        for ch in range(1, 12):
+        for ch in sorted(channels.keys()):
             d = channels[ch]
             deauth = int(d.get("deauth", 0))
             alert = bool(d.get("alert"))
             mark = "!" if alert else " "
             bar_n = min(30, deauth)
             lines.append(
-                f"{mark}Ch{ch:2d}  deauth={deauth:4d}/s  frames={int(d.get('frames', 0)):5d}  "
+                f"{mark}Ch{ch:>3}  deauth={deauth:4d}/s  frames={int(d.get('frames', 0)):5d}  "
                 f"rssi={int(d.get('rssi', -127)):4d}  {'#' * bar_n}"
             )
         lines.append(f"{'ALERT' if any_alert else 'scanning'} — q/Esc=menu  +/- = threshold")
@@ -79,13 +79,13 @@ def run(session: PcConnectSession) -> str:
                 continue
             if evt == "jam":
                 c = int(ev.get("ch", 0))
-                if 1 <= c <= 11:
-                    was = bool(channels[c].get("alert"))
+                if 1 <= c <= 196:
+                    was = bool(channels.get(c, {}).get("alert"))
                     channels[c] = ev
                     if ev.get("alert") and not was:
                         bell()
-                any_alert = any(bool(channels[i].get("alert")) for i in range(1, 12))
-                redraw()
+                    any_alert = any(bool(row.get("alert")) for row in channels.values())
+                    redraw()
         else:
             reason = "disconnect" if not session.alive else "quit"
     except KeyboardInterrupt:

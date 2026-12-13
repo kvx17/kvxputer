@@ -1,14 +1,20 @@
 #include "hid_remote_screen.h"
 
 #include "asset_manager.h"
+#include "ducky.h"
 #include "elevate.h"
+#include "sandbox.h"
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "user_paths.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace screen {
 namespace {
@@ -97,11 +103,16 @@ int clampi(int v, int lo, int hi) {
 
 } // namespace
 
-HidRemoteScreen::HidRemoteScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
-    : KvxScreen(view_model, assets), settings_(Settings::load()) {
+HidRemoteScreen::HidRemoteScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets,
+                                 Seed seed)
+    : KvxScreen(view_model, assets), settings_(Settings::load()), seed_(seed) {
     sel_by_phase_[static_cast<int>(Phase::Transport)] = static_cast<int>(settings_.transport);
     sel_by_phase_[static_cast<int>(Phase::Menu)] = settings_.last_mode;
     sel_by_phase_[static_cast<int>(Phase::UsbWait)] = 2;
+    if (seed_ != Seed::None) {
+        has_pending_mode_ = true;
+        pending_mode_ = Mode::BadUsb;
+    }
     init();
 }
 
@@ -121,6 +132,10 @@ void HidRemoteScreen::on_shown() {
     platform::set_early_key_listener(on_early_key, this);
     platform::set_screen_key_release_listener(on_key_up, this);
     platform::set_text_entry(phase_ == Phase::Edit || (phase_ == Phase::Mode && mode_ == Mode::Keyboard));
+    if (seed_ != Seed::None && !seed_started_) {
+        seed_started_ = true;
+        start_transport(seed_ == Seed::BadUsbUsb ? TransportPref::Usb : TransportPref::Ble);
+    }
 }
 
 void HidRemoteScreen::build() {
@@ -164,6 +179,12 @@ void HidRemoteScreen::set_phase(Phase p) {
     rebuild_body();
     rebuild_action_bar();
     refresh_status();
+    // Launch seed: once the link is up and the mode list appears, jump straight
+    // into the BadUSB runner (fires once).
+    if (p == Phase::Menu && has_pending_mode_ && session_) {
+        has_pending_mode_ = false;
+        enter_mode(pending_mode_);
+    }
 }
 
 void HidRemoteScreen::rebuild_body() {
@@ -566,6 +587,10 @@ platform::hid::LinkState HidRemoteScreen::link_state() {
 void HidRemoteScreen::start_transport(TransportPref pref) {
 #if !USE_DESKTOP
     if ((pref == TransportPref::Usb || pref == TransportPref::Ble) && !platform::root_session_ready()) {
+        if (const std::string msg = platform::sandbox_root_block_message(); !msg.empty()) {
+            show_message(msg, true);
+            return;
+        }
         begin_edit(
             "Enter administrator password", "", 128,
             [this, pref](const std::string& pw) {
@@ -733,6 +758,7 @@ void HidRemoteScreen::tick_usb_wait(uint32_t now) {
 }
 
 void HidRemoteScreen::stop_transport() {
+    badusb_stop(); // join the script worker before the session goes away
     // A background USB attempt may still finish; take it and shut it down.
     if (usb_retry_.valid()) {
         auto result = usb_retry_.get();
@@ -1009,11 +1035,21 @@ void HidRemoteScreen::enter_mode(Mode m) {
     shorts_remap_ = 0;
     esc_ = {};
     tab_ = {};
+    if (m == Mode::BadUsb) {
+#ifndef NDEBUG
+        tools::ducky::self_check();
+#endif
+        badusb_stop();
+        badusb_refresh_files();
+        ducky_sel_ = 0;
+        ducky_done_ = false;
+    }
     platform::set_alt_is_modifier(m == Mode::Keyboard && settings_.alt_is_modifier);
     set_phase(Phase::Mode);
 }
 
 void HidRemoteScreen::leave_mode() {
+    badusb_stop();
     running_ = false;
     ptt_latched_ = false;
     ptt_set(false);
@@ -1023,6 +1059,131 @@ void HidRemoteScreen::leave_mode() {
     }
     platform::set_alt_is_modifier(false);
     set_phase(Phase::Menu);
+}
+
+void HidRemoteScreen::badusb_refresh_files() {
+    ducky_files_.clear();
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path dir = tools::data_dir("badusb");
+    for (const auto& de : fs::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (!de.is_regular_file()) continue;
+        std::string ext = de.path().extension().string();
+        for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (ext == ".txt" || ext == ".dd") ducky_files_.push_back(de.path().filename().string());
+    }
+    std::sort(ducky_files_.begin(), ducky_files_.end());
+    if (ducky_sel_ >= static_cast<int>(ducky_files_.size())) ducky_sel_ = 0;
+}
+
+bool HidRemoteScreen::handle_badusb_key(uint32_t key) {
+    if (ducky_running_) return true; // keys are ignored while a payload plays
+    if (ducky_done_.load()) {         // any key after a run clears the result
+        ducky_done_ = false;
+        refresh_mode_labels();
+        return true;
+    }
+    if (ducky_files_.empty()) return true;
+    if (key == LV_KEY_UP) {
+        if (ducky_sel_ > 0) --ducky_sel_;
+        refresh_mode_labels();
+        return true;
+    }
+    if (key == LV_KEY_DOWN) {
+        if (ducky_sel_ + 1 < static_cast<int>(ducky_files_.size())) ++ducky_sel_;
+        refresh_mode_labels();
+        return true;
+    }
+    if (is_enter(key)) {
+        badusb_run(tools::data_dir("badusb") + "/" + ducky_files_[ducky_sel_]);
+        return true;
+    }
+    return true;
+}
+
+void HidRemoteScreen::badusb_run(const std::string& path) {
+    if (!session_ || ducky_running_) return;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        show_message("Cannot open payload", true);
+        return;
+    }
+    std::stringstream ss;
+    ss << in.rdbuf();
+    auto actions = tools::ducky::parse(ss.str());
+    if (actions.empty()) {
+        show_message("Empty payload", true);
+        return;
+    }
+    ducky_cancel_ = false;
+    ducky_done_ = false;
+    ducky_pos_ = 0;
+    ducky_total_ = static_cast<int>(actions.size());
+    {
+        std::lock_guard<std::mutex> lk(ducky_mu_);
+        ducky_status_ = "Running...\n0 / " + std::to_string(actions.size());
+    }
+    ducky_running_ = true;
+    refresh_mode_labels();
+    ducky_worker_ = std::thread(&HidRemoteScreen::badusb_worker, this, std::move(actions));
+}
+
+void HidRemoteScreen::badusb_stop() {
+    ducky_cancel_ = true;
+    if (ducky_worker_.joinable()) ducky_worker_.join();
+    ducky_running_ = false;
+    if (session_) {
+        session_->flush();
+        session_->release_all();
+    }
+}
+
+void HidRemoteScreen::badusb_worker(std::vector<tools::ducky::Action> actions) {
+    using Kind = tools::ducky::Action::Kind;
+    int default_delay = 0; // between commands (ms)
+    int string_delay = 0;  // between typed characters (ms)
+    auto nap = [&](int ms) {
+        for (int left = ms; left > 0 && !ducky_cancel_.load(); left -= 20)
+            std::this_thread::sleep_for(std::chrono::milliseconds(std::min(20, left)));
+    };
+    int done = 0;
+    const int total = static_cast<int>(actions.size());
+    for (const auto& a : actions) {
+        if (ducky_cancel_.load()) break;
+        switch (a.kind) {
+        case Kind::Comment:
+        case Kind::Unknown: break;
+        case Kind::DefaultDelay: default_delay = a.value; break;
+        case Kind::StringDelay: string_delay = a.value; break;
+        case Kind::Delay: nap(a.value); break;
+        case Kind::Pause:
+            while (!ducky_cancel_.load()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            break;
+        case Kind::String:
+        case Kind::StringLn:
+            for (char c : a.text) {
+                if (ducky_cancel_.load()) break;
+                tools::hid::Stroke s;
+                if (tools::hid::ascii_stroke(c, s)) session_->tap(s);
+                if (string_delay > 0) nap(string_delay);
+            }
+            if (a.kind == Kind::StringLn && !ducky_cancel_.load())
+                session_->tap(0, tools::hid::key::Enter);
+            break;
+        case Kind::Tap: session_->tap(a.mods, a.usage); break;
+        }
+        ++done;
+        ducky_pos_ = done;
+        if (default_delay > 0 && a.kind != Kind::Delay) nap(default_delay);
+        std::lock_guard<std::mutex> lk(ducky_mu_);
+        ducky_status_ = std::string(ducky_cancel_.load() ? "Stopping...\n" : "Running...\n") +
+                        std::to_string(done) + " / " + std::to_string(total);
+    }
+    std::lock_guard<std::mutex> lk(ducky_mu_);
+    ducky_status_ = (ducky_cancel_.load() ? "Stopped at " : "Finished - ") + std::to_string(done) +
+                    " / " + std::to_string(total) + (ducky_cancel_.load() ? "" : "\n(any key: back to list)");
+    ducky_done_ = true;
 }
 
 lv_obj_t* HidRemoteScreen::make_cell(int id, int x, int y, int w, int h, const char* key, const char* desc) {
@@ -1216,6 +1377,11 @@ void HidRemoteScreen::build_mode_ui() {
         hint("Hold Space to talk  Enter latch  P preset  Esc back");
         break;
     }
+    case Mode::BadUsb: {
+        text_block(8, 2, view::kScreenWidth - 16);
+        hint("Up/Down pick  Enter run  Esc stop/back");
+        break;
+    }
     default: break;
     }
     refresh_mode_labels();
@@ -1274,6 +1440,26 @@ void HidRemoteScreen::refresh_mode_labels() {
             std::snprintf(buf, sizeof(buf), "Key: %s%s", ptt_preset(settings_.ptt_preset).label,
                           ptt_latched_ ? "\nLatched (Enter to release)" : "");
             lv_label_set_text(mode_text_, buf);
+        }
+        break;
+    case Mode::BadUsb:
+        if (mode_text_) {
+            std::string body;
+            if (ducky_running_ || ducky_done_.load()) {
+                std::lock_guard<std::mutex> lk(ducky_mu_);
+                body = ducky_status_;
+            } else if (ducky_files_.empty()) {
+                body = "No scripts found.\nDrop .txt DuckyScript files in:\n" + tools::data_dir("badusb");
+            } else {
+                body = "Payloads (" + std::to_string(ducky_files_.size()) + "):";
+                for (int i = 0; i < static_cast<int>(ducky_files_.size()) && i < 7; ++i) {
+                    body += '\n';
+                    body += (i == ducky_sel_ ? "> " : "  ");
+                    body += ducky_files_[i];
+                }
+            }
+            lv_label_set_text(mode_text_, body.c_str());
+            lv_obj_set_style_text_color(mode_text_, tok.ink, 0);
         }
         break;
     default: break;
@@ -1394,6 +1580,14 @@ void HidRemoteScreen::jiggler_schedule() {
 }
 
 void HidRemoteScreen::tick_mode(uint32_t now) {
+    if (mode_ == Mode::BadUsb) {
+        if (ducky_running_ && ducky_done_.load()) {
+            if (ducky_worker_.joinable()) ducky_worker_.join();
+            ducky_running_ = false;
+            refresh_mode_labels();
+        }
+        return;
+    }
     if (!session_ || !running_) return;
     if (mode_ == Mode::Clicker) {
         // Catch up at most a few clicks per tick if the loop stalled.
@@ -1692,6 +1886,12 @@ bool HidRemoteScreen::handle_mode_key(uint32_t key) {
             refresh_mode_labels();
             return true;
         }
+        if (mode_ == Mode::BadUsb && (ducky_running_ || ducky_done_.load())) {
+            badusb_stop(); // first Esc stops/clears a run; a second Esc leaves
+            ducky_done_ = false;
+            refresh_mode_labels();
+            return true;
+        }
         leave_mode();
         return true;
     }
@@ -1708,6 +1908,7 @@ bool HidRemoteScreen::handle_mode_key(uint32_t key) {
     case Mode::Jiggler:
     case Mode::StealthJiggler: return handle_jiggler_key(key);
     case Mode::PushToTalk: return handle_ptt_key(key);
+    case Mode::BadUsb: return handle_badusb_key(key);
     default: return true;
     }
 }
@@ -2091,6 +2292,9 @@ void HidRemoteScreen::timer_cb(lv_timer_t* t) {
         self->refresh_status();
         if (self->phase_ == Phase::Mode &&
             (self->mode_ == Mode::Jiggler || self->mode_ == Mode::StealthJiggler) && self->running_) {
+            self->refresh_mode_labels();
+        }
+        if (self->phase_ == Phase::Mode && self->mode_ == Mode::BadUsb && self->ducky_running_) {
             self->refresh_mode_labels();
         }
     }

@@ -26,9 +26,6 @@
 namespace platform {
 namespace {
 
-constexpr uint8_t kChannels[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-constexpr int kNch = 11;
-
 std::string config_dir() {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -130,7 +127,6 @@ std::vector<PhyInfo> parse_iw_phy(const std::string& text) {
         if (in_modes) {
             if (!line.empty() && line[0] == '\t' && line.find('\t', 1) == std::string::npos &&
                 line.find("Supported") == std::string::npos) {
-                // next section at single-indent
                 if (line.size() > 1 && line[1] != '\t' && line.find(':') != std::string::npos) {
                     in_modes = false;
                 }
@@ -154,14 +150,12 @@ std::vector<DevInfo> parse_iw_dev(const std::string& text) {
     std::istringstream iss(text);
     std::string line;
     while (std::getline(iss, line)) {
-        // "phy#0"
         if (line.rfind("phy#", 0) == 0) {
             if (!cur.ifname.empty()) out.push_back(cur);
             cur = {};
             cur.phy = "phy" + line.substr(4);
             continue;
         }
-        // "\tInterface wlan0"
         const auto pos = line.find("Interface ");
         if (pos != std::string::npos) {
             if (!cur.ifname.empty()) out.push_back(cur);
@@ -184,7 +178,121 @@ const PhyInfo* find_phy(const std::vector<PhyInfo>& phys, const std::string& nam
     return nullptr;
 }
 
+std::string shell_quote(const std::string& s) {
+    std::string out = "'";
+    for (char c : s) {
+        if (c == '\'') out += "'\\''";
+        else out.push_back(c);
+    }
+    out.push_back('\'');
+    return out;
+}
+
+std::string iface_phy_name(const std::string& ifname) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto link = fs::path("/sys/class/net") / ifname / "phy80211";
+    if (fs::exists(link, ec)) {
+        auto target = fs::read_symlink(link, ec);
+        if (!ec) return target.filename().string();
+    }
+    std::string out;
+    run_shell("iw dev " + shell_quote(ifname) + " info 2>/dev/null", out);
+    const auto p = out.find("wiphy ");
+    if (p != std::string::npos) {
+        int n = 0;
+        if (std::sscanf(out.c_str() + p, "wiphy %d", &n) == 1) return "phy" + std::to_string(n);
+    }
+    return {};
+}
+
+struct FreqRow {
+    uint16_t mhz{0};
+    bool disabled{false};
+    bool radar{false};
+};
+
+// Parse `iw phy <phy> info` Frequencies sections.
+std::vector<FreqRow> parse_phy_freqs(const std::string& text) {
+    std::vector<FreqRow> out;
+    std::istringstream iss(text);
+    std::string line;
+    bool in_freqs = false;
+    while (std::getline(iss, line)) {
+        if (line.find("Frequencies:") != std::string::npos) {
+            in_freqs = true;
+            continue;
+        }
+        if (in_freqs) {
+            if (!line.empty() && line[0] != '\t' && line[0] != ' ') {
+                in_freqs = false;
+                continue;
+            }
+            // "\t\t* 2412.0 MHz [1] ..."
+            const auto star = line.find("* ");
+            if (star == std::string::npos) continue;
+            int mhz = 0;
+            if (std::sscanf(line.c_str() + star + 2, "%d", &mhz) != 1) continue;
+            if (mhz < 2000 || mhz > 7000) continue;
+            FreqRow row;
+            row.mhz = static_cast<uint16_t>(mhz);
+            row.disabled = line.find("disabled") != std::string::npos;
+            row.radar = line.find("radar detection") != std::string::npos ||
+                        line.find("radar") != std::string::npos;
+            out.push_back(row);
+        }
+    }
+    return out;
+}
+
+void push_bin(WifiAnalyzerState& st, uint16_t mhz, bool dfs, bool hop) {
+    if (st.bin_count >= WifiAnalyzerState::kBinMax) return;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].freq_mhz == mhz) return;
+    }
+    WifiChannelBin& b = st.bins[st.bin_count++];
+    b = {};
+    b.freq_mhz = mhz;
+    b.channel = wifi_freq_to_channel(mhz);
+    b.band = (mhz >= 5000) ? 5 : 2;
+    b.dfs = dfs;
+    b.hop = hop && !dfs;
+    b.rssi = -128;
+}
+
+void sort_bins(WifiAnalyzerState& st) {
+    const int n = st.bin_count;
+    for (int i = 0; i + 1 < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            if (st.bins[j].freq_mhz < st.bins[i].freq_mhz) std::swap(st.bins[i], st.bins[j]);
+        }
+    }
+}
+
+int next_hop_idx(const WifiAnalyzerState& st, int from) {
+    if (st.bin_count <= 0) return 0;
+    for (int step = 1; step <= st.bin_count; ++step) {
+        const int i = (from + step) % st.bin_count;
+        if (st.bins[i].hop) return i;
+    }
+    return from % st.bin_count;
+}
+
 } // namespace
+
+uint16_t wifi_channel_to_freq(uint8_t ch) {
+    if (ch >= 1 && ch <= 13) return static_cast<uint16_t>(2407 + ch * 5);
+    if (ch == 14) return 2484;
+    if (ch >= 32 && ch <= 177) return static_cast<uint16_t>(5000 + ch * 5);
+    return 0;
+}
+
+uint8_t wifi_freq_to_channel(uint16_t mhz) {
+    if (mhz == 2484) return 14;
+    if (mhz >= 2412 && mhz <= 2472) return static_cast<uint8_t>((mhz - 2407) / 5);
+    if (mhz >= 5160 && mhz <= 5885) return static_cast<uint8_t>((mhz - 5000) / 5);
+    return 0;
+}
 
 std::vector<WifiMonitorIface> list_monitor_ifaces(std::string& error) {
     error.clear();
@@ -221,7 +329,6 @@ std::vector<WifiMonitorIface> list_monitor_ifaces(std::string& error) {
             row.selectable = false;
             row.unavailable_reason = "phy lacks monitor mode";
         } else if (row.driver == "brcmfmac") {
-            // Stock image: do not use even if somehow advertised.
             row.selectable = false;
             row.unavailable_reason = "onboard brcmfmac (blocked)";
         } else {
@@ -230,7 +337,6 @@ std::vector<WifiMonitorIface> list_monitor_ifaces(std::string& error) {
         out.push_back(std::move(row));
     }
 
-    // Also list phys with no interface yet? Plan says one row per wireless interface.
     if (out.empty() && error.empty()) {
         error = "No monitor-capable USB adapter. Host mode switch must be toward the hub, "
                 "and the stick's driver must already be loaded.";
@@ -286,7 +392,6 @@ std::string find_wifimon_helper() {
     for (const char* c : candidates) {
         if (::access(c, X_OK) == 0) return c;
     }
-    // Next to the running binary (dev builds).
     char self[4096];
     const ssize_t n = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
     if (n > 0) {
@@ -315,12 +420,159 @@ std::string wifi_ap_auth_label(const WifiApEntry& ap) {
     return "Unknown";
 }
 
+void wifi_analyzer_default_24_bins(WifiAnalyzerState& st) {
+    std::array<uint8_t, WifiAnalyzerState::kBinMax> peak{};
+    std::array<uint8_t, WifiAnalyzerState::kBinMax> load{};
+    std::array<int8_t, WifiAnalyzerState::kBinMax> rssi{};
+    std::array<uint16_t, WifiAnalyzerState::kBinMax> old_freq{};
+    const int old_n = st.bin_count;
+    for (int i = 0; i < old_n; ++i) {
+        peak[i] = st.bins[i].peak;
+        load[i] = st.bins[i].load;
+        rssi[i] = st.bins[i].rssi;
+        old_freq[i] = st.bins[i].freq_mhz;
+    }
+    st.bin_count = 0;
+    for (uint8_t ch = 1; ch <= 13; ++ch) {
+        push_bin(st, wifi_channel_to_freq(ch), false, true);
+    }
+    for (int i = 0; i < st.bin_count; ++i) {
+        for (int j = 0; j < old_n; ++j) {
+            if (old_freq[j] == st.bins[i].freq_mhz) {
+                st.bins[i].peak = peak[j];
+                st.bins[i].load = load[j];
+                st.bins[i].rssi = rssi[j];
+                break;
+            }
+        }
+    }
+    if (st.nav_freq == 0 || wifi_analyzer_bin_index(st, st.nav_freq) < 0) {
+        st.nav_ch = 1;
+        st.nav_freq = 2412;
+    }
+    if (st.sweep_freq == 0 || wifi_analyzer_bin_index(st, st.sweep_freq) < 0) {
+        st.sweep_ch = 1;
+        st.sweep_freq = 2412;
+        st.sweep_idx = 0;
+    }
+}
+
+bool wifi_analyzer_build_bins(WifiAnalyzerState& st, const std::string& ifname, std::string& error) {
+    error.clear();
+    std::array<uint8_t, WifiAnalyzerState::kBinMax> peak{};
+    std::array<uint16_t, WifiAnalyzerState::kBinMax> old_freq{};
+    const int old_n = st.bin_count;
+    for (int i = 0; i < old_n; ++i) {
+        peak[i] = st.bins[i].peak;
+        old_freq[i] = st.bins[i].freq_mhz;
+    }
+
+    st.bin_count = 0;
+    if (ifname.empty() || monitor_iface_is_onboard(ifname)) {
+        wifi_analyzer_default_24_bins(st);
+        return true;
+    }
+
+    const std::string phy = iface_phy_name(ifname);
+    if (phy.empty()) {
+        error = "cannot resolve phy";
+        wifi_analyzer_default_24_bins(st);
+        return false;
+    }
+    std::string text;
+    run_shell("iw phy " + shell_quote(phy) + " info 2>/dev/null", text);
+    const auto freqs = parse_phy_freqs(text);
+    if (freqs.empty()) {
+        error = "no frequencies on " + phy;
+        wifi_analyzer_default_24_bins(st);
+        return false;
+    }
+
+    for (const auto& f : freqs) {
+        if (f.disabled) continue;
+        const bool is24 = (f.mhz >= 2412 && f.mhz <= 2484);
+        const bool is5 = (f.mhz >= 5160 && f.mhz <= 5885);
+        if (!is24 && !is5) continue;
+        // DFS: keep in table, hop=false (locked dwell only).
+        push_bin(st, f.mhz, f.radar, !f.radar);
+    }
+    if (st.bin_count == 0) {
+        error = "no usable frequencies";
+        wifi_analyzer_default_24_bins(st);
+        return false;
+    }
+    sort_bins(st);
+    for (int i = 0; i < st.bin_count; ++i) {
+        for (int j = 0; j < old_n; ++j) {
+            if (old_freq[j] == st.bins[i].freq_mhz) {
+                st.bins[i].peak = peak[j];
+                break;
+            }
+        }
+    }
+    // Prefer first hoppable bin for sweep/nav.
+    int first_hop = -1;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].hop) {
+            first_hop = i;
+            break;
+        }
+    }
+    if (first_hop < 0) first_hop = 0;
+    st.sweep_idx = first_hop;
+    st.sweep_freq = st.bins[first_hop].freq_mhz;
+    st.sweep_ch = st.bins[first_hop].channel;
+    if (wifi_analyzer_bin_index(st, st.nav_freq) < 0) {
+        st.nav_freq = st.sweep_freq;
+        st.nav_ch = st.sweep_ch;
+        st.view_band = st.bins[first_hop].band;
+    }
+    return true;
+}
+
+int wifi_analyzer_bin_index(const WifiAnalyzerState& st, uint16_t freq_mhz) {
+    if (!freq_mhz) return -1;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].freq_mhz == freq_mhz) return i;
+    }
+    return -1;
+}
+
+int wifi_analyzer_bin_index_ch(const WifiAnalyzerState& st, uint8_t ch) {
+    if (!ch) return -1;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].channel == ch) return i;
+    }
+    return -1;
+}
+
+int wifi_analyzer_bin_count_band(const WifiAnalyzerState& st, uint8_t band) {
+    int n = 0;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].band == band) ++n;
+    }
+    return n;
+}
+
+int wifi_analyzer_nth_bin_band(const WifiAnalyzerState& st, uint8_t band, int nth) {
+    int n = 0;
+    for (int i = 0; i < st.bin_count; ++i) {
+        if (st.bins[i].band != band) continue;
+        if (n == nth) return i;
+        ++n;
+    }
+    return -1;
+}
+
 void wifi_analyzer_reset(WifiAnalyzerState& st) {
     st = {};
     st.dwell_ms = 350;
     st.nav_ch = 1;
+    st.nav_freq = 2412;
     st.sweep_ch = 1;
-    for (auto& r : st.rssi) r = -128;
+    st.sweep_freq = 2412;
+    st.view_band = 2;
+    wifi_analyzer_default_24_bins(st);
 }
 
 void wifi_analyzer_set_dwell(WifiAnalyzerState& st, int dwell_ms) {
@@ -331,8 +583,24 @@ void wifi_analyzer_set_dwell(WifiAnalyzerState& st, int dwell_ms) {
 }
 
 void wifi_analyzer_toggle_lock(WifiAnalyzerState& st) {
-    if (st.lock_ch == st.nav_ch) st.lock_ch = 0;
-    else st.lock_ch = st.nav_ch;
+    if (st.lock_freq && st.lock_freq == st.nav_freq) {
+        st.lock_ch = 0;
+        st.lock_freq = 0;
+    } else {
+        st.lock_ch = st.nav_ch;
+        st.lock_freq = st.nav_freq;
+    }
+}
+
+void wifi_analyzer_toggle_band(WifiAnalyzerState& st) {
+    const uint8_t next = (st.view_band == 2) ? 5 : 2;
+    if (wifi_analyzer_bin_count_band(st, next) == 0) return;
+    st.view_band = next;
+    const int bi = wifi_analyzer_nth_bin_band(st, next, 0);
+    if (bi >= 0) {
+        st.nav_ch = st.bins[bi].channel;
+        st.nav_freq = st.bins[bi].freq_mhz;
+    }
 }
 
 void wifi_analyzer_finish_dwell(WifiAnalyzerState& st, uint32_t frame_bytes, uint32_t pkt_count,
@@ -343,18 +611,22 @@ void wifi_analyzer_finish_dwell(WifiAnalyzerState& st, uint32_t frame_bytes, uin
     uint32_t load = dwell_us ? (airtime_us * 100UL / dwell_us) : 0;
     if (load > 100) load = 100;
 
-    const uint8_t ch = st.sweep_ch;
-    if (ch >= 1 && ch <= 11) {
-        st.load[ch] = static_cast<uint8_t>(load);
-        if (st.load[ch] > st.peak[ch]) st.peak[ch] = st.load[ch];
-        st.rssi[ch] = (peak_rssi == -128) ? 0 : peak_rssi;
+    const int bi = wifi_analyzer_bin_index(st, st.sweep_freq);
+    if (bi >= 0) {
+        st.bins[bi].load = static_cast<uint8_t>(load);
+        if (st.bins[bi].load > st.bins[bi].peak) st.bins[bi].peak = st.bins[bi].load;
+        st.bins[bi].rssi = (peak_rssi == -128) ? 0 : peak_rssi;
     }
 
-    if (!st.lock_ch) {
-        st.sweep_idx = (st.sweep_idx + 1) % kNch;
-        st.sweep_ch = kChannels[st.sweep_idx];
-    } else {
+    if (st.lock_freq) {
+        st.sweep_freq = st.lock_freq;
         st.sweep_ch = st.lock_ch;
+        const int li = wifi_analyzer_bin_index(st, st.lock_freq);
+        if (li >= 0) st.sweep_idx = li;
+    } else if (st.bin_count > 0) {
+        st.sweep_idx = next_hop_idx(st, st.sweep_idx);
+        st.sweep_freq = st.bins[st.sweep_idx].freq_mhz;
+        st.sweep_ch = st.bins[st.sweep_idx].channel;
     }
 }
 
@@ -369,24 +641,37 @@ bool parse_mac(const std::string& s, uint8_t out[6]) {
     return true;
 }
 
+bool channel_ok_scan(int ch) {
+    if (ch >= 1 && ch <= 14) return true;
+    if (ch >= 32 && ch <= 177) return true;
+    return false;
+}
+
 } // namespace
 
 void wifi_analyzer_apply_scan(WifiAnalyzerState& st, const std::vector<WifiAp>& aps) {
-    // Preserve nav / dwell / lock / peaks across scans.
     const uint8_t nav = st.nav_ch;
+    const uint16_t nav_f = st.nav_freq;
     const uint16_t dwell = st.dwell_ms;
     const uint8_t lock = st.lock_ch;
-    const auto peak = st.peak;
+    const uint16_t lock_f = st.lock_freq;
+    const uint8_t view = st.view_band;
+
+    std::array<uint8_t, WifiAnalyzerState::kBinMax> peak{};
+    std::array<uint16_t, WifiAnalyzerState::kBinMax> old_freq{};
+    const int old_n = st.bin_count;
+    for (int i = 0; i < old_n; ++i) {
+        peak[i] = st.bins[i].peak;
+        old_freq[i] = st.bins[i].freq_mhz;
+    }
 
     for (auto& a : st.aps) a = {};
     st.ap_count = 0;
-    for (int i = 0; i < 12; ++i) {
-        st.load[i] = 0;
-        st.rssi[i] = -128;
-        st.peak[i] = peak[i];
-    }
 
-    uint16_t ch_count[12] = {};
+    // Always show 2.4 bins 1–13; add 5 GHz bins only for APs seen (no empty 5 GHz columns).
+    st.bin_count = 0;
+    for (uint8_t ch = 1; ch <= 13; ++ch) push_bin(st, wifi_channel_to_freq(ch), false, true);
+
     auto fill_ap = [](WifiApEntry& ap, const WifiAp& src, uint8_t ch) -> bool {
         ap = {};
         if (!parse_mac(src.bssid, ap.bssid)) return false;
@@ -410,10 +695,16 @@ void wifi_analyzer_apply_scan(WifiAnalyzerState& st, const std::vector<WifiAp>& 
     };
 
     for (const auto& src : aps) {
-        if (src.channel < 1 || src.channel > 11) continue;
+        if (!channel_ok_scan(src.channel)) continue;
         const uint8_t ch = static_cast<uint8_t>(src.channel);
-        ch_count[ch]++;
-        if (src.rssi > st.rssi[ch]) st.rssi[ch] = static_cast<int8_t>(src.rssi);
+        const uint16_t mhz = wifi_channel_to_freq(ch);
+        if (!mhz) continue;
+        if (mhz >= 5000) push_bin(st, mhz, false, true);
+
+        int bi = wifi_analyzer_bin_index(st, mhz);
+        if (bi >= 0) {
+            if (src.rssi > st.bins[bi].rssi) st.bins[bi].rssi = static_cast<int8_t>(src.rssi);
+        }
 
         if (st.ap_count < WifiAnalyzerState::kApMax) {
             if (fill_ap(st.aps[st.ap_count], src, ch)) st.ap_count++;
@@ -427,28 +718,50 @@ void wifi_analyzer_apply_scan(WifiAnalyzerState& st, const std::vector<WifiAp>& 
         (void)fill_ap(st.aps[weakest], src, ch);
     }
 
-    for (int i = 0; i < kNch; ++i) {
-        const uint8_t ch = kChannels[i];
-        uint32_t load = ch_count[ch] * 12u;
+    sort_bins(st);
+
+    // Restore peaks; set load from AP density.
+    for (int i = 0; i < st.bin_count; ++i) {
+        for (int j = 0; j < old_n; ++j) {
+            if (old_freq[j] == st.bins[i].freq_mhz) {
+                st.bins[i].peak = peak[j];
+                break;
+            }
+        }
+        uint16_t count = 0;
+        for (int a = 0; a < WifiAnalyzerState::kApMax; ++a) {
+            if (st.aps[a].used && st.aps[a].channel == st.bins[i].channel) ++count;
+        }
+        uint32_t load = count * 12u;
         if (load > 100) load = 100;
-        st.load[ch] = static_cast<uint8_t>(load);
-        if (st.load[ch] > st.peak[ch]) st.peak[ch] = st.load[ch];
-        if (st.rssi[ch] == -128) st.rssi[ch] = 0;
+        st.bins[i].load = static_cast<uint8_t>(load);
+        if (st.bins[i].load > st.bins[i].peak) st.bins[i].peak = st.bins[i].load;
+        if (st.bins[i].rssi == -128) st.bins[i].rssi = 0;
     }
 
     st.nav_ch = nav;
+    st.nav_freq = nav_f ? nav_f : wifi_channel_to_freq(nav);
     st.dwell_ms = dwell;
     st.lock_ch = lock;
-    if (lock) st.sweep_ch = lock;
-    else {
-        st.sweep_idx = (st.sweep_idx + 1) % kNch;
-        st.sweep_ch = kChannels[st.sweep_idx];
+    st.lock_freq = lock_f;
+    st.view_band = view;
+    if (wifi_analyzer_bin_index(st, st.nav_freq) < 0 && st.bin_count > 0) {
+        st.nav_freq = st.bins[0].freq_mhz;
+        st.nav_ch = st.bins[0].channel;
+    }
+    if (lock_f) {
+        st.sweep_freq = lock_f;
+        st.sweep_ch = lock;
+    } else if (st.bin_count > 0) {
+        st.sweep_idx = next_hop_idx(st, st.sweep_idx);
+        st.sweep_freq = st.bins[st.sweep_idx].freq_mhz;
+        st.sweep_ch = st.bins[st.sweep_idx].channel;
     }
 }
 
 namespace {
 
-void parse_ies(WifiApEntry& ap, const uint8_t* ie, uint8_t ie_len) {
+void parse_ies(WifiApEntry& ap, const uint8_t* ie, int ie_len) {
     ap.has_wpa = false;
     ap.has_rsn = false;
     ap.has_sae = false;
@@ -511,7 +824,6 @@ void wifi_analyzer_ingest_frame(WifiAnalyzerState& st, const uint8_t* frame, siz
     int ie_off = 36;
     int ie_avail = static_cast<int>(len) - ie_off;
     if (ie_avail < 0) ie_avail = 0;
-    if (ie_avail > 96) ie_avail = 96;
 
     int found = -1;
     for (int a = 0; a < WifiAnalyzerState::kApMax; ++a) {
@@ -554,13 +866,12 @@ void wifi_analyzer_ingest_frame(WifiAnalyzerState& st, const uint8_t* frame, siz
         ap.revealed[0] = 0;
         ap.hidden = false;
     }
-    if (ie_avail > 0) parse_ies(ap, frame + ie_off, static_cast<uint8_t>(ie_avail));
+    if (ie_avail > 0) parse_ies(ap, frame + ie_off, ie_avail);
 }
 
 bool wifi_sta_from_data_frame(const uint8_t* frame, size_t len, const uint8_t bssid[6],
                               uint8_t sta_out[6]) {
     if (!frame || !bssid || !sta_out || len < 24) return false;
-    // Data frame type = 2 (bits 2-3 of FC0). Ignore QoS/null variants via type only.
     if ((frame[0] & 0x0c) != 0x08) return false;
     const bool to_ds = (frame[1] & 0x01) != 0;
     const bool from_ds = (frame[1] & 0x02) != 0;
@@ -568,19 +879,16 @@ bool wifi_sta_from_data_frame(const uint8_t* frame, size_t len, const uint8_t bs
     const uint8_t* addr2 = frame + 10;
     const uint8_t* addr3 = frame + 16;
     if (to_ds && !from_ds) {
-        // STA → AP: Addr1 = BSSID, Addr2 = STA
         if (std::memcmp(addr1, bssid, 6) != 0) return false;
         std::memcpy(sta_out, addr2, 6);
         return true;
     }
     if (!to_ds && from_ds) {
-        // AP → STA: Addr2 = BSSID, Addr1 = STA
         if (std::memcmp(addr2, bssid, 6) != 0) return false;
         std::memcpy(sta_out, addr1, 6);
         return true;
     }
     if (!to_ds && !from_ds) {
-        // IBSS: Addr3 = BSSID; treat Addr2 as station
         if (std::memcmp(addr3, bssid, 6) != 0) return false;
         std::memcpy(sta_out, addr2, 6);
         return true;
@@ -589,12 +897,13 @@ bool wifi_sta_from_data_frame(const uint8_t* frame, size_t len, const uint8_t bs
 }
 
 bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int8_t& rssi_dbm,
-                         uint8_t& channel) {
+                         uint8_t& channel, uint16_t& freq_mhz) {
     header_len = 0;
     rssi_dbm = -128;
     channel = 0;
+    freq_mhz = 0;
     if (len < 8) return false;
-    if (pkt[0] != 0) return false; // version
+    if (pkt[0] != 0) return false;
     const uint16_t it_len = static_cast<uint16_t>(pkt[2]) | (static_cast<uint16_t>(pkt[3]) << 8);
     if (it_len < 8 || it_len > len) return false;
     header_len = it_len;
@@ -602,7 +911,6 @@ bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int
     uint32_t present = static_cast<uint32_t>(pkt[4]) | (static_cast<uint32_t>(pkt[5]) << 8) |
                        (static_cast<uint32_t>(pkt[6]) << 16) | (static_cast<uint32_t>(pkt[7]) << 24);
     size_t off = 8;
-    // Skip extended present bitmasks
     uint32_t cur = present;
     while (cur & (1u << 31)) {
         if (off + 4 > it_len) return false;
@@ -616,35 +924,33 @@ bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int
         if (m) off += a - m;
     };
 
-    // Fields in radiotap order for bit 0..15 we care about
-    if (present & (1u << 0)) { // TSFT
+    if (present & (1u << 0)) {
         align(8);
         off += 8;
     }
-    if (present & (1u << 1)) { // Flags
+    if (present & (1u << 1)) {
         align(1);
         off += 1;
     }
-    if (present & (1u << 2)) { // Rate
+    if (present & (1u << 2)) {
         align(1);
         off += 1;
     }
-    if (present & (1u << 3)) { // Channel
+    if (present & (1u << 3)) {
         align(2);
         if (off + 4 <= it_len) {
-            const uint16_t freq = static_cast<uint16_t>(pkt[off]) | (static_cast<uint16_t>(pkt[off + 1]) << 8);
-            if (freq >= 2412 && freq <= 2484) {
-                channel = static_cast<uint8_t>((freq - 2407) / 5);
-                if (freq == 2484) channel = 14;
-            }
+            const uint16_t freq =
+                static_cast<uint16_t>(pkt[off]) | (static_cast<uint16_t>(pkt[off + 1]) << 8);
+            freq_mhz = freq;
+            channel = wifi_freq_to_channel(freq);
         }
         off += 4;
     }
-    if (present & (1u << 4)) { // FHSS
+    if (present & (1u << 4)) {
         align(2);
         off += 2;
     }
-    if (present & (1u << 5)) { // Antenna signal (dBm)
+    if (present & (1u << 5)) {
         align(1);
         if (off < it_len) rssi_dbm = static_cast<int8_t>(pkt[off]);
         off += 1;
@@ -652,29 +958,40 @@ bool wifi_parse_radiotap(const uint8_t* pkt, size_t len, size_t& header_len, int
     return true;
 }
 
-std::vector<std::string> wifi_ap_row_labels(const WifiAnalyzerState& st, uint8_t filter_ch) {
-    std::vector<std::string> rows;
+namespace {
+
+std::vector<int> ap_indices_by_rssi(const WifiAnalyzerState& st, uint8_t filter_ch) {
+    std::vector<int> order;
     for (int i = 0; i < WifiAnalyzerState::kApMax; ++i) {
         if (!st.aps[i].used) continue;
         if (filter_ch && st.aps[i].channel != filter_ch) continue;
-        const char* ssid = st.aps[i].ssid_len == 0 ? "<hidden>" : st.aps[i].ssid;
-        char line[80];
-        std::snprintf(line, sizeof(line), "ch%u %s %ddBm", static_cast<unsigned>(st.aps[i].channel), ssid,
-                      static_cast<int>(st.aps[i].rssi));
+        order.push_back(i);
+    }
+    std::sort(order.begin(), order.end(),
+              [&](int a, int b) { return st.aps[a].rssi > st.aps[b].rssi; });
+    return order;
+}
+
+} // namespace
+
+std::vector<std::string> wifi_ap_row_labels(const WifiAnalyzerState& st, uint8_t filter_ch) {
+    std::vector<std::string> rows;
+    for (int i : ap_indices_by_rssi(st, filter_ch)) {
+        const auto& ap = st.aps[i];
+        const char* ssid = ap.ssid_len == 0 ? "<hidden>" : ap.ssid;
+        const char* band = ap.channel >= 32 ? "5" : "2.4";
+        char line[96];
+        std::snprintf(line, sizeof(line), "%s ch%u %s %ddBm", band, static_cast<unsigned>(ap.channel),
+                      ssid, static_cast<int>(ap.rssi));
         rows.emplace_back(line);
     }
     return rows;
 }
 
 int wifi_ap_index_at_row(const WifiAnalyzerState& st, uint8_t filter_ch, int row) {
-    int n = 0;
-    for (int i = 0; i < WifiAnalyzerState::kApMax; ++i) {
-        if (!st.aps[i].used) continue;
-        if (filter_ch && st.aps[i].channel != filter_ch) continue;
-        if (n == row) return i;
-        ++n;
-    }
-    return -1;
+    const auto order = ap_indices_by_rssi(st, filter_ch);
+    if (row < 0 || row >= static_cast<int>(order.size())) return -1;
+    return order[static_cast<size_t>(row)];
 }
 
 std::vector<std::pair<std::string, std::string>> wifi_ap_detail_fields(const WifiApEntry& ap) {
@@ -697,7 +1014,6 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
     gmtime_r(&t, &tmv);
     char stamp[32];
     std::strftime(stamp, sizeof(stamp), "%Y%m%dT%H%M%SZ", &tmv);
-    // Wardrive/Wi-Fi-analyzer capture exports are artifacts -> ~/kvxputer/wifi-analyzer.
     path_out =
         (std::filesystem::path(tools::data_dir("wifi-analyzer")) / (std::string("wifi.analyzer-") + stamp + ".csv"))
             .string();
@@ -706,10 +1022,13 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
         error = "cannot write CSV";
         return false;
     }
-    out << "section,ch,load,peak,rssi\n";
-    for (int ch = 1; ch <= 11; ++ch) {
-        out << "channel," << ch << ',' << static_cast<int>(st.load[ch]) << ','
-            << static_cast<int>(st.peak[ch]) << ',' << static_cast<int>(st.rssi[ch]) << '\n';
+    out << "section,ch,freq,band,load,peak,rssi,dfs\n";
+    for (int i = 0; i < st.bin_count; ++i) {
+        const auto& b = st.bins[i];
+        out << "channel," << static_cast<int>(b.channel) << ',' << b.freq_mhz << ','
+            << static_cast<int>(b.band) << ',' << static_cast<int>(b.load) << ','
+            << static_cast<int>(b.peak) << ',' << static_cast<int>(b.rssi) << ','
+            << (b.dfs ? "true" : "false") << '\n';
     }
     out << "\nsection,ssid,bssid,ch,rssi,auth,hidden\n";
     std::vector<int> order;
@@ -728,9 +1047,10 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
 
 WifiMonitorSession::~WifiMonitorSession() { stop(); }
 
-bool WifiMonitorSession::start(const std::string& ifname, std::string& error) {
+bool WifiMonitorSession::start(const std::string& ifname, std::string& error, Mode mode) {
     error.clear();
     stop();
+    capture_ = ifname;
     if (!iface_name_ok(ifname)) {
         error = "invalid interface name";
         return false;
@@ -743,7 +1063,8 @@ bool WifiMonitorSession::start(const std::string& ifname, std::string& error) {
 
     int in_pipe[2]{-1, -1};
     int out_pipe[2]{-1, -1};
-    if (::pipe(in_pipe) != 0 || ::pipe(out_pipe) != 0) {
+    int err_pipe[2]{-1, -1};
+    if (::pipe(in_pipe) != 0 || ::pipe(out_pipe) != 0 || ::pipe(err_pipe) != 0) {
         error = "pipe failed";
         return false;
     }
@@ -755,31 +1076,45 @@ bool WifiMonitorSession::start(const std::string& ifname, std::string& error) {
         ::close(in_pipe[1]);
         ::close(out_pipe[0]);
         ::close(out_pipe[1]);
+        ::close(err_pipe[0]);
+        ::close(err_pipe[1]);
         return false;
     }
     if (pid == 0) {
         ::dup2(in_pipe[0], STDIN_FILENO);
         ::dup2(out_pipe[1], STDOUT_FILENO);
+        ::dup2(err_pipe[1], STDERR_FILENO);
         ::close(in_pipe[0]);
         ::close(in_pipe[1]);
         ::close(out_pipe[0]);
         ::close(out_pipe[1]);
-        ::execl(helper.c_str(), "kvxputerzero-wifimon", ifname.c_str(), static_cast<char*>(nullptr));
+        ::close(err_pipe[0]);
+        ::close(err_pipe[1]);
+        if (mode == Mode::Hold) {
+            ::execl(helper.c_str(), "kvxputerzero-wifimon", ifname.c_str(), "--hold",
+                    static_cast<char*>(nullptr));
+        } else {
+            ::execl(helper.c_str(), "kvxputerzero-wifimon", ifname.c_str(),
+                    static_cast<char*>(nullptr));
+        }
         _exit(127);
     }
 
     ::close(in_pipe[0]);
     ::close(out_pipe[1]);
+    ::close(err_pipe[1]);
     child_ = pid;
     stdin_fd_ = in_pipe[1];
     stdout_fd_ = out_pipe[0];
+    stderr_fd_ = err_pipe[0];
     fcntl(stdout_fd_, F_SETFL, fcntl(stdout_fd_, F_GETFL, 0) | O_NONBLOCK);
+    fcntl(stderr_fd_, F_SETFL, fcntl(stderr_fd_, F_GETFL, 0) | O_NONBLOCK);
     running_ = true;
     pending_.clear();
+    stderr_pending_.clear();
 
-    // Wait briefly for "OK\n" or error line; keep any leftover for frame reads.
     std::string banner;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < deadline) {
         char buf[256];
         const ssize_t n = ::read(stdout_fd_, buf, sizeof(buf));
@@ -799,13 +1134,19 @@ bool WifiMonitorSession::start(const std::string& ifname, std::string& error) {
         pending_.assign(banner.begin() + static_cast<std::ptrdiff_t>(nl + 1), banner.end());
     }
     while (!first.empty() && (first.back() == '\r' || first.back() == ' ')) first.pop_back();
-    if (first != "OK") {
+    // Banner is "OK" or "OK <capture_iface>".
+    if (first.rfind("OK", 0) != 0 || (first.size() > 2 && first[2] != ' ')) {
         error = first.empty()
                     ? ("helper failed (reinstall package if privileges missing): " + helper)
                     : first;
         stop();
         return false;
     }
+    if (first.size() > 3) {
+        capture_ = first.substr(3);
+        while (!capture_.empty() && (capture_.front() == ' ')) capture_.erase(capture_.begin());
+    }
+    if (capture_.empty()) capture_ = ifname;
     return true;
 }
 
@@ -848,6 +1189,42 @@ bool WifiMonitorSession::read_exact(uint8_t* dst, size_t len, int timeout_ms, st
     return true;
 }
 
+// 1 = T (ok), 0 = E (fail), -1 = timeout / no reply.
+int WifiMonitorSession::wait_tune_ack(uint16_t mhz, int timeout_ms) {
+    if (stderr_fd_ < 0) return -1;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (std::chrono::steady_clock::now() < deadline) {
+        size_t pos;
+        while ((pos = stderr_pending_.find('\n')) != std::string::npos) {
+            std::string line = stderr_pending_.substr(0, pos);
+            stderr_pending_.erase(0, pos + 1);
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            if (line.size() < 3) continue;
+            char kind = 0;
+            int got = 0;
+            if (std::sscanf(line.c_str(), "%c %d", &kind, &got) != 2) continue;
+            if (got != static_cast<int>(mhz)) continue;
+            if (kind == 'T' || kind == 't') return 1;
+            if (kind == 'E' || kind == 'e') return 0;
+        }
+        pollfd pfd{};
+        pfd.fd = stderr_fd_;
+        pfd.events = POLLIN;
+        const int left = static_cast<int>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline -
+                                                                  std::chrono::steady_clock::now())
+                .count());
+        if (left <= 0) break;
+        const int pr = ::poll(&pfd, 1, std::min(left, 50));
+        if (pr <= 0) continue;
+        char buf[128];
+        const ssize_t n = ::read(stderr_fd_, buf, sizeof(buf));
+        if (n > 0) stderr_pending_.append(buf, buf + n);
+        else if (n == 0) break;
+    }
+    return -1;
+}
+
 void WifiMonitorSession::restore_child() {
     if (stdin_fd_ >= 0) {
         const char q[] = "Q\n";
@@ -858,6 +1235,10 @@ void WifiMonitorSession::restore_child() {
     if (stdout_fd_ >= 0) {
         ::close(stdout_fd_);
         stdout_fd_ = -1;
+    }
+    if (stderr_fd_ >= 0) {
+        ::close(stderr_fd_);
+        stderr_fd_ = -1;
     }
     if (child_ > 0) {
         int status = 0;
@@ -871,19 +1252,35 @@ void WifiMonitorSession::restore_child() {
         child_ = -1;
     }
     running_ = false;
+    capture_.clear();
+    stderr_pending_.clear();
 }
 
 void WifiMonitorSession::stop() {
-    if (!running_ && child_ < 0 && stdin_fd_ < 0 && stdout_fd_ < 0) return;
+    if (!running_ && child_ < 0 && stdin_fd_ < 0 && stdout_fd_ < 0 && stderr_fd_ < 0) return;
     restore_child();
 }
 
-bool WifiMonitorSession::set_channel(uint8_t ch) {
+bool WifiMonitorSession::set_freq(uint16_t mhz) {
     if (!running_ || stdin_fd_ < 0) return false;
-    if (ch < 1 || ch > 11) return false;
+    if (mhz < 2412 || mhz > 5885) return false;
     char cmd[32];
-    const int n = std::snprintf(cmd, sizeof(cmd), "C %u\n", static_cast<unsigned>(ch));
-    return ::write(stdin_fd_, cmd, static_cast<size_t>(n)) == n;
+    const int n = std::snprintf(cmd, sizeof(cmd), "F %u\n", static_cast<unsigned>(mhz));
+    if (::write(stdin_fd_, cmd, static_cast<size_t>(n)) != n) return false;
+    // Only an explicit E is a hard failure. Timeout still dwells — USB sticks are slow
+    // and a missing ack must not blank every channel bar.
+    const int ack = wait_tune_ack(mhz, 2000);
+    return ack != 0;
+}
+
+void WifiMonitorSession::flush_frames(int timeout_ms) {
+    if (!running_ || stdout_fd_ < 0) return;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::vector<uint8_t> dump;
+        std::string err;
+        if (!read_frame(dump, 20, err)) break;
+    }
 }
 
 bool WifiMonitorSession::read_frame(std::vector<uint8_t>& out, int timeout_ms, std::string& error) {
@@ -980,7 +1377,6 @@ bool run_deauth_ids(const std::string& ifname, std::atomic<bool>& cancel,
     std::string buf;
     bool ok_seen = false;
     auto finish = [&](bool ok) {
-        // Ask helper to quit, then SIGTERM.
         const char q = 'Q';
         (void)::write(stdin_fd, &q, 1);
         ::close(stdin_fd);
@@ -1019,7 +1415,7 @@ bool run_deauth_ids(const std::string& ifname, std::atomic<bool>& cancel,
             buf.erase(0, pos + 1);
             while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
             if (!ok_seen) {
-                if (line != "OK") {
+                if (line.rfind("OK", 0) != 0 || (line.size() > 2 && line[2] != ' ')) {
                     error = line.empty() ? "helper failed" : line;
                     return finish(false);
                 }

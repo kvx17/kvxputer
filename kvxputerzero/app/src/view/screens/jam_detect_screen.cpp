@@ -16,9 +16,6 @@
 namespace screen {
 namespace {
 
-constexpr uint8_t kChannels[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-constexpr int kNch = 11;
-
 constexpr uint16_t kPalette565[] = {0x9818, 0x07E0, 0xFD20, 0xF800, 0xFFE0, 0x780F};
 
 uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
@@ -209,10 +206,27 @@ void JamDetectScreen::start_worker() {
         {
             std::lock_guard<std::mutex> lock(data_mu_);
             platform::wifi_analyzer_reset(state_);
+            // Jam Detect is 2.4 GHz only — drop 5 GHz bins from the hop list.
             if (use_monitor) {
+                std::string bin_err;
+                (void)platform::wifi_analyzer_build_bins(state_, saved, bin_err);
+                int w = 0;
+                for (int i = 0; i < state_.bin_count; ++i) {
+                    if (state_.bins[i].band == 2 && state_.bins[i].hop) {
+                        if (w != i) state_.bins[w] = state_.bins[i];
+                        ++w;
+                    }
+                }
+                state_.bin_count = w;
+                if (state_.bin_count == 0) platform::wifi_analyzer_default_24_bins(state_);
+                state_.view_band = 2;
+                state_.sweep_idx = 0;
+                state_.sweep_freq = state_.bins[0].freq_mhz;
+                state_.sweep_ch = state_.bins[0].channel;
                 status_msg_ = "monitor " + saved;
                 alert_msg_.clear();
             } else {
+                platform::wifi_analyzer_default_24_bins(state_);
                 status_msg_ = want_monitor ? ("mon fail: " + err) : "onboard (need USB mon for airtime)";
                 alert_msg_.clear();
             }
@@ -220,7 +234,6 @@ void JamDetectScreen::start_worker() {
         }
 
         if (!use_monitor) {
-            // Onboard: show AP density as a stand-in; no true airtime.
             while (!cancel_) {
                 std::string scan_err;
                 bool cancelled = cancel_.load();
@@ -232,17 +245,29 @@ void JamDetectScreen::start_worker() {
                         status_msg_ = scan_err;
                     } else {
                         platform::wifi_analyzer_apply_scan(state_, aps);
+                        // Keep chart on 2.4 only.
+                        int w = 0;
+                        for (int i = 0; i < state_.bin_count; ++i) {
+                            if (state_.bins[i].band == 2) {
+                                if (w != i) state_.bins[w] = state_.bins[i];
+                                ++w;
+                            }
+                        }
+                        state_.bin_count = w;
+                        state_.view_band = 2;
                         status_msg_ = "onboard scan (approx)";
                         alert_msg_.clear();
-                        for (int ch = 1; ch <= 11; ++ch) {
+                        for (int i = 0; i < state_.bin_count; ++i) {
+                            const auto& b = state_.bins[i];
                             int beacons = 0;
                             for (int a = 0; a < platform::WifiAnalyzerState::kApMax; ++a) {
-                                if (state_.aps[a].used && state_.aps[a].channel == ch) ++beacons;
+                                if (state_.aps[a].used && state_.aps[a].channel == b.channel) ++beacons;
                             }
-                            if (state_.load[ch] >= threshold_ && beacons <= 1) {
+                            if (b.load >= threshold_ && beacons <= 1) {
                                 char buf[48];
-                                std::snprintf(buf, sizeof(buf), "ALERT ch%d load=%u%% few APs", ch,
-                                              static_cast<unsigned>(state_.load[ch]));
+                                std::snprintf(buf, sizeof(buf), "ALERT ch%d load=%u%% few APs",
+                                              static_cast<int>(b.channel),
+                                              static_cast<unsigned>(b.load));
                                 alert_msg_ = buf;
                                 break;
                             }
@@ -257,18 +282,34 @@ void JamDetectScreen::start_worker() {
             return;
         }
 
-        uint8_t last_set = 0;
-        int sweep_idx = 0;
+        uint16_t last_freq = 0;
         while (!cancel_) {
-            uint8_t ch = kChannels[sweep_idx % kNch];
-            if (ch != last_set) {
-                if (session.set_channel(ch)) last_set = ch;
-                else if (last_set) ch = last_set;
-            }
+            uint16_t freq = 2412;
+            uint8_t ch = 1;
             {
                 std::lock_guard<std::mutex> lock(data_mu_);
+                if (state_.bin_count <= 0) break;
+                if (state_.sweep_idx < 0 || state_.sweep_idx >= state_.bin_count) state_.sweep_idx = 0;
+                freq = state_.bins[state_.sweep_idx].freq_mhz;
+                ch = state_.bins[state_.sweep_idx].channel;
+                state_.sweep_freq = freq;
                 state_.sweep_ch = ch;
                 state_.nav_ch = ch;
+                state_.nav_freq = freq;
+            }
+
+            if (freq != last_freq) {
+                if (session.set_freq(freq)) {
+                    last_freq = freq;
+                    session.flush_frames(40);
+                } else if (last_freq) {
+                    freq = last_freq;
+                    ch = platform::wifi_freq_to_channel(freq);
+                } else {
+                    std::lock_guard<std::mutex> lock(data_mu_);
+                    platform::wifi_analyzer_finish_dwell(state_, 0, 0, -128, 350);
+                    continue;
+                }
             }
 
             uint32_t bytes = 0;
@@ -287,14 +328,16 @@ void JamDetectScreen::start_worker() {
                 size_t hdr = 0;
                 int8_t rssi = -128;
                 uint8_t rch = 0;
-                if (!platform::wifi_parse_radiotap(frame.data(), frame.size(), hdr, rssi, rch)) continue;
+                uint16_t rfreq = 0;
+                if (!platform::wifi_parse_radiotap(frame.data(), frame.size(), hdr, rssi, rch, rfreq))
+                    continue;
                 if (hdr >= frame.size()) continue;
                 const uint8_t* body = frame.data() + hdr;
                 const size_t blen = frame.size() - hdr;
                 if (blen > 0 && (body[0] == 0x80 || body[0] == 0x50)) ++beacons;
+                if (!rch) rch = ch;
                 std::lock_guard<std::mutex> lock(data_mu_);
-                platform::wifi_analyzer_ingest_frame(state_, body, blen, rssi, ch ? ch : rch, bytes, pkts,
-                                                    peak_rssi);
+                platform::wifi_analyzer_ingest_frame(state_, body, blen, rssi, rch, bytes, pkts, peak_rssi);
             }
             if (cancel_) break;
 
@@ -303,8 +346,11 @@ void JamDetectScreen::start_worker() {
                     .count());
             {
                 std::lock_guard<std::mutex> lock(data_mu_);
+                state_.sweep_freq = freq;
+                state_.sweep_ch = ch;
                 platform::wifi_analyzer_finish_dwell(state_, bytes, pkts, peak_rssi, elapsed_ms);
-                const uint8_t load = state_.load[ch];
+                const int bi = platform::wifi_analyzer_bin_index(state_, freq);
+                const uint8_t load = bi >= 0 ? state_.bins[bi].load : 0;
                 char buf[64];
                 std::snprintf(buf, sizeof(buf), "ch%u load=%u%% thr=%u", static_cast<unsigned>(ch),
                               static_cast<unsigned>(load), static_cast<unsigned>(threshold_));
@@ -315,12 +361,10 @@ void JamDetectScreen::start_worker() {
                                   static_cast<unsigned>(beacons));
                     alert_msg_ = buf;
                 } else if (!alert_msg_.empty() && load < threshold_) {
-                    // keep last alert briefly; clear when quiet
                     alert_msg_.clear();
                 }
                 data_ready_ = true;
             }
-            sweep_idx++;
         }
         session.stop();
         running_ = false;
@@ -352,40 +396,42 @@ void JamDetectScreen::draw_bars() {
         thr = threshold_;
     }
 
+    const int nch = std::max(1, platform::wifi_analyzer_bin_count_band(st, 2));
     const int x0 = 8;
     const int top = 4;
     const int labelH = 8;
     const int baseline = plot_h_ - labelH - 2;
     const int plotH = std::max(8, baseline - top);
     const int plotW = plot_w_ - 2 * x0;
-    const int slot = plotW / kNch;
-    const int barW = std::max(4, (slot * 2) / 3);
+    const int slot = plotW / nch;
+    const int barW = std::max(3, (slot * 2) / 3);
     const int barOff = (slot - barW) / 2;
 
     hline(data, stride_, plot_w_, plot_h_, x0, baseline, x0 + plotW - 1, pri);
-    // Threshold guide line
     const int thrY = baseline - (plotH * static_cast<int>(thr) / 100);
     hline(data, stride_, plot_w_, plot_h_, x0, thrY, x0 + plotW - 1, alert_col);
 
-    for (int i = 0; i < kNch; ++i) {
-        const uint8_t ch = kChannels[i];
+    for (int i = 0; i < nch; ++i) {
+        const int bi = platform::wifi_analyzer_nth_bin_band(st, 2, i);
+        if (bi < 0) continue;
+        const auto& bin = st.bins[bi];
         const int cellX = x0 + i * slot;
         const int bx = cellX + barOff;
-        const bool hot = st.load[ch] >= thr;
+        const bool hot = bin.load >= thr;
         const uint16_t col = hot ? alert_col : kPalette565[i % 6];
-        const int bh = plotH * static_cast<int>(st.load[ch]) / 100;
+        const int bh = plotH * static_cast<int>(bin.load) / 100;
         if (bh > 0) {
             fill_rect(data, stride_, plot_w_, plot_h_, bx, baseline - bh, bx + barW - 1, baseline - 1, col);
         }
-        if (ch == st.nav_ch) {
+        if (bin.freq_mhz == st.nav_freq || bin.channel == st.nav_ch) {
             draw_rect(data, stride_, plot_w_, plot_h_, bx - 1, top, bx + barW, baseline, sec);
         }
-        const int ph = plotH * static_cast<int>(st.peak[ch]) / 100;
+        const int ph = plotH * static_cast<int>(bin.peak) / 100;
         if (ph > 0) {
             hline(data, stride_, plot_w_, plot_h_, bx, baseline - ph, bx + barW - 1, white);
         }
-        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7) / 2), baseline + 2, ch,
-                      hot ? alert_col : pri);
+        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7) / 2), baseline + 2,
+                      bin.channel, hot ? alert_col : pri);
     }
 
     if (canvas_) {
@@ -431,27 +477,43 @@ bool JamDetectScreen::handle_key(uint32_t key) {
     }
     if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
         std::lock_guard<std::mutex> lock(data_mu_);
-        int idx = 0;
-        for (int i = 0; i < kNch; ++i) {
-            if (kChannels[i] == state_.nav_ch) {
-                idx = i;
-                break;
+        const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
+        if (n > 0) {
+            int nth = 0;
+            for (int i = 0; i < n; ++i) {
+                const int bi = platform::wifi_analyzer_nth_bin_band(state_, 2, i);
+                if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
+                    nth = i;
+                    break;
+                }
+            }
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, 2, (nth + n - 1) % n);
+            if (bi >= 0) {
+                state_.nav_ch = state_.bins[bi].channel;
+                state_.nav_freq = state_.bins[bi].freq_mhz;
             }
         }
-        state_.nav_ch = kChannels[(idx + kNch - 1) % kNch];
         data_ready_ = true;
         return true;
     }
     if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
         std::lock_guard<std::mutex> lock(data_mu_);
-        int idx = 0;
-        for (int i = 0; i < kNch; ++i) {
-            if (kChannels[i] == state_.nav_ch) {
-                idx = i;
-                break;
+        const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
+        if (n > 0) {
+            int nth = 0;
+            for (int i = 0; i < n; ++i) {
+                const int bi = platform::wifi_analyzer_nth_bin_band(state_, 2, i);
+                if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
+                    nth = i;
+                    break;
+                }
+            }
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, 2, (nth + 1) % n);
+            if (bi >= 0) {
+                state_.nav_ch = state_.bins[bi].channel;
+                state_.nav_freq = state_.bins[bi].freq_mhz;
             }
         }
-        state_.nav_ch = kChannels[(idx + 1) % kNch];
         data_ready_ = true;
         return true;
     }
