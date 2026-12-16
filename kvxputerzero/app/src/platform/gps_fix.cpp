@@ -416,9 +416,14 @@ void GpsSession::apply_nmea_line(const std::string& line) {
             for (size_t i = 3; i <= 15 && i < f.size(); ++i) {
                 if (!f[i].empty()) ++used;
             }
+            // Field 2: 1=none, 2=2D, 3=3D.
+            const int mode = parse_int(f[2], 0);
             std::lock_guard<std::mutex> lock(mu_);
             st_.last_talker = talker + type;
             if (used > 0) st_.sats = used;
+            if (mode == 2) st_.fix_mode = GpsFixMode::Fix2D;
+            else if (mode == 3) st_.fix_mode = GpsFixMode::Fix3D;
+            else if (mode == 1) st_.fix_mode = GpsFixMode::None;
             if (f.size() > 17 && !f[17].empty()) {
                 const double hdop = parse_double(f[17], -1.0);
                 if (hdop > 0) st_.hdop = hdop;
@@ -427,16 +432,21 @@ void GpsSession::apply_nmea_line(const std::string& line) {
         }
         if (type == "RMC" && f.size() >= 7) {
             const char stch = f[2].empty() ? '-' : f[2][0];
+            const double knots = f.size() > 7 ? parse_double(f[7], 0.0) : 0.0;
+            const double course = f.size() > 8 && !f[8].empty() ? parse_double(f[8], -1.0) : -1.0;
             std::lock_guard<std::mutex> lock(mu_);
             st_.last_talker = talker + type;
             st_.rmc_status = stch;
             if (!f[1].empty()) st_.time_utc = hhmmss_to_utc(f[1]);
             if (f.size() > 9 && !f[9].empty()) st_.date_utc = ddmmyy_to_date(f[9]);
+            st_.speed_mps = knots * 0.514444;
+            if (course >= 0) st_.course_deg = course;
             if ((stch == 'A' || stch == 'a') && !f[3].empty() && !f[5].empty()) {
                 st_.lat = dm_to_deg(f[3], f[4]);
                 st_.lon = dm_to_deg(f[5], f[6]);
                 st_.valid = true;
                 if (st_.quality < 1) st_.quality = 1;
+                if (st_.fix_mode == GpsFixMode::None) st_.fix_mode = GpsFixMode::Fix2D;
                 last_fix_tp_ = std::chrono::steady_clock::now();
                 st_.last_error.clear();
             } else if (stch == 'V' || stch == 'v') {
@@ -487,14 +497,17 @@ void GpsSession::apply_gpsd_line(const std::string& line) {
         st_.last_talker = "TPV";
         st_.quality = mode;
         st_.rmc_status = 'V';
+        st_.fix_mode = GpsFixMode::None;
         return;
     }
-    double lat = 0, lon = 0, alt = 0, hdop = -1;
+    double lat = 0, lon = 0, alt = 0, hdop = -1, speed = 0, track = -1;
     const bool have_ll = json_grab_double(line, "lat", lat) && json_grab_double(line, "lon", lon);
     if (!have_ll) return;
     (void)json_grab_double(line, "alt", alt);
     (void)json_grab_double(line, "altHAE", alt);
     (void)json_grab_double(line, "hdop", hdop);
+    (void)json_grab_double(line, "speed", speed); // m/s
+    if (!json_grab_double(line, "track", track)) track = -1;
     std::string time;
     auto tp = line.find("\"time\":\"");
     if (tp != std::string::npos) {
@@ -507,8 +520,11 @@ void GpsSession::apply_gpsd_line(const std::string& line) {
     st_.lon = lon;
     st_.alt_m = alt;
     if (hdop > 0) st_.hdop = hdop;
+    st_.speed_mps = speed;
+    if (track >= 0) st_.course_deg = track;
+    st_.fix_mode = (mode >= 3) ? GpsFixMode::Fix3D : GpsFixMode::Fix2D;
     st_.valid = true;
-    st_.quality = mode >= 3 ? 1 : 1;
+    st_.quality = 1;
     st_.rmc_status = 'A';
     st_.last_talker = "TPV";
     if (!time.empty()) {

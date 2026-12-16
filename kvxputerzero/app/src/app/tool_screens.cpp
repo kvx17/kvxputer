@@ -6592,6 +6592,12 @@ std::string tool_help(ToolId id) {
     case ToolId::BleIBeacon:
         return "iBeacon\n\nAdvertises an Apple iBeacon frame (sample UUID) from the controller.\n\n"
                "Controls: Esc stops advertising.\nNeeds: root + btmgmt (bluez).";
+    case ToolId::GpsMap:
+        return "Offline Map\n\nKeyboard map from MBTiles packs under ~/kvxputer/maps/packs/.\n\n"
+               "F/X/Z/C pan  5/7 zoom  6 follow  S save place  D packs  P places  G GPS\n"
+               "N go to  M measure  L layers  W wardrive  Enter select point  Tab menu\n\n"
+               "Packs: paste https://…mbtiles + Enter to download, or Online-pan then G to freeze.\n"
+               "Attribution: © OpenStreetMap contributors.";
     case ToolId::InstallTools:
         return "Install Tools\n\nInstalls the Linux tools the red-team apps wrap, so you "
                "don't have to SSH in.\n\n'Check status' lists which are present. 'Install all' "
@@ -7415,6 +7421,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         e.push_back({"Link status", [&vm]() { nav(vm, ToolId::None, "ethlink"); }});
         for (const auto* d : tools) add_tool(d);
     } else if (cid == "gps") {
+        add_by_id(ToolId::GpsMap);
         add_by_id(ToolId::Recon);
         add_by_id(ToolId::GpsWardrivingMenu);
         add_by_id(ToolId::GpsSiteSurvey);
@@ -7859,6 +7866,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::PcConnectNeeds: return make_pcconnect_needs(vm, assets);
     case ToolId::PcConnectScripts: return make_pcconnect_scripts(vm, assets, st);
     case ToolId::PcConnectExport: return make_pcconnect_export(vm, assets);
+    case ToolId::GpsMap:
     case ToolId::GpsCaptures:
     case ToolId::GpsLive:
     case ToolId::GpsWardrivingMenu:

@@ -9,12 +9,21 @@
 
 namespace platform {
 
+enum class GpsFixMode : int {
+    None = 0,
+    Fix2D = 2,
+    Fix3D = 3,
+};
+
 struct GpsFix {
     bool valid{false};
     double lat{0};
     double lon{0};
     double alt_m{0};
     double hdop{-1};
+    double speed_mps{0};
+    double course_deg{-1}; // -1 = unknown
+    GpsFixMode fix_mode{GpsFixMode::None};
     int sats{0};
     int sats_in_view{0};
     int quality{0};
@@ -43,6 +52,9 @@ struct GpsSessionState {
     double lon{0};
     double alt_m{0};
     double hdop{-1};
+    double speed_mps{0};
+    double course_deg{-1}; // -1 = unknown
+    GpsFixMode fix_mode{GpsFixMode::None};
     int sats{0};
     int sats_in_view{0};
     int quality{0};

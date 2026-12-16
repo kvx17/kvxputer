@@ -194,6 +194,7 @@ private:
     bool auto_advance_{false};
     std::string usb_error_;
     uint32_t last_usb_retry_{0};
+    uint32_t usb_up_since_{0}; // tick when the gadget last bound (0 = not up)
     std::future<std::pair<std::unique_ptr<platform::hid::Session>, std::string>> usb_retry_;
     std::string usb_rows_sig_;
     std::string last_live_addr_;

@@ -647,6 +647,7 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
     settings_.save();
     message_.clear();
     if (pref == TransportPref::Usb) {
+        usb_up_since_ = lv_tick_get();
         set_phase(link_state() == LinkState::Ready ? Phase::Menu : Phase::UsbWait);
     } else if (pref == TransportPref::Ble) {
         sync_known_hosts();
@@ -723,9 +724,18 @@ void HidRemoteScreen::build_usb_checklist() {
 }
 
 void HidRemoteScreen::tick_usb_wait(uint32_t now) {
-    if (session_ && link_state() == LinkState::Ready) {
-        set_phase(Phase::Menu);
-        return;
+    if (session_) {
+        const LinkState st = link_state();
+        // Advance when the host is enumerating/enumerated, OR once the gadget has
+        // been bound for a few seconds. Binding only succeeds with the switch on
+        // Slave, and some hosts leave the HID link idle/suspended (or the UDC state
+        // node is unreadable) so it never reports "configured" - don't trap the user
+        // who already set the switch, connected and entered the password.
+        if (st == LinkState::Ready || st == LinkState::Handshake ||
+            (usb_up_since_ && now - usb_up_since_ >= 4000)) {
+            set_phase(Phase::Menu);
+            return;
+        }
     }
     // Collect a finished background attempt.
     if (usb_retry_.valid() &&
@@ -734,6 +744,7 @@ void HidRemoteScreen::tick_usb_wait(uint32_t now) {
         last_usb_retry_ = now;
         if (s) {
             session_ = std::move(s);
+            usb_up_since_ = now;
             usb_error_.clear();
         } else if (!err.empty()) {
             usb_error_ = err;
@@ -771,6 +782,7 @@ void HidRemoteScreen::stop_transport() {
     }
     pairing_slot_ = 0;
     waiting_slot_ = 0;
+    usb_up_since_ = 0;
 }
 
 std::string HidRemoteScreen::connected_addr() {

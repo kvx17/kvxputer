@@ -634,10 +634,74 @@ target_compile_definitions(${PROJECT_NAME}_tools
 )
 
 # gzip inflate for dictionary pack installs (DCT2.gz → DCT2).
-target_link_libraries(${PROJECT_NAME}_tools
-    PUBLIC
-        ZLIB::ZLIB
-)
+# sqlite3 + PNG: offline map MBTiles reader (map_tiles.cpp).
+if(USE_DESKTOP)
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(${PROJECT_NAME}_tools
+        PUBLIC
+            ZLIB::ZLIB
+            SQLite::SQLite3
+            PNG::PNG
+    )
+else()
+    # BSP ships libsqlite3.so.0 but often no -dev headers / unversioned .so.
+    cm0_find_library(SQLITE3_LIBRARY sqlite3 libsqlite3.so.0)
+    cm0_find_header(SQLITE3_INCLUDE_DIR sqlite3.h
+        "${CM0_SYSROOT}/usr/include"
+    )
+    if(NOT SQLITE3_INCLUDE_DIR AND EXISTS "/usr/include/sqlite3.h")
+        # Headers are arch-independent; stage a copy like BlueZ.
+        set(_sqlite_hdr_cache "${CMAKE_CURRENT_SOURCE_DIR}/.cache/sqlite-headers")
+        file(MAKE_DIRECTORY "${_sqlite_hdr_cache}")
+        file(COPY "/usr/include/sqlite3.h" DESTINATION "${_sqlite_hdr_cache}")
+        if(EXISTS "/usr/include/sqlite3ext.h")
+            file(COPY "/usr/include/sqlite3ext.h" DESTINATION "${_sqlite_hdr_cache}")
+        endif()
+        set(SQLITE3_INCLUDE_DIR "${_sqlite_hdr_cache}")
+        message(STATUS "Using staged sqlite3 headers: ${SQLITE3_INCLUDE_DIR}")
+    endif()
+    if(NOT SQLITE3_INCLUDE_DIR OR NOT SQLITE3_LIBRARY)
+        message(FATAL_ERROR
+            "Missing sqlite3 in BSP sysroot (needed for offline map MBTiles).\n"
+            "Need libsqlite3.so.0 under ${CM0_SYSROOT} and sqlite3.h (host or sysroot)."
+        )
+    endif()
+    cm0_add_imported_library(CM0::SQLite3 "${SQLITE3_LIBRARY}" "${SQLITE3_INCLUDE_DIR}")
+    target_link_libraries(${PROJECT_NAME}_tools
+        PUBLIC
+            ZLIB::ZLIB
+            CM0::SQLite3
+            CM0::PNG
+    )
+endif()
+
+# Bundled Buenos Aires offline map pack (built by prepare.py at build time).
+# Repo layout: kvxputer/tools/map_pack next to kvxputerzero/app.
+set(MAP_PACK_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/map_pack/prepare.py")
+set(MAP_PACK_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/maps/packs")
+set(MAP_PACK_MBTILES "${MAP_PACK_OUT_DIR}/buenos_aires.mbtiles")
+if(EXISTS "${MAP_PACK_SCRIPT}")
+    add_custom_command(
+        OUTPUT "${MAP_PACK_MBTILES}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_PACK_OUT_DIR}"
+        COMMAND ${Python3_EXECUTABLE} "${MAP_PACK_SCRIPT}"
+                --region buenos-aires
+                --out "${MAP_PACK_MBTILES}"
+                --maxzoom 14
+        DEPENDS "${MAP_PACK_SCRIPT}"
+        COMMENT "Building bundled Buenos Aires MBTiles pack"
+        VERBATIM
+    )
+    add_custom_target(map_pack_buenos_aires DEPENDS "${MAP_PACK_MBTILES}")
+    add_dependencies(${PROJECT_NAME}_tools map_pack_buenos_aires)
+    target_compile_definitions(${PROJECT_NAME}_tools
+        PUBLIC
+            MAP_PACK_BUILD_PATH="${MAP_PACK_OUT_DIR}"
+    )
+else()
+    message(WARNING "Map pack script missing: ${MAP_PACK_SCRIPT}")
+    target_compile_definitions(${PROJECT_NAME}_tools PUBLIC MAP_PACK_BUILD_PATH="")
+endif()
 
 # Camera session encodes JPEG/PNG and applies filters from tools.
 # libcamera is linked directly (same approach as FXCam).
@@ -1080,6 +1144,14 @@ if(USE_DESKTOP)
     )
     target_link_libraries(oui_lookup_test PRIVATE ${PROJECT_NAME}_tools)
     add_dependencies(oui_lookup_test oui_table)
+
+    add_executable(map_gateway_test
+        src/helpers/map_gateway_test.cpp
+    )
+    target_link_libraries(map_gateway_test PRIVATE ${PROJECT_NAME}_platform)
+    target_include_directories(map_gateway_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+    )
 
     add_executable(redteam_install_test
         src/helpers/redteam_install_test.cpp

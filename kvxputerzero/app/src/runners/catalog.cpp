@@ -293,6 +293,7 @@ std::vector<Entry> build() {
     out.push_back(make("infrared", "ir_carrier", "IR Carrier", Tid::IrCarrier, Kind::Log, ir_carrier(), true, true));
 
     // GPS
+    out.push_back(make("gps", "gps_map", "Map", Tid::GpsMap, Kind::Log, {}, false, true));
     out.push_back(make("gps", "gps_wardriving", "Wardriving", Tid::GpsWardrivingMenu, Kind::Menu, {}, false, false,
                        {},
                        {"gps_scan_wifi", "gps_scan_ble", "gps_scan_both", "gps_captures", "gps_wd_config",

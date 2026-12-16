@@ -2,9 +2,17 @@
 
 ![kvxputer boot animation](docs/boot.gif)
 
-**kvxputer** is a firmware for the M5Stack **Cardputer** and **Cardputer ADV** that turns the device into a pocket toolkit for wireless research, network analysis, and hardware experimentation. It ships a Wii-style channel menu, a broad set of radio and network tools (WiFi, BLE, Sub-GHz RF, NRF24, Infrared, RFID/NFC, GPS, FM, LoRa), USB/BLE HID and BadUSB support, and a Grove-based module system for optional hardware add-ons. Beyond the tools, it is built to be customized on-device: remappable shortcuts, SD themes (menu art, colors, boot animation), RGB LED effects, brightness and UI options, and a configurable startup app. Secondary PlatformIO environments also build for **M5StickS3** (button-only) and **M5Stack Tab5** (keyboard + touch; same app catalog, hosted C6 WiFi/BLE).
+*Cardputer / Cardputer Adv*
 
-Also in this repo: **[kvxputerzero](kvxputerzero/)** — a Cardputer **Zero** (CM0 / Linux) AppStore shell that reuses the same channel-home idea. See the [kvxputerzero section](#kvxputerzero-cardputer-zero) below after the Cardputer getting-started guide, or jump to [kvxputerzero/app/README.md](kvxputerzero/app/README.md).
+![Cardputer Zero](docs/zero-device.png)
+
+*Cardputer Zero — drop `docs/zero-device.png` here*
+
+**kvxputer** is a pocket toolkit for two M5Stack Cardputer lines in this one repository.
+
+The **Cardputer** and **Cardputer Adv** build is ESP32-S3 firmware: a Wii-style channel menu, wireless and network tools (WiFi, BLE, Sub-GHz RF, NRF24, Infrared, RFID/NFC, GPS, FM, LoRa), USB/BLE HID and BadUSB, and a Grove module system for optional hardware. It is meant to be customized on the device: remappable shortcuts, SD themes (menu art, colors, boot animation), RGB LED effects, brightness and UI options, and a configurable startup app. Secondary PlatformIO environments also build for **M5StickS3** (button-only) and **M5Stack Tab5** (keyboard + touch; same app catalog, hosted C6 WiFi/BLE).
+
+**[kvxputerzero](#kvxputerzero-cardputer-zero)** is the Cardputer **Zero** app (CM0, Linux, 320×170). Same channel-home idea, as one LVGL package rather than a PlatformIO flash. Desktop emulator and an arm64 `.deb`. Details are in the [kvxputerzero section](#kvxputerzero-cardputer-zero); the key map and install notes live in [kvxputerzero/app/README.md](kvxputerzero/app/README.md).
 
 The project began by borrowing ideas from [Bruce](https://github.com/BruceDevices/Firmware) and [Evil-Cardputer](https://github.com/7h30th3r0n3/Evil-M5project), but its architecture, UI, module layout, and feature set have since diverged into their own thing.
 
@@ -171,14 +179,22 @@ Details: [SD pack](tools/sd_pack/README.md), [Reference / storage](docs/REFERENC
 
 ## kvxputerzero (Cardputer Zero)
 
-**kvxputerzero** is a separate AppStore-style app for [M5Stack Cardputer Zero](https://docs.m5stack.com/en/core/CardputerZero) (Raspberry Pi CM0, Linux, 320×170). It is **not** the ESP32 Cardputer firmware above: no PlatformIO flash, no `kvxputer-*.bin`. The shell keeps the Wii-style channel grid and theme; tools ship as in-process screens inside one package.
+**kvxputerzero** is the [M5Stack Cardputer Zero](https://docs.m5stack.com/en/core/CardputerZero) app in this repo (Raspberry Pi CM0, Linux, 320×170). It is not the ESP32 firmware above: no PlatformIO flash and no `kvxputer-*.bin`. One package draws a Wii-style channel grid and runs the tools as in-process screens. Hardware tools need the matching cap or module; without it the app says so instead of hanging. Captures and dumps go under `~/kvxputer/`.
 
-| | Cardputer / Adv (this firmware) | Cardputer Zero (`kvxputerzero`) |
+![Cardputer Zero home grid](docs/zero-home.png)
+
+*Cardputer Zero home — drop `docs/zero-home.png` here*
+
+![Cardputer Zero app screen](docs/zero-app.png)
+
+*Cardputer Zero app — drop `docs/zero-app.png` here*
+
+| | Cardputer / Adv (firmware) | Cardputer Zero (`kvxputerzero`) |
 | --- | --- | --- |
 | Hardware | ESP32-S3 | CM0 aarch64 Linux |
-| Deliverable | PlatformIO / merged `.bin` | arm64 `.deb` + APPLaunch |
-| UI | TFT + matrix keyboard | LVGL @ 320×170 + evdev |
-| Docs | This README | [kvxputerzero/README.md](kvxputerzero/README.md), [user guide](kvxputerzero/app/README.md) |
+| Deliverable | PlatformIO / merged `.bin` | arm64 `.deb`, launched from APPLaunch |
+| UI | TFT + matrix keyboard | LVGL at 320×170 + evdev |
+| Docs | Getting started above | This section, plus the [user guide](kvxputerzero/app/README.md) |
 
 **Desktop emulator** (try the UI on a PC):
 
@@ -198,7 +214,55 @@ REMOTE_USER=pi REMOTE_HOST=192.168.1.42 ./deploy.sh
 sudo apt install ./kvxputerzero_*_arm64.deb
 ```
 
-Then open **kvxputerzero** from APPLaunch. Full controls, build deps, and Store notes: [kvxputerzero/app/README.md](kvxputerzero/app/README.md). Portability audit / waves: [AUDIT.md](kvxputerzero/AUDIT.md), [WAVES.md](kvxputerzero/WAVES.md).
+Then open **kvxputerzero** from APPLaunch. Keys, build dependencies, and Store publishing: [kvxputerzero/app/README.md](kvxputerzero/app/README.md). Portability notes: [AUDIT.md](kvxputerzero/AUDIT.md), [WAVES.md](kvxputerzero/WAVES.md).
+
+### On the Zero
+
+The home grid is adjustable (columns, rows, density, short labels, hidden channels, order). Layout is `~/kvxputer/Favorites/layout.json`. A Favorites page pins tools from their menus. **Space** searches every channel and tool. **Tab** opens a control panel (Wi-Fi and Bluetooth power, brightness, volume, Settings, Customize). Hold **Esc+1+Tab+Backspace** to rearrange tiles. Hold **Esc** to quit. Boot plays a matrix rain with the KVXPUTER wordmark; any key skips it.
+
+| Key | On the channel home |
+| --- | --- |
+| **Fn + F / X / Z / C** | Up / down / left / right |
+| **5 / 7 / 6** | Up / down / open |
+| **4 / 8** | Previous / next page |
+| **Enter** | Open the selected tile |
+| **Space** | Search |
+| **Tab** | Control panel (hold Tab locks the keypad) |
+| **Esc** | Back. Hold to quit |
+
+### What the Zero app includes
+
+**Wi-Fi.** Analyzer with channel bars and an SSID list (optional USB monitor adapter). Connect, Disconnect, Start WiFi AP, and AP info. Jam Detect and Deauth IDS listen and report; they do not transmit attacks. PineAP Hunter, open networks, and AP detail use the shared result table. Net Toolkit (port scan, banner, ping, dig, traceroute, curl), Scan Hosts, Listen TCP, Client TCP, SOCKS4, Telnet, LAN Watch, UPnP, and Printer tools. File Share serves the home folder on the LAN behind a login, with a QR code, and can edit a text or CSV file in the browser. WiFi Dead Drop, WireGuard, and HoneyPot. Check Handshakes, and a pointer to the launcher SSH client.
+
+**Discovery.** Recon keeps scanning Wi-Fi and Bluetooth, tags each device from its MAC vendor and advert, and can stamp a GPS fix (save as CSV). Wardriver, Site Survey, and Wardriving Master. My Networks, plus Discovered Networks and Discovered Devices as spreadsheets you can filter, search, and copy from. The same menu reaches the BLE walls, spectrum tools, LAN Watch, Scan Hosts, Roku Remote, BadUSB Hunter, and UPnP.
+
+**NetOps.** Network Analyzer and the shared net tools (Net Toolkit through HoneyPot and UART Shell), plus Loot Console, Check Handshakes, NTLM Clean, SMB Status, SIP OPTIONS, LDAP Read, Web Crawler, and CCTV Scan.
+
+**BLE.** Scan, Hunter, and Sniffer. Hunter sorts by signal and shows the name or MAC, a type badge, and the vendor. Wall of Flipper, Wall of AirTag, Skimmer Detector, and Drone ID. kvxkeyboard HID over Bluetooth LE, with several host slots. Status pages for Ninebot, Amiibolink, PN532-BLE, and Chameleon (connect and read only). Disconnect.
+
+**Ethernet and USB.** Ethernet is link status, Scan Hosts, and Network Analyzer. USB is kvxkeyboard HID (keyboard, mouse, presenter, media remote, clicker, jigglers, push-to-talk, system shortcuts) with the USB switch on Slave, using USB-C2. USB Mass Storage turns the Cardputer into a removable drive: SD card or disk images, FAT images, copy files in, and download a bootable ISO from the Mountable catalog. BadUSB Hunter lists host-side USB devices and flags HID keyboards.
+
+**GPS.** Wardriving for Wi-Fi, BLE, or both, with a live table and WiGLE CSV export. Site Survey and a GPX tracker. Config for Cap GPS or Unit GPS v1.1, NMEA path, baud, status, and the captures folder. Desktop builds show that no GPS is attached.
+
+**RF, nRF24, LoRa, and FM.** Sub-GHz (CC1101 cap): status, spectrum, listen, record `.sub`, library and replay, send a code, and a carrier test. No jammer and no bruteforce. nRF24: info, status, spectrum, listen, and send a payload. LoRa (SX1262 cap): status, chat, antenna check, frequency, and username, plus Meshtastic nodes and chat over USB when a radio is attached. FM (Si4713): status, broadcast, stop, and spectrum. World Radios plays internet stations from Radio Browser: search by name, place, or tag, browse countries, pick a station on a globe, and keep favorites.
+
+**Infrared.** Use, Learn, Browse, Read, and Favorites. Learn walks through scan, test, name, and save as a Flipper `.ir` file (NEC and raw). On a saved remote: copy, cut, paste, rename, rescan, and delete. Config for the library folder and the onboard transmitter and receiver. TV-B-Gone, TagTinker ESL, IR carrier, and Roku Remote.
+
+**RFID and NFC.** RFID (ST25 or PN532): status, read, scan a UID, and load or save dumps. NFC: read, emulate, write, scan, load, and erase, with dumps under `~/kvxputer/nfc/`. Classic (dictionary, magic, dump editor, reader detect, MFKey), tag types (ISO15693, DESFire, Ultralight-C, FeliCa, forced type), NDEF tools, a lab (APDU script, compare dumps, field poll), parsers (Amiibo, transit, ePassport, Picopass / iCLASS, NFC e-ink), and companions (EMV, SRIX, Amiibolink, PN532 over BLE or UART, Chameleon). Config for Auto, ST25, or PN532, plus wiring help and MIFARE keys.
+
+**Files, Camera, and Gallery.** Files browses home and mounts. Tab opens Open, Copy, Cut, Paste, Rename, Edit, Delete, and Properties. Text files open in an editor (Esc or Tab there is Save, Save as, and Close). CSV files open as a sheet you can scroll, sort, search, and edit. Camera is a live preview with film-style filters; stills go to Pictures and video is MJPEG AVI. QR Scan reads a code in the viewfinder. Gallery browses pictures with zoom and pan.
+
+**Scripts and PC Connect.** Run allowlisted scripts from `~/kvxputer/scripts/`. PC Connect explains what the host needs, browses the bundled scripts, and exports them for a Cardputer running PC Connect.
+
+**Clock, Charge, Level, Weather, and PDA.** Clock has a digital face, a countdown timer (presets, optional repeat), a chronometer with laps, and a searchable world clock. Charge is a battery face with color themes, date, a compact calendar, and cached weather. Level is a bubble level, angle finder, and compass. Motion shows acceleration, a magnitude trace, shake detection, and an impact log. Weather uses Open-Meteo (current, hourly, daily, up to ten cities). PDA holds notes, memos, a to-do list, a calendar, contacts, alarms, a world clock, and the scientific calculator. Tab on the PDA hub opens an encrypted vault for notes.
+
+**Multimedia.** Media Player, World Radios, Guitar Chords (fretboard, strum, progressions, capo, key helper, tuner), Metronome, an Audio screen (level meter, 32-band spectrum, note tuner, short recorder), Microphone, and shortcuts back to Gallery and Camera.
+
+**Tools.** Scientific calculator and engineering calculators (network, electronics, radio, cyber, data, GPS, general), plus Vendor MAC Search and life counters for Yu-Gi-Oh, Magic, and Truco. Codec and hash, password generator, TOTP, and a combo list tool. QR codes, barcodes, and QR Scan. Dictionary is an offline WordNet lookup; language packs download over Wi-Fi, and flashcards review a pack or a word list. Timer, chronometer, counter, and Matrix. Flashlight and a keyboard tester. Tone Dialer, Morse, and Text to SAM. MQTT client and LLM chat. Drone ID, an iButton hint, and system info.
+
+**Modules.** Cap Probe, I2C and bus scan, Unit Scroll, UART Shell, and PaHub scan. Companion bins, iButton read, PN532Killer over UART, UART LLM, and a joystick presence check.
+
+**Config.** Theme colors, brightness, dim time, and sound. Home layout, shortcuts, and power (reboot or shut down). About shows links, then host, OS, CPU, memory, disk, battery, and network.
 
 ---
 

@@ -94,6 +94,7 @@ enum class ToolId {
     PcConnectNeeds,
     PcConnectScripts,
     PcConnectExport,
+    GpsMap,
     GpsCaptures,
     GpsLive,
     GpsWardrivingMenu,
@@ -346,6 +347,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::UsbMassStorage, "usb_mass_storage", "USB Mass Storage", "usb"},
     {ToolId::BadUsbHunter, "badusb_hunter", "BadUSB Hunter", "usb"},
 
+    {ToolId::GpsMap, "gps_map", "Map", "gps"},
     {ToolId::GpsWardrivingMenu, "gps_wardriving", "Wardriving", "gps"},
     {ToolId::GpsSiteSurvey, "gps_site_survey", "Site Survey", "gps"},
     {ToolId::GpsTracker, "gps_tracker", "GPS Tracker", "gps"},

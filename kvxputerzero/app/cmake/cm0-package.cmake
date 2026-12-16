@@ -8,7 +8,7 @@ include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
 # FORCE so bumping the string in-tree always wins over a stale CMakeCache entry.
-set(APP_DEBIAN_REVISION "rev16" CACHE STRING "Debian package revision/vendor suffix" FORCE)
+set(APP_DEBIAN_REVISION "rev17" CACHE STRING "Debian package revision/vendor suffix" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
@@ -98,6 +98,17 @@ endif()
 if(DEFINED DICT_BLOB_BIN)
     install(FILES "${DICT_BLOB_BIN}"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
+    )
+endif()
+# Bundled offline map packs (built at compile time; do not gate on EXISTS).
+if(DEFINED MAP_PACK_OUT_DIR)
+    install(DIRECTORY "${MAP_PACK_OUT_DIR}/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/maps/packs"
+        FILES_MATCHING
+        PATTERN "*.mbtiles"
+        PATTERN "*.sha256"
+        PATTERN "*.json"
+        PATTERN "*.csv"
     )
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt")

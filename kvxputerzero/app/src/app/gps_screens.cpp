@@ -1,5 +1,7 @@
 #include "gps_screens.h"
 
+#include "map_screen.h"
+
 #include "audio.h"
 #include "backlight.h"
 #include "ble_scan.h"
@@ -1830,6 +1832,7 @@ std::unique_ptr<screen::KvxScreen> make_gps_tool_screen(viewmodel::BaseViewModel
                                                         model::ToolId id, const std::string& param) {
     const Stage st = parse_stage(param);
     switch (id) {
+    case ToolId::GpsMap: return std::make_unique<screen::MapScreen>(vm, assets);
     case ToolId::GpsWardrivingMenu: return make_wardriving_menu(vm, assets);
     case ToolId::GpsConfigMenu: return make_config_menu(vm, assets);
     case ToolId::GpsSource: return make_source(vm, assets);
