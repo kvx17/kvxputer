@@ -35,6 +35,19 @@ constexpr std::array<Preset, 4> kVideoQuality{{
 constexpr std::array<Preset, 5> kTimer{{
     {0, "Off"}, {3, "3 s"}, {5, "5 s"}, {10, "10 s"}, {30, "30 s"},
 }};
+constexpr std::array<Preset, 2> kSounds{{
+    {1, "On"}, {0, "Off"},
+}};
+constexpr std::array<Preset, 9> kMulti{{
+    {0, "Off"}, {2, "2 shots"}, {3, "3 shots"}, {4, "4 shots"}, {5, "5 shots"},
+    {6, "6 shots"}, {7, "7 shots"}, {8, "8 shots"}, {9, "9 shots"},
+}};
+constexpr std::array<Preset, 5> kMeK{{
+    {10, "1.0"}, {15, "1.5 (default)"}, {20, "2.0"}, {25, "2.5"}, {30, "3.0"},
+}};
+constexpr std::array<Preset, 4> kMeGrain{{
+    {0, "Off"}, {15, "Low"}, {35, "Medium"}, {60, "High"},
+}};
 
 template <size_t N>
 const char* preset_label(const std::array<Preset, N>& presets, int value) {
@@ -137,6 +150,18 @@ void CameraSettingsScreen::rebuild() {
     std::snprintf(num, sizeof(num), "Self-timer:  %s", preset_label(kTimer, cfg_.self_timer_sec));
     rows_.push_back(view::make_list_row(list_, num, view::ICON_CH_CLOCK, f, icon_font_, tok));
 
+    std::snprintf(num, sizeof(num), "Sounds:  %s", preset_label(kSounds, cfg_.sounds));
+    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
+
+    std::snprintf(num, sizeof(num), "Multi-exposure:  %s", preset_label(kMulti, cfg_.multi_exposure));
+    rows_.push_back(view::make_list_row(list_, num, view::ICON_CH_CAMERA, f, icon_font_, tok));
+
+    std::snprintf(num, sizeof(num), "Exposure strength (k):  %s", preset_label(kMeK, cfg_.me_k_tenths));
+    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
+
+    std::snprintf(num, sizeof(num), "Grain:  %s", preset_label(kMeGrain, cfg_.me_grain));
+    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
+
     rows_.push_back(view::make_list_row(list_, "Reset to defaults", view::ICON_INFO, f, icon_font_, tok));
 
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = static_cast<int>(rows_.size()) - 1;
@@ -171,6 +196,18 @@ void CameraSettingsScreen::adjust(int delta) {
         break;
     case RTimer:
         cfg_.self_timer_sec = preset_step(kTimer, cfg_.self_timer_sec, delta);
+        break;
+    case RSounds:
+        cfg_.sounds = preset_step(kSounds, cfg_.sounds, delta);
+        break;
+    case RMultiExposure:
+        cfg_.multi_exposure = preset_step(kMulti, cfg_.multi_exposure, delta);
+        break;
+    case RMeStrength:
+        cfg_.me_k_tenths = preset_step(kMeK, cfg_.me_k_tenths, delta);
+        break;
+    case RMeGrain:
+        cfg_.me_grain = preset_step(kMeGrain, cfg_.me_grain, delta);
         break;
     default:
         return;  // folder rows and reset don't cycle

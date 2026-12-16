@@ -32,6 +32,10 @@ private:
         RVideoQuality,
         RVideoDir,
         RTimer,
+        RSounds,
+        RMultiExposure,
+        RMeStrength,
+        RMeGrain,
         RReset,
         RowCount,
     };

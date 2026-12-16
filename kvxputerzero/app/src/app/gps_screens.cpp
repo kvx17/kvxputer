@@ -533,6 +533,7 @@ Screen make_wardriving_menu(VM& vm, AssetManager& assets) {
     e.push_back({"Scan BLE Devices", [&vm]() { vm.open_tool(ToolId::GpsScanBle); }});
     e.push_back({"Scan Both", [&vm]() { vm.open_tool(ToolId::GpsScanBoth); }});
     e.push_back({"View Captures", [&vm]() { vm.open_tool(ToolId::GpsCaptures); }});
+    e.push_back({"Show in Map", [&vm]() { vm.open_tool(ToolId::GpsMap, "wardrive"); }});
     e.push_back({"WD Config", [&vm]() { vm.open_tool(ToolId::GpsWdConfig); }});
     e.push_back({"Wardriving Master", [&vm]() { vm.open_tool(ToolId::GpsWdMaster); }});
     return make_options(vm, assets, "Wardriving", std::move(e));

@@ -65,7 +65,9 @@ MapLayer map_wardrive_layer_from_dir(const std::string& captures_dir, double cel
             } catch (...) {
                 continue;
             }
-            if (std::fabs(lat) < 1e-8 && std::fabs(lon) < 1e-8) continue;
+            // Drop null-island rows (no GPS fix). 0,0 and near-zero both count.
+            if (std::fabs(lat) < 0.05 && std::fabs(lon) < 0.05) continue;
+            if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) continue;
             int rssi = -100;
             try {
                 rssi = std::stoi(cols[6]);

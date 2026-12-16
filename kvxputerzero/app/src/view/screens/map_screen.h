@@ -2,6 +2,7 @@
 
 #include "gps_fix.h"
 #include "kvx_screen.h"
+#include "map_catalog.h"
 #include "map_layer.h"
 #include "map_places.h"
 #include "map_tiles.h"
@@ -13,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace screen {
@@ -46,6 +48,28 @@ private:
         ConfirmDelete,
         SavePlace,
         Storage,
+        ConfirmDownload,
+        DownloadProgress,
+    };
+
+    enum class PackJobPhase {
+        Idle,
+        Sizing,
+        Confirm,
+        Downloading,
+        Failed,
+    };
+
+    struct PackRow {
+        tools::MapCatalogEntry entry;
+        bool installed{false};
+        std::string installed_path;
+        int64_t installed_bytes{0};
+    };
+
+    struct SizedInfo {
+        int64_t bytes{0};
+        int max_zoom{15};
     };
 
     static void timer_cb(lv_timer_t* t);
@@ -66,20 +90,26 @@ private:
     void request_visible_tiles();
     void open_context();
     void save_place_at_crosshair();
-    void confirm_delete_pack(size_t idx);
-    void confirm_delete_place(size_t idx);
     void apply_theme_colors();
     std::string format_coords(double lat, double lon) const;
     std::string format_distance(double m) const;
     void ensure_dirs();
     void refresh_layers();
-    bool select_nearest_layer_point();
-    void start_pack_download(const std::string& url);
-    void freeze_view_as_pack();
+    bool select_nearest_layer_point(bool pois_only = false);
+    void start_pack_download(const tools::MapCatalogEntry& entry);
+    void begin_region_download(const tools::MapCatalogEntry& entry);
+    void open_pack_menu();
+    void rebuild_pack_rows();
+    void load_sized_cache();
+    void save_sized_cache() const;
+    void remember_sized(const std::string& id, int64_t bytes, int max_zoom);
+    bool pack_is_bundled(const std::string& path) const;
+    const tools::MapRegionManifest* covering_region(const tools::MapCatalogEntry& entry) const;
     const tools::MapLayerPoint* selected_layer_point() const;
+    void apply_theme_to_resolver();
 
     // Map state
-    double center_lat_{-34.6037}; // Buenos Aires (Obelisco) — matches bundled pack
+    double center_lat_{-34.6037}; // Capital Federal (Obelisco)
     double center_lon_{-58.3816};
     int zoom_{12};
     bool follow_{false};
@@ -87,6 +117,7 @@ private:
     uint32_t last_pan_ms_{0};
     int pan_accel_{1};
     uint32_t last_move_ms_{0};
+    uint32_t shown_ms_{0}; // drop the menu-activation Enter that opens this screen
     bool need_redraw_{true};
 
     enum class Theme { Day, Night, Contrast };
@@ -107,6 +138,9 @@ private:
     std::string place_filter_;
     int detail_place_{-1};
 
+    std::vector<PackRow> pack_rows_;
+    std::unordered_map<std::string, SizedInfo> sized_cache_;
+
     // GPS
     std::unique_ptr<platform::GpsSession> gps_;
     bool gps_started_{false};
@@ -124,12 +158,18 @@ private:
     double measure_blat_{0}, measure_blon_{0};
     int navigate_place_{-1};
 
-    // Layers
-    std::vector<tools::MapLayer> layers_;
+    // Layers (toggleable overlays)
+    std::vector<tools::MapLayer> layers_; // wardrive points only
     int layer_sel_{0};
-    int selected_layer_{-1};
+    int settings_sel_{0};
+    int selected_layer_{-1}; // -1=none, 0=saved,1=fav,2=landmarks,3=wardrive
     int selected_point_{-1};
-    bool wardrive_visible_{true};
+    bool layer_saved_{true};
+    bool layer_favorites_{true};
+    bool layer_landmarks_{true};
+    bool layer_wardrive_{true};
+    bool layer_track_{true};
+    bool layer_gps_{true};
 
     // Panel stack
     std::vector<Panel> stack_;
@@ -140,6 +180,7 @@ private:
     std::function<void()> confirm_fn_;
     size_t delete_pack_idx_{0};
     size_t delete_place_idx_{0};
+    tools::MapCatalogEntry pending_download_{};
     int save_cat_{5};
     std::string save_name_;
     std::string save_notes_;
@@ -148,11 +189,10 @@ private:
     // UI
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
-    lv_obj_t* overlay_{nullptr}; // list / text panel root
+    lv_obj_t* overlay_{nullptr};
     lv_obj_t* status_lbl_{nullptr};
     lv_obj_t* attr_lbl_{nullptr};
     lv_obj_t* coord_lbl_{nullptr};
-    lv_obj_t* scale_lbl_{nullptr};
     int stride_{0};
     int cw_{0};
     int ch_{0};
@@ -160,19 +200,23 @@ private:
     const lv_font_t* font_{nullptr};
     const lv_font_t* small_font_{nullptr};
 
-    // Online fetch worker
     std::mutex fetch_mu_;
     std::vector<tools::MapTileKey> fetch_queue_;
     std::atomic<bool> fetch_stop_{false};
     std::thread fetch_thr_;
     void fetch_loop();
 
-    // Pack download / freeze job
     std::mutex pack_job_mu_;
     std::atomic<bool> pack_job_done_{false};
+    std::atomic<int> pack_prog_pct_{0};
+    std::atomic<PackJobPhase> pack_job_phase_{PackJobPhase::Idle};
     std::string pack_job_msg_;
+    std::string pack_prog_detail_;
     bool pack_job_ok_{false};
     std::thread pack_job_thr_;
+    void set_pack_progress(int pct, const std::string& detail);
+    void show_download_progress_panel();
+    void refresh_download_progress_ui();
 };
 
 } // namespace screen

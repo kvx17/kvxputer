@@ -6593,11 +6593,11 @@ std::string tool_help(ToolId id) {
         return "iBeacon\n\nAdvertises an Apple iBeacon frame (sample UUID) from the controller.\n\n"
                "Controls: Esc stops advertising.\nNeeds: root + btmgmt (bluez).";
     case ToolId::GpsMap:
-        return "Offline Map\n\nKeyboard map from MBTiles packs under ~/kvxputer/maps/packs/.\n\n"
-               "F/X/Z/C pan  5/7 zoom  6 follow  S save place  D packs  P places  G GPS\n"
+        return "Offline Map\n\nKeyboard map from Protomaps vector tiles.\n\n"
+               "F/X/Z/C pan  5/7 zoom  6 follow  S save place  D maps  P places  G GPS\n"
                "N go to  M measure  L layers  W wardrive  Enter select point  Tab menu\n\n"
-               "Packs: paste https://…mbtiles + Enter to download, or Online-pan then G to freeze.\n"
-               "Attribution: © OpenStreetMap contributors.";
+               "D lists continents/countries — Enter downloads that region (not the planet).\n"
+               "Attribution: © OpenStreetMap © Protomaps.";
     case ToolId::InstallTools:
         return "Install Tools\n\nInstalls the Linux tools the red-team apps wrap, so you "
                "don't have to SSH in.\n\n'Check status' lists which are present. 'Install all' "

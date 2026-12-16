@@ -633,76 +633,64 @@ target_compile_definitions(${PROJECT_NAME}_tools
         DICT_BLOB_BUILD_PATH="${DICT_BLOB_BIN}"
 )
 
-# gzip inflate for dictionary pack installs (DCT2.gz → DCT2).
-# sqlite3 + PNG: offline map MBTiles reader (map_tiles.cpp).
+# gzip inflate for dictionary pack installs and PMTiles/MVT (map_pmtiles / map_paint).
 if(USE_DESKTOP)
-    find_package(SQLite3 REQUIRED)
     target_link_libraries(${PROJECT_NAME}_tools
         PUBLIC
             ZLIB::ZLIB
-            SQLite::SQLite3
             PNG::PNG
     )
 else()
-    # BSP ships libsqlite3.so.0 but often no -dev headers / unversioned .so.
-    cm0_find_library(SQLITE3_LIBRARY sqlite3 libsqlite3.so.0)
-    cm0_find_header(SQLITE3_INCLUDE_DIR sqlite3.h
-        "${CM0_SYSROOT}/usr/include"
-    )
-    if(NOT SQLITE3_INCLUDE_DIR AND EXISTS "/usr/include/sqlite3.h")
-        # Headers are arch-independent; stage a copy like BlueZ.
-        set(_sqlite_hdr_cache "${CMAKE_CURRENT_SOURCE_DIR}/.cache/sqlite-headers")
-        file(MAKE_DIRECTORY "${_sqlite_hdr_cache}")
-        file(COPY "/usr/include/sqlite3.h" DESTINATION "${_sqlite_hdr_cache}")
-        if(EXISTS "/usr/include/sqlite3ext.h")
-            file(COPY "/usr/include/sqlite3ext.h" DESTINATION "${_sqlite_hdr_cache}")
-        endif()
-        set(SQLITE3_INCLUDE_DIR "${_sqlite_hdr_cache}")
-        message(STATUS "Using staged sqlite3 headers: ${SQLITE3_INCLUDE_DIR}")
-    endif()
-    if(NOT SQLITE3_INCLUDE_DIR OR NOT SQLITE3_LIBRARY)
-        message(FATAL_ERROR
-            "Missing sqlite3 in BSP sysroot (needed for offline map MBTiles).\n"
-            "Need libsqlite3.so.0 under ${CM0_SYSROOT} and sqlite3.h (host or sysroot)."
-        )
-    endif()
-    cm0_add_imported_library(CM0::SQLite3 "${SQLITE3_LIBRARY}" "${SQLITE3_INCLUDE_DIR}")
     target_link_libraries(${PROJECT_NAME}_tools
         PUBLIC
             ZLIB::ZLIB
-            CM0::SQLite3
             CM0::PNG
     )
 endif()
 
-# Bundled Buenos Aires offline map pack (built by prepare.py at build time).
-# Repo layout: kvxputer/tools/map_pack next to kvxputerzero/app.
-set(MAP_PACK_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/map_pack/prepare.py")
+# Bundled Capital Federal landmarks CSV + optional offline seed tiles (vector).
+set(MAP_PACK_PLACES "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/map_pack/assets/buenos_aires.places.csv")
 set(MAP_PACK_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/maps/packs")
-set(MAP_PACK_MBTILES "${MAP_PACK_OUT_DIR}/buenos_aires.mbtiles")
-if(EXISTS "${MAP_PACK_SCRIPT}")
-    add_custom_command(
-        OUTPUT "${MAP_PACK_MBTILES}"
+set(MAP_TILES_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/maps/tiles")
+set(MAP_PACK_PLACES_OUT "${MAP_PACK_OUT_DIR}/buenos_aires.places.csv")
+set(MAP_SEED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/testdata/caba_seed")
+set(MAP_SEED_MANIFEST "${MAP_SEED_DIR}/buenos_aires.json")
+if(EXISTS "${MAP_PACK_PLACES}")
+    set(_map_pack_outputs "${MAP_PACK_PLACES_OUT}")
+    set(_map_pack_cmds
         COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_PACK_OUT_DIR}"
-        COMMAND ${Python3_EXECUTABLE} "${MAP_PACK_SCRIPT}"
-                --region buenos-aires
-                --out "${MAP_PACK_MBTILES}"
-                --maxzoom 14
-        DEPENDS "${MAP_PACK_SCRIPT}"
-        COMMENT "Building bundled Buenos Aires MBTiles pack"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MAP_PACK_PLACES}" "${MAP_PACK_PLACES_OUT}"
+    )
+    set(_map_pack_deps "${MAP_PACK_PLACES}")
+    if(EXISTS "${MAP_SEED_MANIFEST}" AND EXISTS "${MAP_SEED_DIR}/20261215")
+        list(APPEND _map_pack_outputs "${MAP_PACK_OUT_DIR}/buenos_aires.json")
+        list(APPEND _map_pack_cmds
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MAP_SEED_MANIFEST}"
+                    "${MAP_PACK_OUT_DIR}/buenos_aires.json"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_TILES_OUT_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${MAP_SEED_DIR}/20261215"
+                    "${MAP_TILES_OUT_DIR}/20261215"
+        )
+        list(APPEND _map_pack_deps "${MAP_SEED_MANIFEST}")
+    endif()
+    add_custom_command(
+        OUTPUT ${_map_pack_outputs}
+        ${_map_pack_cmds}
+        DEPENDS ${_map_pack_deps}
+        COMMENT "Installing Capital Federal landmarks + seed tiles"
         VERBATIM
     )
-    add_custom_target(map_pack_buenos_aires DEPENDS "${MAP_PACK_MBTILES}")
-    add_dependencies(${PROJECT_NAME}_tools map_pack_buenos_aires)
+    add_custom_target(map_pack_places DEPENDS ${_map_pack_outputs})
+    add_dependencies(${PROJECT_NAME}_tools map_pack_places)
     target_compile_definitions(${PROJECT_NAME}_tools
         PUBLIC
             MAP_PACK_BUILD_PATH="${MAP_PACK_OUT_DIR}"
+            MAP_TILES_BUILD_PATH="${MAP_TILES_OUT_DIR}"
     )
 else()
-    message(WARNING "Map pack script missing: ${MAP_PACK_SCRIPT}")
-    target_compile_definitions(${PROJECT_NAME}_tools PUBLIC MAP_PACK_BUILD_PATH="")
+    message(WARNING "Map landmarks CSV missing")
+    target_compile_definitions(${PROJECT_NAME}_tools PUBLIC MAP_PACK_BUILD_PATH="" MAP_TILES_BUILD_PATH="")
 endif()
-
 # Camera session encodes JPEG/PNG and applies filters from tools.
 # libcamera is linked directly (same approach as FXCam).
 #
@@ -1151,6 +1139,14 @@ if(USE_DESKTOP)
     target_link_libraries(map_gateway_test PRIVATE ${PROJECT_NAME}_platform)
     target_include_directories(map_gateway_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+    )
+
+    add_executable(map_paint_test
+        src/helpers/map_paint_test.cpp
+    )
+    target_link_libraries(map_paint_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(map_paint_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 
     add_executable(redteam_install_test

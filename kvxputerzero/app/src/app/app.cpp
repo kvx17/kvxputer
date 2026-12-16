@@ -1312,6 +1312,10 @@ private:
         } else if (lower.rfind("life_", 0) == 0) {
             const int game = std::atoi(lower.c_str() + 5);
             vm_.open_life_counter(game);
+        } else if (lower == "camera") {
+            vm_.show_page(model::AppPage::Camera);
+        } else if (lower == "camera_settings") {
+            vm_.show_page(model::AppPage::CameraSettings);
         } else {
             LOG_WARN("ui script page: unknown '{}'", name);
             return;

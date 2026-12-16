@@ -179,7 +179,7 @@ std::vector<MapPlaceName> map_pack_names_load(const std::string& packs_dir) {
     for (const auto& de : fs::directory_iterator(packs_dir, ec)) {
         if (!de.is_regular_file(ec)) continue;
         const std::string name = de.path().filename().string();
-        // Companion writes <id>.places.csv next to <id>.mbtiles.
+        // Landmarks CSV next to region manifests (<id>.places.csv).
         if (name.size() < 12 || name.compare(name.size() - 11, 11, ".places.csv") != 0) continue;
         std::ifstream in(de.path());
         std::string line;

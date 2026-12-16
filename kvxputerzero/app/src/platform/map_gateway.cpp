@@ -10,6 +10,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -91,14 +92,14 @@ void MapGateway::set_pack_host(const std::string& host) {
 void MapGateway::reset_day_for_test(int64_t day) {
     std::lock_guard<std::mutex> lock(mu_);
     day_ = day;
-    nominatim_today_ = osm_today_ = pack_today_ = 0;
+    nominatim_today_ = pmtiles_today_ = pack_today_ = 0;
 }
 
 void MapGateway::roll_day() {
     const int64_t d = unix_day();
     if (d != day_) {
         day_ = d;
-        nominatim_today_ = osm_today_ = pack_today_ = 0;
+        nominatim_today_ = pmtiles_today_ = pack_today_ = 0;
     }
 }
 
@@ -107,10 +108,11 @@ bool MapGateway::host_allowed(MapHostRole role, const std::string& host) const {
     switch (role) {
     case MapHostRole::NominatimSearch:
         return host == "nominatim.openstreetmap.org";
-    case MapHostRole::OsmTileLive:
-        return host == "tile.openstreetmap.org";
+    case MapHostRole::PmtilesRange:
+        if (host == kPmtilesHost) return true;
+        if (pmtiles_fallback_ && host == kPmtilesFallbackHost) return true;
+        return false;
     case MapHostRole::PackFile:
-        // Never OSM tiles or Protomaps builds from the device.
         if (host == "tile.openstreetmap.org") return false;
         if (host == "build.protomaps.com") return false;
         if (host == "maps.protomaps.com") return false;
@@ -124,7 +126,7 @@ bool MapGateway::wait_backoff(MapHostRole role, std::string& reason) {
     int64_t until = 0;
     switch (role) {
     case MapHostRole::NominatimSearch: until = backoff_until_nom_; break;
-    case MapHostRole::OsmTileLive: until = backoff_until_osm_; break;
+    case MapHostRole::PmtilesRange: until = backoff_until_pmtiles_; break;
     case MapHostRole::PackFile: until = backoff_until_pack_; break;
     }
     const int64_t t = now_ms();
@@ -135,10 +137,10 @@ bool MapGateway::wait_backoff(MapHostRole role, std::string& reason) {
     return true;
 }
 
-void MapGateway::set_counts_for_test(int nominatim, int osm, int pack) {
+void MapGateway::set_counts_for_test(int nominatim, int pmtiles, int pack) {
     std::lock_guard<std::mutex> lock(mu_);
     nominatim_today_ = nominatim;
-    osm_today_ = osm;
+    pmtiles_today_ = pmtiles;
     pack_today_ = pack;
 }
 
@@ -151,11 +153,10 @@ bool MapGateway::can_request(MapHostRole role, std::string& reason) {
         reason = "online tiles off";
         return false;
     }
-    if (role == MapHostRole::OsmTileLive && osm_session_blocked_) {
+    if (role == MapHostRole::PmtilesRange && pmtiles_session_blocked_) {
         reason = "online tiles stopped this session (403/429)";
         return false;
     }
-    // Daily caps (caller must hold or we snapshot — use locked path in request).
     switch (role) {
     case MapHostRole::NominatimSearch:
         if (nominatim_today_ >= kNominatimMaxPerDay) {
@@ -163,21 +164,13 @@ bool MapGateway::can_request(MapHostRole role, std::string& reason) {
             return false;
         }
         break;
-    case MapHostRole::OsmTileLive:
-        if (osm_today_ >= kOsmTileMaxPerDay) {
-            reason = "osm tile daily cap";
-            return false;
-        }
-        if (osm_inflight_ >= kOsmTileMaxConnections) {
-            reason = "osm tile concurrency";
+    case MapHostRole::PmtilesRange:
+        if (pmtiles_inflight_ >= kPmtilesMaxConnections) {
+            reason = "pmtiles concurrency";
             return false;
         }
         break;
     case MapHostRole::PackFile:
-        if (pack_today_ >= kPackMaxPerDay) {
-            reason = "pack daily cap";
-            return false;
-        }
         if (pack_active_) {
             reason = "pack download already active";
             return false;
@@ -188,9 +181,9 @@ bool MapGateway::can_request(MapHostRole role, std::string& reason) {
 }
 
 void MapGateway::note_failure(MapHostRole role, int status, const std::string& retry_after) {
-    int* fails = &fail_count_osm_;
-    int* backoff_ms = &backoff_ms_osm_;
-    int64_t* until = &backoff_until_osm_;
+    int* fails = &fail_count_pmtiles_;
+    int* backoff_ms = &backoff_ms_pmtiles_;
+    int64_t* until = &backoff_until_pmtiles_;
     if (role == MapHostRole::NominatimSearch) {
         fails = &fail_count_nom_;
         backoff_ms = &backoff_ms_nom_;
@@ -209,8 +202,8 @@ void MapGateway::note_failure(MapHostRole role, int status, const std::string& r
         if (ra > 0) wait = std::max(wait, ra * 1000);
     }
     *until = now_ms() + wait;
-    if (role == MapHostRole::OsmTileLive && (status == 403 || status == 429)) {
-        osm_session_blocked_ = true;
+    if (role == MapHostRole::PmtilesRange && (status == 403 || status == 429)) {
+        pmtiles_session_blocked_ = true;
     }
     if (*fails >= kMaxFailuresBeforeStop) {
         *until = now_ms() + kBackoffCapMs;
@@ -223,9 +216,9 @@ void MapGateway::note_success(MapHostRole role) {
         fail_count_nom_ = 0;
         backoff_ms_nom_ = 0;
         break;
-    case MapHostRole::OsmTileLive:
-        fail_count_osm_ = 0;
-        backoff_ms_osm_ = 0;
+    case MapHostRole::PmtilesRange:
+        fail_count_pmtiles_ = 0;
+        backoff_ms_pmtiles_ = 0;
         break;
     case MapHostRole::PackFile:
         fail_count_pack_ = 0;
@@ -266,6 +259,10 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
     args.push_back("-L");
     args.push_back("--max-time");
     args.push_back("60");
+    if (req.role == MapHostRole::PmtilesRange) {
+        args.push_back("--max-filesize");
+        args.push_back(std::to_string(kPmtilesMaxRangeBytes));
+    }
     args.push_back("-A");
     args.push_back(kUserAgent);
     args.push_back("-D");
@@ -282,12 +279,31 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
         args.push_back("-H");
         args.push_back("If-Modified-Since: " + req.if_modified_since);
     }
+    if (req.role == MapHostRole::PmtilesRange) {
+        if (req.range_start < 0 || req.range_end < req.range_start) {
+            r.error = "pmtiles range requires start and end";
+            ::unlink(body_tmpl);
+            ::unlink(hdr_tmpl);
+            return r;
+        }
+        if (req.range_end - req.range_start + 1 > kPmtilesMaxRangeBytes) {
+            r.error = "pmtiles range too large";
+            ::unlink(body_tmpl);
+            ::unlink(hdr_tmpl);
+            return r;
+        }
+    }
     if (req.range_start >= 0) {
         char range[64];
         if (req.range_end >= 0)
             std::snprintf(range, sizeof(range), "%lld-%lld", static_cast<long long>(req.range_start),
                           static_cast<long long>(req.range_end));
-        else
+        else if (req.role == MapHostRole::PmtilesRange) {
+            r.error = "pmtiles range requires end";
+            ::unlink(body_tmpl);
+            ::unlink(hdr_tmpl);
+            return r;
+        } else
             std::snprintf(range, sizeof(range), "%lld-", static_cast<long long>(req.range_start));
         args.push_back("-H");
         args.push_back(std::string("Range: bytes=") + range);
@@ -376,25 +392,45 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
         r.error = "host not allow-listed for role";
         return r;
     }
+    if (req.role == MapHostRole::PmtilesRange) {
+        if (req.range_start < 0 || req.range_end < req.range_start) {
+            r.error = "pmtiles range requires start and end";
+            return r;
+        }
+        if (req.range_end - req.range_start + 1 > kPmtilesMaxRangeBytes) {
+            r.error = "pmtiles range too large";
+            return r;
+        }
+    }
     if (!wait_backoff(req.role, reason)) {
         r.error = reason;
         return r;
     }
-    // Rate limits
-    const int64_t t = now_ms();
+    // Rate limits. Nominatim stays a hard fail (1/s search). Pmtiles waits — region
+    // downloads and pan peeks need many ranges in a row at 4/s.
     if (req.role == MapHostRole::NominatimSearch) {
+        const int64_t t = now_ms();
         if (t - last_nominatim_ms_ < 1000 / kNominatimMaxPerSecond) {
             r.error = "nominatim rate limit";
             return r;
         }
-    } else if (req.role == MapHostRole::OsmTileLive) {
-        if (t - last_osm_ms_ < 1000 / kOsmTileMaxPerSecond) {
-            r.error = "osm tile rate limit";
-            return r;
+    } else if (req.role == MapHostRole::PmtilesRange) {
+        const int64_t min_gap = 1000 / kPmtilesMaxPerSecond;
+        for (;;) {
+            const int64_t wait_ms = last_pmtiles_ms_ + min_gap - now_ms();
+            if (wait_ms <= 0) break;
+            lock.unlock();
+            std::this_thread::sleep_for(std::chrono::milliseconds(wait_ms));
+            lock.lock();
+            std::string again;
+            if (!can_request(req.role, again) || !wait_backoff(req.role, again)) {
+                r.error = again;
+                return r;
+            }
         }
-        osm_inflight_++;
+        pmtiles_inflight_++;
     } else if (req.role == MapHostRole::PackFile) {
-        if (t - last_pack_ms_ < kPackMinDelayMs) {
+        if (now_ms() - last_pack_ms_ < kPackMinDelayMs) {
             r.error = "pack rate limit";
             return r;
         }
@@ -407,14 +443,22 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
     r = transport(req);
     lock.lock();
 
-    if (req.role == MapHostRole::OsmTileLive) osm_inflight_ = std::max(0, osm_inflight_ - 1);
+    if (req.role == MapHostRole::PmtilesRange) pmtiles_inflight_ = std::max(0, pmtiles_inflight_ - 1);
     if (req.role == MapHostRole::PackFile) {
         pack_inflight_ = std::max(0, pack_inflight_ - 1);
         pack_active_ = false;
         last_pack_ms_ = now_ms();
     }
     if (req.role == MapHostRole::NominatimSearch) last_nominatim_ms_ = now_ms();
-    if (req.role == MapHostRole::OsmTileLive) last_osm_ms_ = now_ms();
+    if (req.role == MapHostRole::PmtilesRange) last_pmtiles_ms_ = now_ms();
+
+    if (req.role == MapHostRole::PmtilesRange &&
+        static_cast<int64_t>(r.body.size()) > kPmtilesMaxRangeBytes) {
+        r.body.clear();
+        r.error = "pmtiles response over cap";
+        note_failure(req.role, r.status, r.retry_after);
+        return r;
+    }
 
     const bool hard = (r.status == 429 || r.status == 503 || r.status == 509 || r.status < 0 ||
                        (r.status == 0 && !r.error.empty()));
@@ -426,7 +470,7 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
     if (r.status >= 200 && r.status < 400) {
         note_success(req.role);
         if (req.role == MapHostRole::NominatimSearch) nominatim_today_++;
-        else if (req.role == MapHostRole::OsmTileLive) osm_today_++;
+        else if (req.role == MapHostRole::PmtilesRange) pmtiles_today_++;
         else pack_today_++;
     }
     return r;
@@ -440,16 +484,13 @@ MapHttpResponse MapGateway::nominatim_search(const std::string& query) {
     return request(req);
 }
 
-MapHttpResponse MapGateway::fetch_osm_tile(int z, int x, int y, const std::string& etag,
-                                          const std::string& ims) {
+MapHttpResponse MapGateway::fetch_pmtiles_range(int64_t start, int64_t end_inclusive) {
     MapHttpRequest req;
-    req.role = MapHostRole::OsmTileLive;
-    req.host = "tile.openstreetmap.org";
-    char url[128];
-    std::snprintf(url, sizeof(url), "https://tile.openstreetmap.org/%d/%d/%d.png", z, x, y);
-    req.url = url;
-    req.if_none_match = etag;
-    req.if_modified_since = ims;
+    req.role = MapHostRole::PmtilesRange;
+    req.host = kPmtilesHost;
+    req.url = kPmtilesUrl;
+    req.range_start = start;
+    req.range_end = end_inclusive;
     return request(req);
 }
 
@@ -472,10 +513,6 @@ bool MapGateway::download_pack(const std::string& url, const std::string& dest_p
     {
         std::lock_guard<std::mutex> lock(mu_);
         if (pack_host_.empty()) pack_host_ = host;
-    }
-    if (expected_bytes > kPackMaxBytes) {
-        error = "region too large";
-        return false;
     }
     const fs::path dest(dest_path);
     std::error_code ec;

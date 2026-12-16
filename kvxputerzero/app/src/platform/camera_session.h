@@ -51,11 +51,27 @@ public:
 
     // Save a full-resolution filtered still under ~/Pictures/DCIM/Camera.
     // When the footer is on, the file is stamped with device, time, and kvxputer.
+    // In multi-exposure mode each call captures ONE frame into the running blend;
+    // out_path is written (and non-empty) only on the final frame. me_shot/me_total
+    // report blend progress (both 0 when not in multi-exposure mode).
     bool capture_still(std::string& out_path, std::string& error, int* saved_w = nullptr,
-                       int* saved_h = nullptr);
+                       int* saved_h = nullptr, int* me_shot = nullptr, int* me_total = nullptr);
+    // Discard a partial multi-exposure blend (e.g. when leaving the camera).
+    void me_abort();
+    bool me_in_progress() const { return me_total_ > 0; }
+    // True when the next capture_still() will finalize the blend (the heavy frame).
+    bool me_finalizes_next() const { return me_total_ > 0 && me_done_ + 1 >= me_total_; }
+    // Coverage mask applied to each multi-exposure frame (blacks out a region).
+    void set_me_mask(int mask) { me_mask_.store(mask); }
+    int me_mask() const { return me_mask_.load(); }
+    void set_me_circle_pct(int pct) { me_circle_pct_.store(pct < 10 ? 10 : (pct > 90 ? 90 : pct)); }
+    int me_circle_pct() const { return me_circle_pct_.load(); }
 
     void set_details_footer(bool enabled);
     bool details_footer() const { return details_footer_.load(); }
+
+    // Encode the current (filtered) preview frame to a small JPEG for the web remote.
+    bool snapshot_jpeg(std::vector<uint8_t>& out, int max_dim = 320, int quality = 60);
 
     bool start_recording(std::string& out_path, std::string& error);
     void stop_recording();
@@ -64,6 +80,12 @@ public:
 
 private:
     void worker_loop();
+    // Grab one full still as RGB888 with exposure gain + white balance applied (no
+    // creative filter). Used by the multi-exposure path.
+    bool acquire_rgb888(std::vector<uint8_t>& rgb, int& w, int& h, std::string& error);
+    // Accumulate one frame of a user-paced multi-exposure blend; finalizes on the last.
+    bool me_capture_shot(int shots, std::string& out_path, std::string& error, int* saved_w,
+                         int* saved_h, int* me_shot, int* me_total);
     void generate_simulation_frame(std::vector<uint16_t>& out, int w, int h, uint32_t tick);
     bool open_libcamera(std::string& error);
     void close_libcamera();
@@ -123,6 +145,21 @@ private:
     std::vector<AviChunk> avi_index_;
     std::mutex record_mu_;
     uint32_t tick_{0};
+
+    // User-paced multi-exposure blend state (one frame added per shutter press).
+    std::vector<float> me_acc_;        // linear-light accumulator, me_w_*me_h_*3
+    std::vector<uint16_t> me_cov_;     // per-pixel coverage count, me_w_*me_h_
+    int me_w_{0};
+    int me_h_{0};
+    int me_total_{0};                  // frames in this blend (0 = not in progress)
+    int me_done_{0};                   // frames accumulated so far
+    int me_cap_{1920};                 // working long-edge cap for this blend
+    float me_k_{1.5f};                 // film-shoulder strength
+    int me_grain_{0};                  // grain amount
+    int me_quality_{85};               // output JPEG quality
+    std::string me_out_path_;          // target file for the finished blend
+    std::atomic<int> me_mask_{0};      // tools::camfilter::MeMask applied per frame
+    std::atomic<int> me_circle_pct_{50};  // circle-mask diameter, % of shorter side
 };
 
 // Decode a still image (JPEG/PNG) into RGB565, optionally downscaling to max_pixels.

@@ -100,15 +100,20 @@ if(DEFINED DICT_BLOB_BIN)
         DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
     )
 endif()
-# Bundled offline map packs (built at compile time; do not gate on EXISTS).
+# Bundled offline map packs / landmarks (built at compile time; do not gate on EXISTS).
 if(DEFINED MAP_PACK_OUT_DIR)
     install(DIRECTORY "${MAP_PACK_OUT_DIR}/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/maps/packs"
         FILES_MATCHING
-        PATTERN "*.mbtiles"
-        PATTERN "*.sha256"
         PATTERN "*.json"
         PATTERN "*.csv"
+    )
+endif()
+if(DEFINED MAP_TILES_OUT_DIR)
+    install(DIRECTORY "${MAP_TILES_OUT_DIR}/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/maps/tiles"
+        FILES_MATCHING
+        PATTERN "*.mvt"
     )
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt")

@@ -501,8 +501,26 @@ void CameraSession::set_details_footer(bool enabled) {
     details_footer_.store(enabled);
 }
 
-bool CameraSession::capture_still(std::string& out_path, std::string& error, int* saved_w, int* saved_h) {
+bool CameraSession::snapshot_jpeg(std::vector<uint8_t>& out, int max_dim, int quality) {
+    CameraFrame frame;
+    if (!copy_preview(frame) || frame.width <= 0 || frame.height <= 0) return false;
+    std::vector<uint8_t> rgb;
+    rgb565_to_rgb888(frame.rgb565, rgb);
+    int w = frame.width;
+    int h = frame.height;
+    resize_rgb888(rgb, w, h, max_dim);  // preview is already filtered; just scale for the wire
+    std::string error;
+    return encode_jpeg_mem(rgb, w, h, out, error, quality);
+}
+
+bool CameraSession::capture_still(std::string& out_path, std::string& error, int* saved_w, int* saved_h,
+                                  int* me_shot, int* me_total) {
+    if (me_shot) *me_shot = 0;
+    if (me_total) *me_total = 0;
     const CameraConfig cfg = camera_load_config();
+    if (cfg.multi_exposure >= 2) {
+        return me_capture_shot(cfg.multi_exposure, out_path, error, saved_w, saved_h, me_shot, me_total);
+    }
     const std::string dir = cfg.photo_dir.empty() ? camera_stills_dir() : cfg.photo_dir;
     const int quality = cfg.photo_quality;
     std::error_code ec;
@@ -591,6 +609,152 @@ bool CameraSession::capture_still(std::string& out_path, std::string& error, int
     if (!encode_jpeg_rgb888(rgb, w, h, out_path, error, quality)) return false;
     if (saved_w) *saved_w = w;
     if (saved_h) *saved_h = h;
+    return true;
+}
+
+bool CameraSession::acquire_rgb888(std::vector<uint8_t>& rgb, int& w, int& h, std::string& error) {
+    rgb.clear();
+    w = 0;
+    h = 0;
+    const bool full_still = backend_ == "libcamera" && !recording_.load() && libcamera_.still_ready();
+    if (full_still) {
+        SensorStill sensor;
+        if (!libcamera_.capture_sensor_still(sensor, error)) return false;
+        w = sensor.width;
+        h = sensor.height;
+        const int stride = sensor.stride > 0 ? sensor.stride : w;
+        if (!sensor.rgb888.empty()) rgb = std::move(sensor.rgb888);
+        else i420_to_rgb888(sensor.i420, w, h, stride, rgb);
+    } else {
+        CameraFrame frame;
+        if (!copy_preview(frame) || frame.width <= 0 || frame.height <= 0) {
+            error = "no preview frame";
+            return false;
+        }
+        w = frame.width;
+        h = frame.height;
+        rgb565_to_rgb888(frame.rgb565, rgb);
+    }
+    if (rgb.empty() || w <= 0 || h <= 0) {
+        error = "acquire failed";
+        return false;
+    }
+    tools::camfilter::apply_gain_rgb888(rgb, brightness_.load());
+    const int wi = wb_.load();
+    if (wi == 0) {  // Auto (gray-world)
+        float rg, bg;
+        grayworld_888(rgb, rg, bg);
+        tools::camfilter::apply_white_balance_rgb888(rgb, rg, bg);
+    } else if (wi > kWbNeutral && wi < kWbCount) {
+        tools::camfilter::apply_white_balance_rgb888(rgb, kWbPresets[wi].r_gain, kWbPresets[wi].b_gain);
+    }
+    return true;
+}
+
+void CameraSession::me_abort() {
+    me_acc_.clear();
+    me_acc_.shrink_to_fit();
+    me_cov_.clear();
+    me_cov_.shrink_to_fit();
+    me_w_ = me_h_ = me_total_ = me_done_ = 0;
+    me_out_path_.clear();
+}
+
+bool CameraSession::me_capture_shot(int shots, std::string& out_path, std::string& error, int* saved_w,
+                                    int* saved_h, int* me_shot, int* me_total) {
+    out_path.clear();
+    shots = shots < 2 ? 2 : (shots > 9 ? 9 : shots);
+    if (me_total_ == 0) {  // start a fresh blend
+        const CameraConfig cfg = camera_load_config();
+        const std::string dir = cfg.photo_dir.empty() ? camera_stills_dir() : cfg.photo_dir;
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        me_out_path_ = (std::filesystem::path(dir) / timestamp_name(".jpg")).string();
+        // Honor the configured Photo size (0 = Full sensor), same as a normal still.
+        // shortcut: at Full/large sizes the float accumulator is w*h*3*4 bytes; an
+        // oversized blend fails the acquire via the bad_alloc guard below rather than
+        // silently downscaling. Add an explicit ceiling here if a device OOMs.
+        me_cap_ = cfg.photo_max_dim;
+        me_k_ = cfg.me_k_tenths / 10.0f;
+        me_grain_ = cfg.me_grain;
+        me_quality_ = cfg.photo_quality;
+        me_total_ = shots;
+        me_done_ = 0;
+        me_acc_.clear();
+        me_cov_.clear();
+        me_w_ = me_h_ = 0;
+    }
+
+    // Nearest resample of an RGB888 frame to an exact w x h (frames from one sensor
+    // already match; this only guards a backend that changes size between shots).
+    auto resample_to = [](std::vector<uint8_t>& src, int sw, int sh, int dw, int dh) {
+        if (sw == dw && sh == dh) return;
+        std::vector<uint8_t> dst(static_cast<size_t>(dw) * dh * 3);
+        for (int y = 0; y < dh; ++y) {
+            const int sy = sh > 0 ? y * sh / dh : 0;
+            for (int x = 0; x < dw; ++x) {
+                const int sx = sw > 0 ? x * sw / dw : 0;
+                const size_t si = (static_cast<size_t>(sy) * sw + sx) * 3;
+                const size_t di = (static_cast<size_t>(y) * dw + x) * 3;
+                dst[di] = src[si];
+                dst[di + 1] = src[si + 1];
+                dst[di + 2] = src[si + 2];
+            }
+        }
+        src = std::move(dst);
+    };
+
+    try {
+        std::vector<uint8_t> rgb;
+        int fw = 0;
+        int fh = 0;
+        if (!acquire_rgb888(rgb, fw, fh, error)) return false;  // keep state; user can retry this shot
+        resize_rgb888(rgb, fw, fh, me_cap_);
+        if (me_done_ == 0) {
+            me_w_ = fw;
+            me_h_ = fh;
+            me_acc_.assign(static_cast<size_t>(me_w_) * me_h_ * 3, 0.0f);
+            me_cov_.assign(static_cast<size_t>(me_w_) * me_h_, 0);
+        } else if (fw != me_w_ || fh != me_h_) {
+            resample_to(rgb, fw, fh, me_w_, me_h_);
+        }
+        // Skip the masked region (not accumulated, coverage unchanged) so other
+        // exposures keep ownership of those pixels instead of being blacked out.
+        tools::camfilter::me_accumulate(rgb, me_w_, me_h_,
+                                        static_cast<tools::camfilter::MeMask>(me_mask_.load()),
+                                        me_circle_pct_.load(), me_acc_, me_cov_);
+        ++me_done_;
+        if (me_shot) *me_shot = me_done_;
+        if (me_total) *me_total = me_total_;
+        if (me_done_ < me_total_) return true;  // more shots to go; file not written yet
+
+        std::vector<uint8_t> blend;
+        tools::camfilter::me_finish(me_acc_, me_cov_, me_w_, me_h_, me_k_, me_grain_, blend);
+        if (blend.empty()) {
+            error = "multi-exposure failed";
+            me_abort();
+            return false;
+        }
+        tools::camfilter::apply_rgb888(blend, me_w_, me_h_, filter());  // creative filter on the blend
+        if (details_footer_.load()) {
+            apply_photo_footer(blend, me_w_, me_h_, tools::camfilter::filter_name(filter()));
+        }
+        out_path = me_out_path_;
+        const int w = me_w_;
+        const int h = me_h_;
+        const int quality = me_quality_;
+        me_abort();  // blend consumed; reset for the next one
+        if (!encode_jpeg_rgb888(blend, w, h, out_path, error, quality)) {
+            out_path.clear();
+            return false;
+        }
+        if (saved_w) *saved_w = w;
+        if (saved_h) *saved_h = h;
+    } catch (const std::bad_alloc&) {
+        error = "out of memory";
+        me_abort();
+        return false;
+    }
     return true;
 }
 

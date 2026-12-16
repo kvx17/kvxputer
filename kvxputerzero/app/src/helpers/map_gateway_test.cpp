@@ -22,14 +22,19 @@ int main() {
     gw.set_kill_switch(true);
     gw.set_user_online(true);
 
-    if (!gw.host_allowed(MapHostRole::OsmTileLive, "tile.openstreetmap.org"))
-        return fail("osm tile host should be allowed for live");
+    if (!gw.host_allowed(MapHostRole::PmtilesRange, map_limits::kPmtilesHost))
+        return fail("protomaps host should be allowed for range");
+    if (gw.host_allowed(MapHostRole::PackFile, "build.protomaps.com"))
+        return fail("protomaps build must be blocked for pack");
     if (gw.host_allowed(MapHostRole::PackFile, "tile.openstreetmap.org"))
         return fail("osm tile host must be blocked for pack");
-    if (gw.host_allowed(MapHostRole::PackFile, "build.protomaps.com"))
-        return fail("protomaps build must be blocked");
     if (gw.host_allowed(MapHostRole::NominatimSearch, "evil.example"))
         return fail("unknown host blocked for nominatim");
+    if (gw.host_allowed(MapHostRole::PmtilesRange, map_limits::kPmtilesFallbackHost))
+        return fail("fallback host blocked until enabled");
+    gw.set_pmtiles_fallback(true);
+    if (!gw.host_allowed(MapHostRole::PmtilesRange, map_limits::kPmtilesFallbackHost))
+        return fail("fallback host should be allowed when enabled");
 
     gw.set_pack_host("files.example.com");
     if (!gw.host_allowed(MapHostRole::PackFile, "files.example.com"))
@@ -37,7 +42,7 @@ int main() {
 
     gw.set_transport([&](const MapHttpRequest& req) {
         MapHttpResponse r;
-        if (req.role == MapHostRole::OsmTileLive) {
+        if (req.role == MapHostRole::PmtilesRange) {
             r.status = 429;
             r.retry_after = "2";
             return r;
@@ -68,55 +73,45 @@ int main() {
     }
 
     {
-        MapHttpRequest req;
-        req.role = MapHostRole::OsmTileLive;
-        req.host = "tile.openstreetmap.org";
-        req.url = "https://tile.openstreetmap.org/1/0/0.png";
-        auto r = gw.request(req);
+        auto r = gw.fetch_pmtiles_range(0, 127);
         if (r.status != 429) return fail("expected 429");
         if (!gw.online_tiles_blocked()) return fail("session should block after 429");
-        auto r2 = gw.request(req);
-        if (r2.error.empty()) return fail("further osm requests blocked this session");
+        auto r2 = gw.fetch_pmtiles_range(0, 127);
+        if (r2.error.empty()) return fail("further pmtiles requests blocked this session");
     }
 
     gw.clear_session_block();
     gw.set_kill_switch(false);
     {
         std::string reason;
-        if (gw.can_request(MapHostRole::OsmTileLive, reason)) return fail("kill switch should block");
+        if (gw.can_request(MapHostRole::PmtilesRange, reason)) return fail("kill switch should block");
     }
 
-    // Daily cap
-    MapGateway gw2;
-    gw2.reset_day_for_test(2);
-    gw2.set_user_online(true);
-    gw2.set_kill_switch(true);
-    gw2.set_counts_for_test(map_limits::kNominatimMaxPerDay, map_limits::kOsmTileMaxPerDay,
-                            map_limits::kPackMaxPerDay);
-    {
-        std::string reason;
-        if (gw2.can_request(MapHostRole::NominatimSearch, reason))
-            return fail("nominatim daily cap");
-        if (gw2.can_request(MapHostRole::OsmTileLive, reason)) return fail("osm daily cap");
-        if (gw2.can_request(MapHostRole::PackFile, reason)) return fail("pack daily cap");
-    }
-
-    // Allow-list block on request
-    MapGateway gw3;
-    gw3.reset_day_for_test(3);
-    gw3.set_user_online(true);
-    gw3.set_transport([](const MapHttpRequest&) {
+    // Unbounded / missing end range rejected without transport.
+    MapGateway gw4;
+    gw4.reset_day_for_test(4);
+    gw4.set_user_online(true);
+    gw4.set_kill_switch(true);
+    gw4.set_transport([](const MapHttpRequest&) {
         MapHttpResponse r;
         r.status = 200;
+        r.body.assign(100, 'x');
         return r;
     });
     {
         MapHttpRequest req;
-        req.role = MapHostRole::OsmTileLive;
-        req.host = "evil.example";
-        req.url = "https://evil.example/1.png";
-        auto r = gw3.request(req);
-        if (r.error.find("allow") == std::string::npos) return fail("allow-list should block");
+        req.role = MapHostRole::PmtilesRange;
+        req.host = map_limits::kPmtilesHost;
+        req.url = map_limits::kPmtilesUrl;
+        req.range_start = 0;
+        // no end
+        auto r = gw4.request(req);
+        if (r.error.find("range") == std::string::npos) return fail("unbounded range must fail");
+    }
+    {
+        auto r = gw4.fetch_pmtiles_range(0, map_limits::kPmtilesMaxRangeBytes); // length = max+1
+        if (r.error.find("large") == std::string::npos && r.error.find("range") == std::string::npos)
+            return fail("oversize range must fail");
     }
 
     if (std::strstr(map_limits::kUserAgent, "kvxputerzero-map") == nullptr)

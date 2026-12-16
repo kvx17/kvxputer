@@ -47,6 +47,12 @@ CameraConfig camera_load_config() {
         else if (key == "photo_max_dim") c.photo_max_dim = clampi(std::atoi(val.c_str()), 0, 8192);
         else if (key == "video_max_dim") c.video_max_dim = clampi(std::atoi(val.c_str()), 64, 1920);
         else if (key == "self_timer_sec") c.self_timer_sec = clampi(std::atoi(val.c_str()), 0, 60);
+        else if (key == "sounds") c.sounds = clampi(std::atoi(val.c_str()), 0, 1);
+        else if (key == "multi_exposure") {
+            const int v = std::atoi(val.c_str());
+            c.multi_exposure = (v < 2) ? 0 : clampi(v, 2, 9);
+        } else if (key == "me_k_tenths") c.me_k_tenths = clampi(std::atoi(val.c_str()), 5, 30);
+        else if (key == "me_grain") c.me_grain = clampi(std::atoi(val.c_str()), 0, 100);
     }
     return c;
 }
@@ -61,6 +67,10 @@ void camera_save_config(const CameraConfig& cfg) {
     out << "photo_max_dim=" << clampi(cfg.photo_max_dim, 0, 8192) << "\n";
     out << "video_max_dim=" << clampi(cfg.video_max_dim, 64, 1920) << "\n";
     out << "self_timer_sec=" << clampi(cfg.self_timer_sec, 0, 60) << "\n";
+    out << "sounds=" << clampi(cfg.sounds, 0, 1) << "\n";
+    out << "multi_exposure=" << (cfg.multi_exposure < 2 ? 0 : clampi(cfg.multi_exposure, 2, 9)) << "\n";
+    out << "me_k_tenths=" << clampi(cfg.me_k_tenths, 5, 30) << "\n";
+    out << "me_grain=" << clampi(cfg.me_grain, 0, 100) << "\n";
 }
 
 std::string camera_effective_stills_dir() {

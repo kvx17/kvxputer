@@ -1,6 +1,8 @@
 #include "camera_screen.h"
 
 #include "asset_manager.h"
+#include "audio.h"
+#include "backlight.h"
 #include "camera_settings.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -8,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 namespace screen {
 namespace {
@@ -31,6 +34,10 @@ CameraScreen::CameraScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 
 CameraScreen::~CameraScreen() {
     stop_session();
+    if (flash_timer_) {
+        lv_timer_delete(flash_timer_);
+        flash_timer_ = nullptr;
+    }
     if (modal_hide_timer_) {
         lv_timer_delete(modal_hide_timer_);
         modal_hide_timer_ = nullptr;
@@ -51,13 +58,30 @@ CameraScreen::~CameraScreen() {
         lv_draw_buf_destroy(draw_);
         draw_ = nullptr;
     }
+    for (auto& c : picker_cells_) {
+        if (c.draw) {
+            lv_draw_buf_destroy(c.draw);
+            c.draw = nullptr;
+        }
+    }
 }
 
 void CameraScreen::stop_session() {
+    if (remote_on_) {
+        remote_.stop();
+        remote_on_ = false;
+    }
+    session_.me_abort();  // drop any half-finished multi-exposure blend
     session_.stop();
+    platform::set_idle_blank_suspended(false);  // let the panel dim again off-camera
+    platform::note_user_activity();
 }
 
 void CameraScreen::build() {
+    // Live viewfinder: keep the panel lit while composing (you may not press a key
+    // for a while, especially between manual multi-exposure shots).
+    platform::set_idle_blank_suspended(true);
+    platform::note_user_activity();
     auto* root = content();
     const auto tok = tokens();
     plot_w_ = view::kScreenWidth;
@@ -80,6 +104,15 @@ void CameraScreen::build() {
     lv_obj_set_style_bg_opa(guide_layer_, LV_OPA_TRANSP, 0);
     lv_obj_clear_flag(guide_layer_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(guide_layer_, LV_OBJ_FLAG_EVENT_BUBBLE);
+
+    // Live preview of the multi-exposure coverage mask: a black region the sensor
+    // won't record. Geometry is set in update_mask_overlay(); hidden otherwise.
+    mask_overlay_ = lv_obj_create(root);
+    lv_obj_remove_style_all(mask_overlay_);
+    lv_obj_set_style_bg_color(mask_overlay_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(mask_overlay_, LV_OPA_80, 0);
+    lv_obj_clear_flag(mask_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
 
     hud_ = lv_obj_create(root);
     lv_obj_remove_style_all(hud_);
@@ -106,7 +139,25 @@ void CameraScreen::build() {
     lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
     lv_label_set_text(status_lbl_, "");
 
-    self_timer_sec_ = platform::camera_load_config().self_timer_sec;
+    // Persistent multi-exposure badge (bottom-right); stays visible across visits
+    // because the mode is read from config on every build.
+    me_chip_ = lv_label_create(root);
+    if (font) lv_obj_set_style_text_font(me_chip_, font, 0);
+    lv_obj_set_style_bg_color(me_chip_, tok.accent, 0);
+    lv_obj_set_style_bg_opa(me_chip_, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(me_chip_, lv_color_black(), 0);
+    lv_obj_set_style_radius(me_chip_, 4, 0);
+    lv_obj_set_style_pad_hor(me_chip_, 4, 0);
+    lv_obj_set_style_pad_ver(me_chip_, 1, 0);
+    lv_obj_align(me_chip_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
+
+    {
+        const auto ccfg = platform::camera_load_config();
+        self_timer_sec_ = ccfg.self_timer_sec;
+        sounds_ = ccfg.sounds != 0;
+        me_shots_ = ccfg.multi_exposure;
+    }
 
     std::string err;
     if (!session_.start(err)) {
@@ -122,6 +173,7 @@ void CameraScreen::build() {
     timer_ = lv_timer_create(timer_cb, 80, this);
     build_help();
     build_timer_modal();
+    build_picker();
 }
 
 void CameraScreen::build_timer_modal() {
@@ -181,6 +233,40 @@ void CameraScreen::modal_hide_cb(lv_timer_t* t) {
     if (!self) return;
     self->modal_hide_timer_ = nullptr;  // one-shot; LVGL deletes it after this
     if (self->timer_modal_) lv_obj_add_flag(self->timer_modal_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::play_tone(float freq_hz, int ms) {
+    if (!sounds_) return;
+    // platform::play_tone blocks on aplay; run it off the LVGL thread so the timer
+    // tick/shutter beep actually fires (same pattern as the metronome's click_async).
+    std::thread([freq_hz, ms]() {
+        std::string err;
+        (void)platform::play_tone(freq_hz, ms, err);
+    }).detach();
+}
+
+void CameraScreen::flash_hide_cb(lv_timer_t* t) {
+    auto* self = static_cast<CameraScreen*>(lv_timer_get_user_data(t));
+    if (!self) return;
+    self->flash_timer_ = nullptr;  // one-shot; LVGL deletes it after this
+    if (self->flash_ && lv_obj_is_valid(self->flash_)) lv_obj_add_flag(self->flash_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::shutter_flash() {
+    if (!flash_) {
+        flash_ = lv_obj_create(root());
+        lv_obj_remove_style_all(flash_);
+        lv_obj_set_size(flash_, view::kScreenWidth, view::kScreenHeight);
+        lv_obj_align(flash_, LV_ALIGN_TOP_LEFT, 0, 0);
+        lv_obj_set_style_bg_color(flash_, lv_color_white(), 0);
+        lv_obj_set_style_bg_opa(flash_, LV_OPA_COVER, 0);
+        lv_obj_clear_flag(flash_, LV_OBJ_FLAG_SCROLLABLE);
+    }
+    lv_obj_clear_flag(flash_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(flash_);
+    if (flash_timer_) lv_timer_delete(flash_timer_);
+    flash_timer_ = lv_timer_create(flash_hide_cb, 110, this);
+    lv_timer_set_repeat_count(flash_timer_, 1);
 }
 
 void CameraScreen::cycle_self_timer() {
@@ -250,6 +336,7 @@ void CameraScreen::build_help() {
     static constexpr const char* kRows[] = {
         "Z / Left     Previous filter",
         "C / Right    Next filter",
+        "P            Filter grid (3x3)",
         "F / Up       Exposure -",
         "X / Down     Exposure +",
         "W            White balance",
@@ -257,6 +344,9 @@ void CameraScreen::build_help() {
         "D            Photo details footer",
         "R            Record / stop video",
         "G            Framing guides",
+        "N            WiFi remote (phone browser)",
+        "M            ME mask (multi-exp only)",
+        "F/X (circle) Resize circle mask",
         "T            Self-timer (Off/3/5/10/30)",
         "S            Settings (size/qual/dir)",
         "1            Hide all UI (image only)",
@@ -293,6 +383,130 @@ void CameraScreen::set_help(bool open) {
     }
 }
 
+void CameraScreen::build_picker() {
+    const auto tok = tokens();
+    thumb_w_ = 100;
+    thumb_h_ = 28;
+    picker_ = lv_obj_create(root());
+    lv_obj_remove_style_all(picker_);
+    lv_obj_set_size(picker_, view::kScreenWidth, view::kContentHeight);
+    lv_obj_align(picker_, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_bg_color(picker_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(picker_, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(picker_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(picker_, LV_OBJ_FLAG_HIDDEN);
+
+    auto* lbl_font = assets().load_standard_font(10);
+    static constexpr int kCellW = 104;
+    static constexpr int kCellH = 42;
+    static constexpr int kXs[3] = {2, 108, 214};
+    static constexpr int kYs[3] = {2, 46, 90};
+    for (int i = 0; i < kPickerCells; ++i) {
+        auto& c = picker_cells_[static_cast<size_t>(i)];
+        c.box = lv_obj_create(picker_);
+        lv_obj_remove_style_all(c.box);
+        lv_obj_set_size(c.box, kCellW, kCellH);
+        lv_obj_set_pos(c.box, kXs[i % 3], kYs[i / 3]);
+        lv_obj_set_style_radius(c.box, 2, 0);
+        lv_obj_set_style_border_width(c.box, 1, 0);
+        lv_obj_set_style_border_color(c.box, tok.rule, 0);
+        lv_obj_clear_flag(c.box, LV_OBJ_FLAG_SCROLLABLE);
+
+        c.draw = lv_draw_buf_create(thumb_w_, thumb_h_, LV_COLOR_FORMAT_RGB565, 0);
+        c.canvas = lv_canvas_create(c.box);
+        if (c.draw && c.draw->data) lv_canvas_set_draw_buf(c.canvas, c.draw);
+        lv_obj_set_size(c.canvas, thumb_w_, thumb_h_);
+        lv_obj_align(c.canvas, LV_ALIGN_TOP_MID, 0, 1);
+
+        c.label = lv_label_create(c.box);
+        if (lbl_font) lv_obj_set_style_text_font(c.label, lbl_font, 0);
+        lv_obj_set_style_text_color(c.label, tok.ink, 0);
+        lv_label_set_long_mode(c.label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(c.label, kCellW - 4);
+        lv_obj_align(c.label, LV_ALIGN_BOTTOM_MID, 0, -1);
+    }
+}
+
+void CameraScreen::open_picker() {
+    platform::CameraFrame frame;
+    if (!session_.copy_preview(frame) || frame.width <= 0 || frame.height <= 0) {
+        last_msg_ = "no preview";
+        return;
+    }
+    thumb_.assign(static_cast<size_t>(thumb_w_) * thumb_h_, 0);
+    for (int y = 0; y < thumb_h_; ++y) {
+        const int sy = y * frame.height / thumb_h_;
+        for (int x = 0; x < thumb_w_; ++x) {
+            const int sx = x * frame.width / thumb_w_;
+            thumb_[static_cast<size_t>(y) * thumb_w_ + x] =
+                frame.rgb565[static_cast<size_t>(sy) * frame.width + sx];
+        }
+    }
+    const int fi = static_cast<int>(session_.filter());
+    picker_page_ = fi / kPickerCells;
+    picker_sel_ = fi % kPickerCells;
+    picker_open_ = true;
+    lv_obj_clear_flag(picker_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(picker_);
+    render_picker();
+}
+
+void CameraScreen::close_picker(bool apply) {
+    if (apply) {
+        const int g = picker_page_ * kPickerCells + picker_sel_;
+        if (g >= 0 && g < static_cast<int>(tools::camfilter::Filter::Count)) {
+            session_.set_filter(static_cast<tools::camfilter::Filter>(g));
+        }
+    }
+    picker_open_ = false;
+    if (picker_) lv_obj_add_flag(picker_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::render_picker() {
+    const auto tok = tokens();
+    const int total = static_cast<int>(tools::camfilter::Filter::Count);
+    const int pages = (total + kPickerCells - 1) / kPickerCells;
+    if (picker_page_ < 0) picker_page_ = pages - 1;
+    if (picker_page_ >= pages) picker_page_ = 0;
+    for (int i = 0; i < kPickerCells; ++i) {
+        auto& c = picker_cells_[static_cast<size_t>(i)];
+        const int fi = picker_page_ * kPickerCells + i;
+        if (fi >= total) {
+            lv_obj_add_flag(c.box, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_clear_flag(c.box, LV_OBJ_FLAG_HIDDEN);
+        if (c.draw && c.draw->data) {
+            std::vector<uint16_t> t = thumb_;
+            tools::camfilter::apply_rgb565(t, thumb_w_, thumb_h_,
+                                           static_cast<tools::camfilter::Filter>(fi));
+            auto* dst = static_cast<uint8_t*>(c.draw->data);
+            const int st = static_cast<int>(c.draw->header.stride);
+            for (int y = 0; y < thumb_h_; ++y) {
+                std::memcpy(dst + static_cast<size_t>(y) * st,
+                            t.data() + static_cast<size_t>(y) * thumb_w_,
+                            static_cast<size_t>(thumb_w_) * 2);
+            }
+            lv_obj_invalidate(c.canvas);
+        }
+        lv_label_set_text(c.label, tools::camfilter::filter_name(static_cast<tools::camfilter::Filter>(fi)));
+        const bool sel = i == picker_sel_;
+        lv_obj_set_style_border_color(c.box, sel ? tok.accent : tok.rule, 0);
+        lv_obj_set_style_border_width(c.box, sel ? 2 : 1, 0);
+        lv_obj_set_style_text_color(c.label, sel ? tok.accent : tok.ink, 0);
+    }
+}
+
+void CameraScreen::picker_move(int dx, int dy) {
+    const int total = static_cast<int>(tools::camfilter::Filter::Count);
+    int g = picker_page_ * kPickerCells + picker_sel_ + dx + dy * 3;
+    if (g < 0) g = 0;
+    if (g >= total) g = total - 1;
+    picker_page_ = g / kPickerCells;
+    picker_sel_ = g % kPickerCells;
+    render_picker();
+}
+
 void CameraScreen::timer_cb(lv_timer_t* t) {
     auto* self = static_cast<CameraScreen*>(lv_timer_get_user_data(t));
     if (self) self->on_timer();
@@ -300,7 +514,63 @@ void CameraScreen::timer_cb(lv_timer_t* t) {
 
 void CameraScreen::on_timer() {
     draw_preview();
+    pump_remote(lv_tick_get());
     update_hud();
+}
+
+void CameraScreen::toggle_remote() {
+    if (remote_on_) {
+        remote_.stop();
+        remote_on_ = false;
+        remote_announced_ = false;
+        last_msg_ = "remote off";
+        return;
+    }
+    remote_.start();
+    remote_on_ = true;
+    remote_announced_ = false;
+    last_remote_pub_ = 0;
+    last_msg_ = "remote starting...";
+}
+
+void CameraScreen::pump_remote(uint32_t now) {
+    if (!remote_on_) return;
+    platform::CamRemoteCmd cmd;
+    while (remote_.pop_command(cmd)) {
+        switch (cmd) {
+        case platform::CamRemoteCmd::Shutter: take_photo(); break;
+        case platform::CamRemoteCmd::FilterNext:
+            session_.set_filter(tools::camfilter::step_filter(session_.filter(), 1));
+            break;
+        case platform::CamRemoteCmd::FilterPrev:
+            session_.set_filter(tools::camfilter::step_filter(session_.filter(), -1));
+            break;
+        case platform::CamRemoteCmd::RecordToggle: toggle_record(); break;
+        }
+    }
+    if (now - last_remote_pub_ < 350) return;
+    last_remote_pub_ = now;
+    if (!remote_announced_) {
+        const std::string url = remote_.url();
+        if (!url.empty()) {
+            last_msg_ = url;
+            remote_announced_ = true;
+        } else {
+            const std::string err = remote_.error();
+            if (!err.empty()) {
+                last_msg_ = std::string("remote: ") + err;
+                remote_announced_ = true;
+            }
+        }
+    }
+    platform::CamRemoteState s;
+    s.filter = tools::camfilter::filter_name(session_.filter());
+    s.status = last_msg_;
+    s.recording = session_.recording();
+    s.me_shots = me_shots_;
+    remote_.publish_state(s);
+    std::vector<uint8_t> jpeg;
+    if (session_.snapshot_jpeg(jpeg, 320, 55)) remote_.publish_jpeg(jpeg);
 }
 
 void CameraScreen::update_fit(int frame_w, int frame_h) {
@@ -378,6 +648,89 @@ void CameraScreen::update_hud() {
     if (status_lbl_) {
         lv_label_set_text(status_lbl_, last_msg_.c_str());
     }
+    if (me_chip_) {
+        if (me_shots_ >= 2) {
+            const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
+            char buf[48];
+            if (mask == tools::camfilter::MeMask::None) {
+                std::snprintf(buf, sizeof(buf), "ME x%d", me_shots_);
+            } else if (mask == tools::camfilter::MeMask::Circle) {
+                std::snprintf(buf, sizeof(buf), "ME x%d  circle %d%%", me_shots_,
+                              session_.me_circle_pct());
+            } else {
+                std::snprintf(buf, sizeof(buf), "ME x%d  %s", me_shots_,
+                              tools::camfilter::me_mask_name(mask));
+            }
+            lv_label_set_text(me_chip_, buf);
+            lv_obj_clear_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    update_mask_overlay();
+}
+
+void CameraScreen::update_mask_overlay() {
+    if (!mask_overlay_) return;
+    const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
+    if (me_shots_ < 2 || mask == tools::camfilter::MeMask::None) {
+        lv_obj_add_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    // Place the black region over the fitted preview rect (fit_x_/y_/w_/h_).
+    const int x = fit_x_;
+    const int y = fit_y_;
+    const int w = fit_w_ > 0 ? fit_w_ : plot_w_;
+    const int h = fit_h_ > 0 ? fit_h_ : plot_h_;
+    lv_obj_set_style_radius(mask_overlay_, 0, 0);
+    switch (mask) {
+    case tools::camfilter::MeMask::LeftHalf:
+        lv_obj_set_pos(mask_overlay_, x, y);
+        lv_obj_set_size(mask_overlay_, w / 2, h);
+        break;
+    case tools::camfilter::MeMask::RightHalf:
+        lv_obj_set_pos(mask_overlay_, x + w / 2, y);
+        lv_obj_set_size(mask_overlay_, w - w / 2, h);
+        break;
+    case tools::camfilter::MeMask::TopHalf:
+        lv_obj_set_pos(mask_overlay_, x, y);
+        lv_obj_set_size(mask_overlay_, w, h / 2);
+        break;
+    case tools::camfilter::MeMask::BottomHalf:
+        lv_obj_set_pos(mask_overlay_, x, y + h / 2);
+        lv_obj_set_size(mask_overlay_, w, h - h / 2);
+        break;
+    case tools::camfilter::MeMask::Circle: {
+        const int shorter = w < h ? w : h;
+        const int d = shorter * session_.me_circle_pct() / 100;
+        lv_obj_set_size(mask_overlay_, d, d);
+        lv_obj_set_pos(mask_overlay_, x + (w - d) / 2, y + (h - d) / 2);
+        lv_obj_set_style_radius(mask_overlay_, d / 2, 0);  // circle via full rounding
+        break;
+    }
+    default: break;
+    }
+    lv_obj_clear_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void CameraScreen::cycle_mask() {
+    if (me_shots_ < 2) {
+        last_msg_ = "multi-exposure off (Settings)";
+        return;
+    }
+    int next = (session_.me_mask() + 1) % static_cast<int>(tools::camfilter::MeMask::Count);
+    session_.set_me_mask(next);
+    const auto mask = static_cast<tools::camfilter::MeMask>(next);
+    last_msg_ = std::string("mask: ") + tools::camfilter::me_mask_name(mask);
+    update_mask_overlay();
+}
+
+void CameraScreen::adjust_circle(int delta) {
+    session_.set_me_circle_pct(session_.me_circle_pct() + delta);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "circle %d%%", session_.me_circle_pct());
+    last_msg_ = buf;
+    update_mask_overlay();
 }
 
 void CameraScreen::rebuild_guides() {
@@ -454,6 +807,7 @@ void CameraScreen::on_countdown() {
         std::snprintf(buf, sizeof(buf), "%d", countdown_);
         show_timer_modal(buf, false);
         last_msg_ = std::string(buf) + "...";
+        play_tone(countdown_ <= 2 ? 1500.f : 1050.f, 40);  // urgent ticks near zero
         return;
     }
     if (countdown_timer_) {
@@ -483,12 +837,33 @@ void CameraScreen::capture_now() {
     std::string path, err;
     int w = 0;
     int h = 0;
-    if (session_.capture_still(path, err, &w, &h)) {
+    int me_shot = 0;
+    int me_total = 0;
+    // Finalizing a multi-exposure blend is heavy and runs on this (UI) thread.
+    // Paint a "Saving" modal before blocking so the user waits instead of tapping.
+    const bool saving = session_.me_finalizes_next();
+    if (saving) {
+        last_msg_ = "saving...";
+        show_timer_modal("Saving", false);
+        lv_refr_now(nullptr);  // force the modal to paint before the blend blocks us
+    }
+    const bool ok = session_.capture_still(path, err, &w, &h, &me_shot, &me_total);
+    if (saving) hide_timer_modal();
+    if (ok) {
         char buf[64];
-        std::snprintf(buf, sizeof(buf), "saved %dx%d", w, h);
-        last_msg_ = buf;
+        shutter_flash();
+        if (path.empty()) {  // multi-exposure: a frame was added, blend not finished
+            std::snprintf(buf, sizeof(buf), "shot %d/%d \xE2\x80\x93 tap again", me_shot, me_total);
+            last_msg_ = buf;
+            play_tone(1500.f, 50);  // per-shot click
+        } else {
+            std::snprintf(buf, sizeof(buf), "saved %dx%d", w, h);
+            last_msg_ = buf;
+            play_tone(1900.f, 60);  // shutter confirm
+        }
     } else {
         last_msg_ = err.empty() ? "capture failed" : err;
+        play_tone(300.f, 120);  // error buzz
     }
 }
 
@@ -535,6 +910,27 @@ bool CameraScreen::handle_key(uint32_t key) {
         }
         return true;
     }
+    if (picker_open_) {
+        if (key == LV_KEY_LEFT) picker_move(-1, 0);
+        else if (key == LV_KEY_RIGHT) picker_move(1, 0);
+        else if (key == LV_KEY_UP || key == 'f' || key == 'F') picker_move(0, -1);
+        else if (key == LV_KEY_DOWN || key == 'x' || key == 'X') picker_move(0, 1);
+        else if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == '6') close_picker(true);
+        else if (key == LV_KEY_ESC || key == '4' || key == 'p' || key == 'P') close_picker(false);
+        return true;
+    }
+    if (key == 'p' || key == 'P') {
+        open_picker();
+        return true;
+    }
+    if (key == 'n' || key == 'N') {
+        toggle_remote();
+        return true;
+    }
+    if (key == 'm' || key == 'M') {
+        cycle_mask();
+        return true;
+    }
     if (key == 'h' || key == 'H') {
         set_help(true);
         return true;
@@ -563,13 +959,19 @@ bool CameraScreen::handle_key(uint32_t key) {
         session_.set_filter(tools::camfilter::step_filter(session_.filter(), 1));
         return true;
     }
+    // While the circle mask is active, up/down resize it instead of changing brightness.
+    const bool circle_mask =
+        me_shots_ >= 2 &&
+        static_cast<tools::camfilter::MeMask>(session_.me_mask()) == tools::camfilter::MeMask::Circle;
     // Bare F/X become LV_KEY_UP/DOWN; plan: F dims, X brightens.
     if (key == LV_KEY_UP || key == 'f' || key == 'F') {
-        adjust_brightness(-0.1f);
+        if (circle_mask) adjust_circle(5);
+        else adjust_brightness(-0.1f);
         return true;
     }
     if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
-        adjust_brightness(0.1f);
+        if (circle_mask) adjust_circle(-5);
+        else adjust_brightness(0.1f);
         return true;
     }
     if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == '6') {

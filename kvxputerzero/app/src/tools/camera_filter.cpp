@@ -652,4 +652,168 @@ void apply_rgb888(std::vector<uint8_t>& pixels, int width, int height, Filter fi
     }
 }
 
+namespace {
+
+// 8-bit sRGB -> linear-light lookup (built once).
+const float* srgb_to_linear_lut() {
+    static float lut[256];
+    static bool init = false;
+    if (!init) {
+        for (int i = 0; i < 256; ++i) {
+            const float c = i / 255.0f;
+            lut[i] = (c <= 0.04045f) ? (c / 12.92f) : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+        init = true;
+    }
+    return lut;
+}
+
+uint8_t linear_to_srgb_u8(float v) {
+    if (v <= 0.0f) return 0;
+    if (v >= 1.0f) return 255;
+    const float s = (v <= 0.0031308f) ? (v * 12.92f) : (1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f);
+    return clamp_u8(static_cast<int>(s * 255.0f + 0.5f));
+}
+
+// Separable box blur of a single-channel float buffer (radius r), in place.
+void box_blur(std::vector<float>& buf, int w, int h, int r) {
+    if (r < 1 || w <= 0 || h <= 0) return;
+    std::vector<float> tmp(buf.size());
+    const float norm = 1.0f / (2 * r + 1);
+    for (int y = 0; y < h; ++y) {  // horizontal
+        const int row = y * w;
+        for (int x = 0; x < w; ++x) {
+            float sum = 0.0f;
+            for (int d = -r; d <= r; ++d) {
+                int sx = x + d;
+                if (sx < 0) sx = 0;
+                if (sx >= w) sx = w - 1;
+                sum += buf[row + sx];
+            }
+            tmp[row + x] = sum * norm;
+        }
+    }
+    for (int x = 0; x < w; ++x) {  // vertical
+        for (int y = 0; y < h; ++y) {
+            float sum = 0.0f;
+            for (int d = -r; d <= r; ++d) {
+                int sy = y + d;
+                if (sy < 0) sy = 0;
+                if (sy >= h) sy = h - 1;
+                sum += tmp[sy * w + x];
+            }
+            buf[y * w + x] = sum * norm;
+        }
+    }
+}
+
+} // namespace
+
+namespace {
+// True when pixel (x,y) falls in the mask's covered (skipped) region.
+bool me_masked_px(int x, int y, int w, int h, MeMask mask, long r2, int cx, int cy) {
+    switch (mask) {
+    case MeMask::LeftHalf: return x < w / 2;
+    case MeMask::RightHalf: return x >= w / 2;
+    case MeMask::TopHalf: return y < h / 2;
+    case MeMask::BottomHalf: return y >= h / 2;
+    case MeMask::Circle: {
+        const long dx = x - cx;
+        const long dy = y - cy;
+        return dx * dx + dy * dy <= r2;
+    }
+    default: return false;
+    }
+}
+}  // namespace
+
+void me_accumulate(const std::vector<uint8_t>& rgb888, int width, int height, MeMask mask,
+                   int circle_pct, std::vector<float>& acc, std::vector<uint16_t>& cov) {
+    const int n = width * height;
+    if (width <= 0 || height <= 0 || acc.size() != rgb888.size() ||
+        cov.size() != static_cast<size_t>(n)) {
+        return;  // caller must size/zero acc and cov to match
+    }
+    const float* lut = srgb_to_linear_lut();
+    const int pct = circle_pct < 10 ? 10 : (circle_pct > 90 ? 90 : circle_pct);
+    const int shorter = width < height ? width : height;
+    const int r = shorter * pct / 200;  // diameter = pct% of shorter side
+    const long r2 = static_cast<long>(r) * r;
+    const int cx = width / 2;
+    const int cy = height / 2;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            if (mask != MeMask::None && me_masked_px(x, y, width, height, mask, r2, cx, cy)) {
+                continue;  // this frame contributes nothing here; coverage unchanged
+            }
+            const int p = y * width + x;
+            const size_t i = static_cast<size_t>(p) * 3;
+            acc[i] += lut[rgb888[i]];
+            acc[i + 1] += lut[rgb888[i + 1]];
+            acc[i + 2] += lut[rgb888[i + 2]];
+            ++cov[p];
+        }
+    }
+}
+
+void me_finish(const std::vector<float>& acc, const std::vector<uint16_t>& cov, int width,
+               int height, float k, int grain, std::vector<uint8_t>& out) {
+    const int n = width * height;
+    if (width <= 0 || height <= 0 || acc.size() < static_cast<size_t>(n) * 3 ||
+        cov.size() != static_cast<size_t>(n)) {
+        out.clear();
+        return;
+    }
+    if (k < 0.1f) k = 0.1f;
+    out.resize(static_cast<size_t>(n) * 3);
+    // Average each pixel over the frames that actually covered it, then film shoulder.
+    // Coverage 0 (masked in every frame) stays black.
+    for (int p = 0; p < n; ++p) {
+        const size_t i = static_cast<size_t>(p) * 3;
+        const int c = cov[p];
+        if (c <= 0) {
+            out[i] = out[i + 1] = out[i + 2] = 0;
+            continue;
+        }
+        const float inv = 1.0f / c;
+        out[i] = linear_to_srgb_u8(1.0f - std::exp(-k * acc[i] * inv));
+        out[i + 1] = linear_to_srgb_u8(1.0f - std::exp(-k * acc[i + 1] * inv));
+        out[i + 2] = linear_to_srgb_u8(1.0f - std::exp(-k * acc[i + 2] * inv));
+    }
+    // Faint red halation: blur the highlight mask and bleed red into neighbours.
+    std::vector<float> hi(static_cast<size_t>(n), 0.0f);
+    for (int p = 0; p < n; ++p) {
+        const int luma = luminance(out[p * 3], out[p * 3 + 1], out[p * 3 + 2]);
+        if (luma > 200) hi[p] = (luma - 200) / 55.0f;  // 0..1
+    }
+    box_blur(hi, width, height, 3);
+    for (int p = 0; p < n; ++p) {
+        if (hi[p] > 0.01f) out[p * 3] = clamp_u8(out[p * 3] + static_cast<int>(hi[p] * 110.0f));
+    }
+    // Grain once over the combined image (same offset on all channels = luminance grain).
+    if (grain > 0) {
+        const float amp = grain * 0.25f;  // 0..25
+        uint32_t rng = 0x1234567u;
+        for (int p = 0; p < n; ++p) {
+            rng = rng * 1664525u + 1013904223u;
+            const float nz = (static_cast<float>((rng >> 9) & 0xffff) / 65535.0f * 2.0f - 1.0f) * amp;
+            out[p * 3] = clamp_u8(out[p * 3] + static_cast<int>(nz));
+            out[p * 3 + 1] = clamp_u8(out[p * 3 + 1] + static_cast<int>(nz));
+            out[p * 3 + 2] = clamp_u8(out[p * 3 + 2] + static_cast<int>(nz));
+        }
+    }
+}
+
+const char* me_mask_name(MeMask m) {
+    switch (m) {
+    case MeMask::None: return "none";
+    case MeMask::LeftHalf: return "left half";
+    case MeMask::RightHalf: return "right half";
+    case MeMask::TopHalf: return "top half";
+    case MeMask::BottomHalf: return "bottom half";
+    case MeMask::Circle: return "circle";
+    default: return "none";
+    }
+}
+
 } // namespace tools::camfilter

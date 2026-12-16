@@ -17,6 +17,10 @@ struct CameraConfig {
     int photo_max_dim = 0;    // long-edge cap in px; 0 = full sensor resolution
     int video_max_dim = 320;  // long-edge cap in px for recordings
     int self_timer_sec = 0;   // countdown before a still (0 = off)
+    int sounds = 1;           // shutter / self-timer tones (0 = off)
+    int multi_exposure = 0;   // analog multi-exposure: 0 = off, else 2..9 shots
+    int me_k_tenths = 15;     // film-shoulder strength k*10 (5..30 => k 0.5..3.0)
+    int me_grain = 0;         // grain amount 0..100 (0 = none)
 };
 
 CameraConfig camera_load_config();
