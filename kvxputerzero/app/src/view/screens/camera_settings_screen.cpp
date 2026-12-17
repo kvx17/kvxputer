@@ -48,6 +48,9 @@ constexpr std::array<Preset, 5> kMeK{{
 constexpr std::array<Preset, 4> kMeGrain{{
     {0, "Off"}, {15, "Low"}, {35, "Medium"}, {60, "High"},
 }};
+constexpr std::array<Preset, 5> kMeFade{{
+    {0, "Hard"}, {20, "Low"}, {40, "Medium (default)"}, {70, "Soft"}, {100, "Max"},
+}};
 
 template <size_t N>
 const char* preset_label(const std::array<Preset, N>& presets, int value) {
@@ -162,6 +165,9 @@ void CameraSettingsScreen::rebuild() {
     std::snprintf(num, sizeof(num), "Grain:  %s", preset_label(kMeGrain, cfg_.me_grain));
     rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
 
+    std::snprintf(num, sizeof(num), "Mask fade:  %s", preset_label(kMeFade, cfg_.me_fade));
+    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
+
     rows_.push_back(view::make_list_row(list_, "Reset to defaults", view::ICON_INFO, f, icon_font_, tok));
 
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = static_cast<int>(rows_.size()) - 1;
@@ -208,6 +214,9 @@ void CameraSettingsScreen::adjust(int delta) {
         break;
     case RMeGrain:
         cfg_.me_grain = preset_step(kMeGrain, cfg_.me_grain, delta);
+        break;
+    case RMeFade:
+        cfg_.me_fade = preset_step(kMeFade, cfg_.me_fade, delta);
         break;
     default:
         return;  // folder rows and reset don't cycle

@@ -648,36 +648,54 @@ else()
     )
 endif()
 
-# Bundled Capital Federal landmarks CSV + optional offline seed tiles (vector).
+# Bundled landmarks CSV, Capital Federal seed tiles, and world basemap through z3.
 set(MAP_PACK_PLACES "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/map_pack/assets/buenos_aires.places.csv")
 set(MAP_PACK_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/maps/packs")
 set(MAP_TILES_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/maps/tiles")
 set(MAP_PACK_PLACES_OUT "${MAP_PACK_OUT_DIR}/buenos_aires.places.csv")
 set(MAP_SEED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/testdata/caba_seed")
 set(MAP_SEED_MANIFEST "${MAP_SEED_DIR}/buenos_aires.json")
+set(MAP_WORLD_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/fetch_world_tiles.py")
+set(MAP_WORLD_CACHE "${CMAKE_CURRENT_SOURCE_DIR}/.cache/map_world")
+set(MAP_WORLD_MANIFEST_OUT "${MAP_PACK_OUT_DIR}/world.json")
+set(MAP_PMTILES_DATE "20261215")
+set(MAP_PMTILES_URL "https://build.protomaps.com/${MAP_PMTILES_DATE}.pmtiles")
 if(EXISTS "${MAP_PACK_PLACES}")
-    set(_map_pack_outputs "${MAP_PACK_PLACES_OUT}")
+    set(_map_pack_outputs "${MAP_PACK_PLACES_OUT}" "${MAP_WORLD_MANIFEST_OUT}")
     set(_map_pack_cmds
         COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_PACK_OUT_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_TILES_OUT_DIR}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MAP_PACK_PLACES}" "${MAP_PACK_PLACES_OUT}"
     )
-    set(_map_pack_deps "${MAP_PACK_PLACES}")
+    set(_map_pack_deps "${MAP_PACK_PLACES}" "${MAP_WORLD_SCRIPT}")
     if(EXISTS "${MAP_SEED_MANIFEST}" AND EXISTS "${MAP_SEED_DIR}/20261215")
         list(APPEND _map_pack_outputs "${MAP_PACK_OUT_DIR}/buenos_aires.json")
         list(APPEND _map_pack_cmds
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MAP_SEED_MANIFEST}"
                     "${MAP_PACK_OUT_DIR}/buenos_aires.json"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_TILES_OUT_DIR}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${MAP_SEED_DIR}/20261215"
                     "${MAP_TILES_OUT_DIR}/20261215"
         )
         list(APPEND _map_pack_deps "${MAP_SEED_MANIFEST}")
     endif()
+    # World z0–z3 (85 tiles). Cached under app/.cache/map_world; skips existing files.
+    list(APPEND _map_pack_cmds
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${MAP_WORLD_CACHE}"
+        COMMAND ${Python3_EXECUTABLE} "${MAP_WORLD_SCRIPT}"
+                --url "${MAP_PMTILES_URL}"
+                --date "${MAP_PMTILES_DATE}"
+                --max-zoom 3
+                --out "${MAP_WORLD_CACHE}"
+                --packs-dir "${MAP_PACK_OUT_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${MAP_WORLD_CACHE}/${MAP_PMTILES_DATE}"
+                "${MAP_TILES_OUT_DIR}/${MAP_PMTILES_DATE}"
+    )
     add_custom_command(
         OUTPUT ${_map_pack_outputs}
         ${_map_pack_cmds}
         DEPENDS ${_map_pack_deps}
-        COMMENT "Installing Capital Federal landmarks + seed tiles"
+        COMMENT "Installing map landmarks, CABA seed, and world z0-3 tiles"
         VERBATIM
     )
     add_custom_target(map_pack_places DEPENDS ${_map_pack_outputs})
@@ -1127,6 +1145,13 @@ if(USE_DESKTOP)
             pthread
     )
 
+    add_executable(audio_route_test
+        src/helpers/audio_route_test.cpp
+    )
+    target_include_directories(audio_route_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+    )
+
     add_executable(oui_lookup_test
         src/helpers/oui_lookup_test.cpp
     )
@@ -1149,11 +1174,43 @@ if(USE_DESKTOP)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 
+    add_executable(map_search_test
+        src/helpers/map_search_test.cpp
+    )
+    target_link_libraries(map_search_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(map_search_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
     add_executable(redteam_install_test
         src/helpers/redteam_install_test.cpp
     )
     target_include_directories(redteam_install_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+    )
+
+    add_executable(eapol_count_test
+        src/helpers/eapol_count_test.cpp
+    )
+    target_include_directories(eapol_count_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+    )
+
+    add_executable(uhf_frame_test
+        src/helpers/uhf_frame_test.cpp
+    )
+    target_link_libraries(uhf_frame_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(uhf_frame_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
+    add_executable(uhf_session_test
+        src/helpers/uhf_session_test.cpp
+    )
+    target_link_libraries(uhf_session_test PRIVATE ${PROJECT_NAME}_platform ${PROJECT_NAME}_tools pthread)
+    target_include_directories(uhf_session_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
     )
 endif()
 

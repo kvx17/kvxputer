@@ -79,9 +79,11 @@ void CameraScreen::stop_session() {
 
 void CameraScreen::build() {
     // Live viewfinder: keep the panel lit while composing (you may not press a key
-    // for a while, especially between manual multi-exposure shots).
-    platform::set_idle_blank_suspended(true);
+    // for a while, especially between manual multi-exposure shots). Undim FIRST --
+    // if we arrived with the panel already dimmed (e.g. after pausing in Settings to
+    // turn on multi-exposure), suspending blanking alone would freeze it dim.
     platform::note_user_activity();
+    platform::set_idle_blank_suspended(true);
     auto* root = content();
     const auto tok = tokens();
     plot_w_ = view::kScreenWidth;
@@ -104,15 +106,6 @@ void CameraScreen::build() {
     lv_obj_set_style_bg_opa(guide_layer_, LV_OPA_TRANSP, 0);
     lv_obj_clear_flag(guide_layer_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(guide_layer_, LV_OBJ_FLAG_EVENT_BUBBLE);
-
-    // Live preview of the multi-exposure coverage mask: a black region the sensor
-    // won't record. Geometry is set in update_mask_overlay(); hidden otherwise.
-    mask_overlay_ = lv_obj_create(root);
-    lv_obj_remove_style_all(mask_overlay_);
-    lv_obj_set_style_bg_color(mask_overlay_, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(mask_overlay_, LV_OPA_80, 0);
-    lv_obj_clear_flag(mask_overlay_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
 
     hud_ = lv_obj_create(root);
     lv_obj_remove_style_all(hud_);
@@ -157,6 +150,7 @@ void CameraScreen::build() {
         self_timer_sec_ = ccfg.self_timer_sec;
         sounds_ = ccfg.sounds != 0;
         me_shots_ = ccfg.multi_exposure;
+        me_fade_ = ccfg.me_fade;
     }
 
     std::string err;
@@ -180,7 +174,7 @@ void CameraScreen::build_timer_modal() {
     const auto tok = tokens();
     timer_modal_ = lv_obj_create(root());
     lv_obj_remove_style_all(timer_modal_);
-    lv_obj_set_size(timer_modal_, 110, 64);
+    lv_obj_set_size(timer_modal_, 140, 64);  // wide enough for "Developing..."
     lv_obj_center(timer_modal_);
     lv_obj_set_style_radius(timer_modal_, 10, 0);
     lv_obj_set_style_bg_color(timer_modal_, lv_color_black(), 0);
@@ -237,7 +231,7 @@ void CameraScreen::modal_hide_cb(lv_timer_t* t) {
 
 void CameraScreen::play_tone(float freq_hz, int ms) {
     if (!sounds_) return;
-    // platform::play_tone blocks on aplay; run it off the LVGL thread so the timer
+    // platform::play_tone blocks on the player; run it off the LVGL thread so the timer
     // tick/shutter beep actually fires (same pattern as the metronome's click_async).
     std::thread([freq_hz, ms]() {
         std::string err;
@@ -358,7 +352,7 @@ void CameraScreen::build_help() {
         "Settings     size, quality, folders,",
         "             self-timer (press S)",
         "Gallery      Arrows move, 6 opens",
-        "             5/7 zoom, 8 resets",
+        "             5/7 zoom, 8 camera",
         "             P photos, V videos",
         "Help         Up/Down scroll",
     };
@@ -618,6 +612,13 @@ void CameraScreen::draw_preview() {
         rebuild_guides();
     }
 
+    // Preview the multi-exposure coverage mask by dimming the masked region right on
+    // the live image (fully masked ~= the old 80%-black overlay; the feathered border
+    // shows as a gradient, so you see exactly what will and won't be recorded).
+    const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
+    const bool show_mask = me_shots_ >= 2 && mask != tools::camfilter::MeMask::None;
+    const int circ = session_.me_circle_pct();
+
     auto* dst = static_cast<uint8_t*>(draw_->data);
     const int view_h = fit_view_h_ > 0 ? fit_view_h_ : plot_h_;
     std::memset(dst, 0, static_cast<size_t>(stride_ * view_h));
@@ -627,7 +628,19 @@ void CameraScreen::draw_preview() {
         auto* row = reinterpret_cast<uint16_t*>(dst + static_cast<size_t>(fit_y_ + y) * static_cast<size_t>(stride_));
         for (int x = 0; x < fit_w_; ++x) {
             const int sx = x * frame.width / fit_w_;
-            row[fit_x_ + x] = src[sx];
+            uint16_t px = src[sx];
+            if (show_mask) {
+                const float w =
+                    tools::camfilter::me_mask_coverage(x, y, fit_w_, fit_h_, mask, circ, me_fade_);
+                if (w < 0.999f) {
+                    const float s = 0.2f + 0.8f * w;  // 1 = kept, 0.2 = fully masked
+                    const uint16_t r = static_cast<uint16_t>(((px >> 11) & 0x1f) * s);
+                    const uint16_t g = static_cast<uint16_t>(((px >> 5) & 0x3f) * s);
+                    const uint16_t b = static_cast<uint16_t>((px & 0x1f) * s);
+                    px = static_cast<uint16_t>((r << 11) | (g << 5) | b);
+                }
+            }
+            row[fit_x_ + x] = px;
         }
     }
     lv_obj_invalidate(canvas_);
@@ -651,12 +664,13 @@ void CameraScreen::update_hud() {
     if (me_chip_) {
         if (me_shots_ >= 2) {
             const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
+            const bool shaped = session_.me_mask() >= static_cast<int>(tools::camfilter::MeMask::Circle);
             char buf[48];
             if (mask == tools::camfilter::MeMask::None) {
                 std::snprintf(buf, sizeof(buf), "ME x%d", me_shots_);
-            } else if (mask == tools::camfilter::MeMask::Circle) {
-                std::snprintf(buf, sizeof(buf), "ME x%d  circle %d%%", me_shots_,
-                              session_.me_circle_pct());
+            } else if (shaped) {
+                std::snprintf(buf, sizeof(buf), "ME x%d  %s %d%%", me_shots_,
+                              tools::camfilter::me_mask_name(mask), session_.me_circle_pct());
             } else {
                 std::snprintf(buf, sizeof(buf), "ME x%d  %s", me_shots_,
                               tools::camfilter::me_mask_name(mask));
@@ -667,50 +681,7 @@ void CameraScreen::update_hud() {
             lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
         }
     }
-    update_mask_overlay();
-}
-
-void CameraScreen::update_mask_overlay() {
-    if (!mask_overlay_) return;
-    const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
-    if (me_shots_ < 2 || mask == tools::camfilter::MeMask::None) {
-        lv_obj_add_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
-        return;
-    }
-    // Place the black region over the fitted preview rect (fit_x_/y_/w_/h_).
-    const int x = fit_x_;
-    const int y = fit_y_;
-    const int w = fit_w_ > 0 ? fit_w_ : plot_w_;
-    const int h = fit_h_ > 0 ? fit_h_ : plot_h_;
-    lv_obj_set_style_radius(mask_overlay_, 0, 0);
-    switch (mask) {
-    case tools::camfilter::MeMask::LeftHalf:
-        lv_obj_set_pos(mask_overlay_, x, y);
-        lv_obj_set_size(mask_overlay_, w / 2, h);
-        break;
-    case tools::camfilter::MeMask::RightHalf:
-        lv_obj_set_pos(mask_overlay_, x + w / 2, y);
-        lv_obj_set_size(mask_overlay_, w - w / 2, h);
-        break;
-    case tools::camfilter::MeMask::TopHalf:
-        lv_obj_set_pos(mask_overlay_, x, y);
-        lv_obj_set_size(mask_overlay_, w, h / 2);
-        break;
-    case tools::camfilter::MeMask::BottomHalf:
-        lv_obj_set_pos(mask_overlay_, x, y + h / 2);
-        lv_obj_set_size(mask_overlay_, w, h - h / 2);
-        break;
-    case tools::camfilter::MeMask::Circle: {
-        const int shorter = w < h ? w : h;
-        const int d = shorter * session_.me_circle_pct() / 100;
-        lv_obj_set_size(mask_overlay_, d, d);
-        lv_obj_set_pos(mask_overlay_, x + (w - d) / 2, y + (h - d) / 2);
-        lv_obj_set_style_radius(mask_overlay_, d / 2, 0);  // circle via full rounding
-        break;
-    }
-    default: break;
-    }
-    lv_obj_clear_flag(mask_overlay_, LV_OBJ_FLAG_HIDDEN);
+    // The coverage-mask preview is drawn directly on the live image in draw_preview().
 }
 
 void CameraScreen::cycle_mask() {
@@ -722,7 +693,6 @@ void CameraScreen::cycle_mask() {
     session_.set_me_mask(next);
     const auto mask = static_cast<tools::camfilter::MeMask>(next);
     last_msg_ = std::string("mask: ") + tools::camfilter::me_mask_name(mask);
-    update_mask_overlay();
 }
 
 void CameraScreen::adjust_circle(int delta) {
@@ -730,7 +700,6 @@ void CameraScreen::adjust_circle(int delta) {
     char buf[32];
     std::snprintf(buf, sizeof(buf), "circle %d%%", session_.me_circle_pct());
     last_msg_ = buf;
-    update_mask_overlay();
 }
 
 void CameraScreen::rebuild_guides() {
@@ -839,19 +808,24 @@ void CameraScreen::capture_now() {
     int h = 0;
     int me_shot = 0;
     int me_total = 0;
-    // Finalizing a multi-exposure blend is heavy and runs on this (UI) thread.
-    // Paint a "Saving" modal before blocking so the user waits instead of tapping.
+    // Finalizing a multi-exposure blend is heavy and blocks this (UI) thread. Fire the
+    // shutter flash FIRST so the capture feels instant, then show "Developing..." for
+    // the blend so the user waits instead of tapping.
     const bool saving = session_.me_finalizes_next();
     if (saving) {
-        last_msg_ = "saving...";
-        show_timer_modal("Saving", false);
-        lv_refr_now(nullptr);  // force the modal to paint before the blend blocks us
+        shutter_flash();
+        lv_refr_now(nullptr);  // paint the white flash now
+        lv_delay_ms(120);      // hold it briefly so it reads as a flash
+        if (flash_ && lv_obj_is_valid(flash_)) lv_obj_add_flag(flash_, LV_OBJ_FLAG_HIDDEN);
+        last_msg_ = "developing...";
+        show_timer_modal("Developing...", false);
+        lv_refr_now(nullptr);  // paint the modal before the blend blocks us
     }
     const bool ok = session_.capture_still(path, err, &w, &h, &me_shot, &me_total);
     if (saving) hide_timer_modal();
     if (ok) {
         char buf[64];
-        shutter_flash();
+        if (!saving) shutter_flash();  // the saving path already flashed before the blend
         if (path.empty()) {  // multi-exposure: a frame was added, blend not finished
             std::snprintf(buf, sizeof(buf), "shot %d/%d \xE2\x80\x93 tap again", me_shot, me_total);
             last_msg_ = buf;
@@ -959,18 +933,19 @@ bool CameraScreen::handle_key(uint32_t key) {
         session_.set_filter(tools::camfilter::step_filter(session_.filter(), 1));
         return true;
     }
-    // While the circle mask is active, up/down resize it instead of changing brightness.
-    const bool circle_mask =
+    // While a sized shape mask (circle/square/star, incl. inverted) is active, up/down
+    // resize it instead of changing brightness.
+    const bool shape_mask =
         me_shots_ >= 2 &&
-        static_cast<tools::camfilter::MeMask>(session_.me_mask()) == tools::camfilter::MeMask::Circle;
+        session_.me_mask() >= static_cast<int>(tools::camfilter::MeMask::Circle);
     // Bare F/X become LV_KEY_UP/DOWN; plan: F dims, X brightens.
     if (key == LV_KEY_UP || key == 'f' || key == 'F') {
-        if (circle_mask) adjust_circle(5);
+        if (shape_mask) adjust_circle(5);
         else adjust_brightness(-0.1f);
         return true;
     }
     if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
-        if (circle_mask) adjust_circle(-5);
+        if (shape_mask) adjust_circle(-5);
         else adjust_brightness(0.1f);
         return true;
     }

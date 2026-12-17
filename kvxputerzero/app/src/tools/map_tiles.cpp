@@ -279,11 +279,18 @@ std::string maps_tiles_dir() {
         for (const auto& de : fs::directory_iterator(seed, ec)) {
             if (!de.is_directory(ec)) continue;
             const fs::path dest = p / de.path().filename();
-            if (!fs::exists(dest, ec)) {
-                fs::create_directories(dest, ec);
-                fs::copy(de.path(), dest, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
-            }
+            fs::create_directories(dest, ec);
+            // Always merge; skip_existing keeps user/region tiles, fills in world seed.
+            fs::copy(de.path(), dest, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
         }
+    }
+    // Seed world.json into packs so offline zoom knows z0–z3 exist globally.
+    const std::string bpacks = maps_bundled_packs_dir();
+    if (!bpacks.empty()) {
+        const fs::path world_src = fs::path(bpacks) / "world.json";
+        const fs::path world_dst = fs::path(maps_packs_dir()) / "world.json";
+        if (fs::is_regular_file(world_src, ec) && !fs::exists(world_dst, ec))
+            fs::copy_file(world_src, world_dst, ec);
     }
     return p.string();
 }
@@ -481,7 +488,9 @@ bool TileResolver::paint_from_bytes(const MapTileKey& key, const std::vector<uin
     if (!maybe_gunzip(bytes, mvt, err)) return false;
     out.key = key;
     out.from_online = from_online;
-    if (!map_paint_tile(mvt.data(), mvt.size(), key.z, theme_, out.rgb565, out.labels, err)) return false;
+    if (!map_paint_tile(mvt.data(), mvt.size(), key.z, theme_, out.rgb565, out.labels, err,
+                        paint_layers_))
+        return false;
     return true;
 }
 
@@ -494,6 +503,59 @@ bool TileResolver::load_painted(const std::string& path, const MapTileKey& key, 
     return paint_from_bytes(key, bytes, from_online, out);
 }
 
+bool TileResolver::overzoom_from_parent(const MapTileKey& key, MapTilePixels& out) {
+    if (key.z <= 0) return false;
+    constexpr int kDim = 256;
+    for (int shift = 1; shift <= key.z && shift <= 4; ++shift) {
+        const int pz = key.z - shift;
+        const int scale = 1 << shift;
+        const int block = kDim / scale;
+        if (block < 1) continue;
+        const int px = key.x >> shift;
+        const int py = key.y >> shift;
+        const MapTileKey parent{pz, px, py};
+        MapTilePixels src;
+        bool got = false;
+        if (auto* hit = cache_.get(parent)) {
+            if (!hit->rgb565.empty()) {
+                src = *hit;
+                got = true;
+            }
+        }
+        if (!got && load_painted(tile_disk_path(parent, false), parent, false, src)) got = true;
+        if (!got && load_painted(tile_disk_path(parent, true), parent, true, src)) got = true;
+        if (!got || src.rgb565.size() < static_cast<size_t>(kDim * kDim)) continue;
+
+        const int local_x = key.x - (px << shift);
+        const int local_y = key.y - (py << shift);
+        const int ox = local_x * block;
+        const int oy = local_y * block;
+        out.key = key;
+        out.from_online = src.from_online;
+        out.rgb565.assign(static_cast<size_t>(kDim * kDim), 0);
+        out.labels.clear();
+        for (int y = 0; y < kDim; ++y) {
+            const int sy = oy + y / scale;
+            for (int x = 0; x < kDim; ++x) {
+                const int sx = ox + x / scale;
+                out.rgb565[static_cast<size_t>(y * kDim + x)] =
+                    src.rgb565[static_cast<size_t>(sy * kDim + sx)];
+            }
+        }
+        for (const auto& L : src.labels) {
+            if (L.tile_x < ox || L.tile_y < oy || L.tile_x >= ox + block || L.tile_y >= oy + block)
+                continue;
+            MapPaintLabel c = L;
+            c.tile_x = (L.tile_x - ox) * scale;
+            c.tile_y = (L.tile_y - oy) * scale;
+            out.labels.push_back(std::move(c));
+        }
+        if (src.from_online) any_online_ = true;
+        return true;
+    }
+    return false;
+}
+
 MapTilePixels TileResolver::resolve(const MapTileKey& key, bool* need_fetch) {
     if (need_fetch) *need_fetch = false;
     if (auto* hit = cache_.get(key)) {
@@ -502,18 +564,25 @@ MapTilePixels TileResolver::resolve(const MapTileKey& key, bool* need_fetch) {
     }
     MapTilePixels tile;
     tile.key = key;
-    if (any_region_covers(key)) {
-        if (load_painted(tile_disk_path(key, false), key, false, tile)) {
-            cache_.put(tile);
-            return tile;
-        }
+    // Any tile already on disk: region extract or bundled world seed (z0–z3).
+    // Do not gate on region manifests — seed tiles have no country cover.
+    if (load_painted(tile_disk_path(key, false), key, false, tile)) {
+        cache_.put(tile);
+        return tile;
     }
     if (load_painted(tile_disk_path(key, true), key, true, tile)) {
         any_online_ = true;
         cache_.put(tile);
         return tile;
     }
-    if (online_enabled_) {
+    // z16–z17 (and missing higher detail): overzoom from a parent tile on disk.
+    if (overzoom_from_parent(key, tile)) {
+        cache_.put(tile);
+        return tile;
+    }
+    // Protomaps basemap tops out at z15 — higher zooms overzoom above; don't fetch.
+    constexpr int kSourceMaxZoom = 15;
+    if (online_enabled_ && key.z <= kSourceMaxZoom) {
         if (need_fetch) *need_fetch = true;
     }
     fill_placeholder(tile);

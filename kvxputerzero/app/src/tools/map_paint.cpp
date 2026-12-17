@@ -8,7 +8,9 @@ namespace tools {
 namespace {
 
 constexpr int kTile = 256;
-constexpr int kMaxVerts = 8000;
+// Dense z14–15 city tiles need far more than a few thousand verts once minor roads
+// are included; earth/water used to exhaust the budget before roads decoded.
+constexpr int kMaxVerts = 64000;
 
 uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
     return static_cast<uint16_t>(((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3));
@@ -90,25 +92,29 @@ bool is_park_kind(const std::string& k) {
 
 bool is_road_kind(const std::string& k, const std::string& detail, int zoom, bool& major) {
     major = false;
-    if (k == "highway") {
+    if (k == "highway" || detail == "motorway" || detail == "trunk") {
         major = true;
         return true;
     }
-    if (k == "major_road") {
-        major = true;
+    if (k == "major_road" || detail == "primary" || detail == "secondary") {
+        major = (detail != "secondary");
+        if (k == "major_road") major = true;
         return true;
     }
-    if (zoom >= 14 && k == "major_road") return true;
-    if (zoom >= 14 && detail == "secondary") {
+    if (k == "minor_road" || detail == "tertiary" || detail == "residential" ||
+        detail == "unclassified" || detail == "living_street") {
         major = false;
         return true;
     }
-    // kind_detail secondary often rides on major_road; also accept minor at high zoom? plan says no.
-    if (zoom >= 14 && (detail == "secondary" || detail == "primary" || detail == "trunk")) {
-        major = detail != "secondary";
-        return true;
-    }
+    (void)zoom;
     return false;
+}
+
+uint16_t landcover_color(const std::string& kind, const MapPaintTheme& theme) {
+    if (kind == "forest" || kind == "grassland" || kind == "scrub" || kind == "farmland")
+        return theme.park;
+    if (kind == "urban_area" || kind == "barren" || kind == "glacier") return theme.land;
+    return theme.land;
 }
 
 } // namespace
@@ -129,21 +135,23 @@ MapPaintTheme map_theme_contrast() {
 
 bool map_paint_tile(const uint8_t* mvt, size_t len, int zoom, const MapPaintTheme& theme,
                     std::vector<uint16_t>& rgb565, std::vector<MapPaintLabel>& labels,
-                    std::string& error) {
+                    std::string& error, const MapPaintLayers& opts) {
     rgb565.assign(static_cast<size_t>(kTile * kTile), theme.water);
     labels.clear();
     std::vector<MvtLayer> layers;
     if (!mvt_parse(mvt, len, layers, kMaxVerts, error)) return false;
 
-    auto paint_polys = [&](const char* layer_name, auto kind_ok, uint16_t color) {
+    // all_rings: low-zoom earth/landcover packs continents as many rings on one
+    // feature (not outer+holes). Skipping ri>0 left the world map empty.
+    auto paint_polys = [&](const char* layer_name, auto kind_ok, auto color_for, bool all_rings) {
         for (const auto& layer : layers) {
             if (layer.name != layer_name) continue;
             for (const auto& f : layer.features) {
-                if (f.type != MvtGeomType::Polygon) continue;
+                if (f.rings.empty()) continue;
                 if (!kind_ok(f)) continue;
+                const uint16_t color = color_for(f);
                 for (size_t ri = 0; ri < f.rings.size(); ++ri) {
-                    // First ring outer; holes ignored for this lean painter (overdraw parks ok).
-                    if (ri > 0) continue;
+                    if (!all_rings && ri > 0) continue;
                     std::vector<MvtPoint> scaled;
                     scaled.reserve(f.rings[ri].pts.size());
                     for (const auto& p : f.rings[ri].pts) scaled.push_back(scale_pt(p, layer.extent));
@@ -153,32 +161,44 @@ bool map_paint_tile(const uint8_t* mvt, size_t len, int zoom, const MapPaintThem
         }
     };
 
-    paint_polys(
-        "earth", [](const MvtFeature& f) { return f.kind == "earth"; }, theme.land);
-    paint_polys(
-        "water",
-        [](const MvtFeature& f) {
-            return f.kind == "water" || f.kind == "ocean" || f.kind == "lake" || f.kind == "river";
-        },
-        theme.water);
-    paint_polys(
-        "landuse", [](const MvtFeature& f) { return is_park_kind(f.kind); }, theme.park);
+    if (opts.land) {
+        paint_polys(
+            "earth",
+            [](const MvtFeature& f) { return f.kind == "earth" || f.kind.empty(); },
+            [&](const MvtFeature&) { return theme.land; }, true);
+        paint_polys(
+            "landcover", [](const MvtFeature&) { return true; },
+            [&](const MvtFeature& f) { return landcover_color(f.kind, theme); }, true);
+    }
+    if (opts.water) {
+        paint_polys(
+            "water",
+            [](const MvtFeature& f) {
+                return f.kind == "water" || f.kind == "ocean" || f.kind == "lake" || f.kind == "river" ||
+                       f.kind.empty();
+            },
+            [&](const MvtFeature&) { return theme.water; }, true);
+    }
+    if (opts.parks) {
+        paint_polys(
+            "landuse", [](const MvtFeature& f) { return is_park_kind(f.kind); },
+            [&](const MvtFeature&) { return theme.park; }, false);
+    }
 
-    for (const auto& layer : layers) {
-        if (layer.name != "roads") continue;
-        for (const auto& f : layer.features) {
-            if (f.type != MvtGeomType::LineString && f.type != MvtGeomType::Unknown) {
-                // some tiles tag roads as lines without type set — still try rings
-            }
-            bool major = false;
-            if (!is_road_kind(f.kind, f.kind_detail, zoom, major)) continue;
-            const uint16_t c = major ? theme.road_major : theme.road;
-            const int w = major ? 2 : 1;
-            for (const auto& ring : f.rings) {
-                for (size_t i = 1; i < ring.pts.size(); ++i) {
-                    const auto a = scale_pt(ring.pts[i - 1], layer.extent);
-                    const auto b = scale_pt(ring.pts[i], layer.extent);
-                    draw_thick_line(rgb565, a.x, a.y, b.x, b.y, c, w);
+    if (opts.roads) {
+        for (const auto& layer : layers) {
+            if (layer.name != "roads") continue;
+            for (const auto& f : layer.features) {
+                bool major = false;
+                if (!is_road_kind(f.kind, f.kind_detail, zoom, major)) continue;
+                const uint16_t c = major ? theme.road_major : theme.road;
+                const int w = major ? 2 : 1;
+                for (const auto& ring : f.rings) {
+                    for (size_t i = 1; i < ring.pts.size(); ++i) {
+                        const auto a = scale_pt(ring.pts[i - 1], layer.extent);
+                        const auto b = scale_pt(ring.pts[i], layer.extent);
+                        draw_thick_line(rgb565, a.x, a.y, b.x, b.y, c, w);
+                    }
                 }
             }
         }
@@ -187,38 +207,66 @@ bool map_paint_tile(const uint8_t* mvt, size_t len, int zoom, const MapPaintThem
     struct Cand {
         int x, y, rank;
         std::string name;
+        std::string kind;
     };
     std::vector<Cand> cands;
-    for (const auto& layer : layers) {
-        if (layer.name != "places") continue;
-        for (const auto& f : layer.features) {
-            if (f.min_zoom > zoom) continue;
-            if (f.name.empty()) continue;
-            int px = 0, py = 0, n = 0;
-            if (!f.points.empty()) {
-                const auto s = scale_pt(f.points[0], layer.extent);
-                px = s.x;
-                py = s.y;
-                n = 1;
-            } else if (!f.rings.empty() && !f.rings[0].pts.empty()) {
-                for (const auto& p : f.rings[0].pts) {
-                    const auto s = scale_pt(p, layer.extent);
-                    px += s.x;
-                    py += s.y;
-                    ++n;
-                }
+    auto push_point_name = [&](const MvtLayer& layer, const MvtFeature& f, const char* kind, int rank_boost) {
+        if (f.name.empty()) return;
+        if (f.min_zoom > zoom) return;
+        int px = 0, py = 0, n = 0;
+        if (!f.points.empty()) {
+            const auto s = scale_pt(f.points[0], layer.extent);
+            px = s.x;
+            py = s.y;
+            n = 1;
+        } else if (!f.rings.empty() && !f.rings[0].pts.empty()) {
+            for (const auto& p : f.rings[0].pts) {
+                const auto s = scale_pt(p, layer.extent);
+                px += s.x;
+                py += s.y;
+                ++n;
             }
-            if (n == 0) continue;
-            cands.push_back({px / n, py / n, f.sort_rank, f.name});
+        }
+        if (n == 0) return;
+        cands.push_back({px / n, py / n, f.sort_rank + rank_boost, f.name, kind});
+    };
+
+    for (const auto& layer : layers) {
+        if (opts.place_labels && layer.name == "places") {
+            for (const auto& f : layer.features) push_point_name(layer, f, "place", 1000);
+        } else if (opts.pois && layer.name == "pois" && zoom >= 13) {
+            for (const auto& f : layer.features) push_point_name(layer, f, "poi", 0);
+        } else if (opts.road_labels && layer.name == "roads" && zoom >= 12) {
+            for (const auto& f : layer.features) {
+                if (f.name.empty() || f.rings.empty() || f.rings[0].pts.size() < 2) continue;
+                bool major = false;
+                if (!is_road_kind(f.kind, f.kind_detail, zoom, major)) continue;
+                if (!major && zoom < 14) continue;
+                const auto& pts = f.rings[0].pts;
+                const auto mid = scale_pt(pts[pts.size() / 2], layer.extent);
+                cands.push_back({mid.x, mid.y, (major ? 500 : 100) + f.sort_rank, f.name, "road"});
+            }
         }
     }
     std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.rank > b.rank; });
-    for (size_t i = 0; i < cands.size() && labels.size() < 5; ++i) {
+    constexpr size_t kMaxLabels = 12;
+    for (size_t i = 0; i < cands.size() && labels.size() < kMaxLabels; ++i) {
+        bool clash = false;
+        for (const auto& L : labels) {
+            const int dx = L.tile_x - cands[i].x;
+            const int dy = L.tile_y - cands[i].y;
+            if (dx * dx + dy * dy < 28 * 28) {
+                clash = true;
+                break;
+            }
+        }
+        if (clash) continue;
         MapPaintLabel L;
         L.tile_x = cands[i].x;
         L.tile_y = cands[i].y;
         L.name = std::move(cands[i].name);
         L.sort_rank = cands[i].rank;
+        L.kind = std::move(cands[i].kind);
         labels.push_back(std::move(L));
     }
     return true;

@@ -191,7 +191,7 @@ const char* gps_hardware_label(GpsHardware h) {
     switch (h) {
     case GpsHardware::CapLoRa: return "LoRa Cap GNSS";
     case GpsHardware::UnitGpsV11:
-    default: return "Unit GPS v1.1";
+    default: return "Unit GPS v1.1 / GPS SMA";
     }
 }
 

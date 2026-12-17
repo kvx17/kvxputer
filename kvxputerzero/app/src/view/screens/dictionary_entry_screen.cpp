@@ -1,6 +1,7 @@
 #include "dictionary_entry_screen.h"
 
 #include "asset_manager.h"
+#include "audio.h"
 #include "clipboard.h"
 #include "dictionary_flashcards.h"
 #include "kvx_style.h"
@@ -89,7 +90,8 @@ void DictionaryEntryScreen::speaker_main() {
             std::lock_guard<std::mutex> lock(speak_mu_);
             if (speak_stop_ || gen != speak_gen_) continue;
         }
-        FILE* pipe = popen("aplay -q -t raw -f S16_LE -r 22050 -c 1 2>/dev/null", "w");
+        const std::string play = platform::raw_pcm_player(22050);
+        FILE* pipe = popen(play.c_str(), "w");
         if (!pipe) continue;
         setvbuf(pipe, nullptr, _IONBF, 0);
         constexpr std::size_t kChunk = 4096;

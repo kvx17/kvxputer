@@ -1,5 +1,7 @@
 #include "audio_bypass.h"
 
+#include "sandbox.h"
+
 #include <systemd/sd-bus.h>
 
 #include <algorithm>
@@ -355,7 +357,9 @@ void ensure_loopback(bool connected, const std::string& addr) {
     }
 
     // --- 2. BlueALSA path (A2DP audio handled by bluez-alsa, not PipeWire) ---
-    if (have_cmd("bluealsa-aplay")) {
+    // Ghost OS already plays through PipeWire. bluealsa-aplay would open that
+    // PCM and silence every other client, so stay on the Pulse route above.
+    if (!is_ghostos() && have_cmd("bluealsa-aplay")) {
         // Our own player already running and healthy: it tracks the stream.
         if (g.ba_pid > 0 && ::kill(g.ba_pid, 0) == 0) {
             g.ba_conflict.store(false);
@@ -540,7 +544,7 @@ void worker_loop(std::string alias) {
             ensure_loopback(np.connected, np.addr);  // route BT audio -> speaker
             // Surface the root bluealsa-aplay conflict even before a phone is
             // connected, so the UI can ask for elevation as soon as it opens.
-            if (g.ba_pid <= 0 && have_cmd("bluealsa-aplay"))
+            if (!is_ghostos() && g.ba_pid <= 0 && have_cmd("bluealsa-aplay"))
                 g.ba_conflict.store(have_cmd("pgrep") &&
                     !run_capture("pgrep -x -u root bluealsa-aplay 2>/dev/null").empty());
         }

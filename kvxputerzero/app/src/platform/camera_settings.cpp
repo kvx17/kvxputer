@@ -53,6 +53,7 @@ CameraConfig camera_load_config() {
             c.multi_exposure = (v < 2) ? 0 : clampi(v, 2, 9);
         } else if (key == "me_k_tenths") c.me_k_tenths = clampi(std::atoi(val.c_str()), 5, 30);
         else if (key == "me_grain") c.me_grain = clampi(std::atoi(val.c_str()), 0, 100);
+        else if (key == "me_fade") c.me_fade = clampi(std::atoi(val.c_str()), 0, 100);
     }
     return c;
 }
@@ -71,6 +72,7 @@ void camera_save_config(const CameraConfig& cfg) {
     out << "multi_exposure=" << (cfg.multi_exposure < 2 ? 0 : clampi(cfg.multi_exposure, 2, 9)) << "\n";
     out << "me_k_tenths=" << clampi(cfg.me_k_tenths, 5, 30) << "\n";
     out << "me_grain=" << clampi(cfg.me_grain, 0, 100) << "\n";
+    out << "me_fade=" << clampi(cfg.me_fade, 0, 100) << "\n";
 }
 
 std::string camera_effective_stills_dir() {

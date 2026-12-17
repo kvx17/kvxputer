@@ -43,6 +43,7 @@ inline constexpr ChannelDesc kChannels[] = {
     {"usb", "USB", ChannelKind::ChannelFill, nullptr},
     {"gps", "GPS", ChannelKind::ChannelFill, "Live wardrive needs the GPS cap."},
     {"rfid", "RFID", ChannelKind::ChannelFill, nullptr},
+    {"uhf", "UHF-RFID", ChannelKind::ChannelFill, nullptr},
     {"nfc", "NFC", ChannelKind::ChannelFill, nullptr},
     {"files", "Files", ChannelKind::ChannelFill, nullptr},
     {"camera", "Camera", ChannelKind::CameraFill, nullptr},

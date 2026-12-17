@@ -1,6 +1,7 @@
 #include "dictionary_lookup_screen.h"
 
 #include "asset_manager.h"
+#include "audio.h"
 #include "dictionary.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -37,7 +38,8 @@ void speak_async(std::string text, std::string sam, bool phonetic) {
         std::vector<int16_t> pcm;
         std::string err;
         if (!tools::sam_render(src, voice, pcm, err) || pcm.empty()) return;
-        FILE* pipe = popen("aplay -q -t raw -f S16_LE -r 22050 -c 1 2>/dev/null", "w");
+        const std::string play = platform::raw_pcm_player(22050);
+        FILE* pipe = popen(play.c_str(), "w");
         if (!pipe) return;
         setvbuf(pipe, nullptr, _IONBF, 0);
         fwrite(pcm.data(), sizeof(int16_t), pcm.size(), pipe);

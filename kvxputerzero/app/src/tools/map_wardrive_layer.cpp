@@ -1,6 +1,7 @@
 #include "map_wardrive_layer.h"
 
 #include "csv_util.h"
+#include "map_uhf_layer.h"
 #include "user_paths.h"
 
 #include <cmath>
@@ -114,8 +115,11 @@ std::vector<MapLayer> map_wardrive_layers_provider() {
     const fs::path dir = fs::path(tools::data_dir("gps")) / "captures";
     // Cluster ~0.001 deg (~100 m) when many points — caller can re-call with 0 for detail.
     auto layer = map_wardrive_layer_from_dir(dir.string(), 0.002);
-    if (layer.points.empty()) return {};
-    return {std::move(layer)};
+    std::vector<MapLayer> out;
+    if (!layer.points.empty()) out.push_back(std::move(layer));
+    // Append UHF library sightings without replacing wardrive.
+    for (auto& u : map_uhf_layers()) out.push_back(std::move(u));
+    return out;
 }
 
 } // namespace tools

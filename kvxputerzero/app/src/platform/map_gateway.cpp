@@ -13,6 +13,7 @@
 #include <thread>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
+#include <csignal>
 #include <unistd.h>
 
 namespace platform {
@@ -82,6 +83,11 @@ void MapGateway::set_kill_switch(bool on) {
 void MapGateway::set_user_online(bool on) {
     std::lock_guard<std::mutex> lock(mu_);
     user_online_ = on;
+}
+
+void MapGateway::set_pmtiles_bulk(bool on) {
+    std::lock_guard<std::mutex> lock(mu_);
+    pmtiles_bulk_ = on;
 }
 
 void MapGateway::set_pack_host(const std::string& host) {
@@ -165,10 +171,6 @@ bool MapGateway::can_request(MapHostRole role, std::string& reason) {
         }
         break;
     case MapHostRole::PmtilesRange:
-        if (pmtiles_inflight_ >= kPmtilesMaxConnections) {
-            reason = "pmtiles concurrency";
-            return false;
-        }
         break;
     case MapHostRole::PackFile:
         if (pack_active_) {
@@ -258,10 +260,15 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
     args.push_back("-sS");
     args.push_back("-L");
     args.push_back("--max-time");
-    args.push_back("60");
+    args.push_back(req.role == MapHostRole::PmtilesRange ? "120" : "60");
+    const int64_t range_cap =
+        (req.role == MapHostRole::PmtilesRange && pmtiles_bulk_) ? kPmtilesBulkMaxRangeBytes
+                                                                : kPmtilesMaxRangeBytes;
     if (req.role == MapHostRole::PmtilesRange) {
         args.push_back("--max-filesize");
-        args.push_back(std::to_string(kPmtilesMaxRangeBytes));
+        args.push_back(std::to_string(range_cap));
+        // Fresh TLS each fork is expensive; TCP_NODELAY helps a little on small ranges.
+        args.push_back("--tcp-nodelay");
     }
     args.push_back("-A");
     args.push_back(kUserAgent);
@@ -286,7 +293,7 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
             ::unlink(hdr_tmpl);
             return r;
         }
-        if (req.range_end - req.range_start + 1 > kPmtilesMaxRangeBytes) {
+        if (req.range_end - req.range_start + 1 > range_cap) {
             r.error = "pmtiles range too large";
             ::unlink(body_tmpl);
             ::unlink(hdr_tmpl);
@@ -321,6 +328,17 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
         ::unlink(hdr_tmpl);
         return r;
     }
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (curl_abort_) {
+            ::close(pipefd[0]);
+            ::close(pipefd[1]);
+            ::unlink(body_tmpl);
+            ::unlink(hdr_tmpl);
+            r.error = "cancelled";
+            return r;
+        }
+    }
     const pid_t pid = ::fork();
     if (pid < 0) {
         ::close(pipefd[0]);
@@ -337,6 +355,13 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
         ::execvp("curl", argv.data());
         _exit(127);
     }
+    bool killed = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        curl_pids_.push_back(pid);
+        killed = curl_abort_;
+    }
+    if (killed) ::kill(pid, SIGKILL);
     ::close(pipefd[1]);
     std::string code_s;
     char buf[64];
@@ -348,6 +373,15 @@ MapHttpResponse MapGateway::do_curl(const MapHttpRequest& req) const {
     ::close(pipefd[0]);
     int status = 0;
     ::waitpid(pid, &status, 0);
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        for (auto it = curl_pids_.begin(); it != curl_pids_.end(); ++it) {
+            if (*it == pid) {
+                curl_pids_.erase(it);
+                break;
+            }
+        }
+    }
     r.status = std::atoi(code_s.c_str());
     {
         std::ifstream in(body_tmpl, std::ios::binary);
@@ -397,7 +431,8 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
             r.error = "pmtiles range requires start and end";
             return r;
         }
-        if (req.range_end - req.range_start + 1 > kPmtilesMaxRangeBytes) {
+        const int64_t range_cap = pmtiles_bulk_ ? kPmtilesBulkMaxRangeBytes : kPmtilesMaxRangeBytes;
+        if (req.range_end - req.range_start + 1 > range_cap) {
             r.error = "pmtiles range too large";
             return r;
         }
@@ -406,8 +441,8 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
         r.error = reason;
         return r;
     }
-    // Rate limits. Nominatim stays a hard fail (1/s search). Pmtiles waits — region
-    // downloads and pan peeks need many ranges in a row at 4/s.
+    // Rate limits. Nominatim stays a hard fail (1/s search). Pmtiles waits
+    // unless bulk extract is active (each call already pays a curl+TLS cost).
     if (req.role == MapHostRole::NominatimSearch) {
         const int64_t t = now_ms();
         if (t - last_nominatim_ms_ < 1000 / kNominatimMaxPerSecond) {
@@ -415,18 +450,39 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
             return r;
         }
     } else if (req.role == MapHostRole::PmtilesRange) {
-        const int64_t min_gap = 1000 / kPmtilesMaxPerSecond;
+        const int per_sec = pmtiles_bulk_ ? kPmtilesBulkMaxPerSecond : kPmtilesMaxPerSecond;
         for (;;) {
-            const int64_t wait_ms = last_pmtiles_ms_ + min_gap - now_ms();
-            if (wait_ms <= 0) break;
-            lock.unlock();
-            std::this_thread::sleep_for(std::chrono::milliseconds(wait_ms));
-            lock.lock();
-            std::string again;
-            if (!can_request(req.role, again) || !wait_backoff(req.role, again)) {
-                r.error = again;
-                return r;
+            if (pmtiles_inflight_ >= kPmtilesMaxConnections) {
+                // Pan peeks fail fast; region extract waits for a free slot.
+                if (!pmtiles_bulk_) {
+                    r.error = "pmtiles concurrency";
+                    return r;
+                }
+                lock.unlock();
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                lock.lock();
+                std::string again;
+                if (!can_request(req.role, again) || !wait_backoff(req.role, again)) {
+                    r.error = again;
+                    return r;
+                }
+                continue;
             }
+            if (per_sec > 0) {
+                const int64_t wait_ms = last_pmtiles_ms_ + std::max<int64_t>(1, 1000 / per_sec) - now_ms();
+                if (wait_ms > 0) {
+                    lock.unlock();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(wait_ms));
+                    lock.lock();
+                    std::string again;
+                    if (!can_request(req.role, again) || !wait_backoff(req.role, again)) {
+                        r.error = again;
+                        return r;
+                    }
+                    continue;
+                }
+            }
+            break;
         }
         pmtiles_inflight_++;
     } else if (req.role == MapHostRole::PackFile) {
@@ -452,12 +508,14 @@ MapHttpResponse MapGateway::request(const MapHttpRequest& req) {
     if (req.role == MapHostRole::NominatimSearch) last_nominatim_ms_ = now_ms();
     if (req.role == MapHostRole::PmtilesRange) last_pmtiles_ms_ = now_ms();
 
-    if (req.role == MapHostRole::PmtilesRange &&
-        static_cast<int64_t>(r.body.size()) > kPmtilesMaxRangeBytes) {
-        r.body.clear();
-        r.error = "pmtiles response over cap";
-        note_failure(req.role, r.status, r.retry_after);
-        return r;
+    {
+        const int64_t body_cap = pmtiles_bulk_ ? kPmtilesBulkMaxRangeBytes : kPmtilesMaxRangeBytes;
+        if (req.role == MapHostRole::PmtilesRange && static_cast<int64_t>(r.body.size()) > body_cap) {
+            r.body.clear();
+            r.error = "pmtiles response over cap";
+            note_failure(req.role, r.status, r.retry_after);
+            return r;
+        }
     }
 
     const bool hard = (r.status == 429 || r.status == 503 || r.status == 509 || r.status < 0 ||
@@ -482,6 +540,23 @@ MapHttpResponse MapGateway::nominatim_search(const std::string& query) {
     req.host = "nominatim.openstreetmap.org";
     req.url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&q=" + url_encode(query);
     return request(req);
+}
+
+void MapGateway::abort_curl() {
+    std::vector<pid_t> pids;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        curl_abort_ = true;
+        pids = curl_pids_;
+    }
+    for (const pid_t pid : pids) {
+        if (pid > 0) ::kill(pid, SIGKILL);
+    }
+}
+
+void MapGateway::clear_curl_abort() {
+    std::lock_guard<std::mutex> lock(mu_);
+    curl_abort_ = false;
 }
 
 MapHttpResponse MapGateway::fetch_pmtiles_range(int64_t start, int64_t end_inclusive) {

@@ -62,6 +62,8 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* detail_font = nullptr);
 
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens);
+// Recolor the row label and icon. Call after apply_row_state; selection does not clear it.
+void tint_row_text(lv_obj_t* row, lv_color_t color);
 
 // Append Phosphor glyphs after a make_list_row label, joined by "+" (body font).
 void append_row_inline_icons(lv_obj_t* row,

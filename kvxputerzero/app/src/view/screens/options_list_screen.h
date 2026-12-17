@@ -20,6 +20,7 @@ struct MenuEntry {
     std::string detail;    // optional right-aligned italic suffix (e.g. an IR code)
     // Optional Phosphor glyphs drawn after the label (joined with "+"), e.g. BLE+WiFi.
     std::vector<const char*> inline_icons;
+    bool active = false; // saved choice: label stays green
 };
 
 class OptionsListScreen final : public KvxScreen {

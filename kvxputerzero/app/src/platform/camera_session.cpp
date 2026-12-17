@@ -670,13 +670,16 @@ bool CameraSession::me_capture_shot(int shots, std::string& out_path, std::strin
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         me_out_path_ = (std::filesystem::path(dir) / timestamp_name(".jpg")).string();
-        // Honor the configured Photo size (0 = Full sensor), same as a normal still.
-        // shortcut: at Full/large sizes the float accumulator is w*h*3*4 bytes; an
-        // oversized blend fails the acquire via the bad_alloc guard below rather than
-        // silently downscaling. Add an explicit ceiling here if a device OOMs.
+        // Honor the configured Photo size (0 = Full sensor), but cap the working long
+        // edge: the blend needs float accumulator (w*h*3*4 B) + coverage buffers, which
+        // the 512MB device OOM-kills (process just closes) at full sensor resolution.
+        // 1920 keeps peak memory ~80MB and is plenty for this panel / sharing.
+        constexpr int kMeMaxDim = 1920;
         me_cap_ = cfg.photo_max_dim;
+        if (me_cap_ <= 0 || me_cap_ > kMeMaxDim) me_cap_ = kMeMaxDim;
         me_k_ = cfg.me_k_tenths / 10.0f;
         me_grain_ = cfg.me_grain;
+        me_fade_ = cfg.me_fade;
         me_quality_ = cfg.photo_quality;
         me_total_ = shots;
         me_done_ = 0;
@@ -714,7 +717,7 @@ bool CameraSession::me_capture_shot(int shots, std::string& out_path, std::strin
             me_w_ = fw;
             me_h_ = fh;
             me_acc_.assign(static_cast<size_t>(me_w_) * me_h_ * 3, 0.0f);
-            me_cov_.assign(static_cast<size_t>(me_w_) * me_h_, 0);
+            me_cov_.assign(static_cast<size_t>(me_w_) * me_h_, 0.0f);
         } else if (fw != me_w_ || fh != me_h_) {
             resample_to(rgb, fw, fh, me_w_, me_h_);
         }
@@ -722,7 +725,7 @@ bool CameraSession::me_capture_shot(int shots, std::string& out_path, std::strin
         // exposures keep ownership of those pixels instead of being blacked out.
         tools::camfilter::me_accumulate(rgb, me_w_, me_h_,
                                         static_cast<tools::camfilter::MeMask>(me_mask_.load()),
-                                        me_circle_pct_.load(), me_acc_, me_cov_);
+                                        me_circle_pct_.load(), me_fade_, me_acc_, me_cov_);
         ++me_done_;
         if (me_shot) *me_shot = me_done_;
         if (me_total) *me_total = me_total_;

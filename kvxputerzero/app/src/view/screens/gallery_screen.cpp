@@ -707,13 +707,7 @@ std::array<view::widgets::ActionSlot, 5> GalleryScreen::nav_actions() {
              if (mode_ == Mode::Detail) set_zoom(zoom_ * 1.25f);
              else step_linear(1);
          }},
-        {view::ICON_ARROW_BACK,
-         [this]() {
-             if (mode_ == Mode::Detail) {
-                 reset_view();
-                 draw_image();
-             }
-         }},
+        {view::ICON_CH_CAMERA, [this]() { view_model().show_page(model::AppPage::Camera); }},
     }};
 }
 
@@ -781,7 +775,10 @@ bool GalleryScreen::handle_key(uint32_t key) {
             open_detail();
             return true;
         }
-        if (key == '8') return true;
+        if (key == '8') {
+            view_model().show_page(model::AppPage::Camera);
+            return true;
+        }
         return false;
     }
 
@@ -822,8 +819,7 @@ bool GalleryScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == '8') {
-        reset_view();
-        draw_image();
+        view_model().show_page(model::AppPage::Camera);
         return true;
     }
     if (key == '6' || key == LV_KEY_ENTER || key == '\n' || key == ' ') {

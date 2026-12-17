@@ -8,6 +8,7 @@
 #include "map_layer.h"
 #include "map_limits.h"
 #include "map_pmtiles.h"
+#include "map_search.h"
 #include "map_wardrive_layer.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -77,28 +78,61 @@ void fill_rect(uint8_t* data, int stride, int w, int h, int x0, int y0, int x1, 
         for (int x = x0; x <= x1; ++x) put_px(data, stride, w, h, x, y, c);
 }
 
-// 5×7 glyphs, drawn at 2× so the scale label stays readable on a 320×170 panel.
-constexpr uint8_t kGlyph5x7[16][7] = {
+// 5×7 glyphs for scale bar + map labels (digits, A–Z, a–z, basic punct).
+constexpr uint8_t kGlyph5x7[][7] = {
     // 0-9
     {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}, {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},
     {0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F}, {0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E},
     {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}, {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E},
     {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}, {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08},
     {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}, {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C},
-    // . k m f t i  (index 10+)
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}, {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11},
-    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10},
-    {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}, {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E},
+    // . ' - , (10-13)
+    {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}, {0x0C, 0x0C, 0x04, 0x08, 0x00, 0x00, 0x00},
+    {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}, {0x00, 0x00, 0x00, 0x00, 0x0C, 0x04, 0x08},
+    // A-Z (14-39)
+    {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}, {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},
+    {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}, {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C},
+    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}, {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10},
+    {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}, {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},
+    {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}, {0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E},
+    {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}, {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F},
+    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11},
+    {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10},
+    {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}, {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11},
+    {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}, {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04},
+    {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04},
+    {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11}, {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11},
+    {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}, {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F},
+    // a-z (40-65) — compact lowercase
+    {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F}, {0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x1E},
+    {0x00, 0x00, 0x0E, 0x10, 0x10, 0x11, 0x0E}, {0x01, 0x01, 0x0F, 0x11, 0x11, 0x11, 0x0F},
+    {0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E}, {0x06, 0x08, 0x08, 0x1C, 0x08, 0x08, 0x08},
+    {0x00, 0x00, 0x0F, 0x11, 0x0F, 0x01, 0x0E}, {0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x11},
+    {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E}, {0x02, 0x00, 0x06, 0x02, 0x02, 0x12, 0x0C},
+    {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12}, {0x0C, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E},
+    {0x00, 0x00, 0x1A, 0x15, 0x15, 0x15, 0x15}, {0x00, 0x00, 0x1E, 0x11, 0x11, 0x11, 0x11},
+    {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E}, {0x00, 0x00, 0x1E, 0x11, 0x1E, 0x10, 0x10},
+    {0x00, 0x00, 0x0F, 0x11, 0x0F, 0x01, 0x01}, {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10},
+    {0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E}, {0x08, 0x08, 0x1C, 0x08, 0x08, 0x08, 0x06},
+    {0x00, 0x00, 0x11, 0x11, 0x11, 0x11, 0x0F}, {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04},
+    {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A}, {0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11},
+    {0x00, 0x00, 0x11, 0x11, 0x0F, 0x01, 0x0E}, {0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F},
 };
 
 int scale_glyph_index(char ch) {
     if (ch >= '0' && ch <= '9') return ch - '0';
     if (ch == '.') return 10;
-    if (ch == 'k' || ch == 'K') return 11;
-    if (ch == 'm' || ch == 'M') return 12;
-    if (ch == 'f' || ch == 'F') return 13;
-    if (ch == 't' || ch == 'T') return 14;
-    if (ch == 'i' || ch == 'I') return 15;
+    if (ch == '\'' || ch == '`') return 11;
+    if (ch == '-') return 12;
+    if (ch == ',') return 13;
+    if (ch >= 'A' && ch <= 'Z') return 14 + (ch - 'A');
+    if (ch >= 'a' && ch <= 'z') return 40 + (ch - 'a');
+    // Legacy scale-bar aliases still map.
+    if (ch == 'k' || ch == 'K') return ch == 'k' ? 40 + ('k' - 'a') : 14 + ('K' - 'A');
+    if (ch == 'm' || ch == 'M') return ch == 'm' ? 40 + ('m' - 'a') : 14 + ('M' - 'A');
+    if (ch == 'f' || ch == 'F') return ch == 'f' ? 40 + ('f' - 'a') : 14 + ('F' - 'A');
+    if (ch == 't' || ch == 'T') return ch == 't' ? 40 + ('t' - 'a') : 14 + ('T' - 'A');
+    if (ch == 'i' || ch == 'I') return ch == 'i' ? 40 + ('i' - 'a') : 14 + ('I' - 'A');
     return -1;
 }
 
@@ -144,6 +178,161 @@ void draw_scale_text(uint8_t* data, int stride, int w, int h, int x, int y, cons
     }
 }
 
+bool utf8_next_cp(const std::string& s, size_t& i, uint32_t& cp) {
+    if (i >= s.size()) return false;
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c < 0x80) {
+        cp = c;
+        ++i;
+        return true;
+    }
+    if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) {
+        cp = (c & 0x1Fu) << 6 | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+        i += 2;
+        return true;
+    }
+    if ((c & 0xF0) == 0xE0 && i + 2 < s.size()) {
+        cp = (c & 0x0Fu) << 12 | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 6 |
+             (static_cast<unsigned char>(s[i + 2]) & 0x3Fu);
+        i += 3;
+        return true;
+    }
+    if ((c & 0xF8) == 0xF0 && i + 3 < s.size()) {
+        cp = (c & 0x07u) << 18 | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 12 |
+             (static_cast<unsigned char>(s[i + 2]) & 0x3Fu) << 6 |
+             (static_cast<unsigned char>(s[i + 3]) & 0x3Fu);
+        i += 4;
+        return true;
+    }
+    ++i;
+    return false;
+}
+
+void blend_rgb565(uint8_t* data, int stride, int w, int h, int x, int y, uint16_t ink, uint8_t a) {
+    if (a == 0 || x < 0 || y < 0 || x >= w || y >= h) return;
+    auto* row = reinterpret_cast<uint16_t*>(data + y * stride);
+    if (a >= 250) {
+        row[x] = ink;
+        return;
+    }
+    const uint16_t dst = row[x];
+    const int dr = (dst >> 11) & 0x1F;
+    const int dg = (dst >> 5) & 0x3F;
+    const int db = dst & 0x1F;
+    const int sr = (ink >> 11) & 0x1F;
+    const int sg = (ink >> 5) & 0x3F;
+    const int sb = ink & 0x1F;
+    const int inv = 255 - a;
+    const int rr = (sr * a + dr * inv) / 255;
+    const int gg = (sg * a + dg * inv) / 255;
+    const int bb = (sb * a + db * inv) / 255;
+    row[x] = static_cast<uint16_t>((rr << 11) | (gg << 5) | bb);
+}
+
+// Measure / draw UTF-8 with an LVGL FreeType font (Noto Sans) so Slovak/Latin
+// diacritics render on the map canvas instead of the ASCII-only 5×7 glyphs.
+std::string utf8_encode(uint32_t cp) {
+    char buf[5] = {};
+    if (cp < 0x80) {
+        buf[0] = static_cast<char>(cp);
+    } else if (cp < 0x800) {
+        buf[0] = static_cast<char>(0xC0 | (cp >> 6));
+        buf[1] = static_cast<char>(0x80 | (cp & 0x3F));
+    } else if (cp < 0x10000) {
+        buf[0] = static_cast<char>(0xE0 | (cp >> 12));
+        buf[1] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+        buf[2] = static_cast<char>(0x80 | (cp & 0x3F));
+    } else {
+        buf[0] = static_cast<char>(0xF0 | (cp >> 18));
+        buf[1] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+        buf[2] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+        buf[3] = static_cast<char>(0x80 | (cp & 0x3F));
+    }
+    return buf;
+}
+
+int utf8_text_width(const lv_font_t* font, const std::string& s) {
+    if (!font || s.empty()) return 0;
+    int w = 0;
+    size_t i = 0;
+    uint32_t cp = 0;
+    while (utf8_next_cp(s, i, cp)) {
+        if (cp == ' ') {
+            w += std::max<int>(3, font->line_height / 3);
+            continue;
+        }
+        size_t j = i;
+        uint32_t next = 0;
+        const bool has_next = utf8_next_cp(s, j, next);
+        lv_font_glyph_dsc_t g{};
+        if (!lv_font_get_glyph_dsc(font, &g, cp, has_next ? next : 0)) {
+            w += std::max<int>(4, font->line_height / 3);
+            continue;
+        }
+        w += static_cast<int>(g.adv_w);
+    }
+    return w;
+}
+
+std::string utf8_ellipsis(const lv_font_t* font, const std::string& s, int max_w) {
+    if (!font || utf8_text_width(font, s) <= max_w) return s;
+    const std::string dots = "..";
+    const int dots_w = utf8_text_width(font, dots);
+    std::string out;
+    size_t i = 0;
+    uint32_t cp = 0;
+    while (utf8_next_cp(s, i, cp)) {
+        const size_t prev_len = out.size();
+        out += utf8_encode(cp);
+        if (utf8_text_width(font, out) + dots_w > max_w) {
+            out.resize(prev_len);
+            break;
+        }
+    }
+    out += dots;
+    return out;
+}
+
+void draw_utf8_text(uint8_t* data, int stride, int w, int h, int x, int y, const std::string& s,
+                    const lv_font_t* font, uint16_t ink) {
+    if (!font || s.empty() || !data) return;
+    const int baseline = static_cast<int>(font->line_height - font->base_line);
+    int pen_x = x;
+    size_t i = 0;
+    uint32_t cp = 0;
+    while (utf8_next_cp(s, i, cp)) {
+        size_t j = i;
+        uint32_t next = 0;
+        const bool has_next = utf8_next_cp(s, j, next);
+        if (cp == ' ') {
+            pen_x += std::max<int>(3, font->line_height / 3);
+            continue;
+        }
+        lv_font_glyph_dsc_t g{};
+        if (!lv_font_get_glyph_dsc(font, &g, cp, has_next ? next : 0)) {
+            pen_x += std::max<int>(4, font->line_height / 3);
+            continue;
+        }
+        const lv_draw_buf_t* gb =
+            static_cast<const lv_draw_buf_t*>(lv_font_get_glyph_bitmap(&g, nullptr));
+        if (gb && gb->data && g.box_w > 0 && g.box_h > 0) {
+            const int gx = pen_x + g.ofs_x;
+            const int gy = y + baseline - g.box_h - g.ofs_y;
+            const uint8_t* src = static_cast<const uint8_t*>(gb->data);
+            const int src_stride = static_cast<int>(gb->header.stride);
+            for (int row = 0; row < g.box_h; ++row) {
+                const uint8_t* line = src + row * src_stride;
+                for (int col = 0; col < g.box_w; ++col) {
+                    const uint8_t a = line[col];
+                    if (a) blend_rgb565(data, stride, w, h, gx + col, gy + row, ink, a);
+                }
+            }
+        }
+        lv_font_glyph_release_draw_data(&g);
+        pen_x += static_cast<int>(g.adv_w);
+    }
+}
+
 std::string trim(std::string s) {
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
     size_t i = 0;
@@ -178,11 +367,13 @@ MapScreen::MapScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
     : KvxScreen(view_model, assets) {
     ensure_dirs();
     load_settings();
-    resolver_.set_packs_dir(tools::maps_packs_dir());
+    // Seed world z0–z3 (+ world.json) before loading manifests.
     resolver_.set_tiles_dir(tools::maps_tiles_dir());
+    resolver_.set_packs_dir(tools::maps_packs_dir());
     resolver_.set_online_cache_dir(tools::maps_online_cache_dir());
     resolver_.set_archive_date(platform::map_limits::kPmtilesArchiveDate);
     apply_theme_to_resolver();
+    apply_paint_layers();
     resolver_.reload_packs();
     places_ = tools::map_places_load(tools::maps_places_path());
     pack_names_ = tools::map_pack_names_load(tools::maps_packs_dir());
@@ -190,6 +381,7 @@ MapScreen::MapScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
         const auto bundled_names = tools::map_pack_names_load(tools::maps_bundled_packs_dir());
         pack_names_.insert(pack_names_.end(), bundled_names.begin(), bundled_names.end());
     }
+    search_index_ready_ = search_index_.load(tools::maps_search_index_path());
     tools::map_layer_set_provider(&tools::map_wardrive_layers_provider);
     refresh_layers();
     if (view_model.tool_param() == "wardrive") {
@@ -219,9 +411,16 @@ MapScreen::MapScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
 }
 
 MapScreen::~MapScreen() {
+    // Stop workers before joining. A curl --max-time of 120s otherwise freezes Esc.
     fetch_stop_ = true;
+    search_index_stop_ = true;
+    pack_job_cancel_ = true;
+    platform::map_gateway().abort_curl();
     if (fetch_thr_.joinable()) fetch_thr_.join();
-    if (pack_job_thr_.joinable()) pack_job_thr_.join();
+    pack_job_exit_after_ = false;
+    finish_pack_job_thread();
+    if (search_index_thr_.joinable()) search_index_thr_.join();
+    platform::map_gateway().set_pmtiles_bulk(false);
     stop_gps();
     save_last_view();
     if (timer_) lv_timer_delete(timer_);
@@ -249,7 +448,7 @@ void MapScreen::load_sized_cache() {
     if (!in) return;
     std::string id;
     long long bytes = 0;
-    int maxz = 15;
+    int maxz = platform::map_limits::kMapSourceMaxZoom;
     while (in >> id >> bytes >> maxz) {
         if (id.empty() || bytes <= 0) continue;
         sized_cache_[id] = SizedInfo{static_cast<int64_t>(bytes), maxz};
@@ -315,6 +514,20 @@ void MapScreen::set_pack_progress(int pct, const std::string& detail) {
     pack_prog_detail_ = detail;
 }
 
+void MapScreen::request_pack_job_cancel() {
+    if (!pack_job_thr_.joinable()) return;
+    pack_job_cancel_ = true;
+    set_pack_progress(pack_prog_pct_.load(), "Cancelling…");
+}
+
+void MapScreen::finish_pack_job_thread() {
+    if (!pack_job_thr_.joinable()) return;
+    pack_job_thr_.join();
+    pack_job_cancel_ = false;
+    pack_job_done_ = false;
+    platform::map_gateway().set_pmtiles_bulk(false);
+}
+
 void MapScreen::show_download_progress_panel() {
     if (panel_ == Panel::ConfirmDownload) pop_panel();
     if (panel_ == Panel::DownloadProgress) {
@@ -335,8 +548,22 @@ void MapScreen::apply_theme_to_resolver() {
     else resolver_.set_theme(tools::map_theme_night());
 }
 
+void MapScreen::apply_paint_layers() {
+    tools::MapPaintLayers p;
+    p.land = true;
+    p.water = true;
+    p.parks = layer_parks_;
+    p.roads = layer_roads_;
+    p.place_labels = layer_place_labels_;
+    p.road_labels = layer_road_labels_;
+    p.pois = layer_pois_;
+    resolver_.set_paint_layers(p);
+}
+
 const tools::MapRegionManifest* MapScreen::covering_region(const tools::MapCatalogEntry& entry) const {
     for (const auto& m : resolver_.manifests()) {
+        // Low-zoom world seed (z≤3) covers the globe but is not a country pack.
+        if (m.max_zoom < 10) continue;
         if (tools::map_bbox_covers(m.west, m.south, m.east, m.north, entry.west, entry.south, entry.east,
                                    entry.north))
             return &m;
@@ -477,13 +704,20 @@ void MapScreen::start_pack_download(const tools::MapCatalogEntry& entry) {
     }
     pending_download_ = entry;
     pack_job_done_ = false;
+    pack_job_cancel_ = false;
+    pack_job_exit_after_ = false;
     pack_job_phase_ = PackJobPhase::Sizing;
     set_pack_progress(0, "Opening archive…");
     show_download_progress_panel();
     const tools::MapCatalogEntry e = entry;
     pack_job_thr_ = std::thread([this, e] {
+        platform::map_gateway().set_pmtiles_bulk(true);
         tools::PmtilesArchive arch;
-        arch.set_range_fn([](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+        arch.set_range_fn([this](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+            if (pack_job_cancel_.load()) {
+                error = "cancelled";
+                return false;
+            }
             const auto resp = platform::map_gateway().fetch_pmtiles_range(static_cast<int64_t>(start),
                                                                          static_cast<int64_t>(end));
             if (resp.status != 200 && resp.status != 206) {
@@ -497,17 +731,25 @@ void MapScreen::start_pack_download(const tools::MapCatalogEntry& entry) {
         int64_t bytes = 0;
         int max_z = 0;
         bool ok = false;
-        if (!arch.open(err)) {
+        if (pack_job_cancel_.load()) {
+            err = "cancelled";
+        } else if (!arch.open(err)) {
             // leave ok false
         } else {
             max_z = std::min(e.max_zoom, static_cast<int>(arch.header().max_zoom));
             for (int z = 0; z <= max_z; ++z) {
+                if (pack_job_cancel_.load()) {
+                    err = "cancelled";
+                    bytes = 0;
+                    break;
+                }
                 char detail[96];
                 std::snprintf(detail, sizeof(detail), "%s  sizing z%d/%d", e.name.c_str(), z, max_z);
                 set_pack_progress((z * 100) / (max_z + 1), detail);
                 if (!arch.for_each_tile_in_bbox(
                         z, e.west, e.south, e.east, e.north,
                         [&](uint64_t, uint64_t, uint32_t length) {
+                            if (pack_job_cancel_.load()) return false;
                             bytes += length;
                             return true;
                         },
@@ -516,7 +758,17 @@ void MapScreen::start_pack_download(const tools::MapCatalogEntry& entry) {
                     break;
                 }
             }
-            ok = bytes > 0 && err.empty();
+            ok = bytes > 0 && err.empty() && !pack_job_cancel_.load();
+        }
+        platform::map_gateway().set_pmtiles_bulk(false);
+        if (pack_job_cancel_.load()) {
+            set_pack_progress(0, "Cancelled");
+            pack_job_phase_ = PackJobPhase::Idle;
+            std::lock_guard<std::mutex> lock(pack_job_mu_);
+            pack_job_ok_ = false;
+            pack_job_msg_ = "Cancelled";
+            pack_job_done_ = true;
+            return;
         }
         if (!ok) {
             set_pack_progress(0, err.empty() ? "Size failed" : err);
@@ -556,14 +808,31 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
         return;
     }
     pack_job_done_ = false;
+    pack_job_cancel_ = false;
+    pack_job_exit_after_ = false;
     pack_job_phase_ = PackJobPhase::Downloading;
     set_pack_progress(0, "Starting download…");
     show_download_progress_panel();
     const tools::MapCatalogEntry e = entry;
     const int64_t total = std::max<int64_t>(1, e.approx_bytes);
     pack_job_thr_ = std::thread([this, e, total] {
+        platform::map_gateway().set_pmtiles_bulk(true);
+        struct TileJob {
+            tools::MapTileKey key;
+            uint64_t off{0};
+            uint32_t len{0};
+        };
+        struct RangeBatch {
+            uint64_t lo{0};
+            uint64_t hi{0}; // exclusive
+            std::vector<TileJob> jobs;
+        };
         tools::PmtilesArchive arch;
-        arch.set_range_fn([](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+        arch.set_range_fn([this](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+            if (pack_job_cancel_.load()) {
+                error = "cancelled";
+                return false;
+            }
             const auto resp = platform::map_gateway().fetch_pmtiles_range(static_cast<int64_t>(start),
                                                                          static_cast<int64_t>(end));
             if (resp.status != 200 && resp.status != 206) {
@@ -574,44 +843,180 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
             return true;
         });
         std::string err;
-        bool ok = arch.open(err);
-        int64_t written = 0;
-        const int max_z = std::min(e.max_zoom, ok ? static_cast<int>(arch.header().max_zoom) : 15);
+        bool ok = !pack_job_cancel_.load() && arch.open(err);
+        std::atomic<int64_t> written{0};
+        std::atomic<int> cur_z{0};
+        std::mutex store_mu;
+        const int max_z = std::min(e.max_zoom, ok ? static_cast<int>(arch.header().max_zoom)
+                                                   : platform::map_limits::kMapSourceMaxZoom);
+        const int64_t max_range = platform::map_limits::kPmtilesBulkMaxRangeBytes;
+        const int64_t max_gap = platform::map_limits::kPmtilesCoalesceGapBytes;
+
+        auto report = [&] {
+            const int64_t w = written.load();
+            const int pct = static_cast<int>(std::min<int64_t>(99, (w * 100) / total));
+            char detail[96];
+            std::snprintf(detail, sizeof(detail), "%s  %.1f / %.1f MB  z%d", e.name.c_str(),
+                          w / (1024.0 * 1024.0), total / (1024.0 * 1024.0), cur_z.load());
+            set_pack_progress(pct, detail);
+        };
+
+        auto coalesce = [&](std::vector<TileJob>& jobs) {
+            std::vector<RangeBatch> batches;
+            if (jobs.empty()) return batches;
+            std::sort(jobs.begin(), jobs.end(),
+                      [](const TileJob& a, const TileJob& b) { return a.off < b.off; });
+            RangeBatch cur;
+            for (const auto& j : jobs) {
+                const uint64_t tile_hi = j.off + j.len;
+                if (cur.jobs.empty()) {
+                    cur.lo = j.off;
+                    cur.hi = tile_hi;
+                    cur.jobs.push_back(j);
+                    continue;
+                }
+                const bool covered = j.off >= cur.lo && tile_hi <= cur.hi;
+                const bool extend = j.off >= cur.hi &&
+                                    static_cast<int64_t>(j.off - cur.hi) <= max_gap &&
+                                    static_cast<int64_t>(tile_hi - cur.lo) <= max_range;
+                if (covered || extend) {
+                    cur.jobs.push_back(j);
+                    if (extend) cur.hi = tile_hi;
+                    continue;
+                }
+                batches.push_back(std::move(cur));
+                cur = RangeBatch{};
+                cur.lo = j.off;
+                cur.hi = tile_hi;
+                cur.jobs.push_back(j);
+            }
+            if (!cur.jobs.empty()) batches.push_back(std::move(cur));
+            return batches;
+        };
+
+        auto fetch_batch = [&](const RangeBatch& batch, std::string& local_err) -> bool {
+            if (batch.jobs.empty()) return true;
+            if (pack_job_cancel_.load()) {
+                local_err = "cancelled";
+                return false;
+            }
+            const auto resp = platform::map_gateway().fetch_pmtiles_range(
+                static_cast<int64_t>(batch.lo), static_cast<int64_t>(batch.hi - 1));
+            if (resp.status != 200 && resp.status != 206) {
+                local_err = resp.error.empty() ? ("http " + std::to_string(resp.status)) : resp.error;
+                return false;
+            }
+            if (resp.body.size() < static_cast<size_t>(batch.hi - batch.lo)) {
+                local_err = "short range body";
+                return false;
+            }
+            for (const auto& j : batch.jobs) {
+                if (pack_job_cancel_.load()) {
+                    local_err = "cancelled";
+                    return false;
+                }
+                const std::string path = resolver_.tile_disk_path(j.key, false);
+                if (fs::exists(path)) {
+                    written.fetch_add(j.len);
+                    continue;
+                }
+                const size_t rel = static_cast<size_t>(j.off - batch.lo);
+                if (rel + j.len > resp.body.size()) {
+                    local_err = "tile outside range body";
+                    return false;
+                }
+                std::vector<uint8_t> blob(resp.body.begin() + static_cast<std::ptrdiff_t>(rel),
+                                          resp.body.begin() + static_cast<std::ptrdiff_t>(rel + j.len));
+                {
+                    std::lock_guard<std::mutex> lock(store_mu);
+                    resolver_.store_region_tile(j.key, blob);
+                }
+                {
+                    std::lock_guard<std::mutex> lock(search_index_mu_);
+                    search_index_.index_tile(j.key, blob, platform::map_limits::kMapSourceMaxZoom);
+                }
+                written.fetch_add(static_cast<int64_t>(blob.size()));
+            }
+            report();
+            return true;
+        };
+
         if (ok) {
             for (int z = 0; z <= max_z && ok; ++z) {
+                if (pack_job_cancel_.load()) {
+                    err = "cancelled";
+                    ok = false;
+                    break;
+                }
+                cur_z.store(z);
+                std::vector<TileJob> jobs;
                 ok = arch.for_each_tile_in_bbox(
                     z, e.west, e.south, e.east, e.north,
                     [&](uint64_t tid, uint64_t abs_off, uint32_t length) {
+                        if (pack_job_cancel_.load()) {
+                            err = "cancelled";
+                            return false;
+                        }
                         int tz = 0, tx = 0, ty = 0;
                         tools::pmtiles_id_to_zxy(tid, tz, tx, ty);
                         tools::MapTileKey key{tz, tx, ty};
                         const std::string path = resolver_.tile_disk_path(key, false);
                         if (fs::exists(path)) {
-                            written += length;
-                        } else {
-                            const auto resp = platform::map_gateway().fetch_pmtiles_range(
-                                static_cast<int64_t>(abs_off),
-                                static_cast<int64_t>(abs_off + length - 1));
-                            if (resp.status != 200 && resp.status != 206) {
-                                err = resp.error.empty() ? ("http " + std::to_string(resp.status))
-                                                         : resp.error;
-                                return false;
-                            }
-                            std::vector<uint8_t> blob(resp.body.begin(), resp.body.end());
-                            resolver_.store_region_tile(key, blob);
-                            written += static_cast<int64_t>(blob.size());
+                            written.fetch_add(length);
+                            return true;
                         }
-                        const int pct = static_cast<int>(std::min<int64_t>(
-                            99, (written * 100) / total));
-                        char detail[96];
-                        std::snprintf(detail, sizeof(detail), "%s  %.1f / %.1f MB  z%d",
-                                      e.name.c_str(), written / (1024.0 * 1024.0),
-                                      total / (1024.0 * 1024.0), z);
-                        set_pack_progress(pct, detail);
+                        jobs.push_back({key, abs_off, length});
                         return true;
                     },
                     err);
+                if (!ok) break;
+                auto batches = coalesce(jobs);
+                jobs.clear();
+                jobs.shrink_to_fit();
+                if (batches.empty()) {
+                    report();
+                    continue;
+                }
+                std::atomic<size_t> next{0};
+                std::atomic<bool> failed{false};
+                std::mutex err_mu;
+                auto worker = [&] {
+                    for (;;) {
+                        if (failed.load() || pack_job_cancel_.load()) return;
+                        const size_t i = next.fetch_add(1);
+                        if (i >= batches.size()) return;
+                        std::string local_err;
+                        if (!fetch_batch(batches[i], local_err)) {
+                            failed.store(true);
+                            std::lock_guard<std::mutex> lock(err_mu);
+                            if (err.empty()) err = local_err;
+                            return;
+                        }
+                    }
+                };
+                // Two parallel curl+TLS handshakes (matches kPmtilesMaxConnections).
+                std::thread w2;
+                if (batches.size() > 1) w2 = std::thread(worker);
+                worker();
+                if (w2.joinable()) w2.join();
+                if (pack_job_cancel_.load()) {
+                    err = "cancelled";
+                    ok = false;
+                } else if (failed.load()) {
+                    ok = false;
+                }
             }
+        }
+        platform::map_gateway().set_pmtiles_bulk(false);
+        const bool cancelled = pack_job_cancel_.load() || err == "cancelled";
+        if (cancelled) {
+            set_pack_progress(pack_prog_pct_.load(), "Cancelled");
+            pack_job_phase_ = PackJobPhase::Idle;
+            std::lock_guard<std::mutex> lock(pack_job_mu_);
+            pack_job_ok_ = false;
+            pack_job_msg_ = "Cancelled";
+            pack_job_done_ = true;
+            return;
         }
         if (ok) {
             tools::MapRegionManifest m;
@@ -623,9 +1028,24 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
             m.north = e.north;
             m.min_zoom = 0;
             m.max_zoom = max_z;
-            m.bytes = written;
+            m.bytes = written.load();
             m.archive_date = platform::map_limits::kPmtilesArchiveDate;
             ok = resolver_.save_manifest(m, err);
+            {
+                // Persist whatever the download indexed, then force a full rescan so
+                // Search always reflects the new region (fixes stale empty indexes).
+                std::lock_guard<std::mutex> lock(search_index_mu_);
+                if (search_index_.dirty()) {
+                    search_index_.assign_cities();
+                    const size_t tiles = tools::maps_count_indexable_tiles(
+                        tools::maps_tiles_dir(), platform::map_limits::kPmtilesArchiveDate, 8, 15);
+                    search_index_.set_source_tile_count(tiles);
+                    if (search_index_.save(tools::maps_search_index_path()))
+                        search_index_.clear_dirty();
+                }
+            }
+            // Rebuild from disk in the background (authoritative; catches missed tiles).
+            search_index_ready_ = false;
         }
         set_pack_progress(ok ? 100 : pack_prog_pct_.load(),
                           ok ? "Download complete" : (err.empty() ? "Download failed" : err));
@@ -635,6 +1055,157 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
         pack_job_msg_ = ok ? "Region downloaded" : (err.empty() ? "Download failed" : err);
         pack_job_done_ = true;
     });
+}
+
+void MapScreen::ensure_search_index() {
+    if (search_index_building_.load()) return;
+
+    const std::string tiles_dir = tools::maps_tiles_dir();
+    const char* archive = platform::map_limits::kPmtilesArchiveDate;
+    const size_t disk_tiles = tools::maps_count_indexable_tiles(tiles_dir, archive, 8, 14);
+
+    size_t mem_n = 0;
+    size_t stamped = 0;
+    {
+        std::lock_guard<std::mutex> lock(search_index_mu_);
+        if (!search_index_ready_) {
+            if (search_index_.load(tools::maps_search_index_path())) search_index_ready_ = true;
+        }
+        mem_n = search_index_.size();
+        stamped = search_index_.source_tile_count();
+    }
+
+    // Fresh enough: have names and tile stamp covers current disk (or no region tiles yet).
+    if (search_index_ready_ && mem_n > 0 && disk_tiles <= stamped) return;
+    // Nothing on disk to index and nothing in memory — stay empty without looping.
+    if (search_index_ready_ && mem_n == 0 && disk_tiles == 0) return;
+
+    // Empty stamp, version-stale file, or new region tiles since last build → rescan.
+    start_search_index_rebuild(true);
+}
+
+void MapScreen::start_search_index_rebuild(bool force) {
+    if (search_index_building_.load()) return;
+    if (!force && search_index_ready_.load()) return;
+    bool expected = false;
+    if (!search_index_building_.compare_exchange_strong(expected, true)) return;
+    if (force) search_index_ready_ = false;
+    show_toast("Indexing map…");
+    if (search_index_thr_.joinable()) search_index_thr_.join();
+    search_index_stop_ = false;
+    search_index_build_done_ = false;
+    search_index_thr_ = std::thread([this] {
+        tools::MapSearchIndex built;
+        // Through z14 so streets + hospitals from region blueprints are indexed.
+        built.rebuild_from_tiles(tools::maps_tiles_dir(), platform::map_limits::kPmtilesArchiveDate, 14,
+                                 &search_index_stop_);
+        if (search_index_stop_.load()) {
+            search_index_building_ = false;
+            return;
+        }
+        const std::string path = tools::maps_search_index_path();
+        built.save(path);
+        built.clear_dirty();
+        {
+            std::lock_guard<std::mutex> lock(search_index_mu_);
+            // Full rebuild replaces memory; keep concurrent download hits via merge when non-empty built.
+            if (search_index_.size() == 0 || built.size() >= search_index_.size())
+                search_index_.swap_from(built);
+            else
+                search_index_.merge_from(built);
+            if (search_index_.source_tile_count() == 0) {
+                search_index_.set_source_tile_count(tools::maps_count_indexable_tiles(
+                    tools::maps_tiles_dir(), platform::map_limits::kPmtilesArchiveDate, 8, 14));
+            }
+            search_index_.save(path);
+            search_index_.clear_dirty();
+            search_index_build_count_.store(search_index_.size());
+            search_index_ready_ = true;
+        }
+        search_index_building_ = false;
+        search_index_build_done_ = true;
+    });
+}
+
+void MapScreen::refresh_search_hits() {
+    search_hits_.clear();
+    const std::string q = typing_buf_;
+    if (q.empty()) {
+        search_sel_ = 0;
+        return;
+    }
+    const std::string needle = tools::maps_search_fold(q);
+    if (needle.empty()) {
+        search_sel_ = 0;
+        return;
+    }
+    constexpr size_t kHitCap = 48;
+    auto push_unique = [&](tools::MapSearchHit h) {
+        for (const auto& e : search_hits_) {
+            if (e.name == h.name && std::fabs(e.lat - h.lat) < 1e-4 && std::fabs(e.lon - h.lon) < 1e-4)
+                return;
+        }
+        search_hits_.push_back(std::move(h));
+    };
+    std::vector<tools::MapSearchHit> indexed;
+    {
+        std::lock_guard<std::mutex> lock(search_index_mu_);
+        for (const auto& p : places_) {
+            if (tools::maps_search_fold(p.name).find(needle) == std::string::npos &&
+                tools::maps_search_fold(p.notes).find(needle) == std::string::npos)
+                continue;
+            tools::MapSearchHit h;
+            h.name = p.name;
+            h.kind = p.pinned ? "favorite" : "saved";
+            h.lat = p.lat;
+            h.lon = p.lon;
+            h.city = search_index_.city_near(h.lat, h.lon);
+            push_unique(std::move(h));
+            if (search_hits_.size() >= kHitCap) break;
+        }
+        if (search_hits_.size() < kHitCap) {
+            for (const auto& n : pack_names_) {
+                if (tools::maps_search_fold(n.name).find(needle) == std::string::npos) continue;
+                tools::MapSearchHit h;
+                h.name = n.name;
+                h.kind = "landmark";
+                h.lat = n.lat;
+                h.lon = n.lon;
+                h.city = search_index_.city_near(h.lat, h.lon);
+                push_unique(std::move(h));
+                if (search_hits_.size() >= kHitCap) break;
+            }
+        }
+        if (search_hits_.size() < kHitCap)
+            indexed = search_index_.query(q, static_cast<int>(kHitCap));
+        for (auto& h : indexed) {
+            if (h.city.empty()) h.city = search_index_.city_near(h.lat, h.lon);
+            push_unique(std::move(h));
+            if (search_hits_.size() >= kHitCap) break;
+        }
+    }
+    if (search_sel_ >= static_cast<int>(search_hits_.size()))
+        search_sel_ = search_hits_.empty() ? 0 : static_cast<int>(search_hits_.size()) - 1;
+    if (search_sel_ < 0) search_sel_ = 0;
+}
+
+void MapScreen::go_to_search_hit(const tools::MapSearchHit& hit) {
+    center_lat_ = hit.lat;
+    center_lon_ = hit.lon;
+    follow_ = false;
+    zoom_ = std::max(zoom_, hit.kind == "road" ? 14 : 12);
+    stack_.clear();
+    show_panel(Panel::Map);
+    need_redraw_ = true;
+    show_toast(hit.name.c_str());
+}
+
+void MapScreen::open_search() {
+    // Never block the UI thread on a tile scan — load from disk / start background.
+    ensure_search_index();
+    // Keep prior query + results so reopening after picking a hit resumes the list.
+    if (!typing_buf_.empty()) refresh_search_hits();
+    push_panel(Panel::Search);
 }
 
 void MapScreen::open_pack_menu() {
@@ -708,7 +1279,7 @@ void MapScreen::load_settings() {
     if (std::sscanf(lv.c_str(), "%lf %lf %d", &lat, &lon, &z) == 3) {
         center_lat_ = lat;
         center_lon_ = lon;
-        zoom_ = std::clamp(z, 0, 15);
+        zoom_ = std::clamp(z, 0, platform::map_limits::kMapMaxZoom);
     }
     const auto lf = read_cfg("last_fix.txt");
     {
@@ -774,6 +1345,7 @@ void MapScreen::build() {
     lv_obj_set_style_bg_opa(overlay_, LV_OPA_COVER, 0);
 
     timer_ = lv_timer_create(timer_cb, 200, this);
+    platform::map_gateway().clear_curl_abort();
     fetch_stop_ = false;
     fetch_thr_ = std::thread([this] { fetch_loop(); });
 
@@ -788,6 +1360,8 @@ void MapScreen::on_shown() {
     // crosshair and jump straight into PointDetail / Save place.
     shown_ms_ = lv_tick_get();
     start_gps();
+    // Warm the offline search index in the background so Search opens instantly.
+    ensure_search_index();
 }
 
 void MapScreen::timer_cb(lv_timer_t* t) {
@@ -796,6 +1370,21 @@ void MapScreen::timer_cb(lv_timer_t* t) {
 }
 
 void MapScreen::on_timer() {
+    if (search_index_build_done_.exchange(false)) {
+        if (search_index_thr_.joinable()) search_index_thr_.join();
+        const size_t n = search_index_build_count_.load();
+        char buf[64];
+        if (n > 0)
+            std::snprintf(buf, sizeof(buf), "Search ready (%zu)", n);
+        else
+            std::snprintf(buf, sizeof(buf), "Search ready");
+        show_toast(buf);
+        if (panel_ == Panel::Search && !typing_buf_.empty()) {
+            refresh_search_hits();
+            rebuild_panel_ui();
+        }
+    }
+
     // GPS poll
     if (gps_ && gps_->running()) {
         const auto st = gps_->state();
@@ -853,11 +1442,26 @@ void MapScreen::on_timer() {
             ok = pack_job_ok_;
             pack_job_done_ = false;
         }
-        if (pack_job_thr_.joinable()) pack_job_thr_.join();
-        if (ok && msg.rfind("SIZE:", 0) == 0) {
+        finish_pack_job_thread();
+        const bool leave = pack_job_exit_after_;
+        pack_job_exit_after_ = false;
+        if (msg == "Cancelled") {
+            pack_job_phase_ = PackJobPhase::Idle;
+            pack_job_cancel_ = false;
+            if (panel_ == Panel::DownloadProgress) {
+                while (panel_ == Panel::DownloadProgress && !stack_.empty()) pop_panel();
+            }
+            if (leave) {
+                save_last_view();
+                view_model().go_back();
+                return;
+            }
+            show_toast("Cancelled");
+            if (panel_ == Panel::Packs) rebuild_panel_ui();
+        } else if (ok && msg.rfind("SIZE:", 0) == 0) {
             // SIZE:<bytes>:<maxz>:<display>
             long long bytes = 0;
-            int maxz = 15;
+            int maxz = platform::map_limits::kMapSourceMaxZoom;
             char display[128] = {};
             if (std::sscanf(msg.c_str(), "SIZE:%lld:%d:%127[^\n]", &bytes, &maxz, display) >= 2) {
                 pending_download_.approx_bytes = static_cast<int64_t>(bytes);
@@ -880,6 +1484,8 @@ void MapScreen::on_timer() {
             resolver_.reload_packs();
             rebuild_pack_rows();
             need_redraw_ = true;
+            // Region tiles landed on disk — rebuild offline Search from them.
+            start_search_index_rebuild(true);
             if (panel_ == Panel::DownloadProgress) {
                 pop_panel();
                 if (panel_ != Panel::Packs) push_panel(Panel::Packs);
@@ -892,6 +1498,11 @@ void MapScreen::on_timer() {
             pack_job_phase_ = PackJobPhase::Failed;
             if (panel_ == Panel::DownloadProgress) rebuild_panel_ui();
             show_toast(msg);
+            if (leave) {
+                save_last_view();
+                view_model().go_back();
+                return;
+            }
         }
     }
 
@@ -960,6 +1571,16 @@ void MapScreen::push_panel(Panel p) {
 
 void MapScreen::pop_panel() {
     if (stack_.empty()) {
+        // Leaving the map while a size/download runs: cancel first so the
+        // worker cannot touch a destroyed MapScreen (hold-Esc crash).
+        if (pack_job_thr_.joinable()) {
+            pack_job_exit_after_ = true;
+            request_pack_job_cancel();
+            if (panel_ != Panel::DownloadProgress) show_download_progress_panel();
+            else rebuild_panel_ui();
+            show_toast("Cancelling download…");
+            return;
+        }
         save_last_view();
         view_model().go_back();
         return;
@@ -971,7 +1592,7 @@ void MapScreen::pop_panel() {
 
 void MapScreen::show_panel(Panel p) {
     panel_ = p;
-    typing_ = (p == Panel::Goto || p == Panel::SavePlace ||
+    typing_ = (p == Panel::Goto || p == Panel::SavePlace || p == Panel::Search ||
                (p == Panel::Places && !place_filter_.empty()) || p == Panel::Packs);
     if (p == Panel::Map) {
         if (overlay_) lv_obj_add_flag(overlay_, LV_OBJ_FLAG_HIDDEN);
@@ -1055,6 +1676,12 @@ void MapScreen::draw_map() {
     const int ty1 = static_cast<int>(std::floor((origin_y + ch_) / kTile));
 
     bool any_missing = false;
+    struct ScreenLabel {
+        int x, y;
+        std::string name;
+        std::string kind;
+    };
+    std::vector<ScreenLabel> screen_labels;
     for (int ty = ty0; ty <= ty1; ++ty) {
         for (int tx = tx0; tx <= tx1; ++tx) {
             tools::MapTileKey key{z, tx, ty};
@@ -1074,6 +1701,55 @@ void MapScreen::draw_map() {
                     put_px(data, stride_, cw_, ch_, sx, sy, c);
                 }
             }
+            for (const auto& L : tile.labels) {
+                const int sx = dx + L.tile_x;
+                const int sy = dy + L.tile_y;
+                if (sx < 4 || sy < 4 || sx >= cw_ - 4 || sy >= ch_ - 4) continue;
+                screen_labels.push_back({sx, sy, L.name, L.kind});
+            }
+        }
+    }
+
+    // Place / road / POI names via Noto Sans (covers Slovak/Latin diacritics).
+    {
+        const uint16_t ink = theme_ == Theme::Day ? pack565(20, 24, 28) : pack565(245, 245, 245);
+        const uint16_t halo = theme_ == Theme::Day ? pack565(240, 240, 240) : pack565(10, 12, 16);
+        const lv_font_t* lab_font = small_font_ ? small_font_ : (font_ ? font_ : &lv_font_montserrat_12);
+        const int max_label_w = std::max(40, cw_ - 16);
+        const int line_h = static_cast<int>(lv_font_get_line_height(lab_font));
+        auto draw_label = [&](int x, int y, const std::string& raw) {
+            if (raw.empty()) return;
+            const std::string s = utf8_ellipsis(lab_font, raw, max_label_w);
+            const int tw = utf8_text_width(lab_font, s);
+            if (tw <= 0) return;
+            const int tx = std::clamp(x - tw / 2, 1, std::max(1, cw_ - tw - 1));
+            const int ty = std::clamp(y - line_h / 2, 1, std::max(1, ch_ - line_h - 1));
+            draw_utf8_text(data, stride_, cw_, ch_, tx + 1, ty + 1, s, lab_font, halo);
+            draw_utf8_text(data, stride_, cw_, ch_, tx, ty, s, lab_font, ink);
+        };
+        // Prefer places, then POIs, then roads; cap total for readability.
+        auto rank = [](const std::string& k) {
+            if (k == "place") return 0;
+            if (k == "poi") return 1;
+            return 2;
+        };
+        std::sort(screen_labels.begin(), screen_labels.end(),
+                  [&](const ScreenLabel& a, const ScreenLabel& b) { return rank(a.kind) < rank(b.kind); });
+        std::vector<std::pair<int, int>> drawn_xy;
+        for (const auto& L : screen_labels) {
+            if (static_cast<int>(drawn_xy.size()) >= 14) break;
+            bool clash = false;
+            for (const auto& p : drawn_xy) {
+                const int dx = p.first - L.x;
+                const int dy = p.second - L.y;
+                if (dx * dx + dy * dy < 44 * 44) {
+                    clash = true;
+                    break;
+                }
+            }
+            if (clash) continue;
+            draw_label(L.x, L.y, L.name);
+            drawn_xy.push_back({L.x, L.y});
         }
     }
 
@@ -1218,27 +1894,27 @@ void MapScreen::draw_map() {
     line(data, stride_, cw_, ch_, cx, cy - kCross, cx, cy + kCross, fg);
     disc(data, stride_, cw_, ch_, cx, cy, 2, acc);
 
-    // Scale bar: round distance for a long, readable ruler (~40% of the view width).
+    // Scale bar: compact ruler (~20% of the view width).
     const double mpp = tools::meters_per_pixel(center_lat_, z);
     static constexpr double kNiceM[] = {5,    10,   20,   50,    100,   200,   500,   1000,
                                         2000, 5000, 10000, 20000, 50000, 100000};
-    const double prefer_m = (cw_ * 0.42) * mpp;
-    const double max_m = (cw_ - 28) * mpp;
+    const double prefer_m = (cw_ * 0.20) * mpp;
+    const double max_m = (cw_ - 28) * mpp * 0.45;
     double target = kNiceM[0];
     for (double n : kNiceM) {
         if (n > max_m) break;
         target = n;
         if (n >= prefer_m) break;
     }
-    const int bar_w = std::clamp(static_cast<int>(std::lround(target / mpp)), 48, cw_ - 28);
-    constexpr int kGlyphScale = 2;
+    const int bar_w = std::clamp(static_cast<int>(std::lround(target / mpp)), 24, cw_ / 2);
+    constexpr int kGlyphScale = 1;
     constexpr int kTextH = 7 * kGlyphScale;
-    constexpr int kBarH = 6;
-    constexpr int kTickH = 10;
+    constexpr int kBarH = 3;
+    constexpr int kTickH = 5;
     const std::string dist = format_distance(target);
     const int text_w = scale_text_width(dist.c_str(), kGlyphScale);
-    const int plate_w = std::max(bar_w, text_w) + 10;
-    const int plate_h = kTextH + kTickH + 8;
+    const int plate_w = std::max(bar_w, text_w) + 6;
+    const int plate_h = kTextH + kTickH + 5;
     const int px0 = 4;
     const int py0 = ch_ - plate_h - 2;
     const uint16_t plate = pack565(16, 18, 22);
@@ -1251,11 +1927,11 @@ void MapScreen::draw_map() {
     line(data, stride_, cw_, ch_, px0, py0 + plate_h, px0 + plate_w, py0 + plate_h, plate_edge);
     line(data, stride_, cw_, ch_, px0, py0, px0, py0 + plate_h, plate_edge);
     line(data, stride_, cw_, ch_, px0 + plate_w, py0, px0 + plate_w, py0 + plate_h, plate_edge);
-    const int tx = px0 + 5;
-    const int ty = py0 + 3;
+    const int tx = px0 + 3;
+    const int ty = py0 + 2;
     draw_scale_text(data, stride_, cw_, ch_, tx, ty, dist.c_str(), text_ink, kGlyphScale);
-    const int bx = px0 + 5;
-    const int by = py0 + plate_h - 4 - kBarH / 2;
+    const int bx = px0 + 3;
+    const int by = py0 + plate_h - 3 - kBarH / 2;
     fill_rect(data, stride_, cw_, ch_, bx - 1, by - kBarH / 2 - 1, bx + bar_w + 1, by + kBarH / 2 + 1,
               bar_ink);
     fill_rect(data, stride_, cw_, ch_, bx, by - kBarH / 2, bx + bar_w, by + kBarH / 2, bar_fill);
@@ -1325,7 +2001,11 @@ void MapScreen::request_visible_tiles() {
 
 void MapScreen::fetch_loop() {
     tools::PmtilesArchive arch;
-    arch.set_range_fn([](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+    arch.set_range_fn([this](uint64_t start, uint64_t end, std::vector<uint8_t>& out, std::string& error) {
+        if (fetch_stop_.load()) {
+            error = "stopped";
+            return false;
+        }
         const auto resp = platform::map_gateway().fetch_pmtiles_range(static_cast<int64_t>(start),
                                                                      static_cast<int64_t>(end));
         if (resp.status != 200 && resp.status != 206) {
@@ -1368,6 +2048,7 @@ void MapScreen::fetch_loop() {
         uint64_t off = 0;
         uint32_t len = 0;
         if (!arch.locate_tile(key.z, key.x, key.y, off, len, err)) continue;
+        if (fetch_stop_.load()) continue;
         const auto resp = platform::map_gateway().fetch_pmtiles_range(static_cast<int64_t>(off),
                                                                      static_cast<int64_t>(off + len - 1));
         if ((resp.status == 200 || resp.status == 206) && !resp.body.empty()) {
@@ -1400,13 +2081,8 @@ void MapScreen::pan(int dx, int dy, bool accelerate) {
 
 void MapScreen::zoom_by(int delta) {
     last_move_ms_ = lv_tick_get();
-    int next = std::clamp(zoom_ + delta, 0, 15);
-    // Offline: installed regions only paint through their max_zoom (seed is z12).
-    // Going higher would only show the flat placeholder — stop there instead.
-    if (delta > 0 && !resolver_.online_enabled()) {
-        const int max_z = resolver_.max_offline_zoom_at(center_lat_, center_lon_);
-        if (max_z >= 0) next = std::min(next, max_z);
-    }
+    // z16–z17 overzoom from z15 tiles (Protomaps source max is kMapSourceMaxZoom).
+    int next = std::clamp(zoom_ + delta, 0, platform::map_limits::kMapMaxZoom);
     if (next == zoom_) return;
     zoom_ = next;
     need_redraw_ = true;
@@ -1476,6 +2152,7 @@ std::array<view::widgets::ActionSlot, 5> MapScreen::nav_actions() {
 }
 
 const char* MapScreen::typing_hint() const {
+    if (panel_ == Panel::Search) return "type  arrows=pick  Enter";
     if (panel_ == Panel::Goto || panel_ == Panel::SavePlace) return "type + Enter";
     if (panel_ == Panel::Places || panel_ == Panel::Packs) return "filter";
     if (panel_ == Panel::Settings) return "F/X row  Z/C change";
@@ -1505,6 +2182,7 @@ bool MapScreen::handle_long_key(uint32_t key) {
 
 void MapScreen::open_context() {
     std::vector<view::widgets::ContextAction> acts;
+    acts.push_back({"Search location", nullptr, [this] { open_search(); }});
     acts.push_back({"Saved places", nullptr, [this] { push_panel(Panel::Places); }});
     acts.push_back({"Map packs", nullptr, [this] {
                         typing_buf_.clear();
@@ -1795,6 +2473,87 @@ void MapScreen::rebuild_panel_ui() {
         add_line(typing_buf_.empty() ? "_" : typing_buf_, 52);
         return;
     }
+    if (panel_ == Panel::Search) {
+        // Packs/wardrive-style table: columns + windowed scroll around selection.
+        const auto tk = tokens();
+        constexpr int kRowH = 16;
+        const int list_top = 16;
+        const int list_bottom = ch_ - 16;
+        const int rows_fit = std::max(1, (list_bottom - list_top) / kRowH);
+        int start = 0;
+        if (static_cast<int>(search_hits_.size()) > rows_fit) {
+            start = search_sel_ - rows_fit / 2;
+            if (start < 0) start = 0;
+            if (start + rows_fit > static_cast<int>(search_hits_.size()))
+                start = static_cast<int>(search_hits_.size()) - rows_fit;
+        }
+
+        constexpr int kKindW = 44;
+        constexpr int kCityW = 96;
+        const int name_w = std::max(64, cw_ - 12 - kKindW - kCityW - 8);
+        const int kind_x = 6 + name_w + 2;
+        const int city_x = kind_x + kKindW + 2;
+        auto place = [&](const char* text, int x, int y, int w, lv_color_t color, lv_text_align_t align) {
+            auto* l = lv_label_create(overlay_);
+            lv_obj_set_style_text_font(l, small, 0);
+            lv_obj_set_style_text_color(l, color, 0);
+            lv_obj_set_style_text_align(l, align, 0);
+            lv_obj_set_width(l, w);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+            lv_label_set_text(l, text);
+            lv_obj_set_pos(l, x, y);
+        };
+        place("Name", 6, 0, name_w, tk.ink_dim, LV_TEXT_ALIGN_LEFT);
+        place("Kind", kind_x, 0, kKindW, tk.ink_dim, LV_TEXT_ALIGN_LEFT);
+        place("City", city_x, 0, kCityW, tk.ink_dim, LV_TEXT_ALIGN_LEFT);
+
+        if (search_hits_.empty()) {
+            const char* empty =
+                typing_buf_.empty()
+                    ? "city, street, saved…"
+                    : (typing_buf_.size() >= 3 && online_ != OnlineMode::Off ? "Enter = online search"
+                                                                            : "(no matches)");
+            place(empty, 6, list_top, cw_ - 12, tk.ink, LV_TEXT_ALIGN_LEFT);
+        } else {
+            for (int r = 0; r < rows_fit && start + r < static_cast<int>(search_hits_.size()); ++r) {
+                const int idx = start + r;
+                const auto& h = search_hits_[static_cast<size_t>(idx)];
+                const bool sel = idx == search_sel_;
+                const int y = list_top + r * kRowH;
+                if (sel) {
+                    auto* bar = lv_obj_create(overlay_);
+                    lv_obj_set_size(bar, cw_ - 4, kRowH);
+                    lv_obj_set_pos(bar, 2, y);
+                    lv_obj_set_style_bg_color(bar, tk.surface_sel, 0);
+                    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+                    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_LEFT, 0);
+                    lv_obj_set_style_border_width(bar, 2, 0);
+                    lv_obj_set_style_border_color(bar, tk.accent, 0);
+                    lv_obj_set_style_pad_all(bar, 0, 0);
+                    lv_obj_set_style_radius(bar, 0, 0);
+                    lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+                }
+                const lv_color_t ink = sel ? tk.accent : tk.ink;
+                // Shorten poi:hospital → hospital for the Kind column.
+                std::string kind = h.kind;
+                if (kind.rfind("poi:", 0) == 0) kind = kind.substr(4);
+                place(h.name.c_str(), 6, y, name_w, ink, LV_TEXT_ALIGN_LEFT);
+                place(kind.c_str(), kind_x, y, kKindW, ink, LV_TEXT_ALIGN_LEFT);
+                place(h.city.empty() ? "-" : h.city.c_str(), city_x, y, kCityW, ink, LV_TEXT_ALIGN_LEFT);
+            }
+        }
+
+        auto* foot = lv_label_create(overlay_);
+        lv_obj_set_style_text_font(foot, small, 0);
+        lv_obj_set_style_text_color(foot, tk.ink, 0);
+        lv_obj_set_width(foot, cw_ - 8);
+        lv_label_set_long_mode(foot, LV_LABEL_LONG_DOT);
+        const std::string filter =
+            typing_buf_.empty() ? "Type to search  arrows=pick  Enter" : ("> " + typing_buf_);
+        lv_label_set_text(foot, filter.c_str());
+        lv_obj_set_pos(foot, 4, ch_ - 14);
+        return;
+    }
     if (panel_ == Panel::Measure) {
         add_line("Measure", 8);
         add_line("Enter marks point A/B", 28);
@@ -1813,29 +2572,33 @@ void MapScreen::rebuild_panel_ui() {
         struct Row {
             const char* name;
             bool on;
-            size_t n;
         };
-        size_t wd = 0;
-        for (const auto& l : layers_)
-            if (l.id == "wardrive") wd = l.points.size();
-        size_t fav = 0;
-        for (const auto& p : places_)
-            if (p.pinned) ++fav;
         const Row rows[] = {
-            {"Saved", layer_saved_, places_.size()},
-            {"Favorites", layer_favorites_, fav},
-            {"Landmarks", layer_landmarks_, pack_names_.size()},
-            {"Wardrive", layer_wardrive_, wd},
-            {"Track", layer_track_, track_.size()},
-            {"GPS", layer_gps_, have_last_fix_ ? 1u : 0u},
+            {"Roads", layer_roads_},
+            {"City labels", layer_place_labels_},
+            {"Street labels", layer_road_labels_},
+            {"POIs", layer_pois_},
+            {"Parks", layer_parks_},
+            {"Saved", layer_saved_},
+            {"Favorites", layer_favorites_},
+            {"Landmarks", layer_landmarks_},
+            {"Wardrive", layer_wardrive_},
+            {"Track", layer_track_},
+            {"GPS", layer_gps_},
         };
-        int y = 18;
-        for (int i = 0; i < 6; ++i) {
+        constexpr int kN = static_cast<int>(sizeof(rows) / sizeof(rows[0]));
+        const int row_h = 12;
+        const int top = 16;
+        const int vis = std::max(1, (ch_ - top - 4) / row_h);
+        int start = 0;
+        if (layer_sel_ >= vis) start = layer_sel_ - vis + 1;
+        int y = top;
+        for (int i = start; i < kN && y < ch_ - 4; ++i) {
             char buf[80];
-            std::snprintf(buf, sizeof(buf), "%s%s %s (%zu)", i == layer_sel_ ? "> " : "  ",
-                          rows[i].on ? "[x]" : "[ ]", rows[i].name, rows[i].n);
+            std::snprintf(buf, sizeof(buf), "%s%s %s", i == layer_sel_ ? "> " : "  ",
+                          rows[i].on ? "[x]" : "[ ]", rows[i].name);
             add_line(buf, y);
-            y += 14;
+            y += row_h;
         }
         return;
     }
@@ -1922,8 +2685,10 @@ void MapScreen::rebuild_panel_ui() {
         lv_obj_set_style_text_color(pct_l, tok.accent, 0);
         if (phase == PackJobPhase::Failed)
             add_line("Esc back", 116);
+        else if (pack_job_cancel_.load())
+            add_line("Cancelling…", 116);
         else if (phase == PackJobPhase::Sizing || phase == PackJobPhase::Downloading)
-            add_line("Esc hides (job keeps running)", 116);
+            add_line("Esc hides · hold Esc cancels", 116);
         return;
     }
     if (panel_ == Panel::SavePlace) {
@@ -1965,6 +2730,59 @@ bool MapScreen::handle_key(uint32_t key) {
     }
     if (panel_ == Panel::DownloadProgress) {
         // Esc hides progress; sizing/download continue in the background.
+        return true;
+    }
+
+    if (panel_ == Panel::Search) {
+        // Arrow keys only for result selection — F/X/Z/C must type as letters.
+        if (key == LV_KEY_UP) {
+            if (search_sel_ > 0) --search_sel_;
+            rebuild_panel_ui();
+            return true;
+        }
+        if (key == LV_KEY_DOWN) {
+            if (search_sel_ + 1 < static_cast<int>(search_hits_.size())) ++search_sel_;
+            rebuild_panel_ui();
+            return true;
+        }
+        if (key == LV_KEY_ENTER || key == '\n') {
+            if (!search_hits_.empty() && search_sel_ >= 0 &&
+                search_sel_ < static_cast<int>(search_hits_.size())) {
+                go_to_search_hit(search_hits_[static_cast<size_t>(search_sel_)]);
+                return true;
+            }
+            if (typing_buf_.size() >= 3 && resolver_.online_enabled() && !search_online_tried_) {
+                search_online_tried_ = true;
+                show_toast("Searching online…");
+                const auto resp = platform::map_gateway().nominatim_search(typing_buf_);
+                if (resp.status == 200) {
+                    for (auto& h : tools::map_search_parse_nominatim(resp.body, 5))
+                        search_hits_.push_back(std::move(h));
+                    search_sel_ = 0;
+                    if (search_hits_.empty()) show_toast("No online results");
+                } else {
+                    show_toast(resp.error.empty() ? "Online search failed" : resp.error.c_str());
+                }
+                rebuild_panel_ui();
+                return true;
+            }
+            show_toast(typing_buf_.empty() ? "Type a name" : "No matches");
+            return true;
+        }
+        if (key == LV_KEY_BACKSPACE || key == 8 || key == 127) {
+            if (!typing_buf_.empty()) typing_buf_.pop_back();
+            search_online_tried_ = false;
+            refresh_search_hits();
+            rebuild_panel_ui();
+            return true;
+        }
+        if (key >= 32 && key < 127) {
+            typing_buf_.push_back(static_cast<char>(key));
+            search_online_tried_ = false;
+            refresh_search_hits();
+            rebuild_panel_ui();
+            return true;
+        }
         return true;
     }
 
@@ -2132,6 +2950,10 @@ bool MapScreen::handle_key(uint32_t key) {
         if (key == 'n' || key == 'N') {
             typing_buf_.clear();
             push_panel(Panel::Goto);
+            return true;
+        }
+        if (key == '/') {
+            open_search();
             return true;
         }
         if (key == '\t') {
@@ -2440,20 +3262,24 @@ bool MapScreen::handle_key(uint32_t key) {
     }
 
     if (panel_ == Panel::Layers) {
+        constexpr int kN = 11;
         if (key == LV_KEY_UP || key == 'f' || key == 'F') {
-            layer_sel_ = (layer_sel_ + 5) % 6;
+            layer_sel_ = (layer_sel_ + kN - 1) % kN;
             rebuild_panel_ui();
             return true;
         }
         if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
-            layer_sel_ = (layer_sel_ + 1) % 6;
+            layer_sel_ = (layer_sel_ + 1) % kN;
             rebuild_panel_ui();
             return true;
         }
         if (key == LV_KEY_ENTER || key == '\n') {
-            bool* flags[] = {&layer_saved_, &layer_favorites_, &layer_landmarks_,
-                             &layer_wardrive_, &layer_track_,   &layer_gps_};
-            if (layer_sel_ >= 0 && layer_sel_ < 6) *flags[layer_sel_] = !*flags[layer_sel_];
+            bool* flags[] = {&layer_roads_,         &layer_place_labels_, &layer_road_labels_,
+                             &layer_pois_,          &layer_parks_,        &layer_saved_,
+                             &layer_favorites_,     &layer_landmarks_,    &layer_wardrive_,
+                             &layer_track_,         &layer_gps_};
+            if (layer_sel_ >= 0 && layer_sel_ < kN) *flags[layer_sel_] = !*flags[layer_sel_];
+            if (layer_sel_ < 5) apply_paint_layers(); // basemap paint flags
             refresh_layers();
             need_redraw_ = true;
             rebuild_panel_ui();

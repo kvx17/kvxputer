@@ -55,19 +55,10 @@ bool compute_sandbox_blocks_root() {
     return status_no_new_privs() || uid_map_without_host_root();
 }
 
-bool compute_is_ghostos() {
-    return ::access("/usr/bin/gh0st", F_OK) == 0 || ::access("/var/lib/gh0st", F_OK) == 0;
-}
-
 } // namespace
 
 bool sandbox_blocks_root() {
     static const bool k = compute_sandbox_blocks_root();
-    return k;
-}
-
-bool is_ghostos() {
-    static const bool k = compute_is_ghostos();
     return k;
 }
 

@@ -148,7 +148,7 @@ private:
 
     // User-paced multi-exposure blend state (one frame added per shutter press).
     std::vector<float> me_acc_;        // linear-light accumulator, me_w_*me_h_*3
-    std::vector<uint16_t> me_cov_;     // per-pixel coverage count, me_w_*me_h_
+    std::vector<float> me_cov_;        // per-pixel (fractional) coverage, me_w_*me_h_
     int me_w_{0};
     int me_h_{0};
     int me_total_{0};                  // frames in this blend (0 = not in progress)
@@ -156,6 +156,7 @@ private:
     int me_cap_{1920};                 // working long-edge cap for this blend
     float me_k_{1.5f};                 // film-shoulder strength
     int me_grain_{0};                  // grain amount
+    int me_fade_{40};                  // mask border softness 0..100
     int me_quality_{85};               // output JPEG quality
     std::string me_out_path_;          // target file for the finished blend
     std::atomic<int> me_mask_{0};      // tools::camfilter::MeMask applied per frame

@@ -1,6 +1,7 @@
 #include "sam_screen.h"
 
 #include "asset_manager.h"
+#include "audio.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "sam_tts.h"
@@ -199,9 +200,11 @@ void SamScreen::player_main() {
             if (my_gen != generation_) continue;
         }
 
-        FILE* pipe = popen("aplay -q -t raw -f S16_LE -r 22050 -c 1 2>/dev/null", "w");
+        const std::string play = platform::raw_pcm_player(22050);
+        FILE* pipe = popen(play.c_str(), "w");
         if (!pipe) {
-            set_status("audio unavailable (aplay)");
+            set_status(platform::playback_uses_pulse() ? "audio unavailable (pacat)"
+                                                       : "audio unavailable (aplay)");
             continue;
         }
         setvbuf(pipe, nullptr, _IONBF, 0);

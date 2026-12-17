@@ -710,53 +710,108 @@ void box_blur(std::vector<float>& buf, int w, int h, int r) {
 } // namespace
 
 namespace {
-// True when pixel (x,y) falls in the mask's covered (skipped) region.
-bool me_masked_px(int x, int y, int w, int h, MeMask mask, long r2, int cx, int cy) {
+// Boundary radius of a 5-point star (outer points reach `r`, valleys ~0.42 r) at the
+// angle of (dx,dy). Used for the star masks.
+float star_radius(float dx, float dy, float r) {
+    constexpr float kInner = 0.42f;
+    constexpr float kSector = 6.2831853f / 5.0f;  // 72 degrees per point
+    float t = std::atan2(dy, dx) / kSector;
+    t -= std::floor(t);                      // fraction within one sector [0,1)
+    const float frac = std::fabs(t - 0.5f) * 2.0f;  // 0 at a valley, 1 at a point
+    return r * (kInner + (1.0f - kInner) * frac);
+}
+
+// Per-pixel weight of this frame's contribution: 1 = full, 0 = fully masked, with a
+// soft `band`-pixel ramp at the mask border so exposures fuse without a hard seam.
+// Halves/filled shapes fade into the black side; the inverted shapes keep the centre.
+float me_mask_weight(int x, int y, int w, int h, MeMask mask, float band, int r, int cx, int cy) {
+    if (band < 1.0f) band = 1.0f;
     switch (mask) {
-    case MeMask::LeftHalf: return x < w / 2;
-    case MeMask::RightHalf: return x >= w / 2;
-    case MeMask::TopHalf: return y < h / 2;
-    case MeMask::BottomHalf: return y >= h / 2;
+    case MeMask::LeftHalf: return std::clamp((x - (w / 2.0f - band)) / band, 0.0f, 1.0f);
+    case MeMask::RightHalf: return std::clamp(((w / 2.0f + band) - x) / band, 0.0f, 1.0f);
+    case MeMask::TopHalf: return std::clamp((y - (h / 2.0f - band)) / band, 0.0f, 1.0f);
+    case MeMask::BottomHalf: return std::clamp(((h / 2.0f + band) - y) / band, 0.0f, 1.0f);
+    default: break;
+    }
+    const float dx = static_cast<float>(x - cx);
+    const float dy = static_cast<float>(y - cy);
+    switch (mask) {
     case MeMask::Circle: {
-        const long dx = x - cx;
-        const long dy = y - cy;
-        return dx * dx + dy * dy <= r2;
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        return std::clamp((dist - r) / band, 0.0f, 1.0f);  // masked inside, fade outward
     }
-    default: return false;
+    case MeMask::CircleInv: {
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        return std::clamp((r - dist) / band, 0.0f, 1.0f);  // keep inside, mask surround
     }
+    case MeMask::Square: {
+        const float d = std::max(std::fabs(dx), std::fabs(dy));
+        return std::clamp((d - r) / band, 0.0f, 1.0f);
+    }
+    case MeMask::SquareInv: {
+        const float d = std::max(std::fabs(dx), std::fabs(dy));
+        return std::clamp((r - d) / band, 0.0f, 1.0f);
+    }
+    case MeMask::Star: {
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        return std::clamp((dist - star_radius(dx, dy, r)) / band, 0.0f, 1.0f);
+    }
+    case MeMask::StarInv: {
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        return std::clamp((star_radius(dx, dy, r) - dist) / band, 0.0f, 1.0f);
+    }
+    default: return 1.0f;
+    }
+}
+
+// Feather band (px) and shape radius for an (w x h) frame, from circle_pct / fade_pct.
+void me_band_radius(int w, int h, int circle_pct, int fade_pct, float& band, int& r) {
+    const int pct = circle_pct < 10 ? 10 : (circle_pct > 90 ? 90 : circle_pct);
+    const int fade = fade_pct < 0 ? 0 : (fade_pct > 100 ? 100 : fade_pct);
+    const int shorter = w < h ? w : h;
+    r = shorter * pct / 200;                             // shape "radius" = pct% of shorter / 2
+    band = std::max(1.0f, shorter * fade / 500.0f);      // 0 => hard edge, 100 => very soft
 }
 }  // namespace
 
+float me_mask_coverage(int x, int y, int width, int height, MeMask mask, int circle_pct,
+                       int fade_pct) {
+    if (mask == MeMask::None || width <= 0 || height <= 0) return 1.0f;
+    float band;
+    int r;
+    me_band_radius(width, height, circle_pct, fade_pct, band, r);
+    return me_mask_weight(x, y, width, height, mask, band, r, width / 2, height / 2);
+}
+
 void me_accumulate(const std::vector<uint8_t>& rgb888, int width, int height, MeMask mask,
-                   int circle_pct, std::vector<float>& acc, std::vector<uint16_t>& cov) {
+                   int circle_pct, int fade_pct, std::vector<float>& acc, std::vector<float>& cov) {
     const int n = width * height;
     if (width <= 0 || height <= 0 || acc.size() != rgb888.size() ||
         cov.size() != static_cast<size_t>(n)) {
         return;  // caller must size/zero acc and cov to match
     }
     const float* lut = srgb_to_linear_lut();
-    const int pct = circle_pct < 10 ? 10 : (circle_pct > 90 ? 90 : circle_pct);
-    const int shorter = width < height ? width : height;
-    const int r = shorter * pct / 200;  // diameter = pct% of shorter side
-    const long r2 = static_cast<long>(r) * r;
+    float band;
+    int r;
+    me_band_radius(width, height, circle_pct, fade_pct, band, r);
     const int cx = width / 2;
     const int cy = height / 2;
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            if (mask != MeMask::None && me_masked_px(x, y, width, height, mask, r2, cx, cy)) {
-                continue;  // this frame contributes nothing here; coverage unchanged
-            }
+            const float wgt =
+                mask == MeMask::None ? 1.0f : me_mask_weight(x, y, width, height, mask, band, r, cx, cy);
+            if (wgt <= 0.0f) continue;  // fully masked here; coverage unchanged
             const int p = y * width + x;
             const size_t i = static_cast<size_t>(p) * 3;
-            acc[i] += lut[rgb888[i]];
-            acc[i + 1] += lut[rgb888[i + 1]];
-            acc[i + 2] += lut[rgb888[i + 2]];
-            ++cov[p];
+            acc[i] += lut[rgb888[i]] * wgt;
+            acc[i + 1] += lut[rgb888[i + 1]] * wgt;
+            acc[i + 2] += lut[rgb888[i + 2]] * wgt;
+            cov[p] += wgt;
         }
     }
 }
 
-void me_finish(const std::vector<float>& acc, const std::vector<uint16_t>& cov, int width,
+void me_finish(const std::vector<float>& acc, const std::vector<float>& cov, int width,
                int height, float k, int grain, std::vector<uint8_t>& out) {
     const int n = width * height;
     if (width <= 0 || height <= 0 || acc.size() < static_cast<size_t>(n) * 3 ||
@@ -766,12 +821,12 @@ void me_finish(const std::vector<float>& acc, const std::vector<uint16_t>& cov, 
     }
     if (k < 0.1f) k = 0.1f;
     out.resize(static_cast<size_t>(n) * 3);
-    // Average each pixel over the frames that actually covered it, then film shoulder.
-    // Coverage 0 (masked in every frame) stays black.
+    // Average each pixel over the (fractional) frame coverage it got, then film shoulder.
+    // Coverage ~0 (masked in every frame) stays black.
     for (int p = 0; p < n; ++p) {
         const size_t i = static_cast<size_t>(p) * 3;
-        const int c = cov[p];
-        if (c <= 0) {
+        const float c = cov[p];
+        if (c <= 0.0001f) {
             out[i] = out[i + 1] = out[i + 2] = 0;
             continue;
         }
@@ -812,6 +867,11 @@ const char* me_mask_name(MeMask m) {
     case MeMask::TopHalf: return "top half";
     case MeMask::BottomHalf: return "bottom half";
     case MeMask::Circle: return "circle";
+    case MeMask::CircleInv: return "circle (inv)";
+    case MeMask::Square: return "square";
+    case MeMask::SquareInv: return "square (inv)";
+    case MeMask::Star: return "star";
+    case MeMask::StarInv: return "star (inv)";
     default: return "none";
     }
 }

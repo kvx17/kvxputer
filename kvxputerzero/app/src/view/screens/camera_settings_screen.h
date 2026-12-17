@@ -36,6 +36,7 @@ private:
         RMultiExposure,
         RMeStrength,
         RMeGrain,
+        RMeFade,
         RReset,
         RowCount,
     };

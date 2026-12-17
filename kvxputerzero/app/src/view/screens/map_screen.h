@@ -4,7 +4,9 @@
 #include "kvx_screen.h"
 #include "map_catalog.h"
 #include "map_layer.h"
+#include "map_limits.h"
 #include "map_places.h"
+#include "map_search.h"
 #include "map_tiles.h"
 
 #include <array>
@@ -50,6 +52,7 @@ private:
         Storage,
         ConfirmDownload,
         DownloadProgress,
+        Search,
     };
 
     enum class PackJobPhase {
@@ -69,7 +72,7 @@ private:
 
     struct SizedInfo {
         int64_t bytes{0};
-        int max_zoom{15};
+        int max_zoom{platform::map_limits::kMapSourceMaxZoom};
     };
 
     static void timer_cb(lv_timer_t* t);
@@ -99,6 +102,11 @@ private:
     void start_pack_download(const tools::MapCatalogEntry& entry);
     void begin_region_download(const tools::MapCatalogEntry& entry);
     void open_pack_menu();
+    void open_search();
+    void refresh_search_hits();
+    void ensure_search_index();
+    void start_search_index_rebuild(bool force = false);
+    void go_to_search_hit(const tools::MapSearchHit& hit);
     void rebuild_pack_rows();
     void load_sized_cache();
     void save_sized_cache() const;
@@ -107,6 +115,7 @@ private:
     const tools::MapRegionManifest* covering_region(const tools::MapCatalogEntry& entry) const;
     const tools::MapLayerPoint* selected_layer_point() const;
     void apply_theme_to_resolver();
+    void apply_paint_layers();
 
     // Map state
     double center_lat_{-34.6037}; // Capital Federal (Obelisco)
@@ -130,6 +139,17 @@ private:
     OnlineMode online_{OnlineMode::Wifi};
 
     tools::TileResolver resolver_;
+    tools::MapSearchIndex search_index_;
+    std::mutex search_index_mu_;
+    std::thread search_index_thr_;
+    std::atomic<bool> search_index_stop_{false};
+    std::atomic<bool> search_index_building_{false};
+    std::atomic<bool> search_index_build_done_{false};
+    std::atomic<size_t> search_index_build_count_{0};
+    std::atomic<bool> search_index_ready_{false}; // disk load or rebuild finished (may be empty)
+    std::vector<tools::MapSearchHit> search_hits_;
+    int search_sel_{0};
+    bool search_online_tried_{false};
     std::vector<tools::MapPlace> places_;
     std::vector<tools::MapPlaceName> pack_names_;
     int place_sel_{0};
@@ -170,6 +190,12 @@ private:
     bool layer_wardrive_{true};
     bool layer_track_{true};
     bool layer_gps_{true};
+    // Basemap blueprint toggles (affect tile paint + on-map labels).
+    bool layer_roads_{true};
+    bool layer_parks_{true};
+    bool layer_place_labels_{true};
+    bool layer_road_labels_{true};
+    bool layer_pois_{true};
 
     // Panel stack
     std::vector<Panel> stack_;
@@ -208,15 +234,19 @@ private:
 
     std::mutex pack_job_mu_;
     std::atomic<bool> pack_job_done_{false};
+    std::atomic<bool> pack_job_cancel_{false};
     std::atomic<int> pack_prog_pct_{0};
     std::atomic<PackJobPhase> pack_job_phase_{PackJobPhase::Idle};
     std::string pack_job_msg_;
     std::string pack_prog_detail_;
     bool pack_job_ok_{false};
+    bool pack_job_exit_after_{false}; // leave map once cancel finishes
     std::thread pack_job_thr_;
     void set_pack_progress(int pct, const std::string& detail);
     void show_download_progress_panel();
     void refresh_download_progress_ui();
+    void request_pack_job_cancel();
+    void finish_pack_job_thread();
 };
 
 } // namespace screen

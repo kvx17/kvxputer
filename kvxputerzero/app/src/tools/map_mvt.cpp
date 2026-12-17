@@ -1,5 +1,6 @@
 #include "map_mvt.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace tools {
@@ -144,16 +145,24 @@ bool decode_geometry(const uint8_t* data, size_t len, MvtGeomType type, MvtFeatu
 bool want_geometry(const std::string& layer, const MvtFeature& feat) {
     if (layer == "earth") return feat.kind == "earth" || feat.kind.empty();
     if (layer == "water") return true;
+    if (layer == "landcover") return true; // low-zoom Natural Earth / Daylight fills
     if (layer == "landuse") {
         return feat.kind == "park" || feat.kind == "forest" || feat.kind == "grass" ||
                feat.kind == "garden" || feat.kind == "wood" || feat.kind == "national_park" ||
                feat.kind == "scrub" || feat.kind == "recreation_ground";
     }
     if (layer == "roads") {
-        return feat.kind == "highway" || feat.kind == "major_road" || feat.kind_detail == "secondary" ||
-               feat.kind_detail == "primary" || feat.kind_detail == "trunk";
+        // Protomaps kinds: highway, major_road, minor_road (+ path/rail…).
+        // Without minor_road the city street grid never paints.
+        return feat.kind == "highway" || feat.kind == "major_road" || feat.kind == "minor_road" ||
+               feat.kind_detail == "motorway" || feat.kind_detail == "trunk" ||
+               feat.kind_detail == "primary" || feat.kind_detail == "secondary" ||
+               feat.kind_detail == "tertiary" || feat.kind_detail == "residential" ||
+               feat.kind_detail == "unclassified" || feat.kind_detail == "living_street";
     }
     if (layer == "places") return true;
+    // POIs are points; only keep named ones (hospitals, monuments, …).
+    if (layer == "pois") return !feat.name.empty();
     return false;
 }
 
@@ -208,6 +217,12 @@ bool parse_feature(const uint8_t* data, size_t len, const std::vector<std::strin
         else if (k == "name" && v.kind == Value::Kind::Str) feat.name = v.str;
         else if (k == "sort_rank" && v.kind == Value::Kind::Int) feat.sort_rank = static_cast<int>(v.i);
         else if (k == "min_zoom" && v.kind == Value::Kind::Int) feat.min_zoom = static_cast<int>(v.i);
+        // Fallbacks when the primary `name` tag is absent (common for some POIs).
+        else if (feat.name.empty() && v.kind == Value::Kind::Str &&
+                 (k == "name:en" || k == "name:sk" || k == "name:es" || k == "name:latin" ||
+                  k == "name:pronunciation")) {
+            feat.name = v.str;
+        }
     }
     feat.type = gtype;
     if (geom && geom_len && want_geometry(layer_name, feat)) {
@@ -257,15 +272,18 @@ bool parse_layer(const uint8_t* data, size_t len, MvtLayer& layer, int& verts_le
             return false;
         }
     }
-    // Skip layers we never paint.
+    // Skip layers we never paint / search.
     if (layer.name != "earth" && layer.name != "water" && layer.name != "landuse" &&
-        layer.name != "roads" && layer.name != "places")
+        layer.name != "landcover" && layer.name != "roads" && layer.name != "places" &&
+        layer.name != "pois")
         return true;
     for (const auto& f : feats) {
         if (verts_left <= 0) break;
         MvtFeature feat;
         if (!parse_feature(f.first, f.second, keys, values, layer.name, feat, verts_left)) continue;
-        if (feat.rings.empty() && feat.points.empty() && layer.name != "places") continue;
+        if (feat.rings.empty() && feat.points.empty() && layer.name != "places" &&
+            layer.name != "pois")
+            continue;
         layer.features.push_back(std::move(feat));
     }
     return true;
@@ -283,6 +301,9 @@ bool mvt_parse(const uint8_t* data, size_t len, std::vector<MvtLayer>& out, int 
     const uint8_t* p = data;
     const uint8_t* end = data + len;
     int verts_left = max_vertices > 0 ? max_vertices : 8000;
+    // Collect layer blobs first, then decode paint order so roads are not starved
+    // when earth/water polygons eat the vertex budget.
+    std::vector<std::pair<const uint8_t*, size_t>> blobs;
     while (p < end) {
         uint64_t key = 0;
         if (!read_varint(p, end, key)) {
@@ -297,17 +318,68 @@ bool mvt_parse(const uint8_t* data, size_t len, std::vector<MvtLayer>& out, int 
                 error = "bad layer";
                 return false;
             }
-            MvtLayer layer;
-            if (!parse_layer(p, static_cast<size_t>(n), layer, verts_left)) {
-                error = "layer parse";
-                return false;
-            }
+            blobs.emplace_back(p, static_cast<size_t>(n));
             p += static_cast<size_t>(n);
-            out.push_back(std::move(layer));
         } else if (!skip_field(p, end, wt)) {
             error = "skip";
             return false;
         }
+    }
+    auto layer_name = [](const uint8_t* data, size_t len) -> std::string {
+        const uint8_t* q = data;
+        const uint8_t* qend = data + len;
+        while (q < qend) {
+            uint64_t key = 0;
+            if (!read_varint(q, qend, key)) return {};
+            const int fn = static_cast<int>(key >> 3);
+            const int wt = static_cast<int>(key & 7);
+            if (fn == 1 && wt == 2) {
+                uint64_t n = 0;
+                if (!read_varint(q, qend, n) || static_cast<uint64_t>(qend - q) < n) return {};
+                return std::string(reinterpret_cast<const char*>(q), static_cast<size_t>(n));
+            }
+            if (!skip_field(q, qend, wt)) return {};
+        }
+        return {};
+    };
+    auto rank = [](const std::string& n) {
+        if (n == "earth") return 0;
+        if (n == "landcover") return 1;
+        if (n == "water") return 2;
+        if (n == "landuse") return 3;
+        if (n == "roads") return 4;
+        if (n == "places") return 5;
+        if (n == "pois") return 6;
+        return 9;
+    };
+    std::vector<size_t> order(blobs.size());
+    for (size_t i = 0; i < blobs.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return rank(layer_name(blobs[a].first, blobs[a].second)) <
+               rank(layer_name(blobs[b].first, blobs[b].second));
+    });
+    // Reserve ~40% of the budget for roads so city streets still decode.
+    const int road_reserve = verts_left / 2;
+    int non_road_budget = verts_left - road_reserve;
+    for (size_t oi : order) {
+        const auto& blob = blobs[oi];
+        const std::string name = layer_name(blob.first, blob.second);
+        int budget = (name == "roads") ? (road_reserve + std::max(0, non_road_budget)) : non_road_budget;
+        if (budget <= 0 && name != "roads") continue;
+        int local = budget;
+        MvtLayer layer;
+        if (!parse_layer(blob.first, blob.second, layer, local)) {
+            error = "layer parse";
+            return false;
+        }
+        const int used = budget - local;
+        if (name == "roads") {
+            verts_left -= used;
+        } else {
+            non_road_budget -= used;
+            verts_left -= used;
+        }
+        out.push_back(std::move(layer));
     }
     return true;
 }

@@ -16,17 +16,30 @@ struct MapPaintTheme {
     uint16_t road_major{0};
 };
 
+// Which basemap pieces to paint / label. Overlays (saved places, GPS, …) stay separate.
+struct MapPaintLayers {
+    bool land{true};
+    bool water{true};
+    bool parks{true};
+    bool roads{true};
+    bool place_labels{true};
+    bool road_labels{true};
+    bool pois{true};
+};
+
 struct MapPaintLabel {
     int tile_x{0}; // 0..255 within the 256 tile
     int tile_y{0};
     std::string name;
     int sort_rank{0};
+    // place | road | poi
+    std::string kind;
 };
 
-// Paint a decompressed MVT into a 256×256 RGB565 buffer. Collects up to 5 place labels.
+// Paint a decompressed MVT into a 256×256 RGB565 buffer. Collects place/road/POI labels.
 bool map_paint_tile(const uint8_t* mvt, size_t len, int zoom, const MapPaintTheme& theme,
                     std::vector<uint16_t>& rgb565, std::vector<MapPaintLabel>& labels,
-                    std::string& error);
+                    std::string& error, const MapPaintLayers& layers = {});
 
 MapPaintTheme map_theme_night();
 MapPaintTheme map_theme_day();

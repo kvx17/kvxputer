@@ -93,8 +93,11 @@ void OptionsListScreen::refresh() {
     if (selected_ >= static_cast<int>(entries_.size())) selected_ = static_cast<int>(entries_.size()) - 1;
 
     const auto tok = tokens();
+    const lv_color_t active_ink =
+        lv_color_hex(tok.light_bg ? view::color::light::kSuccess : view::color::dark::kSuccess);
     for (size_t i = 0; i < rows_.size(); ++i) {
         view::apply_row_state(rows_[i], static_cast<int>(i) == selected_, tok);
+        if (i < entries_.size() && entries_[i].active) view::tint_row_text(rows_[i], active_ink);
     }
     if (!rows_.empty()) {
         lv_obj_scroll_to_view(rows_[static_cast<size_t>(selected_)], LV_ANIM_OFF);

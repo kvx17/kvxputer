@@ -223,6 +223,18 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
     }
 }
 
+void tint_row_text(lv_obj_t* row, lv_color_t color) {
+    if (!row) return;
+    const uint32_t n = lv_obj_get_child_count(row);
+    for (uint32_t i = 0; i < n; ++i) {
+        auto* child = lv_obj_get_child(row, i);
+        const auto role = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(child));
+        if (role == kRoleIcon || role == kRoleLabel) {
+            lv_obj_set_style_text_color(child, color, 0);
+        }
+    }
+}
+
 void append_row_inline_icons(lv_obj_t* row,
                              const char* const* icons,
                              size_t count,

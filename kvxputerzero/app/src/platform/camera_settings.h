@@ -21,6 +21,7 @@ struct CameraConfig {
     int multi_exposure = 0;   // analog multi-exposure: 0 = off, else 2..9 shots
     int me_k_tenths = 15;     // film-shoulder strength k*10 (5..30 => k 0.5..3.0)
     int me_grain = 0;         // grain amount 0..100 (0 = none)
+    int me_fade = 40;         // mask border softness 0..100 (0 = hard edge)
 };
 
 CameraConfig camera_load_config();

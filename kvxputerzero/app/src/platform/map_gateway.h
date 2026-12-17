@@ -4,6 +4,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <sys/types.h>
 #include <vector>
 
 namespace platform {
@@ -44,6 +45,11 @@ public:
     void set_user_online(bool on);
     void set_pack_host(const std::string& host);
     void set_pmtiles_fallback(bool on) { pmtiles_fallback_ = on; }
+    // Higher request rate for coalesced region downloads (not for pan peeks).
+    void set_pmtiles_bulk(bool on);
+    // Kill in-flight curl children so a screen can leave without waiting on --max-time.
+    void abort_curl();
+    void clear_curl_abort();
 
     bool online_tiles_blocked() const { return pmtiles_session_blocked_; }
     void clear_session_block() { pmtiles_session_blocked_ = false; }
@@ -79,6 +85,7 @@ private:
     bool user_online_{true};
     std::string pack_host_;
     bool pmtiles_fallback_{false};
+    bool pmtiles_bulk_{false};
 
     mutable std::mutex mu_;
     int64_t day_{0};
@@ -104,6 +111,9 @@ private:
     int backoff_ms_pack_{0};
 
     bool pmtiles_session_blocked_{false};
+
+    mutable std::vector<pid_t> curl_pids_;
+    mutable bool curl_abort_{false};
 };
 
 MapGateway& map_gateway();

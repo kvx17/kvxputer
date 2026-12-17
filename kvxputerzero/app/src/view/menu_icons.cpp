@@ -49,6 +49,7 @@ const char* channel_icon(const char* id) {
     if (std::strcmp(id, "usb") == 0) return ICON_CH_USB;
     if (std::strcmp(id, "gps") == 0) return ICON_CH_GPS;
     if (std::strcmp(id, "rfid") == 0) return ICON_CH_RFID;
+    if (std::strcmp(id, "uhf") == 0) return ICON_CH_RFID;
     if (std::strcmp(id, "nfc") == 0) return ICON_CH_NFC;
     if (std::strcmp(id, "files") == 0) return ICON_CH_FILES;
     if (std::strcmp(id, "camera") == 0) return ICON_CH_CAMERA;

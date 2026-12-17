@@ -16,7 +16,8 @@ namespace screen {
 // capture, plus a bottom stats bar (uptime, PWND, PMKID, iface).
 class KvxgotchiScreen final : public KvxScreen {
 public:
-    KvxgotchiScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string iface);
+    KvxgotchiScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string iface,
+                    std::string hcx_path);
     ~KvxgotchiScreen() override;
 
     void on_shown() override;
@@ -32,6 +33,7 @@ private:
     void stop_worker();
 
     std::string iface_;
+    std::string hcx_path_;                         // absolute hcxdumptool binary
     lv_obj_t* speech_{nullptr};
     lv_obj_t* face_{nullptr};
     lv_obj_t* stats_{nullptr};
@@ -39,12 +41,24 @@ private:
     int blink_{0};
     std::chrono::steady_clock::time_point start_;  // UI thread only
 
+    // The (root) hcxdumptool writes EAPOL frames here; the UI thread polls the file
+    // for the 0x888e ethertype, so the capture counter never depends on hcxdumptool's
+    // version-specific status text (which the 6.3 rewrite changed).
+    // The (root) hcxdumptool writes into this per-session dir (one file per capture
+    // attempt); the UI thread sums 0x888e frames across them, so the counter survives
+    // capture restarts and never depends on hcxdumptool's version-specific status text.
+    std::string session_dir_;                            // UI thread only
+    int captures_{0};                                    // UI thread only; EAPOL frames seen
+    int poll_div_{0};                                    // UI thread only; throttles file polling
+    std::chrono::steady_clock::time_point last_event_{}; // UI thread only; last new capture
+
     std::atomic<bool> cancel_{false};
     std::thread worker_;
     std::mutex mu_;
-    int handshakes_{0};                            // guarded by mu_
-    int pmkids_{0};                                // guarded by mu_
-    std::chrono::steady_clock::time_point last_event_{};  // guarded by mu_; default = none
+    bool stopped_{false};      // guarded by mu_; worker gave up (persistent failure)
+    bool retrying_{false};     // guarded by mu_; between capture attempts (backoff)
+    int restarts_{0};          // guarded by mu_; capture restarts this session
+    std::string last_line_;    // guarded by mu_; last hcxdumptool line (diagnostic)
 };
 
 } // namespace screen

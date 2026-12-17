@@ -52,7 +52,6 @@ private:
     void shutter_flash();
     void cycle_mask();                // multi-exposure coverage mask (M key)
     void adjust_circle(int delta);    // resize the circle mask
-    void update_mask_overlay();       // show the masked region on the live preview
 
     static void timer_cb(lv_timer_t* t);
     static void countdown_cb(lv_timer_t* t);
@@ -80,7 +79,6 @@ private:
     lv_obj_t* rec_lbl_{nullptr};
     lv_obj_t* guide_layer_{nullptr};
     lv_obj_t* me_chip_{nullptr};       // persistent "ME xN" badge while multi-exposure is on
-    lv_obj_t* mask_overlay_{nullptr};  // black region preview for the coverage mask
 
     lv_timer_t* timer_{nullptr};
     lv_timer_t* countdown_timer_{nullptr};
@@ -122,6 +120,7 @@ private:
     bool remote_on_{false};
     bool remote_announced_{false};
     int me_shots_{0};
+    int me_fade_{40};  // mask border softness (from config), for the live preview
     uint32_t last_remote_pub_{0};
 };
 

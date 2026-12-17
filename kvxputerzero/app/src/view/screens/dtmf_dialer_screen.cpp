@@ -1,6 +1,7 @@
 #include "dtmf_dialer_screen.h"
 
 #include "asset_manager.h"
+#include "audio.h"
 #include "linux_input.h"
 #include "theme.h"
 
@@ -310,7 +311,8 @@ void DtmfDialerScreen::player_main() {
 void DtmfDialerScreen::play_held(int index) {
     if (index < 0 || index >= 16) return;
     const PadTone& tone = kPad[index];
-    FILE* pipe = popen("aplay -q -t raw -f S16_LE -r 22050 -c 1 2>/dev/null", "w");
+    const std::string play = platform::raw_pcm_player(22050);
+    FILE* pipe = popen(play.c_str(), "w");
     if (!pipe) {
         note_error("audio playback unavailable");
         return;

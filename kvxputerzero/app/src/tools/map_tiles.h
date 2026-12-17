@@ -87,6 +87,11 @@ public:
     void set_online_cache_dir(const std::string& dir);
     void set_archive_date(const std::string& date) { archive_date_ = date; }
     void set_theme(MapPaintTheme theme) { theme_ = theme; }
+    void set_paint_layers(MapPaintLayers layers) {
+        paint_layers_ = layers;
+        cache_.clear();
+    }
+    MapPaintLayers paint_layers() const { return paint_layers_; }
     void reload_packs();
     const std::vector<MapPackInfo>& packs() const { return pack_infos_; }
     bool has_packs() const { return !pack_infos_.empty(); }
@@ -130,6 +135,8 @@ public:
 
 private:
     bool load_painted(const std::string& path, const MapTileKey& key, bool from_online, MapTilePixels& out);
+    // Build a z+N view by nearest-neighbor upscaling a crop of a lower-zoom parent tile.
+    bool overzoom_from_parent(const MapTileKey& key, MapTilePixels& out);
 
     std::string packs_dir_;
     std::string tiles_dir_;
@@ -139,6 +146,7 @@ private:
     std::vector<MapRegionManifest> manifests_;
     TileCache cache_;
     MapPaintTheme theme_{map_theme_night()};
+    MapPaintLayers paint_layers_{};
     bool online_enabled_{false};
     bool any_online_{false};
 };

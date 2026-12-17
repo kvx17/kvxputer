@@ -113,7 +113,35 @@ void HomeLayout::normalize() {
     for (size_t i = 0; i < kChannelCount; ++i) {
         const std::string id = kChannels[i].id;
         if (seen.count(id)) continue;
-        cleaned.push_back(id);
+        // Insert missing channels at catalog position (e.g. uhf right after rfid),
+        // not always at the end of a saved layout.
+        size_t insert_at = cleaned.size();
+        if (i > 0) {
+            const std::string prev = kChannels[i - 1].id;
+            for (size_t j = 0; j < cleaned.size(); ++j) {
+                if (cleaned[j] == prev) {
+                    insert_at = j + 1;
+                    break;
+                }
+            }
+        }
+        cleaned.insert(cleaned.begin() + static_cast<std::ptrdiff_t>(insert_at), id);
+        seen.insert(id);
+    }
+    // Prefer catalog neighbors for uhf: keep it next to rfid even if an older
+    // layout had appended it at the end.
+    {
+        auto rfid_it = std::find(cleaned.begin(), cleaned.end(), "rfid");
+        auto uhf_it = std::find(cleaned.begin(), cleaned.end(), "uhf");
+        if (rfid_it != cleaned.end() && uhf_it != cleaned.end()) {
+            const auto want = rfid_it + 1;
+            if (uhf_it != want) {
+                std::string uhf = *uhf_it;
+                cleaned.erase(uhf_it);
+                rfid_it = std::find(cleaned.begin(), cleaned.end(), "rfid");
+                cleaned.insert(rfid_it + 1, std::move(uhf));
+            }
+        }
     }
     order = std::move(cleaned);
 

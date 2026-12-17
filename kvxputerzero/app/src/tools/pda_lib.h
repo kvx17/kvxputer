@@ -112,7 +112,7 @@ bool save_alarms(const std::vector<Alarm>& alarms, std::string& error);
 std::string alarm_label(const Alarm& a);
 bool find_due_alarm(Alarm& out, size_t& index, std::string& error);
 bool mark_alarm_triggered(size_t index, std::string& error);
-void play_alarm_beep(); // best-effort; no-op if aplay/ALSA unavailable
+void play_alarm_beep(); // best-effort; no-op if the system player is missing
 
 // Calendar events
 bool load_events(std::vector<Event>& events, std::string& error);

@@ -20,12 +20,21 @@ constexpr int kNominatimMaxPerDay = 50;
 constexpr const char* kPmtilesHost = "build.protomaps.com";
 constexpr const char* kPmtilesArchiveDate = "20261215";
 constexpr const char* kPmtilesUrl = "https://build.protomaps.com/20261215.pmtiles";
+
+// UI zoom ceiling. Source archive max is typically 15; z16–z17 overzoom from z15 tiles.
+constexpr int kMapMaxZoom = 17;
+constexpr int kMapSourceMaxZoom = 15;
 // VersaTiles fallback host only after Protomaps magic fails (must still be a .pmtiles URL).
 constexpr const char* kPmtilesFallbackHost = "download.versatiles.org";
 
 constexpr int kPmtilesMaxConnections = 2;
-constexpr int kPmtilesMaxPerSecond = 4;
-constexpr int64_t kPmtilesMaxRangeBytes = 1024LL * 1024; // 1 MB per response
+constexpr int kPmtilesMaxPerSecond = 8; // pan / peek
+// Region extract: each curl is a new process+TLS, so prefer large ranges and no gap.
+constexpr int kPmtilesBulkMaxPerSecond = 0; // 0 = no artificial delay
+constexpr int64_t kPmtilesMaxRangeBytes = 1024LL * 1024;      // peek / default
+constexpr int64_t kPmtilesBulkMaxRangeBytes = 8LL * 1024 * 1024; // region extract
+// Skip holes between tiles inside one range — cheaper than another TLS handshake.
+constexpr int64_t kPmtilesCoalesceGapBytes = 512LL * 1024;
 constexpr int kPmtilesIdleDebounceMs = 400;
 
 // Pack/region download politeness (region extract uses PmtilesRange, not PackFile).

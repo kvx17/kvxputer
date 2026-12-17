@@ -1,5 +1,7 @@
 #include "pda_lib.h"
 
+#include "../platform/audio.h"
+
 #include "user_paths.h"
 #include "vault_lib.h"
 
@@ -689,12 +691,12 @@ bool mark_alarm_triggered(size_t index, std::string& error) {
 }
 
 void play_alarm_beep() {
-    // Best-effort: generate 4 short 8 kHz mono beeps via aplay if present.
-    // No libasound link; silent no-op when aplay is missing.
+    // Best-effort: 4 short 8 kHz mono beeps. Silent no-op when the player is missing.
+    const std::string play = platform::raw_pcm_player(8000);
     const pid_t pid = fork();
     if (pid != 0) return;
     // Child
-    FILE* pipe = popen("aplay -q -t raw -f S16_LE -r 8000 -c 1 2>/dev/null", "w");
+    FILE* pipe = popen(play.c_str(), "w");
     if (!pipe) _exit(0);
     for (int pulse = 0; pulse < 4; ++pulse) {
         for (int i = 0; i < 8000 * 200 / 1000; ++i) {

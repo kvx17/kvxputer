@@ -53,6 +53,7 @@ private:
     view::widgets::CalcHelpModal help_;  // reused free-text help overlay
     bool done_notified_{false};
     lv_obj_t* status_label_{nullptr};
+    lv_obj_t* status_chip_{nullptr};  // glanceable LIVE/DONE/FAILED state, top-right
     lv_obj_t* list_{nullptr};
     std::vector<lv_obj_t*> rows_;
     lv_timer_t* poll_timer_{nullptr};

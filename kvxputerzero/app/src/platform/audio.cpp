@@ -45,10 +45,12 @@ bool play_tone(float freq_hz, int duration_ms, std::string& error) {
         out.write(reinterpret_cast<const char*>(samples.data()),
                   static_cast<std::streamsize>(samples.size() * sizeof(int16_t)));
     }
-    const std::string msg =
-        run_cmd("aplay -q -t raw -f S16_LE -r " + std::to_string(rate) + " -c 1 " + path + " 2>&1");
+    const bool pulse = playback_uses_pulse();
+    const std::string msg = run_cmd(raw_pcm_file_cmd(rate, path, false, pulse));
     if (!msg.empty()) {
-        error = msg.find("not found") != std::string::npos ? "audio playback unavailable (aplay)" : msg;
+        error = msg.find("not found") != std::string::npos
+                    ? (pulse ? "audio playback unavailable (pacat)" : "audio playback unavailable (aplay)")
+                    : msg;
         while (!error.empty() && (error.back() == '\n' || error.back() == '\r')) error.pop_back();
         const auto nl = error.find('\n');
         if (nl != std::string::npos) error.resize(nl);
@@ -78,10 +80,12 @@ bool play_dual_tone(float f1, float f2, int duration_ms, std::string& error) {
         out.write(reinterpret_cast<const char*>(samples.data()),
                   static_cast<std::streamsize>(samples.size() * sizeof(int16_t)));
     }
-    const std::string msg =
-        run_cmd("aplay -q -t raw -f S16_LE -r " + std::to_string(rate) + " -c 1 " + path + " 2>&1");
+    const bool pulse = playback_uses_pulse();
+    const std::string msg = run_cmd(raw_pcm_file_cmd(rate, path, false, pulse));
     if (!msg.empty()) {
-        error = msg.find("not found") != std::string::npos ? "audio playback unavailable (aplay)" : msg;
+        error = msg.find("not found") != std::string::npos
+                    ? (pulse ? "audio playback unavailable (pacat)" : "audio playback unavailable (aplay)")
+                    : msg;
         while (!error.empty() && (error.back() == '\n' || error.back() == '\r')) error.pop_back();
         const auto nl = error.find('\n');
         if (nl != std::string::npos) error.resize(nl);
@@ -109,9 +113,8 @@ bool play_samples_async(const std::vector<int16_t>& samples, int sample_rate, st
         out.write(reinterpret_cast<const char*>(samples.data()),
                   static_cast<std::streamsize>(samples.size() * sizeof(int16_t)));
     }
-    // Background aplay so the UI thread never blocks on the chord's length.
-    run_cmd("aplay -q -t raw -f S16_LE -r " + std::to_string(sample_rate) + " -c 1 " + path +
-            " >/dev/null 2>&1 &");
+    // Background player so the UI thread never blocks on the chord's length.
+    run_cmd(raw_pcm_file_cmd(sample_rate, path, true, playback_uses_pulse()));
     return true;
 }
 
@@ -287,16 +290,21 @@ bool capture_pcm(std::vector<int16_t>& samples, int sample_rate, int duration_ms
         return false;
     }
     const std::string path = "/tmp/kvxputerzero_cap.raw";
-    const std::string cmd = "arecord -q -t raw -f S16_LE -r " + std::to_string(sample_rate) +
-                            " -c 1 -d " + std::to_string((duration_ms + 999) / 1000) + " " + path + " 2>&1";
+    const bool pulse = playback_uses_pulse();
+    const std::string cmd =
+        pcm_capture_cmd(sample_rate, (duration_ms + 999) / 1000, path, pulse);
     const std::string msg = run_cmd(cmd);
-    if (!msg.empty() && msg.find("not found") != std::string::npos) {
-        error = "audio capture unavailable (arecord)";
+    if (!msg.empty() &&
+        (msg.find("not found") != std::string::npos || msg.find("No such file") != std::string::npos)) {
+        error = pulse ? "audio capture unavailable (parec)" : "audio capture unavailable (arecord)";
         return false;
     }
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
-        error = "capture failed";
+        error = (msg.empty() || msg == "command failed") ? "capture failed" : msg;
+        while (!error.empty() && (error.back() == '\n' || error.back() == '\r')) error.pop_back();
+        const auto nl = error.find('\n');
+        if (nl != std::string::npos) error.resize(nl);
         return false;
     }
     const auto sz = in.tellg();
@@ -339,9 +347,19 @@ bool write_wav(const std::string& path, const std::vector<int16_t>& samples, int
 
 bool play_wav(const std::string& path, std::string& error) {
     error.clear();
-    const std::string msg = run_cmd("aplay -q \"" + path + "\" 2>&1");
+    const bool pulse = playback_uses_pulse();
+    const std::string msg = run_cmd(wav_play_cmd(path, pulse));
     if (!msg.empty() && msg.find("not found") != std::string::npos) {
-        error = "audio playback unavailable (aplay)";
+        error = pulse ? "audio playback unavailable (paplay)" : "audio playback unavailable (aplay)";
+        return false;
+    }
+    // paplay writes nothing when playback works. Stock aplay keeps its old rule:
+    // only a missing player is fatal.
+    if (pulse && !msg.empty()) {
+        error = msg;
+        while (!error.empty() && (error.back() == '\n' || error.back() == '\r')) error.pop_back();
+        const auto nl = error.find('\n');
+        if (nl != std::string::npos) error.resize(nl);
         return false;
     }
     return true;

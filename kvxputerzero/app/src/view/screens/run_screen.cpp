@@ -1,6 +1,7 @@
 #include "run_screen.h"
 
 #include "asset_manager.h"
+#include "instrument.h"
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -17,6 +18,24 @@ constexpr int kAvgCharPx = 7; // montserrat 12 ≈ 6–8px; keep rows clipped cl
 void poll_cb(lv_timer_t* t) {
     auto* self = static_cast<RunScreen*>(lv_timer_get_user_data(t));
     if (self) self->flush_pending();
+}
+
+// Map a worker's free-text status to a glanceable chip (word + color).
+void chip_for_status(const std::string& status, const char** word, view::StatusPillKind* kind) {
+    auto has = [&](const char* s) { return status.find(s) != std::string::npos; };
+    if (has("error") || has("fail") || has("could not") || has("rejected") || has("invalid")) {
+        *word = "FAILED";
+        *kind = view::StatusPillKind::Error;
+    } else if (has("stopped") || has("cancelled")) {
+        *word = "STOP";
+        *kind = view::StatusPillKind::Idle;
+    } else if (has("finished") || has("done")) {
+        *word = "DONE";
+        *kind = view::StatusPillKind::Ok;
+    } else {
+        *word = "LIVE";
+        *kind = view::StatusPillKind::Busy;
+    }
 }
 
 void append_wrapped_rows(std::vector<std::string>& out, const std::string& text) {
@@ -84,12 +103,15 @@ void RunScreen::build() {
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
 
+    status_chip_ = view::widgets::make_status_chip(content(), "LIVE", view::StatusPillKind::Busy, font, tok);
+
     status_label_ = lv_label_create(content());
     lv_label_set_text(status_label_, "starting...");
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(status_label_, font, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(status_label_, view::kScreenWidth - 8);
+    // Leave room on the right for the status chip so they don't overlap.
+    lv_obj_set_width(status_label_, view::kScreenWidth - 8 - 64);
     lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, 20);
 
     // Log lines: plain text + left-rule cursor (not menu pills).
@@ -149,6 +171,12 @@ void RunScreen::flush_pending() {
         done = worker_done_;
     }
     if (!pinned_ && !status.empty() && status_label_) lv_label_set_text(status_label_, status.c_str());
+    if (!status.empty() && status_chip_) {
+        const char* word = "LIVE";
+        view::StatusPillKind kind = view::StatusPillKind::Busy;
+        chip_for_status(status, &word, &kind);
+        view::set_status_pill(status_chip_, word, kind, tokens());
+    }
     if (!lines.empty()) {
         constexpr size_t kMaxLines = 250;
         std::vector<std::string> expanded;

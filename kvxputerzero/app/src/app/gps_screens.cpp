@@ -555,9 +555,12 @@ Screen make_hardware(VM& vm, AssetManager& assets) {
         write_text_file(gps_file("hardware.txt"), std::string(v) + "\n");
         vm.go_back();
     };
+    const auto hw = load_hardware();
     std::vector<MenuEntry> e;
-    e.push_back({"Unit GPS v1.1 (Grove)", [set]() { set("unit_v11"); }});
+    e.push_back({"Unit GPS v1.1 / GPS SMA", [set]() { set("unit_v11"); }});
+    e.back().active = hw == platform::GpsHardware::UnitGpsV11;
     e.push_back({"LoRa Cap GNSS", [set]() { set("cap_lora"); }});
+    e.back().active = hw == platform::GpsHardware::CapLoRa;
     return make_options(vm, assets,
                         std::string("Hardware (") + platform::gps_hardware_label(load_hardware()) + ")",
                         std::move(e));

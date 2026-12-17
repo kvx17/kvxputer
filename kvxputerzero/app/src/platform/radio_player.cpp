@@ -1,6 +1,7 @@
 #include "radio_player.h"
 
 #include "device_status.h"
+#include "sandbox.h"
 
 #include <cerrno>
 #include <cstddef>
@@ -236,8 +237,12 @@ bool RadioPlayer::ensure_mpv() {
     // Build argv in this thread before spawn. play_list runs on a worker thread;
     // posix_spawn is safe there, fork()+malloc/std::string in the child is not.
     const std::string ipc_arg = std::string("--input-ipc-server=") + sock_path;
-    // Do not force a single AO: `--ao=alsa` can block on device open before the
-    // IPC socket appears. Let mpv pick (PipeWire/Pulse/ALSA) once idle+IPC are up.
+    // Stock: do not force an AO. `--ao=alsa` can block on device open before
+    // the IPC socket appears, so mpv picks PipeWire/Pulse/ALSA itself.
+    // Ghost OS: PipeWire holds the codec, and ALSA open fails. Pulse is a
+    // socket connect and does not block the IPC socket.
+    const bool pulse = is_ghostos();
+    const char* ao = "--ao=pulse";
     char* argv[] = {const_cast<char*>(mpv_bin.c_str()),
                     const_cast<char*>("--no-video"),
                     const_cast<char*>("--vo=null"),
@@ -246,6 +251,7 @@ bool RadioPlayer::ensure_mpv() {
                     const_cast<char*>("--no-input-default-bindings"),
                     const_cast<char*>("--user-agent=WorldRadio/1.0"),
                     const_cast<char*>(ipc_arg.c_str()),
+                    pulse ? const_cast<char*>(ao) : nullptr,
                     nullptr};
 
     posix_spawn_file_actions_t actions;
