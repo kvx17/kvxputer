@@ -235,6 +235,17 @@ double haversine_m(double lat1, double lon1, double lat2, double lon2) {
     return 2 * R * std::atan2(std::sqrt(a), std::sqrt(1 - a));
 }
 
+std::string ghz_label(int mhz, int channel) {
+    if (mhz >= 2400 && mhz < 2500) return "2.4";
+    if (mhz >= 4900 && mhz < 5925) return "5";
+    if (mhz >= 5925 && mhz < 7125) return "6";
+    if (channel >= 1 && channel <= 14) return "2.4";
+    if (channel >= 32 && channel <= 196) return "5";
+    return {};
+}
+
+std::string load_wifi_iface() { return trim(read_text_file(gps_file("wifi_iface.txt"))); }
+
 int channel_freq(int ch) {
     if (ch >= 1 && ch <= 13) return 2407 + ch * 5;
     if (ch == 14) return 2484;
@@ -1200,7 +1211,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
 
                 if ((mode == "wifi" || mode == "both") && !ctrls->wifi_stopped) {
                     std::string err;
-                    const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                    const auto aps = platform::wifi_scan(err, cancel_ptr(cancel), load_wifi_iface());
                     for (const auto& ap : aps) {
                         const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
                         if (id.empty()) continue;
@@ -1222,8 +1233,10 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                         row.key = key;
                         row.name = ap.ssid.empty() ? "(hidden)" : ap.ssid;
                         row.channel = ap.channel < 0 ? "-" : std::to_string(ap.channel);
+                        row.band = ghz_label(ap.frequency_mhz, ap.channel);
                         row.rssi = std::to_string(ap.rssi);
                         apply_wifi_row_meta(row, ap);
+                        const int freq = ap.frequency_mhz > 0 ? ap.frequency_mhz : channel_freq(ap.channel);
                         row.details = {
                             {"SSID", row.name},
                             {"MAC", shown(ap.bssid)},
@@ -1232,6 +1245,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             {"Vendor", shown(row.vendor)},
                             {"Confidence", row.confidence},
                             {"Channel", row.channel},
+                            {"GHz", row.band.empty() ? "—" : row.band},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
                             {"Security", auth},
                             {"Sec mark", sec_mark(ap)},
@@ -1241,8 +1255,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             {"GPS", fix.status_note},
                         };
                         s.row = std::move(row);
-                        write_row(ap.bssid.empty() ? id : ap.bssid, ap.ssid, auth, fix.datetime, ap.channel,
-                                  channel_freq(ap.channel), ap.rssi, fix, "", "WIFI");
+                        write_row(ap.bssid.empty() ? id : ap.bssid, ap.ssid, auth, fix.datetime, ap.channel, freq,
+                                  ap.rssi, fix, "", "WIFI");
                         if (is_new) beep_if(cfg.beep_on_new);
                     }
                 }
@@ -1265,6 +1279,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             row.key = key;
                             row.name = d.name.empty() ? d.address : d.name;
                             row.channel = "-";
+                            row.band = "2.4";
                             row.rssi = std::to_string(d.rssi);
                             apply_ble_row_meta(row, d);
                             row.details = {
@@ -1274,13 +1289,14 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                                 {"Device", row.mark},
                                 {"Vendor", shown(row.vendor)},
                                 {"Confidence", row.confidence},
+                                {"GHz", "2.4"},
                                 {"RSSI", sfmt("%d dBm", d.rssi)},
                                 {"Mfg", shown(d.mfg_hex)},
                                 {"Seen", std::to_string(s.hits)},
                                 {"GPS", fix.status_note},
                             };
                             s.row = std::move(row);
-                            write_row(d.address, d.name, "BLE", fix.datetime, 0, 0, d.rssi, fix, d.mfg_hex, "BLE");
+                            write_row(d.address, d.name, "BLE", fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE");
                             if (is_new) beep_if(cfg.beep_on_new);
                         }
                     }
@@ -1335,10 +1351,42 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
         std::move(on_key), std::move(on_done));
 
     scr->set_column_headers("CH", "dBm", "Device");
+    scr->set_show_band(true);
     auto* raw = scr.get();
     scr->set_tab_menu([ctrls, gps_snap, raw]() {
         std::vector<view::widgets::ContextAction> acts;
         acts.push_back({"Reconnect GPS", view::ICON_CH_GPS, [ctrls]() { ctrls->reconnect_gps = true; }});
+        const auto hw = load_hardware();
+        auto pick = [ctrls](const char* id) {
+            write_text_file(gps_file("hardware.txt"), std::string(id) + "\n");
+            ctrls->reconnect_gps = true;
+        };
+        acts.push_back({"Unit GPS v1.1 / GPS SMA", view::ICON_CH_GPS, [pick]() { pick("unit_v11"); }});
+        acts.back().active = hw == platform::GpsHardware::UnitGpsV11;
+        acts.push_back({"LoRa Cap GNSS", view::ICON_CH_GPS, [pick]() { pick("cap_lora"); }});
+        acts.back().active = hw == platform::GpsHardware::CapLoRa;
+        const std::string saved_iface = load_wifi_iface();
+        std::string ierr;
+        const auto ifaces = platform::wifi_scan_ifaces(ierr);
+        auto pick_iface = [](const std::string& name) {
+            write_text_file(gps_file("wifi_iface.txt"), name.empty() ? std::string("\n") : name + "\n");
+        };
+        acts.push_back({"Wi-Fi default", view::ICON_CH_WIFI, [pick_iface]() { pick_iface(""); }});
+        acts.back().active = saved_iface.empty();
+        bool iface_listed = saved_iface.empty();
+        for (const auto& name : ifaces) {
+            if (name == saved_iface) iface_listed = true;
+            acts.push_back({name, view::ICON_CH_WIFI, [pick_iface, name]() { pick_iface(name); }});
+            acts.back().active = name == saved_iface;
+        }
+        if (!saved_iface.empty() && !iface_listed) {
+            acts.push_back({saved_iface + " missing", nullptr, []() {}});
+            acts.back().active = true;
+            acts.back().enabled = false;
+        } else if (ifaces.empty()) {
+            acts.push_back({ierr.empty() ? "No Wi-Fi adapter" : ierr, nullptr, []() {}});
+            acts.back().enabled = false;
+        }
         acts.push_back({"Current satellites", view::ICON_COMPASS, [gps_snap, raw]() {
                             if (!raw) return;
                             platform::GpsSessionState st;

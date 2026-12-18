@@ -147,6 +147,17 @@ std::string maps_search_index_path() {
 size_t maps_count_indexable_tiles(const std::string& tiles_dir, const std::string& archive_date,
                                   int min_z, int max_z) {
     if (tiles_dir.empty() || archive_date.empty()) return 0;
+    // Region tiles now live in one pack file; count its index entries in range.
+    RegionTilePack pack;
+    pack.open(tiles_dir, archive_date, /*read_only=*/true);
+    if (pack.size() > 0) {
+        size_t n = 0;
+        pack.for_each_key([&](const MapTileKey& k) {
+            if (k.z >= min_z && k.z <= max_z) ++n;
+        });
+        return n;
+    }
+    // Legacy: individual .mvt files on disk.
     const fs::path root = fs::path(tiles_dir) / archive_date;
     std::error_code ec;
     if (!fs::is_directory(root, ec)) return 0;
@@ -425,6 +436,33 @@ void MapSearchIndex::rebuild_from_tiles(const std::string& tiles_dir, const std:
                                         int max_z, const std::atomic<bool>* stop) {
     clear();
     if (tiles_dir.empty() || archive_date.empty()) return;
+
+    // Region tiles now live in one pack file. Read them from it; fall back to the legacy
+    // per-tile directory walk only when there is no pack (bundled seeds / old installs).
+    {
+        RegionTilePack pack;
+        pack.open(tiles_dir, archive_date, /*read_only=*/true);
+        if (pack.size() > 0) {
+            std::vector<MapTileKey> keys;
+            pack.for_each_key([&](const MapTileKey& k) {
+                if (k.z >= 8 && k.z <= max_z) keys.push_back(k);  // z<8 has no searchable names
+            });
+            source_tile_count_ = keys.size();
+            // Mid/high zooms first (cities/streets/POIs).
+            std::sort(keys.begin(), keys.end(),
+                      [](const MapTileKey& a, const MapTileKey& b) { return a.z > b.z; });
+            std::vector<uint8_t> bytes;
+            for (const auto& key : keys) {
+                if (stop && stop->load()) return;
+                if (!pack.get(key, bytes)) continue;
+                index_tile(key, bytes, max_z);
+                if (entries_.size() >= kMaxEntries) break;
+            }
+            assign_cities();
+            return;
+        }
+    }
+
     const fs::path root = fs::path(tiles_dir) / archive_date;
     std::error_code ec;
     if (!fs::is_directory(root, ec)) return;

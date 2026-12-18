@@ -1,12 +1,20 @@
-# kvxputer — a firmware focused on flexibility
+# kvxputer - **a firmware focused on flexibility** 
+
+### **a pocket toolkit for the M5Stack Cardputer family, in one repository.**
 
 ![kvxputer boot animation](docs/boot.gif)
 
 *Cardputer / Cardputer Adv*
 
-![Cardputer Zero](docs/zero-device.png)
+![Cardputer Zero](kvxputerzero/docs/screenshots/kvxputerzero.jpeg)
 
-*Cardputer Zero — drop `docs/zero-device.png` here*
+*Cardputer Zero — boot screen*
+
+![Firmware](https://img.shields.io/badge/firmware-ESP32--S3-6E56CF)
+![Zero app](https://img.shields.io/badge/app-Cardputer_Zero_arm64-33CC33)
+![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-2B7489)
+
+
 
 **kvxputer** is a pocket toolkit for two M5Stack Cardputer lines in this one repository.
 
@@ -16,36 +24,48 @@ The **Cardputer** and **Cardputer Adv** build is ESP32-S3 firmware: a Wii-style 
 
 The project began by borrowing ideas from [Bruce](https://github.com/BruceDevices/Firmware) and [Evil-Cardputer](https://github.com/7h30th3r0n3/Evil-M5project), but its architecture, UI, module layout, and feature set have since diverged into their own thing.
 
-**Use responsibly:** only on networks and devices you own or have explicit permission to test.
+> **Use responsibly.** Only on networks and devices you own or have explicit permission to test.
 
 ---
 
+## Contents
 
+- [Highlights](#highlights)
+- [Getting started](#getting-started)
+- [kvxputerzero (Cardputer Zero)](#kvxputerzero-cardputer-zero)
+- [Using the device](#using-the-device)
+- [Modules & Add-ons](#modules--add-ons)
+- [Menus & tools](#menus--tools)
+- [M5StickS3](#m5sticks3)
+- [M5Stack Tab5](#m5stack-tab5)
+- [Project layout](#project-layout)
+- [Docs](#docs)
+- [License & credits](#license--credits)
+
+---
 
 ## Highlights
 
-- **Channel menu** — Wii-style 2×3 grid with purple/green theme
-- **Wireless toolkit** — WiFi, BLE, Sub-GHz RF, NRF24, Infrared, RFID, NFC, GPS, FM, LoRa
-- **Customization** — shortcuts, SD themes, RGB LED, UI colors/brightness, startup app (**Config**)
-- **NetOps** — scanning, rogue DHCP/DNS, NTLM, WPAD, SIP, CCTV, SSH, tunnels, and related lab tools
-- **PC Connect** — drive WiFi/BLE/IR/RF/RFID/NFC tools from a Linux or macOS PC over one USB cable ([PC Connect](PCConnect/README.md))
-- **Meshtastic** — chat on Meshtastic (EU868) and list nearby nodes from the Cardputer Adv LoRa Cap
-- **Quick search** — press **Space** on the home grid to find any app or file
-- **HID & BadUSB** — USB/Bluetooth HID via [kvxkeyboard](docs/HID_REMOTE.md)
-- **Universal remote** — learn/replay Flipper-style `.ir` profiles with [kremote](docs/KREMOTE.md)
-- **Grove ecosystem** — Scroll, Joystick, PaHub, RFID, RF, IR, GPS, and more on PORT.A
-- **Lite / StickS3 / Tab5 builds** — smaller flash, button-only, or Tab5 keyboard+touch when needed
-- **[kvxputerzero](kvxputerzero/)** — Cardputer Zero Linux app (desktop emulator + arm64 `.deb`); not ESP firmware
+| Area | What you get |
+| --- | --- |
+| **Channel menu** | Wii-style 2×3 grid with the purple/green theme. |
+| **Wireless toolkit** | WiFi, BLE, Sub-GHz RF, NRF24, Infrared, RFID, NFC, GPS, FM, LoRa. |
+| **Customization** | Shortcuts, SD themes, RGB LED, UI colors/brightness, startup app (**Config**). |
+| **NetOps** | Scanning, rogue DHCP/DNS, NTLM, WPAD, SIP, CCTV, SSH, tunnels, and related lab tools. |
+| **PC Connect** | Drive WiFi/BLE/IR/RF/RFID/NFC tools from a Linux or macOS PC over one USB cable ([PC Connect](PCConnect/README.md)). |
+| **Meshtastic** | Chat on Meshtastic (EU868) and list nearby nodes from the Cardputer Adv LoRa Cap. |
+| **Quick search** | Press **Space** on the home grid to find any app or file. |
+| **HID & BadUSB** | USB/Bluetooth HID via [kvxkeyboard](docs/HID_REMOTE.md). |
+| **Universal remote** | Learn/replay Flipper-style `.ir` profiles with [kremote](docs/KREMOTE.md). |
+| **Grove ecosystem** | Scroll, Joystick, PaHub, RFID, RF, IR, GPS, and more on PORT.A. |
+| **Lite / StickS3 / Tab5** | Smaller flash, button-only, or Tab5 keyboard+touch builds when needed. |
+| **[kvxputerzero](kvxputerzero/)** | Cardputer Zero Linux app (desktop emulator + arm64 `.deb`); not ESP firmware. |
 
 ![kvxputer channel menu](docs/menu.gif)
 
 ---
 
-
-
 ## Getting started
-
-
 
 ### Requirements
 
@@ -53,8 +73,6 @@ The project began by borrowing ideas from [Bruce](https://github.com/BruceDevice
 - M5Stack Cardputer or Cardputer ADV (primary); M5StickS3 or M5Stack Tab5 (+ Tab5 Keyboard) secondary
 - USB data cable
 - Linux: membership in `uucp` / `dialout` for serial upload
-
-
 
 ### Build
 
@@ -97,8 +115,6 @@ Optional LittleFS factory seed:
 pio run -e m5stack-cardputer -t uploadfs
 ```
 
-
-
 ### Flash
 
 ```bash
@@ -133,8 +149,6 @@ If upload fails, hold the shoulder button (GPIO0) while plugging USB, then retry
 pio device monitor -e m5stack-cardputer
 ```
 
-
-
 ### SD card
 
 Copy the **contents** of `[tools/sd_pack/](tools/sd_pack/README.md)` to the microSD **root** so the card has `/support_files/`, `/root/themes/`, `/menu/scripts/`. Firmware checks SD first, then LittleFS.
@@ -153,7 +167,6 @@ Copy the **contents** of `[tools/sd_pack/](tools/sd_pack/README.md)` to the micr
 /PCConnect/            optional: PC-side scripts to copy to any PC
 ```
 
-
 | Source                            | Goes where                        |
 | --------------------------------- | --------------------------------- |
 | `tools/sd_pack/` contents         | SD card root                      |
@@ -162,8 +175,7 @@ Copy the **contents** of `[tools/sd_pack/](tools/sd_pack/README.md)` to the micr
 | `tools/build/data/support_files/` | LittleFS via `uploadfs`           |
 | `kvxputer-*.bin`                  | Flash over USB                    |
 
-
-**Tip: also copy the `PCConnect/` folder to the SD card.** Then the Cardputer carries its own PC-side scripts. On any computer:
+**Tip: also copy the** `PCConnect/` **folder to the SD card.** Then the Cardputer carries its own PC-side scripts. On any computer:
 
 1. Plug in the Cardputer and open **USB → Mass Storage**. The SD card appears as a USB drive.
 2. Copy `PCConnect/` from the drive to the PC, then eject and exit Mass Storage.
@@ -175,19 +187,16 @@ Details: [SD pack](tools/sd_pack/README.md), [Reference / storage](docs/REFERENC
 
 ---
 
-
-
 ## kvxputerzero (Cardputer Zero)
 
 **kvxputerzero** is the [M5Stack Cardputer Zero](https://docs.m5stack.com/en/core/CardputerZero) app in this repo (Raspberry Pi CM0, Linux, 320×170). It is not the ESP32 firmware above: no PlatformIO flash and no `kvxputer-*.bin`. One package draws a Wii-style channel grid and runs the tools as in-process screens. Hardware tools need the matching cap or module; without it the app says so instead of hanging. Captures and dumps go under `~/kvxputer/`.
 
-![Cardputer Zero home grid](docs/zero-home.png)
+|                                                                                       |                                                                                     |                                                                                       |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ![Channel home grid](kvxputerzero/docs/screenshots/channel-home.png) **Channel home** | ![Offline map](kvxputerzero/docs/screenshots/offline-maps.png) **Offline maps**     | ![Wi-Fi analyzer](kvxputerzero/docs/screenshots/wifi-analyzer.png) **Wi‑Fi analyzer** |
+| ![Scientific calculator](kvxputerzero/docs/screenshots/calculator.png) **Calculator** | ![Tools catalog](kvxputerzero/docs/screenshots/tools-catalog.png) **Tools catalog** | ![Wardriving](kvxputerzero/docs/screenshots/wardriving.png) **Wardriving**            |
 
-*Cardputer Zero home — drop `docs/zero-home.png` here*
-
-![Cardputer Zero app screen](docs/zero-app.png)
-
-*Cardputer Zero app — drop `docs/zero-app.png` here*
+*Desktop-emulator screenshots at the device's real 320×170 resolution, dark theme. The hardware photo is at the top of this page.*
 
 | | Cardputer / Adv (firmware) | Cardputer Zero (`kvxputerzero`) |
 | --- | --- | --- |
@@ -266,16 +275,11 @@ The home grid is adjustable (columns, rows, density, short labels, hidden channe
 
 ---
 
-
-
 ## Using the device
-
-
 
 ### Main menu
 
 The home screen is a **2×3 channel grid**. The green footer shows the selected app.
-
 
 | Key             | Action                        |
 | --------------- | ----------------------------- |
@@ -285,19 +289,16 @@ The home screen is a **2×3 channel grid**. The green footer shows the selected 
 | ``` / Backspace | Back                          |
 | Unit Scroll     | Rotate = select, press = open |
 
-
 Tiles map to WiFi, Discovery, NetOps, BLE, RF, Infrared, RFID, NFC, Files, and the other apps below. Some appear only when the hardware or build flag is present (LoRa Cap, FM Si4713, Ethernet, `EVIL_EXTENSIONS`, non-lite).
 
 ### G0 (shoulder button)
 
 On Cardputer / Adv, the side **G0** button (GPIO0 — same as the download/boot button) is a global shortcut. Behavior depends on **tap** vs **hold**:
 
-
 | Action                        | What happens                                                                                                                                                                                                                                                                           |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tap** (release before ~3 s) | **Fake-off** — blanks the display and turns the status LED off. The device stays awake; Wi‑Fi/BLE/apps keep running. Tap **G0** again to wake the screen (restores brightness). In **Charge**, tap blanks the panel but keeps a dim (~20%) battery-colored LED on (purple at 95–100%). |
 | **Hold** (≥ 3 s)              | **Force home** — escapes the current app/submenu and returns to the main channel grid (fires once per hold; keep holding does not spam). If the screen was fake-off, it wakes first.                                                                                                   |
-
 
 Notes:
 
@@ -305,12 +306,9 @@ Notes:
 - G0 is also used for flashing: hold G0 while plugging USB if upload fails (bootloader mode).
 - StickS3 does not use this Cardputer G0 fake-off / force-home path; see [M5StickS3](#m5sticks3) for its tap/hold button map.
 
-
-
 ### Home grid keyboard
 
 On the main channel grid (Cardputer / Adv):
-
 
 | Keys                                                    | What happens                         |
 | ------------------------------------------------------- | ------------------------------------ |
@@ -322,14 +320,11 @@ On the main channel grid (Cardputer / Adv):
 | **FN + Space**                                          | Mute (volume 0%)                     |
 | **backtick + Ctrl + Backspace + Space** (all four held) | Open **Mainscreen Shortcuts**        |
 
-
 `;` `.` `,` `/` without FN still move the tile cursor. App letter shortcuts are unchanged.
 
-**Quick search:** type to filter the app catalog; empty shows the last 4 launches. **`;` `.` `,` `/`** move the list (up/down/page); **FN+`;` `.` `,` `/`** type those characters. **FN+1–4** opens that ranked result, **Enter** launches the selection, **Esc** closes. **Tab** switches to file name search under LittleFS `/` and SD `/kvxputer/` (progressive, capped).
+**Quick search:** type to filter the app catalog; empty shows the last 4 launches. `;` ****`.` ****`,` ****`/` move the list (up/down/page); **FN+**`;` ****`.` ****`,` ****`/` type those characters. **FN+1–4** opens that ranked result, **Enter** launches the selection, **Esc** closes. **Tab** switches to file name search under LittleFS `/` and SD `/kvxputer/` (progressive, capped).
 
 ---
-
-
 
 ## Modules & Add-ons
 
@@ -340,7 +335,6 @@ On-device setup lives under **Modules**. Domain-specific pin/module picks live u
 **Conflict rule:** do not share PORT.A between a Grove CC1101/SPI RF stack and PaHub/I2C RFID at the same time.
 
 ### Quick map
-
 
 | Add-on                                                                | Interface             | Serves                                 | Setup                                    |
 | --------------------------------------------------------------------- | --------------------- | -------------------------------------- | ---------------------------------------- |
@@ -365,9 +359,6 @@ On-device setup lives under **Modules**. Domain-specific pin/module picks live u
 | PN532 BLE / PN532Killer                                               | BLE or UART           | **RFID → PN532 BLE / UART**            | Pair / wire UART                         |
 | Companion ESP sketches                                                | Separate MCU          | CSI Radar, FindMy, ChatMesh, C5 Serial | Flash from PC; bins on SD                |
 
-
-
-
 ### Input: Unit Scroll
 
 Rotary encoder + press for menu navigation.
@@ -377,16 +368,12 @@ Rotary encoder + press for menu navigation.
 3. **Modules → Unit Scroll** — status, reconnect, invert direction, test screen.
 4. Rotate to move selection; press to open / confirm.
 
-
-
 ### Input: Unit Joystick2
 
 Analog stick for navigation on supported builds (`UNIT_JOYSTICK2`).
 
 1. Plug into PORT.A or a PaHub channel.
 2. **Modules → Unit Joystick** — status / reconnect.
-
-
 
 ### Hub: Unit PaHub v2.1
 
@@ -397,8 +384,6 @@ PCA9548A mux that splits one PORT.A into **six** Grove channels. Off by default.
 3. Supported channel assignments: **RFID2**, **NFC (PN532 I2C)**, **Unit Scroll**, **Joystick2**, **RF433R**.
 4. When RFID2/NFC channels are assigned, **RFID → Config → RFID Module** can select **M5 RFID2 (chN)** and **NFC → Config → NFC Module** can select **M5 Unit NFC (chN)** / **PN532 on I2C (chN)**.
 
-
-
 ### RFID / NFC readers
 
 RFID and NFC are separate menus (Flipper-style). Pick the reader under each channel’s own Config:
@@ -407,7 +392,6 @@ RFID and NFC are separate menus (Flipper-style). Pick the reader under each chan
 - **NFC → Config → NFC Module** — PN532 / ST25 (`nfcModule`)
 
 On-device pinouts: **Wiring help** in the matching Config menu.
-
 
 | Module                           | Chip      | Menu | Choice              | Emulate                 | Apps                                                 |
 | -------------------------------- | --------- | ---- | ------------------- | ----------------------- | ---------------------------------------------------- |
@@ -419,9 +403,7 @@ On-device pinouts: **Wiring help** in the matching Config menu.
 
 **M5 Unit NFC on Cardputer (recommended for Unit NFC)** — select **NFC → Config → NFC Module → M5 Unit NFC** (not PN532). Grove PORT.A: VCC 5V, GND, SDA, SCL. I2C address `0x50`.
 
-
 **PN532 I2C on Cardputer Adv**
-
 
 | PN532 | Cardputer Adv | Grove  |
 | ----- | ------------- | ------ |
@@ -430,13 +412,10 @@ On-device pinouts: **Wiring help** in the matching Config menu.
 | SDA   | G2            | yellow |
 | SCL   | G1            | white  |
 
-
-
 | Board            | Switches        | Module       |
 | ---------------- | --------------- | ------------ |
 | Elechouse V3     | CH1 ON, CH2 OFF | PN532 on I2C |
 | ITEAD / Katranji | SET0 H, SET1 L  | PN532 on I2C |
-
 
 **PN532 SPI (advanced):** shared SPI with SD; CS on G1 (`GROVE_SCL`). Do not run I2C NFC on PORT.A at the same time. Then **NFC → Config → NFC Module → PN532 on SPI**.
 
@@ -448,12 +427,10 @@ On-device pinouts: **Wiring help** in the matching Config menu.
 
 ### Sub-GHz RF: RF433 and CC1101
 
-
 | Module             | How                                                | Apps                                                                        |
 | ------------------ | -------------------------------------------------- | --------------------------------------------------------------------------- |
 | M5 RF433T / RF433R | Single-wire Grove TX/RX                            | **RF** scan/copy, basic send                                                |
 | CC1101             | SPI bus + GDO0 (often Grove SDA); CS on shared SPI | **RF** spectrum, RAW record, Sub-GHz presets, jammer, bruteforce, waterfall |
-
 
 1. Wire the module (CC1101 commonly via microSD SPI sniffer + Grove GDO).
 2. **RF → Config** — RF Module, frequency, TX/RX pins.
@@ -465,22 +442,18 @@ PaHub can host **RF433R** on a channel; do not combine that with a CC1101 occupy
 
 NRF24L01(+) on the shared SPI stack (CE often on Grove SDA, CS on SPI SS).
 
-
 | Serves    | Apps                                         |
 | --------- | -------------------------------------------- |
 | **NRF24** | Information, Spectrum, MouseJack, NRF Jammer |
-
 
 Some boards expose **NRF24 → Config pins** (legacy vs shared SPI).
 
 ### Infrared
 
-
 | Module                                            | How                        | Apps                                                                                |
 | ------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
 | Built-in IR LED                                   | Board TX pin               | kremote, TV-B-Gone, Custom IR, IR Read, jammer                                      |
 | [M5 Unit IR](https://docs.m5stack.com/en/unit/ir) | Grove yellow TX / white RX | kremote Settings (Cardputer / Unit / Both); other IR apps via **Infrared → Config** |
-
 
 StickS3 enables EXT 5V while the Infrared menu is open for Grove IR power.
 
@@ -488,11 +461,9 @@ StickS3 enables EXT 5V while the Infrared menu is open for Grove IR power.
 
 UART GPS on Grove (TX/RX selectable under **GPS → Config**).
 
-
 | Serves  | Apps                                                                   |
 | ------- | ---------------------------------------------------------------------- |
 | **GPS** | Wardriving (WiFi / BLE / both), GPS Tracker, Wardriving Master *(ext)* |
-
 
 Set baud rate to match the module (common: 9600 / 115200).
 
@@ -500,35 +471,25 @@ Set baud rate to match the module (common: 9600 / 115200).
 
 Adafruit Si4713 FM transmitter when the board build defines `FM_SI4713` (Cardputer does).
 
-
 | Serves | Apps                                                  |
 | ------ | ----------------------------------------------------- |
 | **FM** | Broadcast live/reserved, stop, FM spectrum, Hijack TA |
-
-
-
 
 ### Ethernet (W5500)
 
 SPI Ethernet module on the shared SPI CS line.
 
-
 | Serves       | Apps                                      |
 | ------------ | ----------------------------------------- |
 | **Ethernet** | Scan Hosts, DHCP Starvation, MAC Flooding |
-
-
-
 
 ### LoRa Cap (Cardputer Adv)
 
 Bundled SX1262 LoRa when `HAS_LORA_CAP` is set.
 
-
 | Serves   | Apps                                                               |
 | -------- | ------------------------------------------------------------------ |
 | **LoRa** | Chat, Meshtastic, Antenna Check, settings, username, frequency     |
-
 
 The LoRa Cap also carries a GPS. **GPS → Config → GPS Source** picks **Auto (Cap then Grove)**, **Cap LoRa-1262**, or **Unit GPS (Grove)**; **Configure LoRa Cap** sets GPS 115200 baud (RX15/TX13), the SX1262 at 868 MHz, and turns the antenna switch on.
 
@@ -555,18 +516,13 @@ The LoRa Cap also carries a GPS. **GPS → Config → GPS Source** picks **Auto 
 
 Onboard SPM1423 (Cardputer) or INMP441 on boards that define the mic pins.
 
-
 | Serves                 | Apps                                             |
 | ---------------------- | ------------------------------------------------ |
 | **Tools → Microphone** | Spectrum, Record (WAV to `support_files/media/`) |
 
-
-
-
 ### Wireless RFID companions
 
 No Grove required — BLE/UART companions:
-
 
 | Device             | Open                  | Role                              |
 | ------------------ | --------------------- | --------------------------------- |
@@ -575,13 +531,9 @@ No Grove required — BLE/UART companions:
 | PN532 over BLE     | **RFID → PN532 BLE**  | HF/LF tools without wiring PORT.A |
 | PN532Killer (UART) | **RFID → PN532 UART** | UART-attached PN532Killer         |
 
-
-
-
 ### Companion ESP firmwares
 
 Separate sketches in `[tools/companions/](tools/companions/README.md)`. **Not** part of Cardputer flash. Build/upload from a PC, copy `.bin` to SD `/support_files/companions/`, list under **Modules → Companions**.
-
 
 | Env                        | Hardware | Serves                    |
 | -------------------------- | -------- | ------------------------- |
@@ -600,15 +552,12 @@ pio run -e companion-c5-unified -t upload
 
 ---
 
-
-
 ## Menus & tools
 
 **(ext)** = needs `-DEVIL_EXTENSIONS=1` (on for Cardputer full, off for lite).
 **(lite off)** = missing from `m5stack-cardputer-lite`.
 
 ### WiFi
-
 
 | Tool                                      | Purpose                                                                                                                                                   |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -645,7 +594,6 @@ pio run -e companion-c5-unified -t upload
 | **ESP32C5 Serial** *(ext)*                | Dual-radio link to ESP32-C5 companion.                                                                                                                    |
 | **Config**                                | MAC, AP creds, hidden SSID scan, etc.                                                                                                                     |
 
-
 See [WiFi / raw frames](docs/WIFI_P0_AND_RAW_FRAMES.md).
 
 ### Discovery
@@ -653,7 +601,6 @@ See [WiFi / raw frames](docs/WIFI_P0_AND_RAW_FRAMES.md).
 Shortcuts to tools tagged as discovery in the app catalog (sniffer, analyzers, wardriving, Wall of Flipper/Airtag, CSI Radar, UPnP, CCTV, …). Same code as the home menus — Discovery is quick access only.
 
 ### NetOps
-
 
 | Tool                                     | Purpose                                                 |
 | ---------------------------------------- | ------------------------------------------------------- |
@@ -689,11 +636,7 @@ Shortcuts to tools tagged as discovery in the app catalog (sniffer, analyzers, w
 | **CIW Zeroclick** *(ext)*                | CIW helpers (assets on SD).                             |
 | **EAP Identity Sniff** *(ext)*           | Capture EAP Identity on Wi‑Fi.                          |
 
-
-
-
 ### BLE
-
 
 | Tool                                                   | Purpose                                                                                             |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -711,13 +654,9 @@ Shortcuts to tools tagged as discovery in the app catalog (sniffer, analyzers, w
 | **FindMyEvil** *(ext)*                                 | Find My experiments (keys on SD; optional companion).                                               |
 | **Skimmer Detector** *(ext)*                           | Suspicious BLE skimmer heuristics.                                                                  |
 
-
-
-
 ### RF (Sub-GHz)
 
 Needs RF433 and/or CC1101 — see [Modules & Add-ons](#modules--add-ons).
-
 
 | Tool                                            | Purpose                                |
 | ----------------------------------------------- | -------------------------------------- |
@@ -732,11 +671,7 @@ Needs RF433 and/or CC1101 — see [Modules & Add-ons](#modules--add-ons).
 | **Jammer** *(lite off)*                         | Continuous TX jammer.                  |
 | **Config**                                      | Module, frequency, pins.               |
 
-
-
-
 ### NRF24
-
 
 | Tool                       | Purpose                                          |
 | -------------------------- | ------------------------------------------------ |
@@ -745,11 +680,7 @@ Needs RF433 and/or CC1101 — see [Modules & Add-ons](#modules--add-ons).
 | **MouseJack** *(lite off)* | Research against vulnerable 2.4 GHz HID dongles. |
 | **NRF Jammer**             | Jam selected channels.                           |
 
-
-
-
 ### Infrared
-
 
 | Tool                          | Purpose                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------ |
@@ -761,13 +692,9 @@ Needs RF433 and/or CC1101 — see [Modules & Add-ons](#modules--add-ons).
 | **TagTinker ESL** *(ext)*     | Electronic shelf-label tools.                                            |
 | **Config**                    | TX/RX pins and repeats.                                                  |
 
-
-
-
 ### RFID
 
 RFID2 / RC522 (13.56 MHz basics) and 125 kHz. NFC tools live under **NFC** with a separate module picker.
-
 
 | Tool                              | Purpose                                       |
 | --------------------------------- | --------------------------------------------- |
@@ -775,13 +702,11 @@ RFID2 / RC522 (13.56 MHz basics) and 125 kHz. NFC tools live under **NFC** with 
 | **Read 125kHz** *(lite off)*      | LF RFID125 path.                              |
 | **Config**                        | RFID Module (RFID2 / RC522) and wiring help.  |
 
-
 ### NFC
 
 13.56 MHz PN532 / **M5 Unit NFC (ST25R3916)** tools — see [Modules & Add-ons](#modules--add-ons). Separate from **RFID** (RFID2/RC522/125 kHz). Behavior inspired by Flipper NFC / mfkey / NFC Maker; reimplemented on kvxputer drivers (no Flipper source).
 
 Top menu stays short: **Read / Scan / Load / Erase**, then **Classic…**, **Tags…**, **NDEF tools…**, **Lab…**, **Parsers…**, **Companions…**, **Config**.
-
 
 | Tool / submenu                    | Purpose                                                        |
 | --------------------------------- | -------------------------------------------------------------- |
@@ -796,11 +721,7 @@ Top menu stays short: **Read / Scan / Load / Erase**, then **Classic…**, **Tag
 
 Post-read Tag-O-Matic actions (NFC domain) also offer Compare, Magic write, Detect Reader, and Dict retry. Flipper `.nfc` save/load works on ST25 and PN532.
 
-
-
-
 ### GPS
-
 
 | Tool                          | Purpose                                                              |
 | ----------------------------- | -------------------------------------------------------------------- |
@@ -823,11 +744,7 @@ Post-read Tag-O-Matic actions (NFC domain) also offer Compare, Magic write, Dete
   - *WiGLE upload:* auto-upload on launch when your **Upload SSID** (home Wi‑Fi) is in range, Wi‑Fi password, gzip, delete after upload, minimum sweeps before a session counts (thin sessions are quarantined).
   - *Other:* stats CSV, **Clear exclude lists**, **Save**.
 
-
-
-
 ### USB
-
 
 | Tool                                             | Purpose                                                                                       |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -841,11 +758,7 @@ Post-read Tag-O-Matic actions (NFC domain) also offer Compare, Magic write, Dete
 
 **PC Connect in short:** open **PC Connect** on the Cardputer (screen shows `Link: waiting`), then on a Linux/macOS PC run `python3 pcconnect.py` from the `PCConnect/` folder. The script finds the device and offers WiFi analyzer, BLE scan, IR receive/send, Sub-GHz RX/RSSI, RFID read, a full NFC toolkit, GPIO console, and Jam Detect (plus Wall of Flipper / Airtag / Skimmer on full builds). Results stream to the PC terminal and logs land in `PCConnect/logs/`. **Esc** on the Cardputer ends the session.
 
-
-
-
 ### Files
-
 
 | Tool                     | Purpose                                |
 | ------------------------ | -------------------------------------- |
@@ -874,15 +787,11 @@ On the share screen:
 
 The info screen shows the SSID, URL, portal user, connected clients, and the last transfer. WebUI and File Share cannot run at the same time.
 
-
-
-
 ### Scripts *(lite off)*
 
 Run `.bjs` scripts from `/menu/scripts/` (SD preferred). **Load…** to browse. Can be set as startup app under Config.
 
 ### Tools
-
 
 | Tool                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -899,22 +808,14 @@ Run `.bjs` scripts from `/menu/scripts/` (SD preferred). **Load…** to browse. 
 | **iButton** *(lite off)*        | 1-Wire iButton read/write.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **LLM Chat** *(ext)*            | Stream chat to a configured LLM endpoint.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-
-
-
 ### Clock / Charge
-
 
 | Tool       | Purpose                                                                                                                                                                                                                            |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Clock**  | Full-screen clock; submenu opens Timer.                                                                                                                                                                                            |
 | **Charge** | Charge-friendly UI. Up/Down steps panel brightness 0–100% (0% blanks the panel). LED stays a solid 20% battery color unless L toggles it off. S / G0 sleep the panel only. USB + charge switch off shows “Flip the charge switch”. |
 
-
-
-
 ### Config
-
 
 | Section                            | Purpose                                                 |
 | ---------------------------------- | ------------------------------------------------------- |
@@ -927,13 +828,11 @@ Run `.bjs` scripts from `/menu/scripts/` (SD preferred). **Load…** to browse. 
 | **Dev Mode**                       | Extra developer toggles.                                |
 | **About**                          | Device / build info.                                    |
 
-
 ![kvxputer RGB LED effects](docs/led.gif)
 
 *RGB LED*
 
 ### Board-gated menus
-
 
 | Menu         | Needs                 | Tools                                  |
 | ------------ | --------------------- | -------------------------------------- |
@@ -941,15 +840,11 @@ Run `.bjs` scripts from `/menu/scripts/` (SD preferred). **Load…** to browse. 
 | **FM**       | Si4713                | Broadcast, spectrum, Hijack TA         |
 | **Ethernet** | W5500                 | Scan hosts, DHCP starvation, MAC flood |
 
-
 ---
-
-
 
 ## M5StickS3
 
 Same `src/` tree; board HAL under `tools/porting/boards/m5stack-sticks3/`.
-
 
 |               | Cardputer                              | StickS3                                                        |
 | ------------- | -------------------------------------- | -------------------------------------------------------------- |
@@ -958,13 +853,11 @@ Same `src/` tree; board HAL under `tools/porting/boards/m5stack-sticks3/`.
 | IR            | TX + Grove                             | TX/RX onboard; EXT 5V in Infrared menu                         |
 | Artifact      | `kvxputer-m5stack-cardputer.bin`       | `kvxputer-m5stack-sticks3.bin`                                 |
 
-
 Cardputer Adv extras (TCA8418 path, LoRa Cap, Scroll/PaHub defaults) stay off on StickS3.
 
 ## M5Stack Tab5
 
 Same `src/` tree; board HAL under `tools/porting/boards/m5stack-tab5/`. Boot, M5GFX 1280×720, Tab5 Keyboard, touch, Grove, and SD match milestone 1. The app catalog matches Cardputer. BLE is the hosted-C6 GAP backend; raw WiFi inject / promiscuous / CSI / GATT HID fail closed with a named message.
-
 
 |                | Cardputer                                 | Tab5                                                                                          |
 | -------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -975,15 +868,11 @@ Same `src/` tree; board HAL under `tools/porting/boards/m5stack-tab5/`. Boot, M5
 | WiFi / BLE     | Full NimBLE-Arduino + raw TX              | Same menus. Hosted C6 GAP scan/adv and STA/AP. Raw TX, promiscuous, CSI, GATT HID fail closed |
 | Artifact       | `kvxputer-m5stack-cardputer.bin`          | `kvxputer-m5stack-tab5.bin`                                                                   |
 
-
 Pin matrix: `[tools/porting/boards/m5stack-tab5/connections.md](tools/porting/boards/m5stack-tab5/connections.md)`.
 
 ---
 
-
-
 ## Project layout
-
 
 | Path                                              | Purpose                                   |
 | ------------------------------------------------- | ----------------------------------------- |
@@ -999,10 +888,7 @@ Pin matrix: `[tools/porting/boards/m5stack-tab5/connections.md](tools/porting/bo
 | `kvxputerzero/`                                   | Cardputer Zero app + audit / waves        |
 | `resources/`                                      | Gitignored local reference only           |
 
-
 ---
-
-
 
 ## Docs
 
@@ -1020,8 +906,6 @@ Pin matrix: `[tools/porting/boards/m5stack-tab5/connections.md](tools/porting/bo
 - [QA matrix](docs/QA_MATRIX.md)
 
 ---
-
-
 
 ## License & credits
 

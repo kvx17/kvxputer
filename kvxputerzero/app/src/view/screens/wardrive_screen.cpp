@@ -39,7 +39,7 @@ std::string lower_copy(std::string s) {
 bool is_reserved_detail_key(const std::string& key) {
     const std::string k = lower_copy(key);
     return k == "ssid" || k == "name" || k == "mac" || k == "bssid" || k == "address" || k == "channel" ||
-           k == "ch" || k == "rssi" || k == "dbm" || k == "device" || k == "type" || k == "vendor" ||
+           k == "ch" || k == "ghz" || k == "rssi" || k == "dbm" || k == "device" || k == "type" || k == "vendor" ||
            k == "confidence" || k == "radio" || k == "method";
 }
 
@@ -164,6 +164,12 @@ void WardriveScreen::set_show_channel(bool show) {
     if (grid_) rebuild_table_chrome();
 }
 
+void WardriveScreen::set_show_band(bool show) {
+    if (show_band_ == show) return;
+    show_band_ = show;
+    if (grid_) rebuild_table_chrome();
+}
+
 void WardriveScreen::set_show_rssi(bool show) {
     if (show_rssi_ == show) return;
     show_rssi_ = show;
@@ -210,6 +216,7 @@ void WardriveScreen::rebuild_columns() {
     if (show_channel_) {
         col_defs_.push_back({ColId::Channel, channel_header_.empty() ? "CH" : channel_header_, {}});
     }
+    if (show_band_) col_defs_.push_back({ColId::Band, "GHz", {}});
     col_defs_.push_back({ColId::Confidence, "Vendor", {}});
     col_defs_.push_back({ColId::Vendor, "Vendor name", {}});
 
@@ -288,6 +295,7 @@ std::string WardriveScreen::cell_text(int col, const WardriveRow* row) const {
     case ColId::Rssi: return row->rssi;
     case ColId::Device: return row->mark;
     case ColId::Channel: return row->channel;
+    case ColId::Band: return row->band;
     case ColId::Confidence: return row->confidence;
     case ColId::Vendor: return row->vendor;
     case ColId::Extra:

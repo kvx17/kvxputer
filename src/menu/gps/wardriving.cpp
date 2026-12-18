@@ -10,6 +10,7 @@
 #include "menu/others/audio.h"
 #include "root/app/utils.h"
 #include "root/hal/ble/ble_backend.h"
+#include "root/hal/radio_mem.h"
 #include "root/input/mykeyboard.h"
 #include "root/net/wifi_common.h"
 #include "root/storage/paths.h"
@@ -61,6 +62,13 @@ bool Wardriving::parseMacToU64(const String &mac, uint64_t &out) {
 Wardriving::Wardriving(bool scanWiFi, bool scanBLE) {
     wantWifi = scanWiFi;
     wantBle = scanBLE;
+#if !defined(KVX_BLE_BACKEND_HOSTED)
+    // Without PSRAM the Wi-Fi and BLE stacks do not fit in DRAM together.
+    if (wantWifi && wantBle && !psramFound()) {
+        displayWarning("No PSRAM: BLE off\nWiFi only", true);
+        wantBle = false;
+    }
+#endif
     setup();
 }
 
@@ -357,6 +365,7 @@ void Wardriving::endSession() {
             pBLEScan = nullptr;
             bleInitialized = false;
         }
+        radioBleSessionEnd(); // controller off, heavy hold dropped, paused Wi-Fi back
 #else
         bleBackend().stopScan();
         bleBackend().deinit();
@@ -601,6 +610,13 @@ void Wardriving::scanBle(const WdGpsFix &fix, bool skipGeofence) {
     }
 #else
     if (!bleInitialized || pBLEScan == nullptr) {
+        // BLE-only: pause any Wi-Fi left from before. With Wi-Fi scanning
+        // (PSRAM boards only, see constructor) the radios share the heap.
+        if (!wantWifi && !radioHasMemForBle()) {
+            displayError("BLE failed\nLow RAM", true);
+            endSession();
+            return;
+        }
         if (!BLEDevice::init("")) return;
         pBLEScan = BLEDevice::getScan();
         pBLEScan->setActiveScan(true);

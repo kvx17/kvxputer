@@ -26,17 +26,7 @@ void BleMenu::optionsMenu() {
     options.clear();
 #if !defined(LITE_VERSION)
     if (BLEConnected) {
-        options.push_back({"Disconnect", [=]() {
-                               if (NimBLEDevice::isInitialized()) {
-                                   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
-                                   if (adv) adv->stop();
-                                   BLEDevice::deinit();
-                               }
-                               BLEConnected = false;
-                               delete hid_ble;
-                               hid_ble = nullptr;
-                               radioBleSessionEnd();
-                           }});
+        options.push_back({"Disconnect", stopBLEStack});
     }
 #endif
 #if !defined(LITE_VERSION)
@@ -53,7 +43,11 @@ void BleMenu::optionsMenu() {
     options.push_back({"BLE Spam", [=]() { spamMenu(); }});
 
 #if !defined(LITE_VERSION)
-    options.push_back({"BLE Suite", [=]() { BleSuiteMenu(); }});
+    // stopBLEStack: free the controller and restore paused Wi-Fi when the Suite exits.
+    options.push_back({"BLE Suite", [=]() {
+                           BleSuiteMenu();
+                           stopBLEStack();
+                       }});
     options.push_back({"Ninebot", [=]() { BLENinebot(); }});
     options.push_back({"Presenter (legacy)", [=]() { PresenterMode(hid_ble, true); }});
 #else

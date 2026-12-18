@@ -1,23 +1,94 @@
-# kvxputerzero
+<div align="center">
 
-**kvxputerzero** is the kvxputer toolkit as a Cardputer Zero app. It is one arm64 package: a Wii-style **3×2 channel grid** (purple tiles, green selection) and the same kinds of tools as the Cardputer firmware — Wi‑Fi, NetOps, BLE, Sub-GHz, NRF24, LoRa, FM, Infrared, Ethernet, GPS, RFID, NFC, Files, Scripts, and everyday utilities — running on the Zero’s Linux image instead of an ESP32.
+# kvxputerzero - a hacker's multi-tool kit
 
-On launch it plays a matrix rain with the **KVXPUTER** wordmark for 5 seconds. Press any key to skip. The same animation is under **Tools → Matrix**.
+**The kvxputer toolkit as a native Cardputer Zero app.**
 
-**Use responsibly:** only on networks and devices you own or have explicit permission to test.
+A Wii-style **3×2 channel launcher** (purple tiles, green selection) and the full Cardputer tool set —
+Wi‑Fi, NetOps, BLE, Sub‑GHz, NRF24, LoRa, FM, Infrared, Ethernet, GPS, RFID, NFC, Files, Scripts and
+everyday utilities — in one arm64 package, running on the Zero's Linux image instead of an ESP32.
 
-Keyboard layout, the desktop emulator, and the cross-compile steps are also in [`app/README.md`](app/README.md).
+[![Platform](https://img.shields.io/badge/platform-Cardputer_Zero_arm64-6E56CF)](#install-on-cardputer-zero)
+[![Interface](https://img.shields.io/badge/UI-LVGL_320x170-33CC33)](#screenshots)
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-2B7489)](../LICENSE)
+
+</div>
+
+> **Use responsibly.** Only on networks and devices you own or have explicit permission to test.
+
+On launch the app plays a matrix rain with the **KVXPUTER** wordmark for five seconds; press any key to skip (the same animation is under **Tools → Matrix**). The keyboard layout, the desktop emulator and the cross-compile steps are in [`app/README.md`](app/README.md).
+
+---
+
+## Contents
+
+- [Highlights](#highlights)
+- [Screenshots](#screenshots)
+- [Using the app](#using-the-app)
+- [Channels and tools](#channels-and-tools)
+- [SSH CLI](#ssh-cli)
+- [Run on a PC (desktop emulator)](#run-on-a-pc-desktop-emulator)
+- [Install on Cardputer Zero](#install-on-cardputer-zero)
+- [Where things live](#where-things-live)
+- [License](#license)
 
 ---
 
 ## Highlights
 
-- **Channel menu** — 3×2 grid, several pages. The footer shows the selected channel and the page (`1/4`).
-- **Discovery** — the same discovery tools as Cardputer ADV (BLE scan, Wall of Flipper, Wall of AirTag, spectrum, wardrive, and the rest that this port ships).
-- **Wireless toolkit** — Wi‑Fi analyzer, BLE scan and walls, Cap radios (CC1101, NRF24, SX1262, Si4713), Infrared, RFID, and a full NFC channel.
-- **Everyday tools** — scientific calculator, engineering calculators, codec, passwords, TOTP, PDA, media, clock, charge, camera, gallery.
-- **PC Connect scripts** — browse and export the Python host that talks to a Cardputer running kvxputer.
-- **SSH CLI** — `kvxputerzero-cli` runs the same tools from a terminal when the screen app is closed.
+| Area | What you get |
+| --- | --- |
+| **Channel menu** | A 3×2 grid across several pages; the footer shows the selected channel and the page (`1/4`). |
+| **Discovery** | The Cardputer ADV discovery set — BLE scan, Wall of Flipper, Wall of AirTag, spectrum, wardrive, and the rest this port ships. |
+| **Wireless toolkit** | Wi‑Fi analyzer, BLE scan and walls, Cap radios (CC1101, NRF24, SX1262, Si4713), Infrared, RFID, and a full NFC channel. |
+| **Everyday tools** | Scientific and engineering calculators, codec, passwords, TOTP, PDA, media, clock, charge, camera, and gallery. |
+| **PC Connect** | Browse and export the Python host that drives a Cardputer running kvxputer. |
+| **SSH CLI** | `kvxputerzero-cli` runs the same tools from a terminal when the screen app is closed. |
+
+---
+
+## Screenshots
+
+Captured from the desktop emulator at the device's real **320×170** resolution, dark theme.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/channel-home.png" width="320" alt="Channel home grid"><br>
+      <sub><b>Channel home</b> — Wii-style 3×2 grid, paged</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/offline-maps.png" width="320" alt="Offline map of Buenos Aires"><br>
+      <sub><b>Offline maps</b> — pan/zoom OSM vector tiles with GPS</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/wifi-analyzer.png" width="320" alt="Wi-Fi channel analyzer"><br>
+      <sub><b>Wi&#8209;Fi analyzer</b> — per-channel bars, AP / DHCP / ARP tabs</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/calculator.png" width="320" alt="Scientific calculator"><br>
+      <sub><b>Calculator</b> — scientific expressions, <code>ans</code>, DEG/RAD</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tools-catalog.png" width="320" alt="Tools catalog list"><br>
+      <sub><b>Tools catalog</b> — searchable list of every instrument</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/wardriving.png" width="320" alt="Wardriving menu"><br>
+      <sub><b>Wardriving</b> — log Wi&#8209;Fi/BLE to GPS, review on the map</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/screenshots/kvxputerzero.jpeg" width="480" alt="Cardputer Zero running the kvxputerzero boot screen"><br>
+      <sub><b>On the Cardputer Zero</b> — boot screen</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -50,6 +121,10 @@ Settings, PDA data, scans, and radio prefs live under `~/.config/kvxputerzero/`.
 ---
 
 ## Channels and tools
+
+**Radios & wireless:** [WiFi](#wifi) · [Discovery](#discovery) · [NetOps](#netops) · [BLE](#ble) · [RF](#rf-cap-cc1101) · [NRF24](#nrf24) · [LoRa](#lora-cap-sx1262) · [FM](#fm-si4713) · [Infrared](#infrared) · [Ethernet](#ethernet) · [USB](#usb)
+**Sensing & data:** [GPS](#gps) · [RFID](#rfid) · [NFC](#nfc)
+**System & utilities:** [Files](#files) · [Camera](#camera) · [Gallery](#gallery) · [Scripts](#scripts) · [PC Connect](#pc-connect) · [Clock / Charge](#clock--charge) · [Tools](#tools) · [Modules](#modules) · [Config](#config)
 
 Cap radios (RF, NRF24, LoRa, FM, NFC) need the matching Cardputer Cap fitted and the user in the `spi`, `i2c`, and `gpio` groups. Do not hot-plug a Cap. Optional bus overrides, one path per file:
 

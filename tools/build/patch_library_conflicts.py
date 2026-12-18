@@ -200,6 +200,20 @@ conflicts = [
         r'#define RFAL_NFCA_N_RETRANS         2U',
         '#define RFAL_NFCA_N_RETRANS         4U'
     ),
+    # No-PSRAM BLE start: the controller takes the big free hole, then HCI init
+    # needs another contiguous block. kvxBeforeNimbleHci (ble_common.cpp) frees
+    # the 16 KiB DMA reserve right before esp_nimble_hci_init().
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'static const char\* LOG_TAG = "NimBLEDevice";\n',
+        'static const char* LOG_TAG = "NimBLEDevice";\n\n'
+        'extern "C" void kvxBeforeNimbleHci(void) __attribute__((weak));\n'
+    ),
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'(?m)^(?<!kvxBeforeNimbleHci\(\);\n)( *)err = esp_nimble_hci_init\(\);',
+        r'\1if (kvxBeforeNimbleHci) kvxBeforeNimbleHci();\n\1err = esp_nimble_hci_init();'
+    ),
     # Boot GIF (and other animations) can exceed the library's 480px default canvas.
     (
         ".pio/libdeps/*/AnimatedGIF/src/AnimatedGIF.h",

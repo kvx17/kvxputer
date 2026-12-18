@@ -280,7 +280,13 @@ std::array<view::widgets::ActionSlot, 5> KvxgotchiScreen::nav_actions() {
              view_model().go_back();
          }},
         {"", {}},
-        {"", {}},
+        // View what has been captured so far (SSIDs / BSSIDs / handshakes). Stops the
+        // live capture first so the two don't fight over the adapter.
+        {view::ICON_FOLDERS,
+         [this]() {
+             stop_worker();
+             view_model().open_tool(model::ToolId::CheckHandshakes);
+         }},
         {"", {}},
         {view::ICON_HOUSE,
          [this]() {

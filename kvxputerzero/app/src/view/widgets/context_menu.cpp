@@ -121,8 +121,16 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
 
     if (sel_ >= n) sel_ = n - 1;
     if (sel_ < 0) sel_ = 0;
-    for (size_t i = 0; i < rows_.size(); ++i)
-        view::apply_row_state(rows_[i], static_cast<int>(i) == sel_, tokens);
+    paint_rows();
+}
+
+void ContextMenu::paint_rows() {
+    const lv_color_t active_ink =
+        lv_color_hex(tokens_.light_bg ? view::color::light::kSuccess : view::color::dark::kSuccess);
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        view::apply_row_state(rows_[i], static_cast<int>(i) == sel_, tokens_);
+        if (i < actions_.size() && actions_[i].active) view::tint_row_text(rows_[i], active_ink);
+    }
 }
 
 void ContextMenu::close() {
@@ -144,7 +152,7 @@ void ContextMenu::move(int delta) {
     }
     sel_ = next;
     s_cursor_by_title_[title_] = {sel_, static_cast<int>(actions_.size())};
-    for (int i = 0; i < n; ++i) view::apply_row_state(rows_[static_cast<size_t>(i)], i == sel_, tokens_);
+    paint_rows();
     lv_obj_scroll_to_view(rows_[static_cast<size_t>(sel_)], LV_ANIM_OFF);
 }
 

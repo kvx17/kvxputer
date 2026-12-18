@@ -3,6 +3,7 @@
 #include "map_paint.h"
 
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -80,12 +81,58 @@ struct MapRegionManifest {
     std::string archive_date;
 };
 
+// All of a region's tiles in ONE file (tiles.pack) plus a small index (tiles.idx),
+// instead of one file per tile. One-file-per-tile exhausted the device's inodes on
+// whole-country downloads (millions of tiny files -> dpkg/everything fails with ENOSPC
+// while bytes remain free), made retry "verify" do millions of stats, and made deletion
+// take half an hour. A pack is 2 inodes regardless of tile count.
+//
+// Pack record (self-describing so the index can be rebuilt by scanning): little-endian
+//   [u32 z][u32 x][u32 y][u32 len][len bytes]. Index record: [u32 z][u32 x][u32 y][u64 off][u32 len]
+// where off is the byte offset of the tile data (after the 16-byte header).
+class RegionTilePack {
+public:
+    // Open <tiles_dir>/<date>/tiles.pack (+ .idx), loading the index into memory. Idempotent:
+    // re-opening the same path is a no-op. Creates the files lazily on first put().
+    // read_only: never write the .idx (for a reader sharing files with the writing resolver).
+    void open(const std::string& tiles_dir, const std::string& date, bool read_only = false);
+    bool is_open() const;
+
+    bool contains(const MapTileKey& key) const;
+    bool get(const MapTileKey& key, std::vector<uint8_t>& out) const;
+    void put(const MapTileKey& key, const std::vector<uint8_t>& bytes);  // dedups; thread-safe
+    void flush();
+    void for_each_key(const std::function<void(const MapTileKey&)>& fn) const;
+
+    size_t size() const;
+    void remove_files();                                                  // delete pack + idx
+    void keep_only(const std::function<bool(const MapTileKey&)>& keep);   // compacting GC
+
+private:
+    struct Entry { uint64_t off{0}; uint32_t len{0}; };
+    bool ensure_streams();                 // open pack_ (create if missing); call under mu_
+    void scan_pack_from(uint64_t offset);  // recover index records by scanning the pack tail
+
+    std::string dir_;
+    std::string pack_path_, idx_path_;
+    mutable std::fstream pack_;  // read+write binary
+    std::ofstream idx_;          // append binary
+    std::unordered_map<MapTileKey, Entry, MapTileKeyHash> index_;
+    uint64_t pack_end_{0};
+    unsigned since_flush_{0};
+    bool read_only_{false};
+    mutable std::mutex mu_;
+};
+
 class TileResolver {
 public:
     void set_packs_dir(const std::string& dir);
     void set_tiles_dir(const std::string& dir);
     void set_online_cache_dir(const std::string& dir);
-    void set_archive_date(const std::string& date) { archive_date_ = date; }
+    void set_archive_date(const std::string& date) {
+        archive_date_ = date;
+        open_region_pack();
+    }
     void set_theme(MapPaintTheme theme) { theme_ = theme; }
     void set_paint_layers(MapPaintLayers layers) {
         paint_layers_ = layers;
@@ -107,8 +154,10 @@ public:
     // Store a freshly fetched compressed (gzip) or raw MVT tile into the peek cache and paint it.
     void store_online_tile(const MapTileKey& key, const std::vector<uint8_t>& mvt_or_gzip);
 
-    // Store a region tile (already in shared tiles dir); paints into LRU.
-    void store_region_tile(const MapTileKey& key, const std::vector<uint8_t>& mvt_or_gzip);
+    // Region-download path: store the tile blob in the region pack only — no gunzip/parse/paint.
+    // Painting every tile while downloading a whole country is pure CPU waste (the user can't
+    // see them) and serializes the fetch; the view repaints from the pack on demand.
+    void store_region_tile_raw(const MapTileKey& key, const std::vector<uint8_t>& mvt_or_gzip);
 
     void fill_placeholder(MapTilePixels& tile) const;
 
@@ -128,13 +177,29 @@ public:
     bool save_manifest(const MapRegionManifest& m, std::string& error);
     bool load_manifest(const std::string& path, MapRegionManifest& m, std::string& error) const;
     void delete_region(const std::string& id);
+    // Split delete so the caller can run the fast manifest update on the UI thread and the
+    // slow tile cleanup (pack compaction / legacy file removal) on a worker. Call the manifest
+    // step first; purge reads the (now-updated) manifests to decide which tiles to keep.
+    void delete_region_manifest(const std::string& id);  // remove manifest + reload (fast)
+    void purge_uncovered_tiles();                         // drop tiles no region covers (slow)
 
     std::string tile_disk_path(const MapTileKey& key, bool peek) const;
     bool paint_from_bytes(const MapTileKey& key, const std::vector<uint8_t>& bytes, bool from_online,
                           MapTilePixels& out);
 
+    // Is this region tile already stored (pack or legacy individual file)? Used by the
+    // download to skip tiles already fetched — an in-memory index lookup, not a disk stat.
+    bool has_region_tile(const MapTileKey& key) const;
+    // Flush the region pack's buffered writes to disk (call when a download finishes).
+    void flush_region_pack() { region_pack_.flush(); }
+
 private:
     bool load_painted(const std::string& path, const MapTileKey& key, bool from_online, MapTilePixels& out);
+    // Read a region tile from the pack (preferred) or a legacy individual file, then paint.
+    bool load_region_painted(const MapTileKey& key, MapTilePixels& out);
+    void open_region_pack() {
+        if (!tiles_dir_.empty() && !archive_date_.empty()) region_pack_.open(tiles_dir_, archive_date_);
+    }
     // Build a z+N view by nearest-neighbor upscaling a crop of a lower-zoom parent tile.
     bool overzoom_from_parent(const MapTileKey& key, MapTilePixels& out);
 
@@ -144,6 +209,7 @@ private:
     std::string archive_date_;
     std::vector<MapPackInfo> pack_infos_;
     std::vector<MapRegionManifest> manifests_;
+    RegionTilePack region_pack_;
     TileCache cache_;
     MapPaintTheme theme_{map_theme_night()};
     MapPaintLayers paint_layers_{};

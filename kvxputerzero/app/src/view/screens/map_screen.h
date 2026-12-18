@@ -60,6 +60,7 @@ private:
         Sizing,
         Confirm,
         Downloading,
+        Deleting,
         Failed,
     };
 
@@ -242,11 +243,15 @@ private:
     bool pack_job_ok_{false};
     bool pack_job_exit_after_{false}; // leave map once cancel finishes
     std::thread pack_job_thr_;
+    uint32_t delete_anim_ms_{0};  // tick when a background delete started (for the live indicator)
     void set_pack_progress(int pct, const std::string& detail);
     void show_download_progress_panel();
     void refresh_download_progress_ui();
     void request_pack_job_cancel();
     void finish_pack_job_thread();
+    // Delete a region's tiles on a worker thread (the pack compaction + any legacy file
+    // cleanup can take a while) while a "Deleting…" progress panel keeps the UI responsive.
+    void begin_region_delete(const std::string& id);
 };
 
 } // namespace screen

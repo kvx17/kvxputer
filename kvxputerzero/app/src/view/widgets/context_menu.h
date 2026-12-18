@@ -21,6 +21,7 @@ struct ContextAction {
     std::function<void()> on_select;     // may navigate / open another menu
     bool destructive = false;            // tinted to warn (delete / cut / clear)
     bool enabled = true;                 // greyed + non-activatable when false
+    bool active = false;                 // saved choice: label stays green
 };
 
 // A floating "right-click" style menu usable by any screen. Built once on a
@@ -40,6 +41,7 @@ public:
 
 private:
     void rebuild(const view::KvxTokens& tokens);
+    void paint_rows();
     void move(int delta);
     void activate();
     static void row_clicked_cb(lv_event_t* e);

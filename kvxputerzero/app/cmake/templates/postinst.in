@@ -41,6 +41,9 @@ fi
 
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload 2>/dev/null || true
+    # Swap the running process for the just-installed binary. try-restart only
+    # acts if the unit is already running, so a fresh install stays a no-op.
+    systemctl try-restart @PROJECT_NAME@.service 2>/dev/null || true
 fi
 
 exit 0

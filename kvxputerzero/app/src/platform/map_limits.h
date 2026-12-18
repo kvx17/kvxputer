@@ -9,7 +9,7 @@ constexpr bool kOnlineMapAccess = true;
 
 // Contact placeholder — replace with a real page before shipping builds that hit OSM.
 constexpr const char* kContactUrl = "https://example.invalid/kvxputerzero";
-constexpr const char* kUserAgent = "kvxputerzero-map/0.1.0 (+https://example.invalid/kvxputerzero)";
+constexpr const char* kUserAgent = "kvxputerzero-map/0.1.1 (+https://example.invalid/kvxputerzero)";
 
 // Nominatim usage policy: https://operations.osmfoundation.org/policies/nominatim/
 constexpr int kNominatimMaxPerSecond = 1;
@@ -27,14 +27,19 @@ constexpr int kMapSourceMaxZoom = 15;
 // VersaTiles fallback host only after Protomaps magic fails (must still be a .pmtiles URL).
 constexpr const char* kPmtilesFallbackHost = "download.versatiles.org";
 
-constexpr int kPmtilesMaxConnections = 2;
+// Region extract is latency-bound: each range is a fresh curl process + TLS handshake,
+// so throughput scales with how many run at once. 4 parallel reads are fine for the
+// Protomaps build CDN (static byte-range GETs). Raise further only if the host tolerates
+// it without 429s (a 429 triggers the shared backoff and makes the whole download slower).
+constexpr int kPmtilesMaxConnections = 4;
 constexpr int kPmtilesMaxPerSecond = 8; // pan / peek
 // Region extract: each curl is a new process+TLS, so prefer large ranges and no gap.
 constexpr int kPmtilesBulkMaxPerSecond = 0; // 0 = no artificial delay
 constexpr int64_t kPmtilesMaxRangeBytes = 1024LL * 1024;      // peek / default
 constexpr int64_t kPmtilesBulkMaxRangeBytes = 8LL * 1024 * 1024; // region extract
-// Skip holes between tiles inside one range — cheaper than another TLS handshake.
-constexpr int64_t kPmtilesCoalesceGapBytes = 512LL * 1024;
+// Skip holes between tiles inside one range — pulling a few unused in-between bytes is
+// cheaper than paying another TLS handshake for a separate request.
+constexpr int64_t kPmtilesCoalesceGapBytes = 1024LL * 1024;
 constexpr int kPmtilesIdleDebounceMs = 400;
 
 // Pack/region download politeness (region extract uses PmtilesRange, not PackFile).

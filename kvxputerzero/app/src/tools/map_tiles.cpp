@@ -317,8 +317,247 @@ int64_t maps_free_bytes(const std::string& path) {
     return static_cast<int64_t>(st.f_bavail) * static_cast<int64_t>(st.f_frsize);
 }
 
+// ---- RegionTilePack: all region tiles in one file + a small index (see map_tiles.h) ----
+namespace {
+constexpr uint32_t kPackHeaderBytes = 16;  // z,x,y,len as 4x u32
+
+template <typename T>
+void pack_write(std::ostream& os, T v) {
+    os.write(reinterpret_cast<const char*>(&v), sizeof(T));
+}
+template <typename T>
+bool pack_read(std::istream& is, T& v) {
+    is.read(reinterpret_cast<char*>(&v), sizeof(T));
+    return static_cast<size_t>(is.gcount()) == sizeof(T);
+}
+}  // namespace
+
+void RegionTilePack::open(const std::string& tiles_dir, const std::string& date, bool read_only) {
+    if (tiles_dir.empty() || date.empty()) return;
+    const std::string dir = (fs::path(tiles_dir) / date).string();
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!dir_.empty() && dir == dir_ && read_only == read_only_) return;  // already open on this path
+    // Switching regions (new archive date): drop the old state.
+    if (pack_.is_open()) pack_.close();
+    if (idx_.is_open()) idx_.close();
+    index_.clear();
+    pack_end_ = 0;
+    since_flush_ = 0;
+    read_only_ = read_only;
+    dir_ = dir;
+    pack_path_ = (fs::path(dir) / "tiles.pack").string();
+    idx_path_ = (fs::path(dir) / "tiles.idx").string();
+
+    // Load the index cache if present.
+    std::error_code ec;
+    const uint64_t pack_size = fs::exists(pack_path_, ec)
+                                   ? static_cast<uint64_t>(fs::file_size(pack_path_, ec))
+                                   : 0;
+    uint64_t covered = 0;
+    {
+        std::ifstream in(idx_path_, std::ios::binary);
+        if (in) {
+            uint32_t z, x, y, len;
+            uint64_t off;
+            while (pack_read(in, z) && pack_read(in, x) && pack_read(in, y) && pack_read(in, off) &&
+                   pack_read(in, len)) {
+                if (off + len > pack_size) break;  // torn/ahead of data -> stop, recover by scan
+                index_[MapTileKey{static_cast<int>(z), static_cast<int>(x), static_cast<int>(y)}] =
+                    Entry{off, len};
+                covered = std::max(covered, off + len);
+            }
+        }
+    }
+    pack_end_ = pack_size;
+    // Recover any tail the index is missing (e.g. crash between pack append and idx append).
+    if (covered < pack_size) scan_pack_from(covered);
+}
+
+bool RegionTilePack::is_open() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return !dir_.empty();
+}
+
+// Rebuild index entries by walking self-describing records from `offset` to EOF. Appends
+// recovered records to the idx file so the next open is fast. Caller holds mu_.
+void RegionTilePack::scan_pack_from(uint64_t offset) {
+    std::ifstream in(pack_path_, std::ios::binary);
+    if (!in) return;
+    in.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    // Persist recovered records so the next open is fast — but never when read_only (a reader
+    // sharing the files with the writing resolver must not append to its .idx).
+    std::ofstream idxfix;
+    if (!read_only_) idxfix.open(idx_path_, std::ios::binary | std::ios::app);
+    uint64_t pos = offset;
+    uint32_t z, x, y, len;
+    while (pack_read(in, z) && pack_read(in, x) && pack_read(in, y) && pack_read(in, len)) {
+        const uint64_t data_off = pos + kPackHeaderBytes;
+        if (data_off + len > pack_end_) break;  // truncated record at the tail
+        index_[MapTileKey{static_cast<int>(z), static_cast<int>(x), static_cast<int>(y)}] =
+            Entry{data_off, len};
+        if (idxfix) {
+            pack_write(idxfix, z);
+            pack_write(idxfix, x);
+            pack_write(idxfix, y);
+            pack_write(idxfix, data_off);
+            pack_write(idxfix, len);
+        }
+        pos = data_off + len;
+        in.seekg(static_cast<std::streamoff>(pos), std::ios::beg);
+    }
+}
+
+bool RegionTilePack::ensure_streams() {
+    if (pack_.is_open()) return true;
+    if (pack_path_.empty()) return false;
+    std::error_code ec;
+    fs::create_directories(fs::path(pack_path_).parent_path(), ec);
+    if (!fs::exists(pack_path_, ec)) {
+        std::ofstream create(pack_path_, std::ios::binary);  // touch
+    }
+    pack_.open(pack_path_, std::ios::binary | std::ios::in | std::ios::out);
+    if (!pack_.is_open()) return false;
+    if (!idx_.is_open()) idx_.open(idx_path_, std::ios::binary | std::ios::app);
+    return true;
+}
+
+bool RegionTilePack::contains(const MapTileKey& key) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return index_.find(key) != index_.end();
+}
+
+bool RegionTilePack::get(const MapTileKey& key, std::vector<uint8_t>& out) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto it = index_.find(key);
+    if (it == index_.end()) return false;
+    if (!pack_.is_open()) {
+        pack_.open(pack_path_, std::ios::binary | std::ios::in | std::ios::out);
+        if (!pack_.is_open()) return false;
+    }
+    pack_.flush();  // make pending appends visible before switching to read
+    pack_.clear();
+    pack_.seekg(static_cast<std::streamoff>(it->second.off), std::ios::beg);
+    out.resize(it->second.len);
+    pack_.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(it->second.len));
+    const bool ok = static_cast<size_t>(pack_.gcount()) == it->second.len;
+    if (!ok) out.clear();
+    return ok;
+}
+
+void RegionTilePack::put(const MapTileKey& key, const std::vector<uint8_t>& bytes) {
+    if (bytes.empty()) return;
+    std::lock_guard<std::mutex> lock(mu_);
+    if (index_.find(key) != index_.end()) return;  // dedup
+    if (!ensure_streams()) return;
+    pack_.clear();
+    pack_.seekp(0, std::ios::end);
+    const uint64_t header_off = static_cast<uint64_t>(pack_.tellp());
+    const uint32_t len = static_cast<uint32_t>(bytes.size());
+    pack_write(pack_, static_cast<uint32_t>(key.z));
+    pack_write(pack_, static_cast<uint32_t>(key.x));
+    pack_write(pack_, static_cast<uint32_t>(key.y));
+    pack_write(pack_, len);
+    pack_.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(len));
+    if (!pack_) return;  // write failed (disk full etc.) — leave index untouched
+    const uint64_t data_off = header_off + kPackHeaderBytes;
+    pack_write(idx_, static_cast<uint32_t>(key.z));
+    pack_write(idx_, static_cast<uint32_t>(key.x));
+    pack_write(idx_, static_cast<uint32_t>(key.y));
+    pack_write(idx_, data_off);
+    pack_write(idx_, len);
+    index_[key] = Entry{data_off, len};
+    pack_end_ = data_off + len;
+    if (++since_flush_ >= 128) {
+        pack_.flush();
+        idx_.flush();
+        since_flush_ = 0;
+    }
+}
+
+void RegionTilePack::flush() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (pack_.is_open()) pack_.flush();
+    if (idx_.is_open()) idx_.flush();
+    since_flush_ = 0;
+}
+
+void RegionTilePack::for_each_key(const std::function<void(const MapTileKey&)>& fn) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto& [key, _] : index_) fn(key);
+}
+
+size_t RegionTilePack::size() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return index_.size();
+}
+
+void RegionTilePack::remove_files() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (pack_.is_open()) pack_.close();
+    if (idx_.is_open()) idx_.close();
+    index_.clear();
+    pack_end_ = 0;
+    since_flush_ = 0;
+    std::error_code ec;
+    if (!pack_path_.empty()) fs::remove(pack_path_, ec);
+    if (!idx_path_.empty()) fs::remove(idx_path_, ec);
+}
+
+void RegionTilePack::keep_only(const std::function<bool(const MapTileKey&)>& keep) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (index_.empty() || pack_path_.empty()) return;
+    // Compact: copy kept tiles into a fresh pack, then swap. Rare (user deletes a region),
+    // so a full rewrite is fine; it reclaims disk and keeps inode count at 2.
+    if (pack_.is_open()) pack_.flush();
+    const std::string tmp_pack = pack_path_ + ".tmp";
+    const std::string tmp_idx = idx_path_ + ".tmp";
+    std::ifstream src(pack_path_, std::ios::binary);
+    std::ofstream dp(tmp_pack, std::ios::binary | std::ios::trunc);
+    std::ofstream di(tmp_idx, std::ios::binary | std::ios::trunc);
+    if (!src || !dp || !di) return;
+    std::unordered_map<MapTileKey, Entry, MapTileKeyHash> kept;
+    std::vector<uint8_t> buf;
+    uint64_t out_pos = 0;
+    for (const auto& [key, e] : index_) {
+        if (!keep(key)) continue;
+        src.clear();
+        src.seekg(static_cast<std::streamoff>(e.off), std::ios::beg);
+        buf.resize(e.len);
+        src.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(e.len));
+        if (static_cast<size_t>(src.gcount()) != e.len) continue;
+        pack_write(dp, static_cast<uint32_t>(key.z));
+        pack_write(dp, static_cast<uint32_t>(key.x));
+        pack_write(dp, static_cast<uint32_t>(key.y));
+        pack_write(dp, e.len);
+        dp.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(e.len));
+        const uint64_t data_off = out_pos + kPackHeaderBytes;
+        pack_write(di, static_cast<uint32_t>(key.z));
+        pack_write(di, static_cast<uint32_t>(key.x));
+        pack_write(di, static_cast<uint32_t>(key.y));
+        pack_write(di, data_off);
+        pack_write(di, e.len);
+        kept[key] = Entry{data_off, e.len};
+        out_pos = data_off + e.len;
+    }
+    dp.flush();
+    di.flush();
+    dp.close();
+    di.close();
+    src.close();
+    if (pack_.is_open()) pack_.close();
+    if (idx_.is_open()) idx_.close();
+    std::error_code ec;
+    fs::rename(tmp_pack, pack_path_, ec);
+    fs::rename(tmp_idx, idx_path_, ec);
+    index_.swap(kept);
+    pack_end_ = out_pos;
+}
+
 void TileResolver::set_packs_dir(const std::string& dir) { packs_dir_ = dir; }
-void TileResolver::set_tiles_dir(const std::string& dir) { tiles_dir_ = dir; }
+void TileResolver::set_tiles_dir(const std::string& dir) {
+    tiles_dir_ = dir;
+    open_region_pack();
+}
 void TileResolver::set_online_cache_dir(const std::string& dir) { online_cache_dir_ = dir; }
 
 std::string TileResolver::tile_disk_path(const MapTileKey& key, bool peek) const {
@@ -448,11 +687,26 @@ void TileResolver::reload_packs() {
 }
 
 void TileResolver::delete_region(const std::string& id) {
+    delete_region_manifest(id);
+    purge_uncovered_tiles();
+}
+
+void TileResolver::delete_region_manifest(const std::string& id) {
     std::error_code ec;
     fs::remove(fs::path(packs_dir_) / (id + ".json"), ec);
-    // Drop tiles no remaining manifest covers — reload first without this id.
+    // Reload without this id so purge_uncovered_tiles sees the remaining coverage.
     reload_packs();
+}
+
+void TileResolver::purge_uncovered_tiles() {
+    std::error_code ec;
     if (tiles_dir_.empty() || archive_date_.empty()) return;
+    // Pack store: compact out tiles no remaining region covers (or drop the pack entirely).
+    open_region_pack();
+    if (manifests_.empty())
+        region_pack_.remove_files();
+    else
+        region_pack_.keep_only([this](const MapTileKey& k) { return any_region_covers(k); });
     const fs::path root = fs::path(tiles_dir_) / archive_date_;
     if (!fs::is_directory(root, ec)) return;
     for (auto it = fs::recursive_directory_iterator(root, ec); it != fs::recursive_directory_iterator();
@@ -522,7 +776,7 @@ bool TileResolver::overzoom_from_parent(const MapTileKey& key, MapTilePixels& ou
                 got = true;
             }
         }
-        if (!got && load_painted(tile_disk_path(parent, false), parent, false, src)) got = true;
+        if (!got && load_region_painted(parent, src)) got = true;
         if (!got && load_painted(tile_disk_path(parent, true), parent, true, src)) got = true;
         if (!got || src.rgb565.size() < static_cast<size_t>(kDim * kDim)) continue;
 
@@ -564,9 +818,9 @@ MapTilePixels TileResolver::resolve(const MapTileKey& key, bool* need_fetch) {
     }
     MapTilePixels tile;
     tile.key = key;
-    // Any tile already on disk: region extract or bundled world seed (z0–z3).
+    // Any tile already stored: region pack / legacy file, or bundled world seed (z0–z3).
     // Do not gate on region manifests — seed tiles have no country cover.
-    if (load_painted(tile_disk_path(key, false), key, false, tile)) {
+    if (load_region_painted(key, tile)) {
         cache_.put(tile);
         return tile;
     }
@@ -607,17 +861,23 @@ void TileResolver::store_online_tile(const MapTileKey& key, const std::vector<ui
     cache_.put(std::move(tile));
 }
 
-void TileResolver::store_region_tile(const MapTileKey& key, const std::vector<uint8_t>& mvt_or_gzip) {
+void TileResolver::store_region_tile_raw(const MapTileKey& key, const std::vector<uint8_t>& mvt_or_gzip) {
     if (mvt_or_gzip.empty() || tiles_dir_.empty()) return;
-    const fs::path path = tile_disk_path(key, false);
+    open_region_pack();
+    region_pack_.put(key, mvt_or_gzip);  // one pack file, not one inode per tile
+}
+
+bool TileResolver::load_region_painted(const MapTileKey& key, MapTilePixels& out) {
+    std::vector<uint8_t> bytes;
+    if (region_pack_.get(key, bytes)) return paint_from_bytes(key, bytes, false, out);
+    // Legacy / bundled-seed tiles still live as individual files.
+    return load_painted(tile_disk_path(key, false), key, false, out);
+}
+
+bool TileResolver::has_region_tile(const MapTileKey& key) const {
+    if (region_pack_.contains(key)) return true;
     std::error_code ec;
-    fs::create_directories(path.parent_path(), ec);
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (out)
-        out.write(reinterpret_cast<const char*>(mvt_or_gzip.data()),
-                  static_cast<std::streamsize>(mvt_or_gzip.size()));
-    MapTilePixels tile;
-    if (paint_from_bytes(key, mvt_or_gzip, false, tile)) cache_.put(std::move(tile));
+    return fs::exists(tile_disk_path(key, false), ec);
 }
 
 int64_t TileResolver::packs_bytes() const {

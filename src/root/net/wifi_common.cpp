@@ -199,15 +199,6 @@ bool _wifiConnect(const String &ssid, int encryption) {
 }
 
 bool _connectToWifiNetwork(const String &ssid, const String &pwd) {
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        if (BLEConnected) {
-            displayWarning("Board with no PSRAM, closing BLE Stack");
-            vTaskDelay(700 / portTICK_PERIOD_MS);
-        }
-        stopBLEStack();
-        vTaskDelay(300 / portTICK_PERIOD_MS);
-    }
-
     RAM_LOG("wifi pre-mode"); // Wi-Fi is already up from the menu scan by this point
     drawMainBorderWithTitle("WiFi Connect");
     padprintln("");
@@ -452,11 +443,6 @@ void wifiDisconnect() {
 bool wifiConnectMenu(wifi_mode_t mode) {
     if (WiFi.isConnected()) return false; // safeguard
 
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        stopBLEStack();
-        vTaskDelay(100 / portTICK_PERIOD_MS);
-    }
-
     // Check if WiFi is in transition
     if (wifiTransitioning) {
         displayTextLine("WiFi busy, please wait...");
@@ -604,11 +590,6 @@ static void wifiConnectOnce() {
         return;
     }
 
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        stopBLEStack();
-        vTaskDelay(100 / portTICK_PERIOD_MS);
-    }
-
     // Check if WiFi is in transition
     if (wifiTransitioning) {
         taskExit();
@@ -618,7 +599,7 @@ static void wifiConnectOnce() {
     // No-PSRAM guard: don't bring Wi-Fi up if the contiguous DMA block is too
     // small (e.g. BLE already active) — the scan would half-init the driver and
     // crash on teardown. Silent bail: this is a background auto-connect task.
-    if (!radioHasMemForWifi()) {
+    if (!radioHasMemForWifi(false)) {
         Serial.println("[WiFi] wifiConnectTask: low DMA, skip");
         taskExit();
         return;
@@ -707,11 +688,6 @@ bool wifiConnecttoKnownNet(void) {
     if (WiFi.isConnected()) {
         if (sNtpTask) xTaskNotifyGive(sNtpTask);
         return true; // safeguard
-    }
-
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        stopBLEStack();
-        vTaskDelay(100 / portTICK_PERIOD_MS);
     }
 
     // Check if WiFi is in transition

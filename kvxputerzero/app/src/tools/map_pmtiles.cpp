@@ -92,6 +92,44 @@ void pmtiles_id_to_zxy(uint64_t id, int& z, int& x, int& y) {
     y = static_cast<int>(yy);
 }
 
+std::vector<PmtilesRangeBatch> pmtiles_coalesce_ranges(const std::vector<PmtilesByteSpan>& spans,
+                                                       int64_t max_range, int64_t max_gap) {
+    std::vector<PmtilesRangeBatch> batches;
+    if (spans.empty()) return batches;
+
+    std::vector<size_t> order(spans.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(),
+              [&](size_t a, size_t b) { return spans[a].off < spans[b].off; });
+
+    PmtilesRangeBatch cur;
+    for (const size_t idx : order) {
+        const uint64_t off = spans[idx].off;
+        const uint64_t tile_hi = off + spans[idx].len;
+        if (cur.spans.empty()) {
+            cur.lo = off;
+            cur.hi = tile_hi;
+            cur.spans.push_back(idx);
+            continue;
+        }
+        const bool covered = off >= cur.lo && tile_hi <= cur.hi;
+        const bool extend = off >= cur.hi && static_cast<int64_t>(off - cur.hi) <= max_gap &&
+                            static_cast<int64_t>(tile_hi - cur.lo) <= max_range;
+        if (covered || extend) {
+            cur.spans.push_back(idx);
+            if (extend) cur.hi = tile_hi;
+            continue;
+        }
+        batches.push_back(std::move(cur));
+        cur = PmtilesRangeBatch{};
+        cur.lo = off;
+        cur.hi = tile_hi;
+        cur.spans.push_back(idx);
+    }
+    if (!cur.spans.empty()) batches.push_back(std::move(cur));
+    return batches;
+}
+
 bool pmtiles_gunzip(const uint8_t* data, size_t len, std::vector<uint8_t>& out, size_t max_out,
                     std::string& error) {
     out.clear();
@@ -231,23 +269,28 @@ bool pmtiles_decode_directory(const uint8_t* compressed, size_t len, uint8_t com
 
 bool pmtiles_find_entry(const std::vector<PmtilesEntry>& entries, uint64_t tile_id, PmtilesEntry& out,
                         bool& is_leaf) {
+    // PMTiles v3 directory entries are sorted ascending by tile_id, so binary-search for the
+    // last entry whose tile_id <= target instead of scanning (this runs once per tile during a
+    // region walk — linear was O(tiles * dir_size), minutes on a country).
     is_leaf = false;
-    const PmtilesEntry* leaf = nullptr;
-    for (const auto& e : entries) {
-        if (e.run_length > 0) {
-            if (e.tile_id <= tile_id && tile_id < e.tile_id + e.run_length) {
-                out = e;
-                is_leaf = false;
-                return true;
-            }
-        } else if (e.tile_id <= tile_id) {
-            leaf = &e;
-        }
-        if (e.tile_id > tile_id && e.run_length == 0 && leaf) break;
+    size_t lo = 0, hi = entries.size();  // first index with tile_id > tile_id
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (entries[mid].tile_id <= tile_id)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
-    if (leaf) {
-        out = *leaf;
+    if (lo == 0) return false;  // nothing with tile_id <= target
+    const PmtilesEntry& e = entries[lo - 1];
+    if (e.run_length == 0) {  // leaf directory pointer owns ids up to the next entry
+        out = e;
         is_leaf = true;
+        return true;
+    }
+    if (tile_id - e.tile_id < e.run_length) {  // tile present inline in this run
+        out = e;
+        is_leaf = false;
         return true;
     }
     return false;

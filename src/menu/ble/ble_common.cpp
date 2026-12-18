@@ -113,7 +113,7 @@ void stopBLEStack() {
         } else
 #endif
             if (BLEDevice::isInitialized()) {
-            BLEDevice::deinit();
+            BLEDevice::deinit(true); // true: free server/scan/adv objects before Wi-Fi returns
         }
     }
 
@@ -143,16 +143,6 @@ extern "C" void kvxBeforeNimbleHci(void) {
 }
 
 bool ble_scan_setup() {
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        if (WiFi.getMode() != WIFI_MODE_NULL || wifiConnected) {
-            wifiDisconnect();
-            delay(200);
-        }
-
-        stopBLEStack();
-        delay(100);
-    }
-
     RAM_LOG("ble-scan pre-init");
 
     if (!radioHasMemForBle()) {

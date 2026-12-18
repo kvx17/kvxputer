@@ -1,5 +1,6 @@
 #include "wifi_scan.h"
 
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <sstream>
@@ -64,6 +65,14 @@ bool nmcli_ok(const std::string& cmd, std::string& error) {
     return true;
 }
 
+bool iface_name_ok(const std::string& name) {
+    if (name.empty() || name.size() > 15) return false;
+    for (unsigned char c : name) {
+        if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool nmcli_error(const std::string& text) {
@@ -77,10 +86,36 @@ bool nmcli_error(const std::string& text) {
     return false;
 }
 
-std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel) {
+std::vector<std::string> wifi_scan_ifaces(std::string& error) {
+    error.clear();
+    const std::string text = run_capture("nmcli -t -f DEVICE,TYPE device 2>/dev/null");
+    if (text.empty()) {
+        error = "nmcli unavailable";
+        return {};
+    }
+    std::vector<std::string> out;
+    std::istringstream iss(text);
+    std::string line;
+    while (std::getline(iss, line)) {
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string dev = line.substr(0, colon);
+        const std::string type = line.substr(colon + 1);
+        if (type != "wifi" || !iface_name_ok(dev)) continue;
+        out.push_back(dev);
+    }
+    return out;
+}
+
+std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel, const std::string& ifname) {
     error.clear();
     if (cancel && *cancel) {
         error = "cancelled";
+        return {};
+    }
+    if (!ifname.empty() && !iface_name_ok(ifname)) {
+        error = "invalid interface";
         return {};
     }
     // `list` alone returns NetworkManager's cache. While associated that cache is
@@ -91,7 +126,9 @@ std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel) {
     const auto now = clock::now();
     const bool force = last_rescan.time_since_epoch().count() == 0 || now - last_rescan >= std::chrono::seconds(8);
     // CHAN and FREQ come before BSSID so a colon inside the MAC cannot shift the channel.
-    const char* fields = "nmcli -w 10 -e yes -t -f CHAN,FREQ,SIGNAL,SSID,BSSID,SECURITY device wifi list --rescan ";
+    const std::string fields =
+        std::string("nmcli -w 10 -e yes -t -f CHAN,FREQ,SIGNAL,SSID,BSSID,SECURITY device wifi list") +
+        (ifname.empty() ? "" : " ifname " + ifname) + " --rescan ";
     std::string text;
     if (force) {
         last_rescan = now;
@@ -130,6 +167,11 @@ std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel) {
         parts.push_back(cur);
         if (parts.size() < 5) continue;
         ap.channel = channel_from_fields(parts[0], parts[1]);
+        try {
+            ap.frequency_mhz = std::stoi(parts[1]);
+        } catch (...) {
+            ap.frequency_mhz = -1;
+        }
         try {
             // nmcli SIGNAL is 0-100; approximate RSSI
             const int pct = std::stoi(parts[2]);

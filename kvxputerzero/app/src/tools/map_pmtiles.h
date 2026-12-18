@@ -39,6 +39,26 @@ using PmtilesRangeFn = std::function<bool(uint64_t start, uint64_t end_inclusive
 uint64_t pmtiles_zxy_to_id(int z, int x, int y);
 void pmtiles_id_to_zxy(uint64_t id, int& z, int& x, int& y);
 
+// One tile's blob location in the archive.
+struct PmtilesByteSpan {
+    uint64_t off{0};
+    uint32_t len{0};
+};
+
+// A set of tiles fetched in one HTTP Range request: [lo, hi) covers them all.
+struct PmtilesRangeBatch {
+    uint64_t lo{0};
+    uint64_t hi{0};          // exclusive
+    std::vector<size_t> spans; // indices into the input vector (original order)
+};
+
+// Group tile byte-spans into fetch batches: tiles that are contiguous, or separated by
+// at most max_gap bytes, share one request (a request spans at most max_range bytes).
+// Fewer, larger requests mean fewer TLS handshakes. Input order is preserved in the
+// returned span indices; the function sorts internally by offset.
+std::vector<PmtilesRangeBatch> pmtiles_coalesce_ranges(const std::vector<PmtilesByteSpan>& spans,
+                                                       int64_t max_range, int64_t max_gap);
+
 bool pmtiles_parse_header(const uint8_t* data, size_t len, PmtilesHeader& out, std::string& error);
 bool pmtiles_decode_directory(const uint8_t* compressed, size_t len, uint8_t compression,
                               std::vector<PmtilesEntry>& out, std::string& error);

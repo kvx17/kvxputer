@@ -20,6 +20,7 @@ struct WardriveRow {
     std::string vendor;      // OUI / classifier vendor
     std::string confidence;  // e.g. "72%"
     std::string channel;
+    std::string band; // "2.4", "5", "6" — empty hides nothing by itself
     std::string rssi;
     std::string mark;        // device tag (AIRTAG, ROUTER, …) — Device column
     std::string radio;       // "wifi" / "ble" / "" — Method column icon
@@ -54,6 +55,8 @@ public:
     void set_row_menu(RowMenuFn fn) { row_menu_ = std::move(fn); }
     // Hide the channel ("CH") column for scans where it is meaningless (BLE-only).
     void set_show_channel(bool show);
+    // Show the band column ("GHz": 2.4 / 5 / 6). Off unless the scan fills row.band.
+    void set_show_band(bool show);
     // Hide the RSSI ("dBm") column when signal strength has no meaning.
     void set_show_rssi(bool show);
     // Optional header words for the CH / dBm / Device columns (empty keeps defaults).
@@ -84,6 +87,7 @@ private:
         Rssi,
         Device,
         Channel,
+        Band,
         Confidence,
         Vendor,
         Extra,
@@ -150,6 +154,7 @@ private:
     RowMenuFn row_menu_;
     TabMenuFn tab_menu_;
     bool show_channel_{true};
+    bool show_band_{false};
     bool show_rssi_{true};
     std::string channel_header_;  // empty → "CH"
     std::string rssi_header_;     // empty → "dBm"

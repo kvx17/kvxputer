@@ -293,17 +293,6 @@ const FastPairModelInfo fastpair_models[] = {
 //=============================================================================
 
 bool BLEStateManager::initBLE(const String &name, int powerLevel) {
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        if (WiFi.getMode() != WIFI_MODE_NULL || wifiConnected) {
-            if (wifiConnected) {
-                displayWarning("Board with no PSRAM, closing WiFi Stack");
-                vTaskDelay(700 / portTICK_PERIOD_MS);
-            }
-            wifiDisconnect();
-            vTaskDelay(300 / portTICK_PERIOD_MS);
-        }
-    }
-
     if (!radioHasMemForBle()) {
         displayError("BLE failed\nLow RAM", true);
         return false;
@@ -323,7 +312,8 @@ bool BLEStateManager::initBLE(const String &name, int powerLevel) {
 }
 
 void BLEStateManager::deinitBLE(bool immediate) {
-    if (!bleInitialized) return;
+    // Not just bleInitialized: several attacks call NimBLEDevice::init directly.
+    if (!bleInitialized && !NimBLEDevice::isInitialized()) return;
     if (immediate) cleanupAllClients();
     if (NimBLEDevice::isInitialized()) {
         NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();

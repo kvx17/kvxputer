@@ -3,20 +3,26 @@
 #include "context_menu.h"
 #include "device_status.h"
 #include "doc_screen.h"
+#include "gps_fix.h"
 #include "info_screen.h"
 #include "options_list_screen.h"
 #include "prompt_screen.h"
 #include "uhf_frame.h"
 #include "uhf_session.h"
 #include "uhf_store.h"
+#include "ui_const.h"
+#include "user_paths.h"
 #include "wardrive_screen.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -116,6 +122,48 @@ std::string short_epc(const std::vector<uint8_t>& e) {
     return h.substr(0, 4) + "…" + h.substr(h.size() - 4);
 }
 
+std::string trim_line(std::string s) {
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t'))
+        s.pop_back();
+    size_t i = 0;
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
+    return s.substr(i);
+}
+
+std::string read_gps_cfg(const char* name, const char* fallback = "") {
+    std::ifstream in(std::filesystem::path(tools::config_dir()) / "gps" / name);
+    std::string s;
+    if (in) std::getline(in, s);
+    s = trim_line(std::move(s));
+    return s.empty() ? std::string(fallback) : s;
+}
+
+bool start_uhf_gps(platform::GpsSession& session, std::string& err) {
+    const std::string src = read_gps_cfg("source.txt", "auto");
+    const std::string tty = read_gps_cfg("nmea_tty.txt", "/dev/serial0");
+    int baud = 115200;
+    {
+        const std::string b = read_gps_cfg("baud.txt");
+        if (!b.empty()) {
+            try {
+                const int v = std::stoi(b);
+                if (v > 0) baud = v;
+            } catch (...) {
+            }
+        }
+    }
+    const auto hardware = platform::gps_hardware_from_string(read_gps_cfg("hardware.txt", "unit_v11"));
+    return session.start(platform::gps_source_from_string(src), tty, baud, err, hardware);
+}
+
+// Leading token for WardriveScreen GPS chip: "fix" / "weak" / "no fix" / "no GPS".
+std::string gps_chip(const platform::GpsSessionState& st) {
+    if (!st.open && st.bytes == 0) return "no GPS";
+    if (!st.valid || st.age_ms >= 15000) return "no fix";
+    if (st.hdop > 0 && st.hdop > 4.0) return "weak";
+    return "fix";
+}
+
 std::string radio_status(const platform::UhfSnapshot& s) {
     if (s.region == 0) return "no region";
     return std::string(tools::uhf::region_short(s.region)) + " " + std::to_string(s.power_dbm) + "dBm";
@@ -178,6 +226,8 @@ Screen make_scan(VM& vm, AssetManager& assets) {
     auto hold = std::make_shared<UhfHold>();
     auto lib = std::make_shared<std::vector<tools::uhf::LibraryTag>>(tools::uhf::load_library());
     auto watched_hit = std::make_shared<std::string>();
+    auto reconnect_gps = std::make_shared<std::atomic<bool>>(false);
+    auto gps_snap = std::make_shared<std::pair<std::mutex, platform::GpsSessionState>>();
     // Connect check runs in the worker (not here): start() queues probe then
     // region/power; a sync wait used to time out while still Connecting.
 
@@ -240,8 +290,9 @@ Screen make_scan(VM& vm, AssetManager& assets) {
 
     auto scr = std::make_unique<screen::WardriveScreen>(
         vm, assets, "UHF Scan", "EPC",
-        [hold, cfg, sort, lib, watched_hit](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
-                                           const screen::WardriveScreen::StatusFn& set_status) {
+        [hold, cfg, sort, lib, watched_hit, reconnect_gps, gps_snap](
+            Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+            const screen::WardriveScreen::StatusFn& set_status) {
             set_status("Connecting…");
             // Wait for probe (+ queued region/power). Re-probe once if still cold.
             bool ready = false;
@@ -269,14 +320,36 @@ Screen make_scan(VM& vm, AssetManager& assets) {
                 return;
             }
 
+            // Live GPS stamps (Cap LoRa / gpsd). Unit GPS on Grove conflicts with UHF UART.
+            platform::GpsSession gps;
+            {
+                std::string gerr;
+                (void)start_uhf_gps(gps, gerr);
+            }
+
             const auto start = std::chrono::steady_clock::now();
             hold->s->request_start_scan();
             // Stable row order: first-seen, new tags append. O reorders once then freezes again.
             std::vector<std::string> row_order;
             while (!cancel.load()) {
+                if (reconnect_gps->exchange(false)) {
+                    gps.stop();
+                    std::string err;
+                    if (start_uhf_gps(gps, err)) set_status("GPS reconnecting…");
+                    else set_status(err.empty() ? "GPS reconnect failed" : err);
+                }
+                const auto gst = gps.state();
+                {
+                    std::lock_guard<std::mutex> lock(gps_snap->first);
+                    gps_snap->second = gst;
+                }
+                const bool fresh = gst.valid && gst.age_ms < 15000;
+                hold->s->set_fix_hint(gst.lat, gst.lon, fresh);
+                const std::string chip = gps_chip(gst);
+
                 auto sn = hold->s->snapshot();
                 if (sn.conn == platform::UhfConn::Disconnected) {
-                    set_status(sn.status.empty() ? "Disconnected" : sn.status);
+                    set_status(chip + " " + (sn.status.empty() ? "Disconnected" : sn.status));
                     break;
                 }
                 const auto elapsed =
@@ -284,14 +357,14 @@ Screen make_scan(VM& vm, AssetManager& assets) {
                         .count();
                 if (cfg->scan_timeout_s > 0 && elapsed >= cfg->scan_timeout_s) {
                     hold->s->request_stop_scan();
-                    set_status("Timeout");
+                    set_status(chip + " Timeout");
                     break;
                 }
                 auto bat = platform::read_device_status();
                 if (cfg->low_bat_pct > 0 && bat.battery_present && bat.battery_percent >= 0 &&
                     bat.battery_percent <= cfg->low_bat_pct) {
                     hold->s->request_stop_scan();
-                    set_status("Low battery");
+                    set_status(chip + " Low battery");
                     break;
                 }
 
@@ -361,26 +434,95 @@ Screen make_scan(VM& vm, AssetManager& assets) {
                                  {"RSSI", std::to_string(t.rssi) + " dBm"},
                                  {"Est. range", std::to_string(cm) + " cm (rough)"},
                                  {"Count", std::to_string(t.count)}};
+                    if (t.has_fix) {
+                        char latb[32], lonb[32];
+                        std::snprintf(latb, sizeof(latb), "%.5f", t.lat);
+                        std::snprintf(lonb, sizeof(lonb), "%.5f", t.lon);
+                        r.details.push_back({"Latitude", latb});
+                        r.details.push_back({"Longitude", lonb});
+                    } else {
+                        r.details.push_back({"Latitude", "0"});
+                        r.details.push_back({"Longitude", "0"});
+                    }
+                    r.details.push_back({"GPS", chip});
                     if (lt && lt->watch) {
                         *watched_hit = lt->name.empty() ? hex : lt->name;
                     }
                     rows.push_back(std::move(r));
                 }
                 set_rows(std::move(rows));
-                std::string st = radio_status(sn) + " · " + std::to_string(sn.tags.size()) + " tags";
-                if (sn.scanning) st += " · RUN";
-                else if (sn.paused) st += " · PAUSE";
+                std::ostringstream st;
+                st << chip << "  sats " << gst.sats << "/" << gst.sats_in_view << "  " << radio_status(sn)
+                   << " · " << sn.tags.size() << " tags";
+                if (sn.scanning) st << " · RUN";
+                else if (sn.paused) st << " · PAUSE";
                 if (!watched_hit->empty()) {
-                    st += " · !" + *watched_hit;
+                    st << " · !" << *watched_hit;
                     watched_hit->clear();
                 }
-                set_status(st);
+                set_status(st.str());
                 sleep_cancel(cancel, 200);
             }
             hold->s->request_stop_scan();
+            gps.stop();
         },
         std::move(on_key));
+    scr->set_save_slug("uhf");
     scr->set_column_headers("~cm", "dBm", "Cnt");
+    auto* raw = scr.get();
+    scr->set_tab_menu([reconnect_gps, gps_snap, raw]() {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Reconnect GPS", view::ICON_CH_GPS, [reconnect_gps]() { *reconnect_gps = true; }});
+        acts.push_back({"Current satellites", view::ICON_COMPASS, [gps_snap, raw]() {
+                            if (!raw) return;
+                            platform::GpsSessionState st;
+                            {
+                                std::lock_guard<std::mutex> lock(gps_snap->first);
+                                st = gps_snap->second;
+                            }
+                            std::vector<std::pair<std::string, std::string>> fields;
+                            auto add = [&](const std::string& k, const std::string& v) {
+                                fields.push_back({k, v});
+                            };
+                            char buf[48];
+                            add("Source", st.open ? (st.source_label.empty() ? st.path : st.source_label)
+                                                  : "not connected");
+                            add("Hardware", st.hardware_label.empty() ? "—" : st.hardware_label);
+                            add("Fix", st.valid ? "yes" : "no");
+                            add("Quality", std::to_string(st.quality));
+                            add("Sats used", std::to_string(st.sats));
+                            add("Sats view", std::to_string(st.sats_in_view));
+                            std::snprintf(buf, sizeof(buf), "%.1f", st.hdop < 0 ? 0.0 : st.hdop);
+                            add("HDOP", buf);
+                            std::snprintf(buf, sizeof(buf), "%u ms",
+                                          st.age_ms == 0xFFFFFFFFu ? 0u : st.age_ms);
+                            add("Age", buf);
+                            std::snprintf(buf, sizeof(buf), "%.1f m", st.alt_m);
+                            add("Altitude", buf);
+                            add("UTC", st.time_utc.empty() ? "—" : st.time_utc);
+                            if (st.valid) {
+                                std::snprintf(buf, sizeof(buf), "%.5f", st.lat);
+                                add("Latitude", buf);
+                                std::snprintf(buf, sizeof(buf), "%.5f", st.lon);
+                                add("Longitude", buf);
+                            } else {
+                                add("Latitude", "—");
+                                add("Longitude", "—");
+                            }
+                            if (!st.path.empty()) add("Path", st.path);
+                            add("Baud", std::to_string(st.baud));
+                            add("Bytes", std::to_string(st.bytes));
+                            add("Sentences", std::to_string(st.sentences));
+                            if (!st.last_talker.empty()) add("Talker", st.last_talker);
+                            if (!st.open_result.empty()) add("Open", st.open_result);
+                            if (!st.last_error.empty()) add("Error", st.last_error);
+                            raw->show_stats_grid("GPS satellites", std::move(fields));
+                        }});
+        acts.push_back({"Blank display", view::ICON_MOON, [raw]() {
+                            if (raw) raw->request_display_blank();
+                        }});
+        return acts;
+    });
     scr->set_row_menu([&vm](const screen::WardriveRow& row) {
         std::vector<view::widgets::ContextAction> a;
         a.push_back({"Details", nullptr, [&vm, epc = row.key]() {

@@ -537,6 +537,30 @@ void MapScreen::show_download_progress_panel() {
     push_panel(Panel::DownloadProgress);
 }
 
+void MapScreen::begin_region_delete(const std::string& id) {
+    if (pack_job_thr_.joinable()) return;  // another pack job is running
+    // Fast part on the UI thread: drop the manifest and refresh the list so the resolver's
+    // manifests_ are settled before the worker reads them (no race with a later render).
+    resolver_.delete_region_manifest(id);
+    rebuild_pack_rows();
+    pack_job_done_ = false;
+    pack_job_cancel_ = false;
+    pack_job_exit_after_ = false;
+    delete_anim_ms_ = lv_tick_get();
+    pack_job_phase_ = PackJobPhase::Deleting;
+    set_pack_progress(0, "Deleting map…");
+    if (panel_ == Panel::ConfirmDelete) pop_panel();
+    push_panel(Panel::DownloadProgress);  // swallows keys + hides the map (no resolve() races)
+    pack_job_thr_ = std::thread([this] {
+        resolver_.purge_uncovered_tiles();  // slow: pack compaction + legacy file cleanup
+        pack_job_phase_ = PackJobPhase::Idle;
+        std::lock_guard<std::mutex> lock(pack_job_mu_);
+        pack_job_ok_ = true;
+        pack_job_msg_ = "Map deleted";
+        pack_job_done_ = true;
+    });
+}
+
 void MapScreen::refresh_download_progress_ui() {
     if (panel_ != Panel::DownloadProgress || !overlay_) return;
     rebuild_panel_ui();
@@ -702,6 +726,23 @@ void MapScreen::start_pack_download(const tools::MapCatalogEntry& entry) {
         show_download_progress_panel();
         return;
     }
+    // Already sized this region before? Skip straight to confirm — walking a whole country's
+    // directory tree takes minutes, and a stopped/retried download shouldn't pay it twice.
+    if (const auto it = sized_cache_.find(entry.id);
+        it != sized_cache_.end() && it->second.bytes > 0) {
+        pending_download_ = entry;
+        pending_download_.approx_bytes = it->second.bytes;
+        pending_download_.max_zoom = it->second.max_zoom;
+        pack_job_phase_ = PackJobPhase::Confirm;
+        char msg[128];
+        std::snprintf(msg, sizeof(msg), "%s · z0-%d · %.1f MB", entry.name.c_str(), it->second.max_zoom,
+                      it->second.bytes / (1024.0 * 1024.0));
+        confirm_msg_ = msg;
+        confirm_fn_ = [this] { begin_region_download(pending_download_); };
+        set_pack_progress(100, confirm_msg_);
+        push_panel(Panel::ConfirmDownload);
+        return;
+    }
     pending_download_ = entry;
     pack_job_done_ = false;
     pack_job_cancel_ = false;
@@ -863,34 +904,17 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
 
         auto coalesce = [&](std::vector<TileJob>& jobs) {
             std::vector<RangeBatch> batches;
-            if (jobs.empty()) return batches;
-            std::sort(jobs.begin(), jobs.end(),
-                      [](const TileJob& a, const TileJob& b) { return a.off < b.off; });
-            RangeBatch cur;
-            for (const auto& j : jobs) {
-                const uint64_t tile_hi = j.off + j.len;
-                if (cur.jobs.empty()) {
-                    cur.lo = j.off;
-                    cur.hi = tile_hi;
-                    cur.jobs.push_back(j);
-                    continue;
-                }
-                const bool covered = j.off >= cur.lo && tile_hi <= cur.hi;
-                const bool extend = j.off >= cur.hi &&
-                                    static_cast<int64_t>(j.off - cur.hi) <= max_gap &&
-                                    static_cast<int64_t>(tile_hi - cur.lo) <= max_range;
-                if (covered || extend) {
-                    cur.jobs.push_back(j);
-                    if (extend) cur.hi = tile_hi;
-                    continue;
-                }
-                batches.push_back(std::move(cur));
-                cur = RangeBatch{};
-                cur.lo = j.off;
-                cur.hi = tile_hi;
-                cur.jobs.push_back(j);
+            std::vector<tools::PmtilesByteSpan> spans;
+            spans.reserve(jobs.size());
+            for (const auto& j : jobs) spans.push_back({j.off, j.len});
+            for (auto& g : tools::pmtiles_coalesce_ranges(spans, max_range, max_gap)) {
+                RangeBatch rb;
+                rb.lo = g.lo;
+                rb.hi = g.hi;
+                rb.jobs.reserve(g.spans.size());
+                for (const size_t idx : g.spans) rb.jobs.push_back(jobs[idx]);
+                batches.push_back(std::move(rb));
             }
-            if (!cur.jobs.empty()) batches.push_back(std::move(cur));
             return batches;
         };
 
@@ -928,12 +952,11 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
                 std::vector<uint8_t> blob(resp.body.begin() + static_cast<std::ptrdiff_t>(rel),
                                           resp.body.begin() + static_cast<std::ptrdiff_t>(rel + j.len));
                 {
+                    // Write bytes only. Painting + search-indexing every tile here is the real
+                    // download bottleneck (heavy MVT parse per tile, serialized) and the search
+                    // index is rebuilt from disk once the download finishes anyway.
                     std::lock_guard<std::mutex> lock(store_mu);
-                    resolver_.store_region_tile(j.key, blob);
-                }
-                {
-                    std::lock_guard<std::mutex> lock(search_index_mu_);
-                    search_index_.index_tile(j.key, blob, platform::map_limits::kMapSourceMaxZoom);
+                    resolver_.store_region_tile_raw(j.key, blob);
                 }
                 written.fetch_add(static_cast<int64_t>(blob.size()));
             }
@@ -941,7 +964,53 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
             return true;
         };
 
+        // Fetch a set of coalesced batches in parallel. The download is latency-bound, so
+        // parallel curl+TLS handshakes (capped at kPmtilesMaxConnections) are the throughput
+        // lever. Returns false on failure/cancel (err is set).
+        auto run_batches = [&](std::vector<RangeBatch>& batches) -> bool {
+            if (batches.empty()) return true;
+            std::atomic<size_t> next{0};
+            std::atomic<bool> failed{false};
+            std::mutex err_mu;
+            auto worker = [&] {
+                for (;;) {
+                    if (failed.load() || pack_job_cancel_.load()) return;
+                    const size_t i = next.fetch_add(1);
+                    if (i >= batches.size()) return;
+                    std::string local_err;
+                    if (!fetch_batch(batches[i], local_err)) {
+                        failed.store(true);
+                        std::lock_guard<std::mutex> lock(err_mu);
+                        if (err.empty()) err = local_err;
+                        return;
+                    }
+                }
+            };
+            const int want = std::min<int>(platform::map_limits::kPmtilesMaxConnections,
+                                           static_cast<int>(batches.size()));
+            std::vector<std::thread> extra;
+            for (int t = 1; t < want; ++t) extra.emplace_back(worker);
+            worker();
+            for (auto& t : extra) t.join();
+            if (pack_job_cancel_.load()) {
+                err = "cancelled";
+                return false;
+            }
+            return !failed.load();
+        };
+
+        // Coalesce a chunk of tile jobs, fetch it, then free it. Critical for memory: a
+        // country's z15 tile list is millions of entries, so we must never collect a whole
+        // zoom at once (that OOM-crashed the firmware) — flush every kJobFlush tiles.
+        auto drain = [&](std::vector<TileJob>& chunk) -> bool {
+            if (chunk.empty()) return true;
+            auto batches = coalesce(chunk);
+            chunk.clear();
+            return run_batches(batches);
+        };
+
         if (ok) {
+            constexpr size_t kJobFlush = 20000;  // ~0.5 MB of jobs before we fetch and flush
             for (int z = 0; z <= max_z && ok; ++z) {
                 if (pack_job_cancel_.load()) {
                     err = "cancelled";
@@ -950,64 +1019,38 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
                 }
                 cur_z.store(z);
                 std::vector<TileJob> jobs;
+                jobs.reserve(kJobFlush + 1024);
+                bool chunk_failed = false;
                 ok = arch.for_each_tile_in_bbox(
                     z, e.west, e.south, e.east, e.north,
                     [&](uint64_t tid, uint64_t abs_off, uint32_t length) {
                         if (pack_job_cancel_.load()) {
                             err = "cancelled";
+                            chunk_failed = true;
                             return false;
                         }
                         int tz = 0, tx = 0, ty = 0;
                         tools::pmtiles_id_to_zxy(tid, tz, tx, ty);
                         tools::MapTileKey key{tz, tx, ty};
-                        const std::string path = resolver_.tile_disk_path(key, false);
-                        if (fs::exists(path)) {
+                        if (resolver_.has_region_tile(key)) {  // in-memory index lookup, not a disk stat
                             written.fetch_add(length);
                             return true;
                         }
                         jobs.push_back({key, abs_off, length});
+                        if (jobs.size() >= kJobFlush && !drain(jobs)) {
+                            chunk_failed = true;
+                            return false;  // stop the walk
+                        }
                         return true;
                     },
                     err);
-                if (!ok) break;
-                auto batches = coalesce(jobs);
-                jobs.clear();
-                jobs.shrink_to_fit();
-                if (batches.empty()) {
-                    report();
-                    continue;
-                }
-                std::atomic<size_t> next{0};
-                std::atomic<bool> failed{false};
-                std::mutex err_mu;
-                auto worker = [&] {
-                    for (;;) {
-                        if (failed.load() || pack_job_cancel_.load()) return;
-                        const size_t i = next.fetch_add(1);
-                        if (i >= batches.size()) return;
-                        std::string local_err;
-                        if (!fetch_batch(batches[i], local_err)) {
-                            failed.store(true);
-                            std::lock_guard<std::mutex> lock(err_mu);
-                            if (err.empty()) err = local_err;
-                            return;
-                        }
-                    }
-                };
-                // Two parallel curl+TLS handshakes (matches kPmtilesMaxConnections).
-                std::thread w2;
-                if (batches.size() > 1) w2 = std::thread(worker);
-                worker();
-                if (w2.joinable()) w2.join();
-                if (pack_job_cancel_.load()) {
-                    err = "cancelled";
-                    ok = false;
-                } else if (failed.load()) {
-                    ok = false;
-                }
+                if (chunk_failed) ok = false;
+                if (ok) ok = drain(jobs);  // flush the tail
+                report();
             }
         }
         platform::map_gateway().set_pmtiles_bulk(false);
+        resolver_.flush_region_pack();  // persist the pack's buffered tail to disk
         const bool cancelled = pack_job_cancel_.load() || err == "cancelled";
         if (cancelled) {
             set_pack_progress(pack_prog_pct_.load(), "Cancelled");
@@ -1045,6 +1088,8 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
                 }
             }
             // Rebuild from disk in the background (authoritative; catches missed tiles).
+            // Marker persists the "needs reindex" state in case the rebuild is interrupted.
+            write_cfg("reindex_pending.txt", "1");
             search_index_ready_ = false;
         }
         set_pack_progress(ok ? 100 : pack_prog_pct_.load(),
@@ -1060,28 +1105,24 @@ void MapScreen::begin_region_download(const tools::MapCatalogEntry& entry) {
 void MapScreen::ensure_search_index() {
     if (search_index_building_.load()) return;
 
-    const std::string tiles_dir = tools::maps_tiles_dir();
-    const char* archive = platform::map_limits::kPmtilesArchiveDate;
-    const size_t disk_tiles = tools::maps_count_indexable_tiles(tiles_dir, archive, 8, 14);
-
-    size_t mem_n = 0;
-    size_t stamped = 0;
+    // Load the saved index (cheap). NEVER walk the whole tiles dir here — for a large
+    // region that walk ran on the UI thread and froze the map open for seconds (which also
+    // let the opening Enter slip past the 450 ms guard and pop a stray point detail). A
+    // freshly downloaded region already forces a rebuild (see begin_region_download), so a
+    // good saved index is all we need on a normal open.
+    // Cheap staleness check: a finished download drops this marker and the background rebuild
+    // clears it, so a download whose rebuild got interrupted (user left the map) is still
+    // caught on the next open — without walking the tiles dir.
+    const bool pending = !read_cfg("reindex_pending.txt").empty();
+    bool have = false;
     {
         std::lock_guard<std::mutex> lock(search_index_mu_);
         if (!search_index_ready_) {
             if (search_index_.load(tools::maps_search_index_path())) search_index_ready_ = true;
         }
-        mem_n = search_index_.size();
-        stamped = search_index_.source_tile_count();
+        have = search_index_ready_ && search_index_.size() > 0;
     }
-
-    // Fresh enough: have names and tile stamp covers current disk (or no region tiles yet).
-    if (search_index_ready_ && mem_n > 0 && disk_tiles <= stamped) return;
-    // Nothing on disk to index and nothing in memory — stay empty without looping.
-    if (search_index_ready_ && mem_n == 0 && disk_tiles == 0) return;
-
-    // Empty stamp, version-stale file, or new region tiles since last build → rescan.
-    start_search_index_rebuild(true);
+    if (pending || !have) start_search_index_rebuild(true);  // rebuild (incl. disk scan) in background
 }
 
 void MapScreen::start_search_index_rebuild(bool force) {
@@ -1121,6 +1162,7 @@ void MapScreen::start_search_index_rebuild(bool force) {
             search_index_.clear_dirty();
             search_index_build_count_.store(search_index_.size());
             search_index_ready_ = true;
+            write_cfg("reindex_pending.txt", "");  // index now covers disk; clear the marker
         }
         search_index_building_ = false;
         search_index_build_done_ = true;
@@ -1233,9 +1275,7 @@ void MapScreen::open_pack_menu() {
                                     if (delete_pack_idx_ >= pack_rows_.size()) return;
                                     const auto& r = pack_rows_[delete_pack_idx_];
                                     if (r.installed_path.empty() || pack_is_bundled(r.installed_path)) return;
-                                    resolver_.delete_region(r.entry.id);
-                                    rebuild_pack_rows();
-                                    show_toast("Map deleted");
+                                    begin_region_delete(r.entry.id);  // backgrounded, with a progress panel
                                 };
                                 push_panel(Panel::ConfirmDelete);
                             }});
@@ -1429,7 +1469,8 @@ void MapScreen::on_timer() {
     if (timer_) lv_timer_set_period(timer_, period);
 
     if (panel_ == Panel::DownloadProgress &&
-        (pack_job_phase_ == PackJobPhase::Sizing || pack_job_phase_ == PackJobPhase::Downloading)) {
+        (pack_job_phase_ == PackJobPhase::Sizing || pack_job_phase_ == PackJobPhase::Downloading ||
+         pack_job_phase_ == PackJobPhase::Deleting)) {
         refresh_download_progress_ui();
     }
 
@@ -2652,9 +2693,11 @@ void MapScreen::rebuild_panel_ui() {
     if (panel_ == Panel::DownloadProgress) {
         const auto tok = tokens();
         const PackJobPhase phase = pack_job_phase_.load();
+        const bool deleting = phase == PackJobPhase::Deleting;
         const char* title = "Download";
         if (phase == PackJobPhase::Sizing) title = "Sizing region…";
         else if (phase == PackJobPhase::Downloading) title = "Downloading…";
+        else if (phase == PackJobPhase::Deleting) title = "Deleting map…";
         else if (phase == PackJobPhase::Failed) title = "Download failed";
         else if (phase == PackJobPhase::Confirm) title = "Ready to download";
         add_line(title, 4);
@@ -2664,10 +2707,14 @@ void MapScreen::rebuild_panel_ui() {
             std::lock_guard<std::mutex> lock(pack_job_mu_);
             detail = pack_prog_detail_;
         }
+        // Deletion has no true percentage; show a live elapsed counter so it never looks frozen.
+        if (deleting) detail = "Removing tiles… " + std::to_string(lv_tick_elaps(delete_anim_ms_) / 1000) + "s";
         if (detail.empty()) detail = "Working…";
         auto* det = add_line(detail, 42, true);
         lv_obj_set_width(det, cw_ - 12);
-        const int pct = pack_prog_pct_.load();
+        // A back-and-forth sweep for delete (indeterminate); the real % otherwise.
+        const int pct = deleting ? static_cast<int>((lv_tick_elaps(delete_anim_ms_) / 15) % 100)
+                                 : pack_prog_pct_.load();
         auto* bar = lv_bar_create(overlay_);
         lv_obj_set_size(bar, cw_ - 16, 14);
         lv_obj_set_pos(bar, 8, 78);
@@ -2679,14 +2726,18 @@ void MapScreen::rebuild_panel_ui() {
         lv_obj_set_style_bg_color(bar, tok.accent, LV_PART_INDICATOR);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
         lv_obj_set_style_radius(bar, 2, LV_PART_INDICATOR);
-        char pct_s[16];
-        std::snprintf(pct_s, sizeof(pct_s), "%d%%", pct);
-        auto* pct_l = add_line(pct_s, 98);
-        lv_obj_set_style_text_color(pct_l, tok.accent, 0);
+        if (!deleting) {  // a moving % number would be misleading for an indeterminate delete
+            char pct_s[16];
+            std::snprintf(pct_s, sizeof(pct_s), "%d%%", pct);
+            auto* pct_l = add_line(pct_s, 98);
+            lv_obj_set_style_text_color(pct_l, tok.accent, 0);
+        }
         if (phase == PackJobPhase::Failed)
             add_line("Esc back", 116);
         else if (pack_job_cancel_.load())
             add_line("Cancelling…", 116);
+        else if (deleting)
+            add_line("Please wait…", 116);
         else if (phase == PackJobPhase::Sizing || phase == PackJobPhase::Downloading)
             add_line("Esc hides · hold Esc cancels", 116);
         return;
@@ -2952,7 +3003,7 @@ bool MapScreen::handle_key(uint32_t key) {
             push_panel(Panel::Goto);
             return true;
         }
-        if (key == '/') {
+        if (key == '/' || key == ' ') {
             open_search();
             return true;
         }
@@ -3028,9 +3079,7 @@ bool MapScreen::handle_key(uint32_t key) {
                     if (delete_pack_idx_ >= pack_rows_.size()) return;
                     const auto& row = pack_rows_[delete_pack_idx_];
                     if (row.installed_path.empty() || pack_is_bundled(row.installed_path)) return;
-                    resolver_.delete_region(row.entry.id);
-                    rebuild_pack_rows();
-                    show_toast("Region deleted");
+                    begin_region_delete(row.entry.id);  // backgrounded, with a progress panel
                 };
                 push_panel(Panel::ConfirmDelete);
             }

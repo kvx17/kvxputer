@@ -18,7 +18,7 @@
 
 #include "tool_screens.h"
 
-#include "eapol_count.h"
+#include "cap_networks.h"
 #include "redteam_install.h"
 
 #include "favorites_actions.h"
@@ -6277,40 +6277,65 @@ Screen make_loot_console(VM& vm, AssetManager& assets, const Stage& st) {
     return make_options(vm, assets, "Loot Console", std::move(e));
 }
 
-int count_eapol_markers(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return -1;
-    std::vector<uint8_t> buf(256 * 1024);
-    in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
-    return kvx::redteam::count_eapol_in_buffer(buf.data(), static_cast<size_t>(in.gcount()));
-}
+// Captured-network review. Parses every capture file (the Handshake and Kvxgotchi
+// tools write .pcapng into /tmp/kvxputerzero-captures, incl. per-session gotchi-*
+// subdirs) and lists one row per AP: SSID, BSSID, channel, and whether a handshake
+// (EAPOL) was captured. Reuses the wardrive table so the rows expand to details.
+Screen make_check_handshakes(VM& vm, AssetManager& assets, const Stage&) {
+    auto scr = std::make_unique<screen::WardriveScreen>(
+        vm, assets, "Captured Nets", "SSID",
+        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+           const screen::WardriveScreen::StatusFn& status) {
+            status("scanning captures...");
+            std::vector<std::string> roots = {"/tmp/kvxputerzero-captures"};
+            const std::string cfg = captures_dir();
+            if (cfg != roots[0]) roots.push_back(cfg);
 
-Screen make_check_handshakes(VM& vm, AssetManager& assets, const Stage& st) {
-    const ToolId id = ToolId::CheckHandshakes;
-    const std::string dir = captures_dir();
-    if (st.name == "check") {
-        if (!safe_file_name(st.arg)) return make_info(vm, assets, "Handshake", "Bad file name");
-        std::string err;
-        const std::string path = platform::resolve_under_root(dir, st.arg, err);
-        if (path.empty()) return make_info(vm, assets, "Handshake", "Path rejected");
-        const int hits = count_eapol_markers(path);
-        if (hits < 0) return make_info(vm, assets, "Handshake", "Cannot open");
-        return make_info(vm, assets, st.arg, sfmt("EAPOL markers: %d", hits));
-    }
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const auto& de : fs::directory_iterator(dir, ec)) {
-        std::error_code ec2;
-        if (!de.is_regular_file(ec2)) continue;
-        const auto ext = lower(de.path().extension().string());
-        if (ext != ".pcap" && ext != ".cap") continue;
-        if (safe_file_name(de.path().filename().string())) names.push_back(de.path().filename().string());
-    }
-    std::sort(names.begin(), names.end());
-    std::vector<MenuEntry> e;
-    for (const auto& n : names) e.push_back(stage_entry(vm, id, n, "check", n));
-    if (e.empty()) e.push_back({"No .pcap files", [&vm]() { vm.go_back(); }});
-    return make_options(vm, assets, "Check Handshakes", std::move(e));
+            std::map<std::string, kvx::redteam::CapNetwork> nets;
+            int files = 0;
+            for (const auto& root : roots) {
+                std::error_code ec;
+                for (const auto& de : fs::recursive_directory_iterator(root, ec)) {
+                    if (cancel.load()) return;
+                    std::error_code e2;
+                    if (!de.is_regular_file(e2)) continue;
+                    const auto ext = lower(de.path().extension().string());
+                    if (ext != ".pcap" && ext != ".cap" && ext != ".pcapng") continue;
+                    kvx::redteam::scan_capture_file(de.path().string(), nets);
+                    if (++files >= 500) break;  // shortcut: bound work; raise if sessions grow
+                }
+            }
+
+            std::vector<screen::WardriveRow> rows;
+            int with_hs = 0;
+            for (const auto& [bssid, n] : nets) {
+                screen::WardriveRow row;
+                row.key = bssid;
+                row.name = n.ssid.empty() ? "(hidden)" : n.ssid;
+                row.mac = bssid;
+                row.radio = "wifi";
+                if (n.channel > 0) row.channel = std::to_string(n.channel);
+                const bool hs = n.eapol > 0;
+                if (hs) ++with_hs;
+                row.mark = hs ? "HANDSHAKE" : "beacon";
+                row.details = {
+                    {"SSID", row.name},
+                    {"BSSID", bssid},
+                    {"Channel", n.channel > 0 ? std::to_string(n.channel) : "?"},
+                    {"Beacons", std::to_string(n.beacons)},
+                    {"EAPOL frames", std::to_string(n.eapol)},
+                };
+                rows.push_back(std::move(row));
+            }
+            set_rows(rows);
+            if (rows.empty())
+                status(files == 0 ? "no capture files found" : sfmt("%d files, no networks", files));
+            else
+                status(sfmt("%d nets  %d w/ handshake", static_cast<int>(rows.size()), with_hs));
+        });
+    scr->set_show_rssi(false);
+    scr->set_column_headers("", "", "Handshake");
+    return scr;
 }
 
 Screen make_ntlm_clean(VM& vm, AssetManager& assets, const Stage& st) {
@@ -6604,8 +6629,10 @@ std::string tool_help(ToolId id) {
     case ToolId::UhfScan:
         return "UHF Scan\n\nInventory EPC Class1 Gen2 tags on Unit UHF-RFID.\n\n"
                "S single  C start/stop  P pause  O reorder once  X clear  V save CSV  B beep\n"
+               "Tab = GPS (reconnect / satellites / blank)  Esc = save or discard\n"
                "Rows stay in first-seen order; ~cm is a rough RSSI estimate (not a tape).\n"
-               "6 open tag  4 back\n\nNeeds: Unit on Grove UART /dev/serial0 @ 115200, dialout.";
+               "6 open tag  4 back\n\nNeeds: Unit on Grove UART /dev/serial0 @ 115200, dialout.\n"
+               "GPS: Cap LoRa / gpsd work alongside UHF; Unit GPS shares Grove UART so it conflicts.";
     case ToolId::UhfLocate:
         return "UHF Locate\n\nGeiger-style find for one EPC. Stronger/weaker, not distance.\n\n"
                "Esc stops. Power step-down is optional in Settings.";

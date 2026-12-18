@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(kvxputerzero VERSION 0.1.0 LANGUAGES C CXX)
+project(kvxputerzero VERSION 0.1.1 LANGUAGES C CXX)
 
 # C++20: the app uses std::span. The device libcamera is 0.7 and uses libcamera::Span.
 set(CMAKE_CXX_STANDARD 20)
@@ -1182,6 +1182,22 @@ if(USE_DESKTOP)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 
+    add_executable(map_pmtiles_coalesce_test
+        src/helpers/map_pmtiles_coalesce_test.cpp
+    )
+    target_link_libraries(map_pmtiles_coalesce_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(map_pmtiles_coalesce_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
+    add_executable(map_tile_pack_test
+        src/helpers/map_tile_pack_test.cpp
+    )
+    target_link_libraries(map_tile_pack_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(map_tile_pack_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
     add_executable(redteam_install_test
         src/helpers/redteam_install_test.cpp
     )
@@ -1193,6 +1209,14 @@ if(USE_DESKTOP)
         src/helpers/eapol_count_test.cpp
     )
     target_include_directories(eapol_count_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+    )
+
+    add_executable(cap_networks_test
+        src/helpers/cap_networks_test.cpp
+        src/app/cap_networks.cpp
+    )
+    target_include_directories(cap_networks_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
     )
 

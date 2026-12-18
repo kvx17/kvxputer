@@ -492,12 +492,6 @@ static bool startShareAp() {
         return false;
     }
 
-    // Same preflight as wifiConnectMenu(WIFI_AP): free BLE if this board requires it.
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        stopBLEStack();
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-
     wifiDisconnect();
     vTaskDelay(pdMS_TO_TICKS(400));
 

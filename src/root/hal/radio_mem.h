@@ -42,6 +42,8 @@ static inline void tftReleaseFrameCanvas() {}
 static inline void tftSuppressCanvas(bool suppress) { (void)suppress; }
 #endif
 
+void stopBLEStack(); // ble_common.cpp: full BLE session teardown
+
 // Largest contiguous DMA-capable internal block, in bytes. This is the number
 // that gates Wi-Fi/BLE controller init.
 static inline size_t radioLargestDmaBlock() { return heap_caps_get_largest_free_block(MALLOC_CAP_DMA); }
@@ -88,6 +90,14 @@ static inline void uiRamLeaveHeavy() {
 
 static inline bool radioWifiIsUp() {
     return WiFi.getMode() != WIFI_MODE_NULL || wifiConnected;
+}
+
+static inline bool radioBtControllerUp() {
+#if defined(CONFIG_BT_CONTROLLER_ENABLED)
+    return esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_IDLE;
+#else
+    return false;
+#endif
 }
 
 static inline int radioNimbleInitialized() {
@@ -150,6 +160,40 @@ static inline void radioEnsureReserve() {
 #endif
 }
 
+// Tear down NimBLE host and BT controller. NimBLEDevice::deinit() reports the
+// host down while the controller task is still allocated (8 KB left free), so
+// the controller is stopped explicitly. Returns true when the controller is idle.
+static inline bool radioStopBle() {
+#if !defined(KVX_NO_NIMBLE)
+    if (NimBLEDevice::isInitialized()) {
+        NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+        if (adv) adv->stop();
+        NimBLEScan *scan = NimBLEDevice::getScan();
+        if (scan) {
+            scan->stop();
+            scan->clearResults();
+        }
+        NimBLEDevice::deinit(true);
+        delay(80);
+    }
+#endif
+#if defined(CONFIG_BT_CONTROLLER_ENABLED)
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
+        esp_bt_controller_disable();
+        for (int i = 0; i < 50 && esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED; ++i) {
+            delay(10);
+        }
+    }
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_INITED) {
+        esp_bt_controller_deinit();
+        delay(20);
+    }
+    return esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE;
+#else
+    return true;
+#endif
+}
+
 // Drop reclaimable non-radio DRAM (frame canvas; LED effects if still tight on
 // no-PSRAM), then remeasure. On success the heavy refcount stays elevated for
 // the tool — callers must not call uiRamEnterHeavy() again after a true return.
@@ -178,7 +222,18 @@ static inline bool radioPrepare(size_t minBlock, bool skipDmaGate = false) {
     return false;
 }
 
-static inline bool radioHasMemForWifi() {
+// stopLeftoverBle: false for background callers, which must not kill a BLE
+// tool that is still running.
+static inline bool radioHasMemForWifi(bool stopLeftoverBle = true) {
+#if !defined(ARDUINO_M5STACK_TAB5)
+    // A BLE tool that exited without cleanup still holds the controller's DRAM;
+    // the user has no way to free it, so Wi-Fi takes it back here.
+    if (stopLeftoverBle && !psramFound() && (radioNimbleInitialized() || radioBtControllerUp())) {
+        Serial.println("[RAM] Stopping leftover BLE for WiFi");
+        radioWifiPauseState() = RadioWifiPauseState{}; // Wi-Fi is starting now; no restore
+        stopBLEStack(); // also clears app BLE pointers (hid_ble, pBLEScan) and the heavy hold
+    }
+#endif
     radioEnsureReserve();
     return radioPrepare(RADIO_WIFI_MIN_DMA_BLOCK, radioWifiIsUp());
 }
@@ -266,42 +321,12 @@ static inline void radioResumeWifiAfterBle() {
     st.wasConnected = false;
     st.mode = WIFI_MODE_NULL;
 
-#if !defined(KVX_NO_NIMBLE)
     // Wi-Fi bring-up while the BLE controller is still live is unsafe on
     // no-PSRAM (and unnecessary once the BLE tool has finished).
-    if (NimBLEDevice::isInitialized()) {
-        NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
-        if (adv) adv->stop();
-        NimBLEScan *scan = NimBLEDevice::getScan();
-        if (scan) {
-            scan->stop();
-            scan->clearResults();
-        }
-        NimBLEDevice::deinit(true);
-        delay(80);
+    if (!radioStopBle()) {
+        Serial.println("[RAM] BLE controller still up; not restoring WiFi");
+        return;
     }
-#endif
-
-    // NimBLEDevice::deinit() reports the host down while the controller task is
-    // still allocated. That left 8 KB free and the Wi-Fi restore's scan failed.
-#if defined(CONFIG_BT_CONTROLLER_ENABLED)
-    {
-        if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
-            esp_bt_controller_disable();
-            for (int i = 0; i < 50 && esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED; ++i) {
-                delay(10);
-            }
-        }
-        if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_INITED) {
-            esp_bt_controller_deinit();
-            delay(20);
-        }
-        if (esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_IDLE) {
-            Serial.println("[RAM] BLE controller still up; not restoring WiFi");
-            return;
-        }
-    }
-#endif
 
     if (reconnect) {
         Serial.println("[RAM] BLE done; restoring WiFi");
@@ -332,9 +357,20 @@ static inline void radioResumeWifiAfterBle() {
 #endif
 }
 
+// A BLE session holds exactly one heavy-UI ref, however many times a tool
+// re-runs the gate. Unbalanced leaves re-enabled the frame canvas while BLE
+// was still up, eating the DRAM the next radio start needed.
+inline bool &radioBleHold() {
+    static bool held = false;
+    return held;
+}
+
 // End a BLE tool session: drop heavy UI hold and restore paused Wi-Fi.
 static inline void radioBleSessionEnd() {
-    uiRamLeaveHeavy();
+    if (radioBleHold()) {
+        radioBleHold() = false;
+        uiRamLeaveHeavy();
+    }
     radioResumeWifiAfterBle();
 }
 
@@ -346,7 +382,11 @@ static inline bool radioHasMemForBle() {
     radioPauseWifiForBle();
 
     // NimBLE host already up — only reclaim canvas.
-    if (radioPrepare(RADIO_BLE_MIN_DMA_BLOCK, radioNimbleInitialized() != 0)) return true;
+    if (radioPrepare(RADIO_BLE_MIN_DMA_BLOCK, radioNimbleInitialized() != 0)) {
+        if (radioBleHold()) uiRamLeaveHeavy(); // keep one hold per session
+        radioBleHold() = true;
+        return true;
+    }
 
     // Could not start BLE — put Wi-Fi back if we paused it.
     radioResumeWifiAfterBle();

@@ -10,6 +10,7 @@ struct WifiAp {
     std::string ssid;
     std::string bssid;
     int channel{-1};
+    int frequency_mhz{-1};
     int rssi{-127};
     bool open{false};
     std::string security;     // open | other
@@ -17,7 +18,11 @@ struct WifiAp {
 };
 
 // Uses `nmcli` when available. Desktop without NM returns a clear error.
-std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel = nullptr);
+// Empty ifname scans NetworkManager's default Wi-Fi device.
+std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel = nullptr, const std::string& ifname = {});
+
+// Wi-Fi device names from nmcli (wlan0, wlan1, …). Empty with error set when nmcli is missing.
+std::vector<std::string> wifi_scan_ifaces(std::string& error);
 
 bool wifi_connect_open(const std::string& ssid, std::string& error);
 
