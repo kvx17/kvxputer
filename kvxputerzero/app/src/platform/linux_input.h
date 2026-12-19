@@ -94,6 +94,8 @@ void clear_screen_key_release_listener(KeyReleaseListener listener, void* user_d
 const char* describe_key(uint32_t key);
 // Deliver a key to the active screen only. Does not re-enter shortcut handling.
 void deliver_screen_key(uint32_t key);
+// True while a key press has been seen and its release has not.
+bool key_is_down();
 
 // Pocket lock. Presses reach only the global listener, which swallows them.
 // Screen handlers, the early listener, and the nav bar do not see the keys.

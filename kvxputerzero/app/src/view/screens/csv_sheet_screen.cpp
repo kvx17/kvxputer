@@ -350,6 +350,10 @@ void CsvSheetScreen::paint() {
         }
         lv_obj_set_style_text_font(label, font_, 0);
         lv_color_t ink = header ? tok.accent : (selected ? tok.ink : tok.ink_dim);
+        if (!header && col >= 0 && col < static_cast<int>(header_.size()) &&
+            header_[static_cast<size_t>(col)] == "PMF" && text == "none") {
+            ink = lv_color_hex(0xFF1744);
+        }
         lv_obj_set_style_text_color(label, ink, 0);
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 2, 0);
     };
@@ -991,11 +995,16 @@ const char* CsvSheetScreen::typing_hint() const {
 
 std::array<view::widgets::ActionSlot, 5> CsvSheetScreen::nav_actions() {
     if (library_mode_) {
+        auto run_nav = [this](const LibraryRowFn& fn) {
+            if (!fn) return;
+            const int ri = real_data_index(cursor_row_);
+            if (ri >= 0) fn(ri);
+        };
         return {{
             {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
             {view::ICON_CH_TOOLS, [this]() { open_menu(); }},
-            {nullptr, {}},
-            {nullptr, {}},
+            {library_nav6_icon_, [this, run_nav]() { run_nav(library_nav6_); }},
+            {library_nav7_icon_, [this, run_nav]() { run_nav(library_nav7_); }},
             {view::ICON_HOUSE, [this]() {
                  if (input_ == Input::Find) close_input(false);
                  request_leave(true);
@@ -1018,6 +1027,7 @@ std::array<view::widgets::ActionSlot, 5> CsvSheetScreen::nav_actions() {
 bool CsvSheetScreen::handle_key(uint32_t key) {
     if (context_menu_open()) return false;
     if (input_ != Input::None) return input_key(key);
+    if (library_mode_ && library_key_ && library_key_(key)) return true;
 
     if (key == platform::kKeyTab || key == LV_KEY_NEXT) {
         if (library_mode_) open_menu();

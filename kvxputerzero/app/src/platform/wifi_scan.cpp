@@ -3,7 +3,9 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
+#include <unordered_map>
 
 namespace platform {
 namespace {
@@ -108,6 +110,144 @@ std::vector<std::string> wifi_scan_ifaces(std::string& error) {
     return out;
 }
 
+namespace {
+
+std::string ltrim_copy(const std::string& s) {
+    size_t i = 0;
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r')) ++i;
+    return s.substr(i);
+}
+
+std::string norm_mac(const std::string& s) {
+    std::string o;
+    o.reserve(s.size());
+    for (unsigned char c : s) {
+        if (c == ' ' || c == '\t') continue;
+        o.push_back(static_cast<char>(std::tolower(c)));
+    }
+    return o;
+}
+
+bool mac_at(const std::string& s, size_t i) {
+    if (i + 17 > s.size()) return false;
+    for (int b = 0; b < 6; ++b) {
+        const size_t p = i + static_cast<size_t>(b) * 3;
+        if (!std::isxdigit(static_cast<unsigned char>(s[p])) ||
+            !std::isxdigit(static_cast<unsigned char>(s[p + 1])))
+            return false;
+        if (b < 5 && s[p + 2] != ':') return false;
+    }
+    return true;
+}
+
+} // namespace
+
+const char* wifi_pmf_label(WifiPmf pmf) {
+    switch (pmf) {
+    case WifiPmf::None: return "none";
+    case WifiPmf::Optional: return "optional";
+    case WifiPmf::Required: return "required";
+    default: return "";
+    }
+}
+
+WifiPmf wifi_pmf_from_caps(uint16_t caps) {
+    if ((caps & 0x0040) != 0) return WifiPmf::Required; // MFPR
+    if ((caps & 0x0080) != 0) return WifiPmf::Optional; // MFPC
+    return WifiPmf::None;
+}
+
+WifiPmf wifi_pmf_from_rsn(const uint8_t* body, size_t len) {
+    // Capabilities follow the AKM list. A PMKID list and the group management
+    // cipher (present when PMF is on) come after, so they are not the tail bytes.
+    if (!body || len < 8) return WifiPmf::Unknown;
+    auto u16 = [&](size_t off) -> uint16_t {
+        return static_cast<uint16_t>(body[off] | (static_cast<uint16_t>(body[off + 1]) << 8));
+    };
+    size_t off = 2; // version
+    if (off + 4 > len) return WifiPmf::Unknown;
+    off += 4; // group cipher
+    if (off + 2 > len) return WifiPmf::Unknown;
+    const unsigned pairwise = u16(off);
+    off += 2;
+    if (pairwise > 20 || off + pairwise * 4u > len) return WifiPmf::Unknown;
+    off += pairwise * 4u;
+    if (off + 2 > len) return WifiPmf::Unknown;
+    const unsigned akm = u16(off);
+    off += 2;
+    if (akm > 20 || off + akm * 4u > len) return WifiPmf::Unknown;
+    off += akm * 4u;
+    if (off + 2 > len) return WifiPmf::None; // capabilities omitted → both bits unset
+    return wifi_pmf_from_caps(u16(off));
+}
+
+void wifi_pmf_apply_iw_dump(std::vector<WifiAp>& aps, const std::string& dump) {
+    std::unordered_map<std::string, WifiPmf> found;
+    std::string cur;
+    bool in_rsn = false;
+    bool saw_rsn = false;
+    bool saw_caps = false;
+
+    auto close_bss = [&]() {
+        if (cur.empty() || saw_caps) return;
+        found[cur] = saw_rsn ? WifiPmf::Unknown : WifiPmf::None;
+    };
+
+    std::istringstream iss(dump);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::string trimmed = ltrim_copy(line);
+        if (trimmed.rfind("BSS ", 0) == 0 && mac_at(trimmed, 4)) {
+            close_bss();
+            cur = norm_mac(trimmed.substr(4, 17));
+            in_rsn = false;
+            saw_rsn = false;
+            saw_caps = false;
+            continue;
+        }
+        if (cur.empty()) continue;
+        if (in_rsn && trimmed.rfind("*", 0) != 0 && trimmed.rfind("RSN:", 0) != 0) in_rsn = false;
+        if (!in_rsn && trimmed.rfind("RSN:", 0) == 0) {
+            in_rsn = true;
+            saw_rsn = true;
+        }
+        if (!in_rsn) continue;
+        const auto cap = trimmed.find("Capabilities:");
+        const auto hex = trimmed.find("(0x");
+        if (cap == std::string::npos || hex == std::string::npos || hex < cap) continue;
+        char* end = nullptr;
+        const unsigned long v = std::strtoul(trimmed.c_str() + hex + 3, &end, 16);
+        if (!end || *end != ')') continue;
+        found[cur] = wifi_pmf_from_caps(static_cast<uint16_t>(v & 0xffff));
+        saw_caps = true;
+    }
+    close_bss();
+
+    for (auto& ap : aps) {
+        const auto it = found.find(norm_mac(ap.bssid));
+        if (it != found.end()) ap.pmf = it->second;
+    }
+}
+
+void wifi_pmf_annotate(std::vector<WifiAp>& aps, const std::string& ifname) {
+    if (aps.empty()) return;
+    std::vector<std::string> ifs;
+    if (!ifname.empty()) {
+        if (!iface_name_ok(ifname)) return;
+        ifs.push_back(ifname);
+    } else {
+        std::string err;
+        ifs = wifi_scan_ifaces(err);
+    }
+    std::string dump;
+    for (const auto& iface : ifs) {
+        dump += run_capture(("iw dev " + shell_quote(iface) + " scan dump 2>/dev/null").c_str());
+        dump.push_back('\n');
+    }
+    if (!dump.empty()) wifi_pmf_apply_iw_dump(aps, dump);
+}
+
 std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel, const std::string& ifname) {
     error.clear();
     if (cancel && *cancel) {
@@ -191,6 +331,7 @@ std::vector<WifiAp> wifi_scan(std::string& error, bool* cancel, const std::strin
         ap.security = ap.open ? "open" : "other";
         out.push_back(std::move(ap));
     }
+    if (!out.empty()) wifi_pmf_annotate(out, ifname);
     return out;
 }
 

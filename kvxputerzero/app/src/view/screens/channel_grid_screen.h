@@ -44,6 +44,7 @@ private:
     void change_page(int delta);
     void open_selected();
     void open_slot(int slot);
+    static void on_tile_clicked(lv_event_t* event);
     void open_tile_menu();
     void open_control_panel();
 

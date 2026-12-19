@@ -13,6 +13,8 @@ struct MapLayerPoint {
     uint32_t color_rgb{0x00FC00}; // RGB888
     std::string label;
     std::string detail; // multi-line detail when selected
+    std::string id;     // BSSID / BLE address for Discovery highlight
+    std::string icon;   // optional Phosphor glyph (UTF-8)
 };
 
 struct MapLayer {

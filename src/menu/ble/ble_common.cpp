@@ -11,7 +11,7 @@
 #if !defined(LITE_VERSION)
 #include "BLE_Suite.h"
 #endif
-#include <set>
+#include <new>
 #include <vector>
 
 #if defined(KVX_NO_NIMBLE)
@@ -151,12 +151,15 @@ bool ble_scan_setup() {
         return false;
     }
 
-    if (!BLEDevice::isInitialized()) {
-        BLEDevice::init("");
+    if (!BLEDevice::isInitialized() && !BLEDevice::init("")) {
+        displayError("BLE failed\nLow RAM", true);
+        radioBleSessionEnd();
+        returnToMenu = true;
+        return false;
     }
     is_ble_inited = true;
 
-    RAM_LOG("ble-scan post-init");
+    RAM_DUMP("ble-scan post-init");
     pBLEScan = BLEDevice::getScan();
     if (!pBLEScan) {
         displayError("Failed to get scan object", true);
@@ -216,37 +219,26 @@ String bleBytesToHex(const uint8_t *p, size_t len, size_t maxBytes = 12) {
     return out;
 }
 
-String bleAddrTypeName(const NimBLEAdvertisedDevice *dev) {
-    if (!dev) return "?";
-    switch (dev->getAddressType()) {
-        case BLE_ADDR_PUBLIC: return "public";
-        case BLE_ADDR_RANDOM: return "random";
-        case BLE_ADDR_PUBLIC_ID: return "public-id";
-        case BLE_ADDR_RANDOM_ID: return "random-id";
-        default: return "other";
+void bleFillHit(BleScanHit &h, const ScannerAdvSnap &a) {
+    static const char *const kAddrTypes[] = {"public", "random", "public-id", "random-id"};
+    h.name = a.name;
+    h.mac = a.mac;
+    h.rssi = a.rssi;
+    h.addrType = a.addrType < 4 ? kAddrTypes[a.addrType] : "other";
+    if (a.haveServiceUUID) h.services = a.serviceUUID;
+    if (a.haveMfg) h.mfgHex = bleBytesToHex((const uint8_t *)a.mfg.data(), a.mfg.size());
+    if (a.haveTXPower) h.txPower = String(a.txPower) + " dBm";
+    if (a.haveAppearance) h.appearance = String(a.appearance);
+    // Flags = AD type 0x01 in the advert payload.
+    for (size_t i = 0; i + 2 < a.payload.size() && a.payload[i]; i += a.payload[i] + 1) {
+        if (a.payload[i + 1] == 0x01) {
+            char fb[8];
+            snprintf(fb, sizeof(fb), "0x%02X", (unsigned)a.payload[i + 2]);
+            h.flags = fb;
+            break;
+        }
     }
-}
-
-void bleFillHit(BleScanHit &h, const NimBLEAdvertisedDevice *dev) {
-    if (!dev) return;
-    h.name = String(dev->getName().c_str());
-    h.mac = String(dev->getAddress().toString().c_str());
-    h.rssi = dev->getRSSI();
-    h.addrType = bleAddrTypeName(dev);
-    if (dev->haveServiceUUID()) h.services = String(dev->getServiceUUID().toString().c_str());
-    if (dev->haveManufacturerData()) {
-        std::string md = dev->getManufacturerData();
-        h.mfgHex = bleBytesToHex((const uint8_t *)md.data(), md.size());
-    }
-    if (dev->haveTXPower()) h.txPower = String(dev->getTXPower()) + " dBm";
-    if (dev->haveAppearance()) h.appearance = String(dev->getAppearance());
-    {
-        char fb[8];
-        snprintf(fb, sizeof(fb), "0x%02X", (unsigned)dev->getAdvFlags());
-        h.flags = fb;
-    }
-    const std::vector<uint8_t> &payload = dev->getPayload();
-    if (!payload.empty()) h.payloadHex = bleBytesToHex(payload.data(), payload.size());
+    if (!a.payload.empty()) h.payloadHex = bleBytesToHex(a.payload.data(), a.payload.size());
 }
 
 std::vector<String> bleScanRowLabels(const std::vector<BleScanHit> &hits) {
@@ -290,56 +282,48 @@ void ble_scan() {
         bleWasActiveBefore || BLEStateManager::isBLEActive() || BLEStateManager::getActiveClientCount() > 0;
 #endif
 
-    if (!ble_scan_setup() || pBLEScan == nullptr) {
-        displayError("Failed to init BLE scan");
+    // Shared observer scan: adverts land in a fixed ring, NimBLE stores nothing.
+    // NimBLE's own result list used the ~5 KB headroom left after init, so the
+    // hits list below hit the heap floor before adding a single device.
+    RAM_LOG("ble-scan pre-init");
+    pBLEScan = scannerBleStart();
+    if (!pBLEScan) {
+        displayError("BLE failed\nLow RAM", true);
+        returnToMenu = true;
         return;
     }
-
-    pBLEScan->clearResults();
-    pBLEScan->setDuplicateFilter(false);
-    pBLEScan->setMaxResults(0xFF);
-    pBLEScan->setScanResponseTimeout(200);
-    pBLEScan->start(0, false);
+    is_ble_inited = true;
+    RAM_LOG("ble-scan post-init");
+    const int maxHits = psramFound() ? MAX_DISPLAY_DEVICES : 25;
 
     std::vector<BleScanHit> hits;
-    std::set<String> seen;
+    hits.reserve(maxHits);
+    bool listFull = false;
 
     ScannerListState ui;
     scannerListBegin(ui, "BLE Scan", "scanning");
 
     auto ingest = [&]() {
         if (!pBLEScan) return;
-        if (!pBLEScan->isScanning()) pBLEScan->start(0, true, true);
-        NimBLEScanResults results = pBLEScan->getResults();
-        int deviceCount = results.getCount();
-        for (int i = 0; i < deviceCount; i++) {
-            if ((int)hits.size() >= MAX_DISPLAY_DEVICES &&
-                seen.find(String(results.getDevice(i)->getAddress().toString().c_str())) == seen.end()) {
-                continue;
-            }
-            const NimBLEAdvertisedDevice *dev = results.getDevice(i);
-            if (!dev) continue;
-            String mac = String(dev->getAddress().toString().c_str());
-            if (seen.insert(mac).second) {
-                if ((int)hits.size() >= MAX_DISPLAY_DEVICES) {
-                    seen.erase(mac);
-                    continue;
+        scannerBleKeepAlive(pBLEScan);
+        for (const ScannerAdvSnap &a : scannerBleTakeInbox(pBLEScan)) {
+            BleScanHit *known = nullptr;
+            for (auto &h : hits) {
+                if (h.mac == a.mac) {
+                    known = &h;
+                    break;
                 }
+            }
+            if (known) {
+                known->rssi = a.rssi;
+                if (a.name.length()) known->name = a.name;
+                known->lastSeen = millis();
+            } else if (!listFull && (int)hits.size() < maxHits && !radioBleHeapLow()) {
                 BleScanHit h;
-                bleFillHit(h, dev);
+                bleFillHit(h, a);
                 h.firstSeen = millis();
                 h.lastSeen = h.firstSeen;
                 hits.push_back(h);
-            } else {
-                for (auto &h : hits) {
-                    if (h.mac == mac) {
-                        h.rssi = dev->getRSSI();
-                        String name = String(dev->getName().c_str());
-                        if (name.length()) h.name = name;
-                        h.lastSeen = millis();
-                        break;
-                    }
-                }
             }
         }
     };
@@ -349,11 +333,17 @@ void ble_scan() {
         ScannerListResult r = scannerListPoll(ui);
         if (r == SCANNER_LIST_EXIT) break;
         if (r == SCANNER_LIST_DETAIL && ui.cursor >= 0 && ui.cursor < (int)hits.size()) {
-            BleScanHit snap = hits[ui.cursor];
-            String title = snap.name.length() ? snap.name : "RESULT DETAILS";
-            scannerListShowDetail(title.c_str(), bleScanDetail(snap), [&]() {
-                if (pBLEScan && !pBLEScan->isScanning()) pBLEScan->start(0, true, true);
-            });
+            // Pause the scan and drop NimBLE's stored results while the detail
+            // screen is open: that RAM is what the screen needs. ingest() restarts it.
+            if (pBLEScan) {
+                pBLEScan->stop();
+                pBLEScan->clearResults();
+            }
+            {
+                BleScanHit snap = hits[ui.cursor];
+                String title = snap.name.length() ? snap.name : "RESULT DETAILS";
+                scannerListShowDetail(title.c_str(), bleScanDetail(snap), []() {});
+            }
             ui.cursor = min(ui.cursor, max(0, (int)hits.size() - 1));
             scannerListRefresh(ui);
             lastPaint = 0;
@@ -363,12 +353,13 @@ void ble_scan() {
             lastPaint = millis();
             try {
                 ingest();
-            } catch (...) {
-                displayError("BLE scan error");
-                break;
+                String status = String(hits.size()) + " devices";
+                if (listFull || (int)hits.size() >= maxHits || radioBleHeapLow()) status += " (full)";
+                scannerListSetStatus(ui, status.c_str());
+                scannerListSetRows(ui, bleScanRowLabels(hits));
+            } catch (const std::bad_alloc &) {
+                listFull = true; // out of RAM: keep scanning and updating, stop adding
             }
-            scannerListSetStatus(ui, (String(hits.size()) + " devices").c_str());
-            scannerListSetRows(ui, bleScanRowLabels(hits));
         }
         delay(20);
         if (forceHome) break;

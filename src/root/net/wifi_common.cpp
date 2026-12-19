@@ -161,7 +161,10 @@ bool _wifiConnect(const String &ssid, int encryption) {
     wifiArmNtpOnConnect();
     String password = kvxConfig.getWifiPassword(ssid);
     if (password == "" && encryption > 0) { password = keyboard(password, 63, "Network Password:", true); }
-    if (password == "\x1B") return false;
+    if (password == "\x1B") {
+        wifiDisconnect(); // the menu scan left the driver up
+        return false;
+    }
     bool connected = _connectToWifiNetwork(ssid, password);
     bool retry = false;
 
@@ -617,7 +620,7 @@ static void wifiConnectOnce() {
 #endif
     int nets = WiFi.scanNetworks();
     if (nets < 0) {
-        uiRamLeaveHeavy();
+        wifiDisconnect(); // driver off + heavy leave; an idle STA driver held ~50 KB
         taskExit();
         return;
     }
@@ -646,6 +649,15 @@ static void wifiConnectOnce() {
         }
     }
     WiFi.scanDelete();
+
+    if (!joined) {
+        // No known network: an idle STA driver left ~5 KB free and the next
+        // menu or BLE start aborted on OOM. wifiDisconnect also drops the heavy hold.
+        Serial.println("[WiFi] auto-connect: no known network, WiFi off");
+        wifiDisconnect();
+        taskExit();
+        return;
+    }
 
     // Associated Wi-Fi keeps the driver; drop the canvas-suppress refcount so
     // the main menu can paint. wifiDisconnect() will leave again if depth > 0.

@@ -563,7 +563,7 @@ void loop() {
 #if defined(ENABLE_RAM_LOGGING)
     static bool ramLoggedFirstMenu = false;
     if (!ramLoggedFirstMenu) {
-        RAM_LOG("first-mainMenu");
+        RAM_DUMP("first-mainMenu");
         ramLoggedFirstMenu = true;
     }
 #endif

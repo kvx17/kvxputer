@@ -1239,6 +1239,10 @@ void deliver_screen_key(uint32_t key) {
     screen_key_listener(key, describe_key(key), false, screen_key_listener_user_data);
 }
 
+bool key_is_down() {
+    return last_key_pressed;
+}
+
 bool shortcut_key_reserved(uint32_t key) {
     switch (key) {
     case LV_KEY_ESC:

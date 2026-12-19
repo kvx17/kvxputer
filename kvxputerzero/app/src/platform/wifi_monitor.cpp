@@ -691,6 +691,7 @@ void wifi_analyzer_apply_scan(WifiAnalyzerState& st, const std::vector<WifiAp>& 
         ap.has_wpa = sec.find("WPA1") != std::string::npos ||
                      (sec.find("WPA") != std::string::npos && !ap.has_rsn);
         ap.capab = src.open ? 0 : 0x10;
+        ap.pmf = src.pmf;
         return true;
     };
 
@@ -765,11 +766,17 @@ void parse_ies(WifiApEntry& ap, const uint8_t* ie, int ie_len) {
     ap.has_wpa = false;
     ap.has_rsn = false;
     ap.has_sae = false;
+    WifiPmf pmf = WifiPmf::Unknown;
+    bool saw_rsn = false;
+    bool truncated = false;
     int pos = 0;
     while (pos + 1 < ie_len) {
         const uint8_t tag = ie[pos];
         const uint8_t tlen = ie[pos + 1];
-        if (pos + 2 + tlen > ie_len) break;
+        if (pos + 2 + tlen > ie_len) {
+            truncated = true;
+            break;
+        }
         const uint8_t* val = ie + pos + 2;
         if (tag == 0) {
             if (tlen == 0) {
@@ -787,6 +794,8 @@ void parse_ies(WifiApEntry& ap, const uint8_t* ie, int ie_len) {
             ap.channel = val[0];
         } else if (tag == 0x30) {
             ap.has_rsn = true;
+            saw_rsn = true;
+            pmf = wifi_pmf_from_rsn(val, tlen);
             if (tlen >= 8) {
                 for (int i = 0; i + 3 < tlen; ++i) {
                     if (val[i] == 0x00 && val[i + 1] == 0x0F && val[i + 2] == 0xAC && val[i + 3] == 0x08) {
@@ -800,6 +809,9 @@ void parse_ies(WifiApEntry& ap, const uint8_t* ie, int ie_len) {
         }
         pos += 2 + tlen;
     }
+    // A cut-off frame must not wipe a PMF value learned from an earlier beacon.
+    if (saw_rsn) ap.pmf = pmf;
+    else if (!truncated) ap.pmf = WifiPmf::None;
 }
 
 } // namespace
@@ -1002,6 +1014,8 @@ std::vector<std::pair<std::string, std::string>> wifi_ap_detail_fields(const Wif
     f.push_back({"Channel", std::to_string(ap.channel)});
     f.push_back({"RSSI", std::to_string(ap.rssi) + " dBm"});
     f.push_back({"Auth", wifi_ap_auth_label(ap)});
+    const char* pmf = wifi_pmf_label(ap.pmf);
+    f.push_back({"PMF", pmf[0] ? pmf : "—"});
     f.push_back({"Beacon int", std::to_string(ap.beacon_interval) + " TU"});
     f.push_back({"Hidden", (ap.hidden || ap.ssid_len == 0) ? "yes" : "no"});
     return f;
@@ -1030,7 +1044,7 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
             << static_cast<int>(b.peak) << ',' << static_cast<int>(b.rssi) << ','
             << (b.dfs ? "true" : "false") << '\n';
     }
-    out << "\nsection,ssid,bssid,ch,rssi,auth,hidden\n";
+    out << "\nsection,ssid,bssid,ch,rssi,auth,hidden,pmf\n";
     std::vector<int> order;
     for (int i = 0; i < WifiAnalyzerState::kApMax; ++i) {
         if (st.aps[i].used) order.push_back(i);
@@ -1040,7 +1054,8 @@ bool wifi_analyzer_export_csv(const WifiAnalyzerState& st, std::string& path_out
         const auto& ap = st.aps[i];
         out << "ap,\"" << (ap.ssid_len ? ap.ssid : "") << "\"," << wifi_ap_mac_str(ap.bssid) << ','
             << static_cast<int>(ap.channel) << ',' << static_cast<int>(ap.rssi) << ','
-            << wifi_ap_auth_label(ap) << ',' << ((ap.hidden || ap.ssid_len == 0) ? "true" : "false") << '\n';
+            << wifi_ap_auth_label(ap) << ',' << ((ap.hidden || ap.ssid_len == 0) ? "true" : "false") << ','
+            << wifi_pmf_label(ap.pmf) << '\n';
     }
     return true;
 }

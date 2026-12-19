@@ -90,6 +90,7 @@ private:
         Band,
         Confidence,
         Vendor,
+        Pmf,
         Extra,
     };
 

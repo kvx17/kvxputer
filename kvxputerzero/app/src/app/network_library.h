@@ -15,6 +15,7 @@ struct Sighting {
     std::string channel;
     std::string frequency;
     std::string security;
+    std::string pmf;
     std::string hidden;
     std::string rssi;          // original cell text
     int rssi_num{-1000};       // parsed; -1000 means missing
@@ -33,6 +34,7 @@ struct NetworkRow {
     std::string channel;
     std::string frequency;
     std::string security;
+    std::string pmf;
     std::string hidden;
     std::string best_rssi;
     int best_rssi_num{-1000};
@@ -74,6 +76,21 @@ SheetBuild build_past_scans_sheet(const std::string& ssid);
 
 // Discovered Devices sheet: one row per BLE address across wardrive / recon / ble-* captures.
 SheetBuild build_discovered_devices_sheet();
+
+// Merged BLE rows (no 500-row cap) for the Discovery map overlay.
+struct DeviceRow {
+    std::string identity;
+    std::string name;
+    std::string address;
+    std::string vendor;
+    std::string type;
+    std::string best_rssi;
+    std::string services;
+    std::string mfg;
+    std::string latitude;
+    std::string longitude;
+};
+std::vector<DeviceRow> load_discovered_device_rows();
 
 // Identity key used by the sheet (BSSID hex or SSID).
 std::string network_identity(const std::string& bssid, const std::string& ssid);

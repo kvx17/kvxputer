@@ -26,6 +26,8 @@
 #include "cap_screens.h"
 #include "gps_screens.h"
 #include "uhf_screens.h"
+#include "discovery_map_layers.h"
+#include "map_screen.h"
 #include "network_library.h"
 #include "audio.h"
 #include "ble_scan.h"
@@ -60,6 +62,8 @@
 #include "sip_options.h"
 #include "tagtinker_lib.h"
 #include "tcp_probe.h"
+#include "elements.h"
+#include "elements_table_screen.h"
 #include "tvbgone_lib.h"
 #include "uart_session.h"
 #include "user_paths.h"
@@ -6039,6 +6043,14 @@ Screen make_wifi_ap_info(VM& vm, AssetManager& assets) {
                         fields.push_back({"freq", std::to_string(link.frequency_mhz) + " MHz"});
                     if (link.signal >= 0) fields.push_back({"signal", std::to_string(link.signal) + "%"});
                     if (!link.security.empty()) fields.push_back({"security", link.security});
+                    if (link.associated && !link.bssid.empty()) {
+                        platform::WifiAp probe;
+                        probe.bssid = link.bssid;
+                        std::vector<platform::WifiAp> one{std::move(probe)};
+                        platform::wifi_pmf_annotate(one, link.device);
+                        const char* pmf = platform::wifi_pmf_label(one[0].pmf);
+                        fields.push_back({"PMF", (pmf && pmf[0]) ? pmf : "—"});
+                    }
                     if (!link.bitrate.empty()) fields.push_back({"bitrate", link.bitrate});
                     if (!link.mode.empty()) fields.push_back({"mode", link.mode});
                     const std::string psk = platform::wifi_connection_psk(link.connection);
@@ -7563,8 +7575,59 @@ Screen make_library_detail(VM& vm, AssetManager& assets, const std::string& titl
     return make_info_card(vm, assets, title, std::move(info));
 }
 
-Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
+// Periodic table. The browser reuses the generic CsvSheetScreen (library mode gives
+// scroll/sort/search/filter for free); Enter opens an element's detail card.
+const tools::ElementsData& elements_data(AssetManager& assets) {
+    static tools::ElementsData d = [&] {
+        std::string err;
+        auto loaded = tools::load_elements(assets.resolve("files/elements.json").string(), err);
+        return loaded;
+    }();
+    return d;
+}
+
+Screen make_elements(VM& vm, AssetManager& assets, const Stage& st) {
+    const tools::ElementsData& d = elements_data(assets);
+
     if (st.name == "detail") {
+        const tools::Element* e = tools::element_by_z(d, std::atoi(st.arg.c_str()));
+        if (!e) return make_info(vm, assets, "Elements", "Unknown element");
+        screen::InfoScreen::Fields info;
+        for (auto& kv : tools::element_fields(*e)) info.push_back({std::move(kv.first), std::move(kv.second)});
+        return make_info_card(vm, assets, e->symbol + "  " + e->name, std::move(info));
+    }
+
+    if (d.items.empty()) return make_info(vm, assets, "Elements", "Element data not found");
+
+    // "list" = the searchable/sortable sheet; default = the classic periodic grid.
+    if (st.name == "list") {
+        auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Elements",
+                                                              tools::elements_table_csv(d), false, true);
+        auto* raw = sheet.get();
+        const int z_col = raw->library_col_index("Z");
+        sheet->set_library_enter([&vm, raw, z_col](int data_row) {
+            const std::string z = raw->library_cell(data_row, z_col);
+            if (!z.empty()) nav(vm, ToolId::Elements, "detail", z);
+        });
+        sheet->set_library_key([&vm](uint32_t key) {
+            if (key == 't' || key == 'T') { nav(vm, ToolId::Elements, ""); return true; }
+            return false;
+        });
+        return sheet;
+    }
+
+    auto grid = std::make_unique<screen::ElementsTableScreen>(vm, assets, d);
+    grid->set_on_select([&vm](int z) { nav(vm, ToolId::Elements, "detail", std::to_string(z)); });
+    grid->set_on_list([&vm]() { nav(vm, ToolId::Elements, "list"); });
+    return grid;
+}
+
+Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
+    if (st.name == "map") {
+        app::ensure_discovery_map_layers_registered();
+        return std::make_unique<screen::MapScreen>(vm, assets);
+    }
+    if (st.name == "detail" || st.name == "mapdetail") {
         auto fields = netlib::network_detail_fields(st.arg);
         const std::string title = st.arg.empty() ? "Network" : st.arg;
         return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
@@ -7577,17 +7640,35 @@ Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
     auto* raw = sheet.get();
     const int bssid_col = raw->library_col_index("BSSID");
     const int ssid_col = raw->library_col_index("SSID");
-    sheet->set_library_enter([&vm, raw, bssid_col, ssid_col](int data_row) {
+    auto open_detail = [&vm, raw, bssid_col, ssid_col](int data_row) {
         std::string id = raw->library_cell(data_row, bssid_col);
         if (id.empty()) id = raw->library_cell(data_row, ssid_col);
         if (id.empty()) return;
         nav(vm, ToolId::DiscoveredNetworks, "detail", id);
+    };
+    auto open_map = [&vm, raw, bssid_col, ssid_col](int data_row) {
+        const std::string id =
+            netlib::network_identity(raw->library_cell(data_row, bssid_col),
+                                     raw->library_cell(data_row, ssid_col));
+        if (id.empty()) return;
+        nav(vm, ToolId::DiscoveredNetworks, "map", id);
+    };
+    sheet->set_library_enter(open_detail);
+    sheet->set_library_nav_mid(view::ICON_INFO, open_detail, view::ICON_CH_GPS, open_map);
+    sheet->set_library_extras([open_map](int data_row) {
+        std::vector<view::widgets::ContextAction> extras;
+        extras.push_back({"Show on Map", view::ICON_CH_GPS, [open_map, data_row]() { open_map(data_row); }});
+        return extras;
     });
     return sheet;
 }
 
 Screen make_discovered_devices(VM& vm, AssetManager& assets, const Stage& st) {
-    if (st.name == "detail") {
+    if (st.name == "map") {
+        app::ensure_discovery_map_layers_registered();
+        return std::make_unique<screen::MapScreen>(vm, assets);
+    }
+    if (st.name == "detail" || st.name == "mapdetail") {
         auto fields = netlib::device_detail_fields(st.arg);
         const std::string title = st.arg.empty() ? "Device" : st.arg;
         return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
@@ -7600,11 +7681,25 @@ Screen make_discovered_devices(VM& vm, AssetManager& assets, const Stage& st) {
     auto* raw = sheet.get();
     const int addr_col = raw->library_col_index("Address");
     const int name_col = raw->library_col_index("Name");
-    sheet->set_library_enter([&vm, raw, addr_col, name_col](int data_row) {
+    auto open_detail = [&vm, raw, addr_col, name_col](int data_row) {
         std::string id = raw->library_cell(data_row, addr_col);
         if (id.empty()) id = raw->library_cell(data_row, name_col);
         if (id.empty()) return;
         nav(vm, ToolId::DiscoveredDevices, "detail", id);
+    };
+    auto open_map = [&vm, raw, addr_col, name_col](int data_row) {
+        const std::string id =
+            netlib::network_identity(raw->library_cell(data_row, addr_col),
+                                     raw->library_cell(data_row, name_col));
+        if (id.empty()) return;
+        nav(vm, ToolId::DiscoveredDevices, "map", id);
+    };
+    sheet->set_library_enter(open_detail);
+    sheet->set_library_nav_mid(view::ICON_INFO, open_detail, view::ICON_CH_GPS, open_map);
+    sheet->set_library_extras([open_map](int data_row) {
+        std::vector<view::widgets::ContextAction> extras;
+        extras.push_back({"Show on Map", view::ICON_CH_GPS, [open_map, data_row]() { open_map(data_row); }});
+        return extras;
     });
     return sheet;
 }
@@ -7832,6 +7927,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     // --- Everyday apps -------------------------------------------------------------------
     case ToolId::Calculator:
         return make_info(vm, assets, "Calculator", "Open Tools → Calculator");
+    case ToolId::Elements: return make_elements(vm, assets, st);
     case ToolId::Dictionary:
         return make_info(vm, assets, "Dictionary", "Open Tools → Dictionary");
     case ToolId::MediaPlayer: return make_media_player(vm, assets, st);

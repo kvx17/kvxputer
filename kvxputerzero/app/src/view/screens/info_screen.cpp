@@ -93,7 +93,12 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
         return;
     }
     for (const auto& f : fields) {
-        field_rows_.push_back(view::make_kv_row(panel_, f.label.c_str(), f.value.c_str(), font_, tok));
+        auto* row = view::make_kv_row(panel_, f.label.c_str(), f.value.c_str(), font_, tok);
+        if (f.label == "PMF" && f.value == "none") {
+            if (lv_obj_t* val = lv_obj_get_child(row, 1))
+                lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
+        }
+        field_rows_.push_back(row);
     }
 }
 

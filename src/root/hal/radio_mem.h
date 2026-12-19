@@ -25,6 +25,7 @@
 #include <esp32-hal-psram.h>
 #include <globals.h>
 #include "root/net/wifi_common.h"
+#include "root/app/ram_profile.h"
 #ifdef HAS_RGB_LED
 #include "root/hal/led_control.h"
 #endif
@@ -50,10 +51,21 @@ static inline size_t radioLargestDmaBlock() { return heap_caps_get_largest_free_
 
 // Minimum contiguous DMA block required BEFORE bringing Wi-Fi up (checked at the
 // scan/menu entry, i.e. before esp_wifi is touched at all).
-constexpr size_t RADIO_WIFI_MIN_DMA_BLOCK = 15 * 1024;
+// Largest single allocations: Wi-Fi task stack ~6.5 KB, NimBLE HCI pools ~6 KB,
+// host/controller stacks 4 KB. 15 KB refused BLE with 46 KB free in 11 KB holes.
+constexpr size_t RADIO_WIFI_MIN_DMA_BLOCK = 8 * 1024;
 
 // Minimum contiguous DMA block required before bringing the BLE stack up.
-constexpr size_t RADIO_BLE_MIN_DMA_BLOCK = 15 * 1024;
+constexpr size_t RADIO_BLE_MIN_DMA_BLOCK = 8 * 1024;
+
+// Minimum TOTAL internal free heap before BLE controller + NimBLE host init.
+// The block gate alone passed with ~20 KB free and esp_bt_controller_init then
+// hit "BLE_INIT: Malloc failed" and an interrupt-WDT panic (Cardputer ADV log).
+constexpr size_t RADIO_BLE_MIN_FREE = 40 * 1024;
+// Headroom BLE scanner apps keep free while their lists grow: with ~13 KB left after
+// NimBLE init, running out made even the exception allocation fail (abort, not bad_alloc).
+constexpr size_t RADIO_BLE_APP_HEAP_FLOOR = 8 * 1024;
+inline bool radioBleHeapLow() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < RADIO_BLE_APP_HEAP_FLOOR; }
 
 // Session-level RAM gate: drop the UI canvas and FastLED effect task while a
 // heavy app (Wi-Fi/BLE/media) holds DRAM. Nested enter/leave is refcounted.
@@ -140,10 +152,8 @@ inline RadioDmaReserve &radioDmaReserve() {
 }
 
 static inline void radioReleaseReserve() {
-    RadioDmaReserve &reserve = radioDmaReserve();
-    if (!reserve.ptr) return;
-    heap_caps_free(reserve.ptr);
-    reserve.ptr = nullptr;
+    void *p = __atomic_exchange_n(&radioDmaReserve().ptr, nullptr, __ATOMIC_ACQ_REL);
+    if (p) heap_caps_free(p);
 }
 
 static inline void radioEnsureReserve() {
@@ -154,6 +164,9 @@ static inline void radioEnsureReserve() {
     RadioDmaReserve &reserve = radioDmaReserve();
     if (reserve.ptr) return;
     if (radioLargestDmaBlock() < RADIO_DMA_RESERVE + RADIO_WIFI_MIN_DMA_BLOCK) return;
+    // The reserve is still held during esp_bt_controller_init; taking it from a
+    // tight heap starved the controller ("BLE_INIT: Malloc failed" + WDT reset).
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < RADIO_DMA_RESERVE + RADIO_BLE_MIN_FREE) return;
     void *block = heap_caps_malloc(RADIO_DMA_RESERVE, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!block) return;
     reserve.ptr = block;
@@ -234,7 +247,6 @@ static inline bool radioHasMemForWifi(bool stopLeftoverBle = true) {
         stopBLEStack(); // also clears app BLE pointers (hid_ble, pBLEScan) and the heavy hold
     }
 #endif
-    radioEnsureReserve();
     return radioPrepare(RADIO_WIFI_MIN_DMA_BLOCK, radioWifiIsUp());
 }
 
@@ -316,7 +328,6 @@ static inline void radioResumeWifiAfterBle() {
 #else
     RadioWifiPauseState &st = radioWifiPauseState();
     const bool reconnect = st.paused && st.wasConnected;
-    const wifi_mode_t restoreMode = st.paused ? st.mode : WIFI_MODE_NULL;
     st.paused = false;
     st.wasConnected = false;
     st.mode = WIFI_MODE_NULL;
@@ -330,26 +341,9 @@ static inline void radioResumeWifiAfterBle() {
 
     if (reconnect) {
         Serial.println("[RAM] BLE done; restoring WiFi");
-        // Rebuild the BLE reserve only when the leftover hole can still start Wi-Fi.
-        radioEnsureReserve();
         // Static-stack task. A heap stack of 4096 here shrank the largest DMA
         // block from 19444 to 15348 and the 15 KiB gate refused the restore.
         wifiScheduleConnect();
-        return;
-    }
-
-    // The STA/AP driver was up but not associated (startup scan leaves it that
-    // way). Put that mode back so the next Wi-Fi scan is not talking to a
-    // driver that was torn down.
-    if (restoreMode != WIFI_MODE_NULL) {
-        Serial.printf("[RAM] BLE done; restoring WiFi mode %d\n", (int)restoreMode);
-        radioEnsureReserve();
-        if (!radioHasMemForWifi()) {
-            Serial.println("[RAM] WiFi mode restore refused");
-            return;
-        }
-        WiFi.mode(restoreMode);
-        uiRamLeaveHeavy();
         return;
     }
 
@@ -367,6 +361,7 @@ inline bool &radioBleHold() {
 
 // End a BLE tool session: drop heavy UI hold and restore paused Wi-Fi.
 static inline void radioBleSessionEnd() {
+    radioReleaseReserve(); // in case BLE init failed before the HCI hook freed it
     if (radioBleHold()) {
         radioBleHold() = false;
         uiRamLeaveHeavy();
@@ -377,9 +372,23 @@ static inline void radioBleSessionEnd() {
 static inline bool radioHasMemForBle() {
     // Always interrupt Wi-Fi before measuring / bringing the controller up.
     // Do not ask the user to "free WiFi" — pause it for the BLE session.
-    radioEnsureReserve();
     radioTouchDriver();
     radioPauseWifiForBle();
+    // Reserve only now, with Wi-Fi off: held across a Wi-Fi session it cost
+    // 16 KiB of a ~20 KiB budget and menus aborted. kvxBeforeNimbleHci frees it.
+    radioEnsureReserve();
+    RAM_DUMP("ble-after-wifi-pause");
+    RAM_DUMP_SMALL();
+
+    if (!radioNimbleInitialized()) {
+        // Not counting the reserve: the controller allocates before it is freed.
+        const size_t freeInt = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        if (freeInt < RADIO_BLE_MIN_FREE) {
+            Serial.printf("[RAM] BLE refused: internal free %u < %u\n", (unsigned)freeInt, (unsigned)RADIO_BLE_MIN_FREE);
+            radioResumeWifiAfterBle();
+            return false;
+        }
+    }
 
     // NimBLE host already up — only reclaim canvas.
     if (radioPrepare(RADIO_BLE_MIN_DMA_BLOCK, radioNimbleInitialized() != 0)) {

@@ -129,6 +129,13 @@ std::string vendor_for(const std::string& file_vendor, const std::string& bssid)
     return {};
 }
 
+std::string pmf_from_row(const std::vector<std::string>& row,
+                       const std::unordered_map<std::string, size_t>& idx) {
+    std::string v = col(row, idx, "pmf");
+    if (v == "—" || v == "-") return {};
+    return v;
+}
+
 std::string strip_auth_brackets(std::string s) {
     s = trim(s);
     if (s.size() >= 2 && s.front() == '[' && s.back() == ']') {
@@ -196,6 +203,7 @@ void load_analyzer(std::vector<Sighting>& out) {
             s.channel = col(row, idx, "ch");
             s.rssi = col(row, idx, "rssi");
             s.security = col(row, idx, "auth");
+            s.pmf = pmf_from_row(row, idx);
             s.hidden = col(row, idx, "hidden");
             s.vendor = vendor_for({}, s.bssid);
             push_sighting(out, std::move(s), ent.path(), mtime);
@@ -240,6 +248,7 @@ void load_wigle(std::vector<Sighting>& out) {
             s.bssid = col(row, idx, "MAC");
             s.ssid = col(row, idx, "SSID");
             s.security = strip_auth_brackets(col(row, idx, "AuthMode"));
+            s.pmf = pmf_from_row(row, idx);
             s.seen = col(row, idx, "FirstSeen");
             s.channel = col(row, idx, "Channel");
             s.frequency = col(row, idx, "Frequency");
@@ -280,6 +289,7 @@ void load_recon(std::vector<Sighting>& out) {
             if (s.channel == "-") s.channel.clear();
             s.rssi = col(row, idx, "RSSI");
             s.security = col(row, idx, "Security");
+            s.pmf = pmf_from_row(row, idx);
             s.hidden = col(row, idx, "Hidden");
             s.latitude = col(row, idx, "Latitude");
             s.longitude = col(row, idx, "Longitude");
@@ -314,6 +324,7 @@ NetworkRow row_from_sightings(const std::string& identity, std::vector<Sighting>
         if (row.channel.empty() && !s.channel.empty()) row.channel = s.channel;
         if (row.frequency.empty() && !s.frequency.empty()) row.frequency = s.frequency;
         if (row.security.empty() && !s.security.empty()) row.security = s.security;
+        if (!s.pmf.empty()) row.pmf = s.pmf;
         if (row.hidden.empty() && !s.hidden.empty()) row.hidden = s.hidden;
         if (s.rssi_num != -1000 && (row.best_rssi_num == -1000 || s.rssi_num > row.best_rssi_num)) {
             row.best_rssi_num = s.rssi_num;
@@ -373,13 +384,14 @@ void attach_profiles(std::vector<NetworkRow>& rows) {
 }
 
 std::vector<std::string> discovered_header() {
-    return {"SSID",     "BSSID",     "Vendor",    "Channel",   "Frequency", "Security",
+    return {"SSID",     "BSSID",     "Vendor",    "Channel",   "Frequency", "Security", "PMF",
             "Hidden",   "Best RSSI", "First seen", "Last seen", "Times seen", "Latitude",
             "Longitude", "Profile",  "Connected", "Sources"};
 }
 
 std::vector<std::string> to_cells(const NetworkRow& row) {
     return {row.ssid,     row.bssid,     row.vendor,    row.channel,   row.frequency, row.security,
+            row.pmf.empty() ? "—" : row.pmf,
             row.hidden,   row.best_rssi, row.first_seen, row.last_seen, std::to_string(row.times_seen),
             row.latitude, row.longitude, row.profile,  row.connected, row.sources};
 }
@@ -418,7 +430,7 @@ bool bssid_compatible(const std::string& profile_bssid, const std::string& activ
 
 std::vector<std::string> past_scans_header() {
     return {"Source", "Seen", "SSID", "BSSID", "Vendor", "Channel", "Frequency",
-            "Security", "RSSI", "Latitude", "Longitude"};
+            "Security", "PMF", "RSSI", "Latitude", "Longitude"};
 }
 
 } // namespace
@@ -577,7 +589,7 @@ SheetBuild build_past_scans_sheet(const std::string& ssid) {
     data.reserve(attached.size());
     for (const auto& s : attached) {
         data.push_back({s.source, s.seen, s.ssid, s.bssid, s.vendor, s.channel, s.frequency, s.security,
-                        s.rssi, s.latitude, s.longitude});
+                        s.pmf.empty() ? "—" : s.pmf, s.rssi, s.latitude, s.longitude});
     }
     build.bytes = tools::write_csv_table(past_scans_header(), data);
     return build;
@@ -607,7 +619,7 @@ struct DeviceSighting {
     std::string source;
 };
 
-struct DeviceRow {
+struct DeviceAgg {
     std::string identity;
     std::string name;
     std::string address;
@@ -712,7 +724,9 @@ void load_recon_ble(std::vector<DeviceSighting>& out) {
             s.name = clean_ble_name(col(row, idx, "Name"));
             s.address = col(row, idx, "Address");
             s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
-            s.type = col(row, idx, "Type");
+            // Prefer Device badge (AIRTAG) over Type label ("Apple Find My / AirTag").
+            s.type = col(row, idx, "Device");
+            if (s.type.empty()) s.type = col(row, idx, "Type");
             if (s.type.empty()) s.type = "BLE";
             s.rssi = col(row, idx, "RSSI");
             s.services = col(row, idx, "Services");
@@ -755,7 +769,8 @@ void load_ble_tool_scans(std::vector<DeviceSighting>& out) {
                 const std::string radio = col(row, idx, "Radio");
                 if (!radio.empty() && lower(radio) != "ble") continue;
                 s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
-                s.type = col(row, idx, "Type");
+                s.type = col(row, idx, "Device");
+                if (s.type.empty()) s.type = col(row, idx, "Type");
                 if (s.type.empty()) s.type = "BLE";
                 s.rssi = col(row, idx, "RSSI");
                 s.services = col(row, idx, "Services");
@@ -784,8 +799,8 @@ std::string pick_device_field(const std::vector<DeviceSighting>& sightings,
     return {};
 }
 
-DeviceRow device_row_from_sightings(const std::string& identity, std::vector<DeviceSighting> sightings) {
-    DeviceRow row;
+DeviceAgg device_row_from_sightings(const std::string& identity, std::vector<DeviceSighting> sightings) {
+    DeviceAgg row;
     row.identity = identity;
     row.sightings = std::move(sightings);
     std::sort(row.sightings.begin(), row.sightings.end(),
@@ -847,20 +862,20 @@ std::vector<std::string> devices_header() {
             "Sources"};
 }
 
-std::vector<std::string> device_to_cells(const DeviceRow& row) {
+std::vector<std::string> device_to_cells(const DeviceAgg& row) {
     return {row.name,       row.address,  row.vendor,    row.type,        row.best_rssi,
             row.first_seen, row.last_seen, std::to_string(row.times_seen), row.services, row.mfg,
             row.distance,   row.confidence, row.match,   row.state,        row.battery,
             row.key,        row.latitude, row.longitude, row.sources};
 }
 
-void trim_newest_devices(std::vector<DeviceRow>& rows, size_t cap, SheetBuild& build) {
+void trim_newest_devices(std::vector<DeviceAgg>& rows, size_t cap, SheetBuild& build) {
     build.total_rows = rows.size();
     if (rows.size() <= cap) {
         build.shown_rows = rows.size();
         return;
     }
-    std::stable_sort(rows.begin(), rows.end(), [](const DeviceRow& a, const DeviceRow& b) {
+    std::stable_sort(rows.begin(), rows.end(), [](const DeviceAgg& a, const DeviceAgg& b) {
         return a.last_seen_order > b.last_seen_order;
     });
     rows.resize(cap);
@@ -877,7 +892,7 @@ std::vector<DeviceSighting> load_all_device_sightings() {
     return out;
 }
 
-std::vector<DeviceRow> merge_devices_by_address(const std::vector<DeviceSighting>& sightings) {
+std::vector<DeviceAgg> merge_devices_by_address(const std::vector<DeviceSighting>& sightings) {
     std::unordered_map<std::string, std::vector<DeviceSighting>> buckets;
     std::vector<std::string> order;
     for (const auto& s : sightings) {
@@ -886,7 +901,7 @@ std::vector<DeviceRow> merge_devices_by_address(const std::vector<DeviceSighting
         if (buckets.find(id) == buckets.end()) order.push_back(id);
         buckets[id].push_back(s);
     }
-    std::vector<DeviceRow> rows;
+    std::vector<DeviceAgg> rows;
     rows.reserve(order.size());
     for (const auto& id : order) rows.push_back(device_row_from_sightings(id, std::move(buckets[id])));
     return rows;
@@ -903,6 +918,27 @@ SheetBuild build_discovered_devices_sheet() {
     for (const auto& r : rows) data.push_back(device_to_cells(r));
     build.bytes = tools::write_csv_table(devices_header(), data);
     return build;
+}
+
+std::vector<DeviceRow> load_discovered_device_rows() {
+    const auto aggs = merge_devices_by_address(load_all_device_sightings());
+    std::vector<DeviceRow> out;
+    out.reserve(aggs.size());
+    for (const auto& a : aggs) {
+        DeviceRow r;
+        r.identity = a.identity;
+        r.name = a.name;
+        r.address = a.address;
+        r.vendor = a.vendor;
+        r.type = a.type;
+        r.best_rssi = a.best_rssi;
+        r.services = a.services;
+        r.mfg = a.mfg;
+        r.latitude = a.latitude;
+        r.longitude = a.longitude;
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 
 std::pair<std::string, int> oui_vendor_guess(const std::string& mac) {
@@ -958,6 +994,7 @@ DetailFields fields_from_network(const NetworkRow& row) {
     append_shown(out, "Channel", row.channel);
     append_shown(out, "Frequency", row.frequency);
     append_shown(out, "Security", row.security);
+    append_shown(out, "PMF", row.pmf);
     append_shown(out, "Hidden", row.hidden);
     append_shown(out, "Best RSSI", row.best_rssi);
     append_shown(out, "First seen", row.first_seen);
@@ -976,7 +1013,7 @@ DetailFields fields_from_network(const NetworkRow& row) {
     return out;
 }
 
-DetailFields fields_from_device(const DeviceRow& row) {
+DetailFields fields_from_device(const DeviceAgg& row) {
     DetailFields out;
     append_shown(out, "Name", row.name);
     append_shown(out, "Address", row.address);

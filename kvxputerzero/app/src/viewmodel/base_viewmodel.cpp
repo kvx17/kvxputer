@@ -404,6 +404,33 @@ void BaseViewModel::go_back() {
                 }
             }
         }
+        // Elements: Esc from an element card returns to the periodic table, not out of the tool.
+        if (model_.active_tool_id() == model::ToolId::Elements) {
+            const std::string& p = model_.tool_param();
+            const std::string stage = p.substr(0, p.find(':'));
+            if (stage == "detail") {
+                open_tool(model::ToolId::Elements, "");  // back to the table
+                return;
+            }
+            // table ("") or list: fall through to leave the tool.
+        }
+        // Discovery library: Esc / key 4 from map or list-detail → sheet;
+        // detail opened from the map returns to that map highlight.
+        if (model_.active_tool_id() == model::ToolId::DiscoveredNetworks ||
+            model_.active_tool_id() == model::ToolId::DiscoveredDevices) {
+            const std::string& p = model_.tool_param();
+            const std::string stage = p.substr(0, p.find(':'));
+            if (stage == "mapdetail") {
+                const auto colon = p.find(':');
+                const std::string id = colon == std::string::npos ? std::string{} : p.substr(colon + 1);
+                open_tool(model_.active_tool_id(), id.empty() ? "map:" : ("map:" + id));
+                return;
+            }
+            if (stage == "map" || stage == "detail") {
+                open_tool(model_.active_tool_id(), "");
+                return;
+            }
+        }
         // Nested tool steps store stage in tool_param; Esc returns to the channel tool menu
         // (or Tools / Discovery), not the previous sub-step.
         if (model_.current_channel().kind == model::ChannelKind::DiscoveryFill) {

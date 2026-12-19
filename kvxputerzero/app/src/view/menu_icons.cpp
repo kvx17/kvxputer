@@ -211,12 +211,39 @@ const char* device_mark_icon(const char* mark, const char* vendor) {
         if (std::strcmp(mark, "AUDIO") == 0 || std::strcmp(mark, "SPEAKER") == 0) return ICON_SPEAKER_HIFI;
         if (std::strcmp(mark, "GOOGLE") == 0) return ICON_CHROME;
         if (std::strcmp(mark, "BLE") == 0) return ICON_CH_BLE;
+        if (std::strcmp(mark, "FLIPPER") == 0) return ICON_CH_TOOLS;
+        if (std::strcmp(mark, "AIRTAG") == 0 || std::strcmp(mark, "TILE") == 0 ||
+            std::strcmp(mark, "SMARTTAG") == 0)
+            return ICON_CH_BLE;
     }
     if (has_ci(vendor, "linux")) return ICON_LINUX_LOGO;
     if (has_ci(vendor, "android")) return ICON_ANDROID_LOGO;
     if (has_ci(vendor, "microsoft") || has_ci(vendor, "windows")) return ICON_WINDOWS_LOGO;
     if (has_ci(vendor, "apple")) return ICON_APPLE_LOGO;
     return nullptr;
+}
+
+uint32_t device_mark_color(const char* mark) {
+    if (!mark || !mark[0]) return 0;
+    struct Entry {
+        const char* tag;
+        uint32_t rgb;
+    };
+    // Keep in sync with Discovery / Recon row badges.
+    static constexpr Entry kTable[] = {
+        {"AIRTAG", 0xFF3B30},   {"TILE", 0x00C8B4},    {"SMARTTAG", 0x7B61FF}, {"SKIMMER", 0xD50000},
+        {"DRONE", 0xFF4081},    {"FLIPPER", 0xFF7A18}, {"APPLE", 0xBFC7D0},   {"AIRPODS", 0xB8C0FF},
+        {"IBEACON", 0x00B0FF},  {"PHONE", 0x4DD0E1},   {"SAMSUNG", 0x1E6FFF}, {"GOOGLE", 0x34A853},
+        {"PC", 0x5C6BC0},       {"WATCH", 0xC08CF0},   {"AUDIO", 0xFFD60A},   {"SPEAKER", 0xFFA000},
+        {"BEACON", 0x9CCC65},   {"EXPOSURE", 0x80D8FF}, {"DIY", 0x39FF14},    {"ROUTER", 0x00E5FF},
+        {"CAST", 0xE040FB},     {"PRINTER", 0xBCAAA4}, {"AP", 0x8FA0B3},      {"ANDROID", 0x3DDC84},
+        {"IOS", 0xA2AAAD},      {"BLE", 0x2979FF},     {"OPN", 0xFF1744},     {"OPEN", 0xFF1744},
+        {"WEP", 0xFFC400},
+    };
+    for (const auto& e : kTable) {
+        if (std::strcmp(mark, e.tag) == 0) return e.rgb;
+    }
+    return 0;
 }
 
 const char* icon_for_target(const model::LaunchTarget& target) {

@@ -20,9 +20,15 @@ OptionsListScreen::OptionsListScreen(viewmodel::BaseViewModel& view_model,
     if (cursor_key_.empty() || title_.empty() || title_.back() == '?') selected_ = 0;
     else selected_ = view_model.menu_cursor(cursor_key_);
     init();
+    // Same gesture that opened this menu (Discovery → Recon, and every other list).
+    if (platform::key_is_down()) {
+        block_opening_key_ = true;
+        platform::set_screen_key_release_listener(on_opening_key_up, this);
+    }
 }
 
 OptionsListScreen::~OptionsListScreen() {
+    platform::clear_screen_key_release_listener(on_opening_key_up, this);
     remember_selection();
 }
 
@@ -76,6 +82,13 @@ void OptionsListScreen::build() {
     refresh();
 }
 
+void OptionsListScreen::on_opening_key_up(uint32_t, const char*, void* user_data) {
+    auto* self = static_cast<OptionsListScreen*>(user_data);
+    if (!self) return;
+    self->block_opening_key_ = false;
+    platform::clear_screen_key_release_listener(on_opening_key_up, self);
+}
+
 void OptionsListScreen::on_row_clicked(lv_event_t* event) {
     auto* self = static_cast<OptionsListScreen*>(lv_event_get_user_data(event));
     auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
@@ -112,6 +125,7 @@ void OptionsListScreen::move_selection(int delta) {
 }
 
 void OptionsListScreen::activate() {
+    if (block_opening_key_) return;
     if (entries_.empty()) return;
     if (context_provider_) {
         auto actions = context_provider_(selected_);

@@ -6,6 +6,10 @@
 
 namespace platform {
 
+// 802.11w / Protected Management Frames, from the RSN Capabilities bits.
+// Unknown: the beacon's RSN IE was not available (no iw cache, truncated frame).
+enum class WifiPmf : uint8_t { Unknown = 0, None, Optional, Required };
+
 struct WifiAp {
     std::string ssid;
     std::string bssid;
@@ -15,7 +19,23 @@ struct WifiAp {
     bool open{false};
     std::string security;     // open | other
     std::string security_raw; // nmcli text, e.g. WPA2
+    WifiPmf pmf{WifiPmf::Unknown};
 };
+
+// "none" / "optional" / "required", or "" when Unknown.
+const char* wifi_pmf_label(WifiPmf pmf);
+
+// RSN Capabilities word: bit 6 MFPR, bit 7 MFPC. MFPR classifies as required.
+WifiPmf wifi_pmf_from_caps(uint16_t caps);
+
+// RSN IE body (tag 48, after the id and length bytes).
+WifiPmf wifi_pmf_from_rsn(const uint8_t* body, size_t len);
+
+// Fill ap.pmf from an `iw dev <iface> scan dump` transcript (BSSID match).
+void wifi_pmf_apply_iw_dump(std::vector<WifiAp>& aps, const std::string& dump);
+
+// Read the kernel scan cache via iw and apply it. No-op when iw is missing.
+void wifi_pmf_annotate(std::vector<WifiAp>& aps, const std::string& ifname);
 
 // Uses `nmcli` when available. Desktop without NM returns a clear error.
 // Empty ifname scans NetworkManager's default Wi-Fi device.

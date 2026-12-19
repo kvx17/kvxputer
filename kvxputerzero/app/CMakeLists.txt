@@ -1198,6 +1198,17 @@ if(USE_DESKTOP)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 
+    add_executable(elements_data_test
+        src/helpers/elements_data_test.cpp
+    )
+    target_link_libraries(elements_data_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(elements_data_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+    target_compile_definitions(elements_data_test PRIVATE
+        ELEMENTS_JSON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/files/elements.json"
+    )
+
     add_executable(redteam_install_test
         src/helpers/redteam_install_test.cpp
     )
@@ -1210,6 +1221,14 @@ if(USE_DESKTOP)
     )
     target_include_directories(eapol_count_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+    )
+
+    add_executable(wifi_pmf_test
+        src/helpers/wifi_pmf_test.cpp
+        src/platform/wifi_scan.cpp
+    )
+    target_include_directories(wifi_pmf_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
     )
 
     add_executable(cap_networks_test

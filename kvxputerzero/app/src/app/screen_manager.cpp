@@ -192,6 +192,11 @@ lv_obj_t* ScreenManager::current_screen() const {
 
 void ScreenManager::load_screen(std::unique_ptr<screen::KvxScreen> next_screen) {
     if (!next_screen || !next_screen->root()) return;
+    // The select that opened this page is often still down. Drop its release so it
+    // cannot click whatever landed under the pointer or the keypad focus.
+    for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev; indev = lv_indev_get_next(indev)) {
+        lv_indev_wait_release(indev);
+    }
     lv_screen_load(next_screen->root());
     // Assign first so the previous screen's destructor runs (closes listeners) before
     // the new screen starts workers in on_shown().
@@ -213,14 +218,16 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
         add({"Calculator", [this]() { view_model_.open_calculator(); }, view::ICON_PDA_CALC, 0,
              "tool:calculator"});
+        add({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_PDA_CALC, 0, "page:engcalc"});
         add({"Dictionary", [this]() { view_model_.open_dictionary(); }, view::ICON_MENU_DICT, 0,
              "tool:dictionary"});
-        add({"Calculators", [this]() { view_model_.open_eng_calc_menu(); }, view::ICON_PDA_CALC, 0, "page:engcalc"});
         add({"Vendor MAC Search",
              [this]() {
                  view_model_.open_standalone_eng_calc(static_cast<int>(tools::engcalc::Op::Oui));
              },
              view::ICON_CH_ETH, 0, "page:mac_vendor"});
+        add({"Elements", [this]() { view_model_.open_tool(model::ToolId::Elements); }, view::ICON_CH_TOOLS, 0,
+             "tool:elements"});
         add({"Codec / Hash", [this]() { view_model_.open_codec_menu(); }, view::ICON_MENU_CODEC, 0, "page:codec"});
         add({"Passgen", [this]() { view_model_.open_passgen(); }, view::ICON_MENU_PASSGEN, 0, "page:passgen"});
         add({"TOTP", [this]() { view_model_.open_totp_menu(); }, view::ICON_MENU_TOTP, 0, "page:totp"});

@@ -49,6 +49,7 @@ protected:
 
 private:
     static void on_row_clicked(lv_event_t* event);
+    static void on_opening_key_up(uint32_t key, const char* key_name, void* user_data);
     void refresh();
     void move_selection(int delta);
     void activate();
@@ -61,6 +62,9 @@ private:
     lv_obj_t* list_{nullptr};
     std::vector<lv_obj_t*> rows_;
     int selected_ = 0;
+    // Select was still held when this menu was built. Ignore confirm until it is released
+    // so the press that opened the menu cannot run the first row.
+    bool block_opening_key_ = false;
     ContextProvider context_provider_;
     IndexHandler backspace_handler_;
     ContextProvider tab_menu_;

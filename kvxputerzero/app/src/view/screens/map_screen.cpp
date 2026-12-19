@@ -4,6 +4,7 @@
 #include "device_status.h"
 #include "kvx_style.h"
 #include "map_catalog.h"
+#include "map_discovery_layer.h"
 #include "map_gateway.h"
 #include "map_layer.h"
 #include "map_limits.h"
@@ -11,6 +12,7 @@
 #include "map_search.h"
 #include "map_wardrive_layer.h"
 #include "theme.h"
+#include "tool_registry.h"
 #include "ui_const.h"
 #include "user_paths.h"
 
@@ -383,26 +385,111 @@ MapScreen::MapScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& as
     }
     search_index_ready_ = search_index_.load(tools::maps_search_index_path());
     tools::map_layer_set_provider(&tools::map_wardrive_layers_provider);
-    refresh_layers();
-    if (view_model.tool_param() == "wardrive") {
+
+    const std::string param = view_model.tool_param();
+    const auto tool = view_model.active_tool_id();
+    const bool discovery_tool = tool == model::ToolId::DiscoveredNetworks ||
+                                tool == model::ToolId::DiscoveredDevices;
+    if (discovery_tool && param.rfind("map:", 0) == 0) {
+        discovery_mode_ = true;
+        discovery_focus_wifi_ = tool == model::ToolId::DiscoveredNetworks;
+        discovery_highlight_id_ = param.substr(4);
+        layer_wardrive_ = false;
+        layer_landmarks_ = false; // Obelisco must not steal OK under a leftover CF view
+        layer_names_ = true;
+        layers_ = tools::map_discovery_layers();
+        for (const auto& layer : layers_) {
+            const bool wifi = layer.id.rfind("wifi:", 0) == 0;
+            const bool on = discovery_focus_wifi_ ? wifi : !wifi;
+            discovery_layer_on_[layer.id] = on;
+        }
+        refresh_layers();
+
+        auto norm_id = [](const std::string& s) {
+            std::string o;
+            o.reserve(s.size());
+            for (unsigned char c : s) {
+                if (std::isxdigit(c)) o.push_back(static_cast<char>(std::toupper(c)));
+            }
+            return o.empty() ? s : o;
+        };
+        const std::string want = norm_id(discovery_highlight_id_);
+
         double slat = 0, slon = 0;
         int n = 0;
+        bool found_highlight = false;
+        double hlat = 0, hlon = 0;
+        std::string found_layer_id;
+        auto consider_pt = [&](const tools::MapLayer& layer, const tools::MapLayerPoint& pt) {
+            if (std::fabs(pt.lat) < 0.05 && std::fabs(pt.lon) < 0.05) return;
+            slat += pt.lat;
+            slon += pt.lon;
+            ++n;
+            if (want.empty()) return;
+            if (norm_id(pt.id) != want && pt.id != discovery_highlight_id_) return;
+            found_highlight = true;
+            hlat = pt.lat;
+            hlon = pt.lon;
+            found_layer_id = layer.id;
+        };
         for (const auto& layer : layers_) {
-            if (layer.id != "wardrive") continue;
-            for (const auto& pt : layer.points) {
-                if (std::fabs(pt.lat) < 0.05 && std::fabs(pt.lon) < 0.05) continue;
-                slat += pt.lat;
-                slon += pt.lon;
-                ++n;
-            }
+            for (const auto& pt : layer.points) consider_pt(layer, pt);
         }
-        if (n > 0) {
+        if (found_highlight && !found_layer_id.empty()) {
+            discovery_layer_on_[found_layer_id] = true;
+            refresh_layers();
+        }
+        if (found_highlight) {
+            center_lat_ = hlat;
+            center_lon_ = hlon;
+            zoom_ = 16;
+            follow_ = false;
+            // Select the library row for the tooltip — do not open PointDetail.
+            int flat = 0;
+            for (const auto& layer : layers_) {
+                if (!layer.visible) continue;
+                for (size_t i = 0; i < layer.points.size(); ++i) {
+                    if (norm_id(layer.points[i].id) == want ||
+                        layer.points[i].id == discovery_highlight_id_) {
+                        selected_layer_ = 3;
+                        selected_point_ = flat;
+                        break;
+                    }
+                    ++flat;
+                }
+                if (selected_layer_ == 3) break;
+            }
+        } else if (n > 0) {
             center_lat_ = slat / n;
             center_lon_ = slon / n;
-            zoom_ = 15;
-            layer_wardrive_ = true;
+            zoom_ = 14;
             follow_ = false;
-            refresh_layers();
+            if (!discovery_highlight_id_.empty()) discovery_highlight_missing_ = true;
+        } else if (!discovery_highlight_id_.empty()) {
+            discovery_highlight_missing_ = true;
+        }
+    } else {
+        refresh_layers();
+        if (param == "wardrive") {
+            double slat = 0, slon = 0;
+            int n = 0;
+            for (const auto& layer : layers_) {
+                if (layer.id != "wardrive") continue;
+                for (const auto& pt : layer.points) {
+                    if (std::fabs(pt.lat) < 0.05 && std::fabs(pt.lon) < 0.05) continue;
+                    slat += pt.lat;
+                    slon += pt.lon;
+                    ++n;
+                }
+            }
+            if (n > 0) {
+                center_lat_ = slat / n;
+                center_lon_ = slon / n;
+                zoom_ = 15;
+                layer_wardrive_ = true;
+                follow_ = false;
+                refresh_layers();
+            }
         }
     }
     load_sized_cache();
@@ -430,10 +517,93 @@ MapScreen::~MapScreen() {
 }
 
 void MapScreen::refresh_layers() {
+    if (discovery_mode_) {
+        for (auto& layer : layers_) {
+            auto it = discovery_layer_on_.find(layer.id);
+            layer.visible = it != discovery_layer_on_.end() ? it->second : true;
+        }
+        return;
+    }
     layers_ = tools::map_layers();
     for (auto& layer : layers_) {
         if (layer.id == "wardrive") layer.visible = layer_wardrive_;
     }
+}
+
+void MapScreen::magnet_select(bool include_overlays, bool allow_snap) {
+    // Street-level only. At city/world zoom a few pixels span countries.
+    if (zoom_ < 14) return;
+
+    const int prev_l = selected_layer_;
+    const int prev_p = selected_point_;
+    if (!select_nearest_layer_point(!include_overlays)) {
+        // Tap near a Show-on-Map row: keep its tooltip. Held free-pan: clear.
+        if (allow_snap && discovery_mode_ && !discovery_highlight_id_.empty() && prev_l == 3) {
+            selected_layer_ = prev_l;
+            selected_point_ = prev_p;
+        } else {
+            selected_layer_ = selected_point_ = -1;
+        }
+        return;
+    }
+    if (!allow_snap) return; // held arrows: highlight under crosshair, map keeps moving
+    const auto* pt = selected_layer_point();
+    if (!pt) return;
+    // Soft snap on a single tap when near the device (~120 m).
+    const double dist_m = tools::map_haversine_m(center_lat_, center_lon_, pt->lat, pt->lon);
+    if (dist_m <= 120.0) {
+        center_lat_ = pt->lat;
+        center_lon_ = pt->lon;
+        follow_ = false;
+    }
+}
+
+void MapScreen::open_layers_menu() {
+    refresh_layers();
+    std::vector<view::widgets::ContextAction> acts;
+    auto add_flag = [&](const char* name, bool* flag, bool paint = false) {
+        const bool on = *flag;
+        acts.push_back({name, nullptr,
+                        [this, flag, paint] {
+                            *flag = !*flag;
+                            if (paint) apply_paint_layers();
+                            refresh_layers();
+                            need_redraw_ = true;
+                            open_layers_menu();
+                        },
+                        false, true, on});
+    };
+    add_flag("Roads", &layer_roads_, true);
+    add_flag("City labels", &layer_place_labels_, true);
+    add_flag("Street labels", &layer_road_labels_, true);
+    add_flag("POIs", &layer_pois_, true);
+    add_flag("Parks", &layer_parks_, true);
+    add_flag("Saved", &layer_saved_);
+    add_flag("Favorites", &layer_favorites_);
+    add_flag("Landmarks", &layer_landmarks_);
+    add_flag("Wardrive", &layer_wardrive_);
+    add_flag("Track", &layer_track_);
+    add_flag("GPS", &layer_gps_);
+    add_flag("Names", &layer_names_);
+    if (discovery_mode_) {
+        for (const auto& layer : layers_) {
+            const bool on =
+                discovery_layer_on_.count(layer.id) ? discovery_layer_on_[layer.id] : true;
+            const std::string label =
+                (layer.id.rfind("wifi:", 0) == 0 ? "WiFi " : "BLE ") + layer.name;
+            const std::string id = layer.id;
+            acts.push_back({label, nullptr,
+                            [this, id] {
+                                auto& v = discovery_layer_on_[id];
+                                v = !v;
+                                refresh_layers();
+                                need_redraw_ = true;
+                                open_layers_menu();
+                            },
+                            false, true, on});
+        }
+    }
+    open_context_menu("Layers", std::move(acts));
 }
 
 bool MapScreen::pack_is_bundled(const std::string& path) const {
@@ -635,6 +805,17 @@ const tools::MapLayerPoint* MapScreen::selected_layer_point() const {
         return &tmp;
     }
     if (selected_layer_ == 3) {
+        if (discovery_mode_) {
+            int idx = 0;
+            for (const auto& layer : layers_) {
+                if (!layer.visible) continue;
+                for (const auto& pt : layer.points) {
+                    if (idx == selected_point_) return &pt;
+                    ++idx;
+                }
+            }
+            return nullptr;
+        }
         for (const auto& layer : layers_) {
             if (layer.id != "wardrive") continue;
             if (selected_point_ >= static_cast<int>(layer.points.size())) return nullptr;
@@ -645,7 +826,8 @@ const tools::MapLayerPoint* MapScreen::selected_layer_point() const {
 }
 
 bool MapScreen::select_nearest_layer_point(bool pois_only) {
-    constexpr int kMagnetPx = 28;
+    constexpr int kMagnetPx = 40;
+    if (cw_ <= 0 || ch_ <= 0) return false;
     const int cx = cw_ / 2, cy = ch_ / 2;
     double cpx = 0, cpy = 0;
     tools::lonlat_to_pixel(center_lon_, center_lat_, zoom_, cpx, cpy);
@@ -660,7 +842,11 @@ bool MapScreen::select_nearest_layer_point(bool pois_only) {
         return dx * dx + dy * dy;
     };
     int best_l = -1, best_p = -1, best_d2 = kMagnetPx * kMagnetPx;
-    if (layer_saved_) {
+
+    // Discovery map: only library overlays — never steal OK for Obelisco / saved places.
+    const bool overlays_only = discovery_mode_;
+
+    if (!overlays_only && layer_saved_) {
         for (size_t i = 0; i < places_.size(); ++i) {
             const int d2 = consider(0, static_cast<int>(i), places_[i].lat, places_[i].lon);
             if (d2 <= best_d2) {
@@ -670,7 +856,7 @@ bool MapScreen::select_nearest_layer_point(bool pois_only) {
             }
         }
     }
-    if (layer_favorites_) {
+    if (!overlays_only && layer_favorites_) {
         int idx = 0;
         for (size_t i = 0; i < places_.size(); ++i) {
             if (!places_[i].pinned) continue;
@@ -683,7 +869,7 @@ bool MapScreen::select_nearest_layer_point(bool pois_only) {
             ++idx;
         }
     }
-    if (layer_landmarks_) {
+    if (!overlays_only && layer_landmarks_) {
         for (size_t i = 0; i < pack_names_.size(); ++i) {
             const int d2 = consider(2, static_cast<int>(i), pack_names_[i].lat, pack_names_[i].lon);
             if (d2 <= best_d2) {
@@ -693,16 +879,23 @@ bool MapScreen::select_nearest_layer_point(bool pois_only) {
             }
         }
     }
-    if (!pois_only && layer_wardrive_) {
+    if (!pois_only && (discovery_mode_ || layer_wardrive_)) {
+        int flat = 0;
         for (const auto& layer : layers_) {
-            if (layer.id != "wardrive" || !layer.visible) continue;
+            if (!layer.visible) continue;
+            if (!discovery_mode_ && layer.id != "wardrive") {
+                continue;
+            }
             for (size_t i = 0; i < layer.points.size(); ++i) {
-                const int d2 = consider(3, static_cast<int>(i), layer.points[i].lat, layer.points[i].lon);
+                const int point_idx = discovery_mode_ ? flat : static_cast<int>(i);
+                const int d2 =
+                    consider(3, point_idx, layer.points[i].lat, layer.points[i].lon);
                 if (d2 <= best_d2) {
                     best_d2 = d2;
                     best_l = 3;
-                    best_p = static_cast<int>(i);
+                    best_p = point_idx;
                 }
+                if (discovery_mode_) ++flat;
             }
         }
     }
@@ -1357,6 +1550,7 @@ void MapScreen::build() {
     auto* root = content();
     font_ = assets().load_standard_font(12);
     small_font_ = assets().load_standard_font(10);
+    icon_font_ = assets().load_font("Phosphor-Fill.ttf", 12);
     apply_theme_colors();
 
     cw_ = view::kScreenWidth;
@@ -1402,6 +1596,10 @@ void MapScreen::on_shown() {
     start_gps();
     // Warm the offline search index in the background so Search opens instantly.
     ensure_search_index();
+    if (discovery_highlight_missing_) {
+        discovery_highlight_missing_ = false;
+        show_toast("No GPS fix for selection");
+    }
 }
 
 void MapScreen::timer_cb(lv_timer_t* t) {
@@ -1875,19 +2073,59 @@ void MapScreen::draw_map() {
         }
     }
 
-    // Wardrive
-    if (layer_wardrive_) {
+    // Wardrive / Discovery library points
+    if (discovery_mode_ || layer_wardrive_) {
+        const lv_font_t* mark_font = icon_font_ ? icon_font_ : (small_font_ ? small_font_ : font_);
+        int flat = 0;
         for (const auto& layer : layers_) {
-            if (layer.id != "wardrive" || !layer.visible) continue;
+            if (!layer.visible) continue;
+            if (!discovery_mode_ && layer.id != "wardrive") continue;
             for (size_t pi = 0; pi < layer.points.size(); ++pi) {
                 const auto& pt = layer.points[pi];
                 int sx, sy;
                 world_to_screen(pt.lat, pt.lon, sx, sy);
-                const uint8_t r = static_cast<uint8_t>((pt.color_rgb >> 16) & 0xff);
-                const uint8_t g = static_cast<uint8_t>((pt.color_rgb >> 8) & 0xff);
-                const uint8_t b = static_cast<uint8_t>(pt.color_rgb & 0xff);
-                const bool sel = selected_layer_ == 3 && selected_point_ == static_cast<int>(pi);
-                draw_magnet(sx, sy, pack565(r, g, b), sel);
+                const bool highlight =
+                    discovery_mode_ && !discovery_highlight_id_.empty() && pt.id == discovery_highlight_id_;
+                const bool sel =
+                    selected_layer_ == 3 &&
+                    selected_point_ == (discovery_mode_ ? flat : static_cast<int>(pi));
+                uint32_t rgb = pt.color_rgb;
+                if (highlight) rgb = 0xFFD60A; // yellow — selected library row
+                const uint8_t r = static_cast<uint8_t>((rgb >> 16) & 0xff);
+                const uint8_t g = static_cast<uint8_t>((rgb >> 8) & 0xff);
+                const uint8_t b = static_cast<uint8_t>(rgb & 0xff);
+                const uint16_t fill = pack565(r, g, b);
+                if (discovery_mode_ && !pt.icon.empty() && mark_font) {
+                    if (highlight || sel) ring(data, stride_, cw_, ch_, sx, sy, 9, pack565(255, 255, 255));
+                    disc(data, stride_, cw_, ch_, sx, sy, 6, fill);
+                    const int iw = utf8_text_width(mark_font, pt.icon);
+                    const int ih = static_cast<int>(lv_font_get_line_height(mark_font));
+                    draw_utf8_text(data, stride_, cw_, ch_, sx - iw / 2, sy - ih / 2, pt.icon, mark_font,
+                                   pack565(255, 255, 255));
+                } else {
+                    draw_magnet(sx, sy, fill, highlight || sel);
+                }
+                if (discovery_mode_) ++flat;
+            }
+        }
+    }
+
+    // One name tooltip for the magnetized / selected point (never every marker).
+    if (layer_names_) {
+        const auto* tip = selected_layer_point();
+        if (tip && !tip->label.empty()) {
+            int sx = 0, sy = 0;
+            world_to_screen(tip->lat, tip->lon, sx, sy);
+            const lv_font_t* name_font = small_font_ ? small_font_ : font_;
+            if (name_font && sx > 0 && sy > 0 && sx < cw_ && sy < ch_) {
+                const uint16_t ink =
+                    theme_ == Theme::Day ? pack565(20, 24, 28) : pack565(245, 245, 245);
+                const uint16_t halo =
+                    theme_ == Theme::Day ? pack565(240, 240, 240) : pack565(10, 12, 16);
+                const std::string clipped =
+                    utf8_ellipsis(name_font, tip->label, std::max(40, cw_ / 3));
+                draw_utf8_text(data, stride_, cw_, ch_, sx + 8, sy - 4, clipped, name_font, halo);
+                draw_utf8_text(data, stride_, cw_, ch_, sx + 7, sy - 5, clipped, name_font, ink);
             }
         }
     }
@@ -2105,9 +2343,12 @@ void MapScreen::fetch_loop() {
 
 void MapScreen::pan(int dx, int dy, bool accelerate) {
     follow_ = false;
+    shown_ms_ = 0; // user moved — opening Enter is no longer pending
     last_move_ms_ = lv_tick_get();
+    // Held / key-repeat pans arrive <320 ms apart — free move, no snap lock.
+    const bool holding = accelerate && last_pan_ms_ != 0 && lv_tick_elaps(last_pan_ms_) < 320;
     // A tap is one short step. Arrow hold repeats (~55 ms after 280 ms); that ramps once.
-    if (accelerate && lv_tick_elaps(last_pan_ms_) < 320) pan_accel_ = std::min(pan_accel_ + 1, 2);
+    if (holding) pan_accel_ = std::min(pan_accel_ + 1, 2);
     else pan_accel_ = 1;
     last_pan_ms_ = lv_tick_get();
     const double mpp = tools::meters_per_pixel(center_lat_, zoom_);
@@ -2117,15 +2358,18 @@ void MapScreen::pan(int dx, int dy, bool accelerate) {
     const double dlat = -(dy * step) / 110540.0;
     center_lon_ = std::clamp(center_lon_ + dlon, -180.0, 180.0);
     center_lat_ = std::clamp(center_lat_ + dlat, -85.0, 85.0);
+    magnet_select(true, /*allow_snap=*/!holding);
     need_redraw_ = true;
 }
 
 void MapScreen::zoom_by(int delta) {
+    shown_ms_ = 0;
     last_move_ms_ = lv_tick_get();
     // z16–z17 overzoom from z15 tiles (Protomaps source max is kMapSourceMaxZoom).
     int next = std::clamp(zoom_ + delta, 0, platform::map_limits::kMapMaxZoom);
     if (next == zoom_) return;
     zoom_ = next;
+    magnet_select(true, /*allow_snap=*/false);
     need_redraw_ = true;
 }
 
@@ -2260,10 +2504,7 @@ void MapScreen::open_context() {
                         need_redraw_ = true;
                         show_toast(layer_wardrive_ ? "Wardrive on" : "Wardrive off");
                     }});
-    acts.push_back({"Layers", nullptr, [this] {
-                        refresh_layers();
-                        push_panel(Panel::Layers);
-                    }});
+    acts.push_back({"Layers", nullptr, [this] { open_layers_menu(); }});
     acts.push_back({"Download maps…", nullptr, [this] {
                         typing_buf_.clear();
                         rebuild_pack_rows();
@@ -2609,38 +2850,8 @@ void MapScreen::rebuild_panel_ui() {
         return;
     }
     if (panel_ == Panel::Layers) {
-        add_line("Layers  Enter toggle", 2);
-        struct Row {
-            const char* name;
-            bool on;
-        };
-        const Row rows[] = {
-            {"Roads", layer_roads_},
-            {"City labels", layer_place_labels_},
-            {"Street labels", layer_road_labels_},
-            {"POIs", layer_pois_},
-            {"Parks", layer_parks_},
-            {"Saved", layer_saved_},
-            {"Favorites", layer_favorites_},
-            {"Landmarks", layer_landmarks_},
-            {"Wardrive", layer_wardrive_},
-            {"Track", layer_track_},
-            {"GPS", layer_gps_},
-        };
-        constexpr int kN = static_cast<int>(sizeof(rows) / sizeof(rows[0]));
-        const int row_h = 12;
-        const int top = 16;
-        const int vis = std::max(1, (ch_ - top - 4) / row_h);
-        int start = 0;
-        if (layer_sel_ >= vis) start = layer_sel_ - vis + 1;
-        int y = top;
-        for (int i = start; i < kN && y < ch_ - 4; ++i) {
-            char buf[80];
-            std::snprintf(buf, sizeof(buf), "%s%s %s", i == layer_sel_ ? "> " : "  ",
-                          rows[i].on ? "[x]" : "[ ]", rows[i].name);
-            add_line(buf, y);
-            y += row_h;
-        }
+        // Layers now uses the shared context menu (open_layers_menu).
+        add_line("Opening layers…", 20);
         return;
     }
     if (panel_ == Panel::PointDetail) {
@@ -2968,8 +3179,7 @@ bool MapScreen::handle_key(uint32_t key) {
             return true;
         }
         if (key == 'l' || key == 'L') {
-            refresh_layers();
-            push_panel(Panel::Layers);
+            open_layers_menu();
             return true;
         }
         if (key == 'w' || key == 'W') {
@@ -2981,15 +3191,59 @@ bool MapScreen::handle_key(uint32_t key) {
             return true;
         }
         if (key == LV_KEY_ENTER || key == '\n') {
-            if (shown_ms_ != 0 && lv_tick_elaps(shown_ms_) < 450) return true;
+            // Swallow leftover Enter / key-repeat from the menu that opened this map.
+            // Repeat often starts ~400–500 ms; keep the window past that.
+            if (shown_ms_ != 0 && lv_tick_elaps(shown_ms_) < 1200) return true;
+            shown_ms_ = 0;
             refresh_layers();
-            // OK opens a place under the crosshair, or starts a new one.
-            // Wardrive hits stay off this key so a nearby capture does not steal it.
-            if (select_nearest_layer_point(true)) {
+            if (discovery_mode_) {
+                // Re-select the Show-on-Map row if nothing is magnetized yet.
+                if (selected_layer_ != 3 && !discovery_highlight_id_.empty()) {
+                    auto norm_id = [](const std::string& s) {
+                        std::string o;
+                        for (unsigned char c : s) {
+                            if (std::isxdigit(c)) o.push_back(static_cast<char>(std::toupper(c)));
+                        }
+                        return o.empty() ? s : o;
+                    };
+                    const std::string want = norm_id(discovery_highlight_id_);
+                    int flat = 0;
+                    for (const auto& layer : layers_) {
+                        if (!layer.visible) continue;
+                        for (const auto& pt : layer.points) {
+                            if (norm_id(pt.id) == want || pt.id == discovery_highlight_id_) {
+                                selected_layer_ = 3;
+                                selected_point_ = flat;
+                                center_lat_ = pt.lat;
+                                center_lon_ = pt.lon;
+                                break;
+                            }
+                            ++flat;
+                        }
+                        if (selected_layer_ == 3) break;
+                    }
+                }
+                if (selected_layer_ != 3) select_nearest_layer_point(false);
+                if (selected_layer_ == 3 && selected_point_ >= 0) {
+                    const auto* pt = selected_layer_point();
+                    if (pt && !pt->id.empty()) {
+                        // Same InfoScreen as Enter on the Discovered list row.
+                        view_model().open_tool(view_model().active_tool_id(),
+                                               "mapdetail:" + pt->id);
+                    }
+                }
+                return true;
+            }
+            // Normal map: magnetized place, else nearest POI, else save.
+            if (selected_layer_ >= 0 && selected_point_ >= 0) {
                 push_panel(Panel::PointDetail);
                 need_redraw_ = true;
-            } else
+            } else if (select_nearest_layer_point(true)) {
+                push_panel(Panel::PointDetail);
+                need_redraw_ = true;
+            } else {
                 save_place_at_crosshair();
+            }
             return true;
         }
         if (key == 'm' || key == 'M') {
@@ -3311,29 +3565,8 @@ bool MapScreen::handle_key(uint32_t key) {
     }
 
     if (panel_ == Panel::Layers) {
-        constexpr int kN = 11;
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
-            layer_sel_ = (layer_sel_ + kN - 1) % kN;
-            rebuild_panel_ui();
-            return true;
-        }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
-            layer_sel_ = (layer_sel_ + 1) % kN;
-            rebuild_panel_ui();
-            return true;
-        }
-        if (key == LV_KEY_ENTER || key == '\n') {
-            bool* flags[] = {&layer_roads_,         &layer_place_labels_, &layer_road_labels_,
-                             &layer_pois_,          &layer_parks_,        &layer_saved_,
-                             &layer_favorites_,     &layer_landmarks_,    &layer_wardrive_,
-                             &layer_track_,         &layer_gps_};
-            if (layer_sel_ >= 0 && layer_sel_ < kN) *flags[layer_sel_] = !*flags[layer_sel_];
-            if (layer_sel_ < 5) apply_paint_layers(); // basemap paint flags
-            refresh_layers();
-            need_redraw_ = true;
-            rebuild_panel_ui();
-            return true;
-        }
+        pop_panel();
+        open_layers_menu();
         return true;
     }
 

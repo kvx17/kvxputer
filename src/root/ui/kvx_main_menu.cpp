@@ -252,7 +252,7 @@ int kvxMainMenuLoop(std::vector<MenuItemInterface *> &items, int startIndex) {
     if (index < 0 || index >= count) index = 0;
 
     bool redraw = true;
-    unsigned long menuOpenTs = 0;
+    unsigned long menuOpenTs = millis();
     unsigned long batTimer = millis();
     int devModeCounter = 0;
     invalidateKvxGridCache();
@@ -282,7 +282,6 @@ int kvxMainMenuLoop(std::vector<MenuItemInterface *> &items, int startIndex) {
         if (redraw) {
             drawKvxGrid(index, items);
             ledSetStatus(LED_STATUS_IDLE);
-            menuOpenTs = millis();
             batTimer = millis();
             redraw = false;
         } else if (millis() - batTimer > 30000) {
@@ -428,6 +427,9 @@ int kvxMainMenuLoop(std::vector<MenuItemInterface *> &items, int startIndex) {
             s_kvxMenuActive = false;
 #endif
             items[index]->optionsMenu();
+            // Ignore only the OK that closed the submenu. Resetting on every redraw
+            // swallowed OK pressed within 600 ms of an arrow move.
+            menuOpenTs = millis();
 #if defined(HAS_TOUCH)
             s_kvxMenuActive = true;
             menuOptionType = MENU_TYPE_MAIN;

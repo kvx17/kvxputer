@@ -200,9 +200,9 @@ void scannerListSetStatus(ScannerListState &st, const char *status) {
     }
 }
 
-void scannerListSetRows(ScannerListState &st, const std::vector<String> &rows) {
+void scannerListSetRows(ScannerListState &st, std::vector<String> rows) {
     const bool countChanged = (int)rows.size() != (int)st.rows.size();
-    st.rows = rows;
+    st.rows = std::move(rows);
     unsigned long now = millis();
     if (!countChanged && now - st.lastPaintMs < 220) return;
     st.lastPaintMs = now;
@@ -476,7 +476,11 @@ NimBLEScan *scannerBleStart() {
             old->clearResults();
         }
     } else {
-        NimBLEDevice::init("");
+        if (!NimBLEDevice::init("")) {
+            Serial.println("[scanner] NimBLE init failed");
+            radioBleSessionEnd();
+            return nullptr;
+        }
         delay(150);
     }
 
@@ -521,8 +525,9 @@ std::vector<ScannerAdvSnap> scannerBleTakeInbox(NimBLEScan *scan) {
     portEXIT_CRITICAL(&g_advMux);
 
     std::vector<ScannerAdvSnap> out;
+    if (radioBleHeapLow()) return out; // drop this batch; callers' lists stop growing
     out.reserve(n);
-    for (size_t i = 0; i < n; i++) out.push_back(snapFromRaw(tmp[i]));
+    for (size_t i = 0; i < n && !radioBleHeapLow(); i++) out.push_back(snapFromRaw(tmp[i]));
     return out;
 }
 

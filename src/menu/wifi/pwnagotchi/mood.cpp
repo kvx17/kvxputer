@@ -10,7 +10,8 @@ Thanks to @bmorcelli for his help doing a better code.
 #include "mood.h"
 
 // ASCII equivalent
-const String palnagotchi_moods[] = {
+// const char*: a const String table is copied into heap at boot, even if Pwnagotchi never runs.
+const char *const palnagotchi_moods[] = {
     "(v__v)", // 0 - sleeping
     "(=__=)", // 1 - awakening
     "(O__O)", // 2 - awake
@@ -36,7 +37,7 @@ const String palnagotchi_moods[] = {
     "(^__^)", // 22- helping
 };
 
-const String palnagotchi_moods_desc[] = {
+const char *const palnagotchi_moods_desc[] = {
     "Zzzz...",                              // 0 - sleeping
     "...",                                  // 1 - awakening
     "Let's MAKE FRIEDNS!",                  // 2 - awake

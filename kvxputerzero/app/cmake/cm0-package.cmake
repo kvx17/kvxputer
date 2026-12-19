@@ -8,7 +8,7 @@ include(GNUInstallDirs)
 
 set(APP_DISPLAY_NAME "kvxputerzero")
 # FORCE so bumping the string in-tree always wins over a stale CMakeCache entry.
-set(APP_DEBIAN_REVISION "rev1" CACHE STRING "Debian package revision/vendor suffix" FORCE)
+set(APP_DEBIAN_REVISION "rev2" CACHE STRING "Debian package revision/vendor suffix" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
@@ -86,6 +86,10 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/pcconnect/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/pcconnect"
     PATTERN ".DS_Store" EXCLUDE
+)
+# Bundled periodic-table data (read-only), resolved at runtime as files/elements.json.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/files/elements.json"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
 )
 # Generated MAC vendor table (built by the oui_table target; not the raw CSV).
 if(DEFINED OUI_TABLE_BIN)

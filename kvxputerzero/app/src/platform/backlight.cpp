@@ -163,8 +163,16 @@ void tick_idle_display(int dim_seconds) {
     (void)dim_seconds;
     return;
 #else
-    if (suspended) return;
     const auto now = clock::now();
+    // A demanding task can block the ~5 ms main loop for seconds at a time. That stall is not
+    // the user sitting idle, so don't let it count toward the dim timer — otherwise the screen
+    // dims mid-task, before the configured idle time has really elapsed.
+    static clock::time_point last_tick = now;
+    const auto gap = now - last_tick;
+    last_tick = now;
+    if (gap > std::chrono::seconds(1)) last_activity += gap;
+
+    if (suspended) return;
     if (dim_seconds <= 0) {
         if (phase != IdlePhase::On) restore_awake();
         last_activity = now;

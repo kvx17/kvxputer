@@ -288,6 +288,11 @@ std::string sec_mark(const platform::WifiAp& ap) {
     return a.substr(0, 4);
 }
 
+std::string pmf_text(platform::WifiPmf p) {
+    const char* s = platform::wifi_pmf_label(p);
+    return (s && *s) ? std::string(s) : std::string("—");
+}
+
 struct LogFix {
     bool can_log{false};
     double lat{0};
@@ -878,11 +883,16 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
         std::string line;
         std::vector<std::string> lines;
         bool skip_meta = true;
+        int pmf_col = -1;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             if (skip_meta) {
                 if (line.find("WigleWifi") != std::string::npos) continue;
                 if (line.find("MAC,SSID") != std::string::npos) {
+                    const auto hdr = tools::split_csv_line(line);
+                    for (size_t i = 0; i < hdr.size(); ++i) {
+                        if (hdr[i] == "PMF") pmf_col = static_cast<int>(i);
+                    }
                     skip_meta = false;
                     continue;
                 }
@@ -893,6 +903,9 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                 lines.push_back("SSID: " + (cols.size() > 1 ? cols[1] : ""));
                 lines.push_back("BSSID: " + cols[0]);
                 lines.push_back("Auth: " + (cols.size() > 2 ? cols[2] : ""));
+                if (pmf_col >= 0 && static_cast<size_t>(pmf_col) < cols.size() && !cols[static_cast<size_t>(pmf_col)].empty()) {
+                    lines.push_back("PMF: " + cols[static_cast<size_t>(pmf_col)]);
+                }
                 lines.push_back("FirstSeen: " + (cols.size() > 3 ? cols[3] : ""));
                 lines.push_back("Channel: " + (cols.size() > 4 ? cols[4] : ""));
                 lines.push_back("RSSI: " + (cols.size() > 6 ? cols[6] : ""));
@@ -920,11 +933,16 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                     std::string line;
                     std::map<std::string, std::vector<std::string>> unique;
                     bool skip = true;
+                    int pmf_col = -1;
                     while (std::getline(in, line)) {
                         if (!line.empty() && line.back() == '\r') line.pop_back();
                         if (skip) {
                             if (line.find("WigleWifi") != std::string::npos) continue;
                             if (line.find("MAC,SSID") != std::string::npos) {
+                                const auto hdr = tools::split_csv_line(line);
+                                for (size_t i = 0; i < hdr.size(); ++i) {
+                                    if (hdr[i] == "PMF") pmf_col = static_cast<int>(i);
+                                }
                                 skip = false;
                                 continue;
                             }
@@ -978,6 +996,9 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                             {"Vendor", row.vendor.empty() ? "—" : row.vendor},
                             {"Confidence", row.confidence.empty() ? "—" : row.confidence},
                             {"Auth", col(2)},
+                            {"PMF", (pmf_col >= 0 && !col(static_cast<size_t>(pmf_col)).empty())
+                                        ? col(static_cast<size_t>(pmf_col))
+                                        : "—"},
                             {"FirstSeen", col(3)},
                             {"Channel", col(4)},
                             {"RSSI", col(6)},
@@ -1099,7 +1120,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
             out << "WigleWifi-1.6,appRelease=kvxputerzero,model=kvxputerzero,release=kvxputerzero,"
                    "device=CardputerZero,display=SPI TFT,board=Linux,brand=kvxputer,star=Sol,body=4,subBody=1\n";
             out << "MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,"
-                   "AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type\n";
+                   "AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type,PMF\n";
             out.flush();
 
             struct Seen {
@@ -1137,7 +1158,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
 
             auto write_row = [&](const std::string& mac, const std::string& ssid, const std::string& auth,
                                  const std::string& when, int ch, int freq, int rssi, const LogFix& fix,
-                                 const std::string& mfg, const std::string& type) {
+                                 const std::string& mfg, const std::string& type, const std::string& pmf) {
                 if (ctrls->pause_log) return;
                 if (!fix.can_log && cfg.gps_log_mode == "fix_only") return;
                 if (!fix.can_log && cfg.gps_log_mode == "last_known") return;
@@ -1149,7 +1170,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 }
                 out << mac << ",\"" << tools::csv_escape(ssid) << "\",[" << auth << "],\"" << when << "\"," << ch << ','
                     << freq << ',' << rssi << ',' << fix.lat << ',' << fix.lon << ',' << fix.alt << ','
-                    << fix.accuracy_m << ",," << mfg << ',' << type << '\n';
+                    << fix.accuracy_m << ",," << mfg << ',' << type << ',' << pmf << '\n';
                 if (!out) write_errs++;
                 if (type == "WIFI") wifi_logged++;
                 else if (type == "BLE") ble_logged++;
@@ -1198,7 +1219,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 }
 
                 if (ctrls->flag_pulse.exchange(false)) {
-                    write_row("FLAG", "FLAG", "FLAG", fix.datetime, 0, 0, 0, fix, "", "FLAG");
+                    write_row("FLAG", "FLAG", "FLAG", fix.datetime, 0, 0, 0, fix, "", "FLAG", "");
                     beep_if(true);
                 }
 
@@ -1248,6 +1269,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             {"GHz", row.band.empty() ? "—" : row.band},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
                             {"Security", auth},
+                            {"PMF", pmf_text(ap.pmf)},
                             {"Sec mark", sec_mark(ap)},
                             {"Seen", std::to_string(s.hits)},
                             {"Latitude", s.located ? sfmt("%.5f", s.lat) : "0"},
@@ -1255,8 +1277,9 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             {"GPS", fix.status_note},
                         };
                         s.row = std::move(row);
+                        const std::string pmf = pmf_text(ap.pmf);
                         write_row(ap.bssid.empty() ? id : ap.bssid, ap.ssid, auth, fix.datetime, ap.channel, freq,
-                                  ap.rssi, fix, "", "WIFI");
+                                  ap.rssi, fix, "", "WIFI", pmf == "—" ? std::string() : pmf);
                         if (is_new) beep_if(cfg.beep_on_new);
                     }
                 }
@@ -1296,7 +1319,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                                 {"GPS", fix.status_note},
                             };
                             s.row = std::move(row);
-                            write_row(d.address, d.name, "BLE", fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE");
+                            write_row(d.address, d.name, "BLE", fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE", "");
                             if (is_new) beep_if(cfg.beep_on_new);
                         }
                     }
@@ -1553,6 +1576,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                             {"Channel", row.channel},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
                             {"Security", ap.security_raw.empty() ? ap.security : ap.security_raw},
+                            {"PMF", pmf_text(ap.pmf)},
                             {"Seen", std::to_string(s.hits)},
                             {"GPS", gnote},
                         };

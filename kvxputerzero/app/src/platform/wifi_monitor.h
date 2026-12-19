@@ -41,6 +41,7 @@ struct WifiApEntry {
     bool has_wpa{false};
     bool has_rsn{false};
     bool has_sae{false};
+    WifiPmf pmf{WifiPmf::Unknown};
     bool used{false};
 };
 

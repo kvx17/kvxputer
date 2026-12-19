@@ -93,6 +93,7 @@ private:
     void stop_gps();
     void request_visible_tiles();
     void open_context();
+    void open_layers_menu();
     void save_place_at_crosshair();
     void apply_theme_colors();
     std::string format_coords(double lat, double lon) const;
@@ -100,6 +101,8 @@ private:
     void ensure_dirs();
     void refresh_layers();
     bool select_nearest_layer_point(bool pois_only = false);
+    // Update selection/tooltip under the crosshair. Optional soft snap (skipped while holding arrows).
+    void magnet_select(bool include_overlays, bool allow_snap);
     void start_pack_download(const tools::MapCatalogEntry& entry);
     void begin_region_download(const tools::MapCatalogEntry& entry);
     void open_pack_menu();
@@ -180,10 +183,10 @@ private:
     int navigate_place_{-1};
 
     // Layers (toggleable overlays)
-    std::vector<tools::MapLayer> layers_; // wardrive points only
+    std::vector<tools::MapLayer> layers_; // wardrive points, or Discovery type layers
     int layer_sel_{0};
     int settings_sel_{0};
-    int selected_layer_{-1}; // -1=none, 0=saved,1=fav,2=landmarks,3=wardrive
+    int selected_layer_{-1}; // -1=none, 0=saved,1=fav,2=landmarks,3=wardrive/discovery
     int selected_point_{-1};
     bool layer_saved_{true};
     bool layer_favorites_{true};
@@ -197,6 +200,16 @@ private:
     bool layer_place_labels_{true};
     bool layer_road_labels_{true};
     bool layer_pois_{true};
+
+    // Discovery → Show on Map (Discovered Networks / Devices).
+    bool discovery_mode_{false};
+    bool discovery_focus_wifi_{true}; // false = opened from Devices
+    bool layer_names_{true};
+    std::string discovery_highlight_id_;
+    bool discovery_highlight_missing_{false};
+    std::unordered_map<std::string, bool> discovery_layer_on_;
+    const lv_font_t* icon_font_{nullptr};
+
 
     // Panel stack
     std::vector<Panel> stack_;

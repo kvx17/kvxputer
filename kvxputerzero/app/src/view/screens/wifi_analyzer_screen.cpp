@@ -687,8 +687,12 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         const auto fields = platform::wifi_ap_detail_fields(st.aps[detail_ap_]);
         for (const auto& f : fields) {
             if (f.second.empty()) continue;
-            view::make_kv_row(detail_scroll_, f.first.c_str(), f.second.c_str(),
-                              font10 ? font10 : font, tok);
+            auto* made = view::make_kv_row(detail_scroll_, f.first.c_str(), f.second.c_str(),
+                                           font10 ? font10 : font, tok);
+            if (f.first == "PMF" && f.second == "none") {
+                if (lv_obj_t* val = lv_obj_get_child(made, 1))
+                    lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
+            }
         }
 
         auto* acts = lv_label_create(list_cont_);
@@ -702,7 +706,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
     }
     detail_scroll_ = nullptr;
 
-    // Wardrive-style AP table (SSID / Band / CH / dBm / Sec), strongest first.
+    // Wardrive-style AP table (SSID / Band / CH / dBm / Sec / PMF), strongest first.
     list_rows_ = platform::wifi_ap_row_labels(st, list_filter_);
     const int count = static_cast<int>(list_rows_.size());
     if (count == 0) list_sel_ = 0;
@@ -727,11 +731,12 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             return label;
         };
         auto* radio = add(14, icon_font ? icon_font : font);
-        auto* name = add(122, font);
-        auto* band = add(28, font);
-        auto* channel = add(28, font);
-        auto* rssi = add(36, font);
-        auto* mark = add(60, font);
+        auto* name = add(88, font);
+        auto* band = add(26, font);
+        auto* channel = add(24, font);
+        auto* rssi = add(32, font);
+        auto* mark = add(40, font);
+        auto* pmf = add(64, font);
         if (header) {
             lv_label_set_text(radio, "");
             lv_label_set_text(name, "SSID");
@@ -739,17 +744,19 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             lv_label_set_text(channel, "CH");
             lv_label_set_text(rssi, "dBm");
             lv_label_set_text(mark, "Sec");
+            lv_label_set_text(pmf, "PMF");
             lv_obj_set_style_text_color(name, tok.ink_dim, 0);
             lv_obj_set_style_text_color(band, tok.ink_dim, 0);
             lv_obj_set_style_text_color(channel, tok.ink_dim, 0);
             lv_obj_set_style_text_color(rssi, tok.ink_dim, 0);
             lv_obj_set_style_text_color(mark, tok.ink_dim, 0);
+            lv_obj_set_style_text_color(pmf, tok.ink_dim, 0);
             lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
             lv_obj_set_style_border_width(row, 1, 0);
             lv_obj_set_style_border_color(row, tok.rule, 0);
             lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
         }
-        return std::tuple{row, radio, name, band, channel, rssi, mark};
+        return std::tuple{row, radio, name, band, channel, rssi, mark, pmf};
     };
 
     auto* header_host = lv_obj_create(list_cont_);
@@ -790,7 +797,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             const bool selected = (row == list_sel_);
             const lv_color_t ink = selected ? tok.ink : tok.ink_dim;
 
-            auto [r, radio, name, band, channel, rssi, mark] = make_col_row(list, false);
+            auto [r, radio, name, band, channel, rssi, mark, pmf] = make_col_row(list, false);
             const bool is5 = ap.channel >= 32;
             lv_label_set_text(radio, view::ICON_CH_WIFI);
             lv_obj_set_style_text_color(radio, is5 ? lv_color_hex(0x5AC8FA) : lv_color_hex(0xF0B429), 0);
@@ -839,6 +846,10 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             if (auth == "OPN") badge = lv_color_hex(0xFF1744);
             else if (auth == "WEP") badge = lv_color_hex(0xFFC400);
             lv_obj_set_style_text_color(mark, badge, 0);
+
+            const char* pmf_txt = platform::wifi_pmf_label(ap.pmf);
+            lv_label_set_text(pmf, pmf_txt[0] ? pmf_txt : "—");
+            lv_obj_set_style_text_color(pmf, ap.pmf == platform::WifiPmf::None ? lv_color_hex(0xFF1744) : ink, 0);
 
             lv_obj_set_style_bg_color(r, tok.surface_sel, 0);
             lv_obj_set_style_bg_opa(r, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);

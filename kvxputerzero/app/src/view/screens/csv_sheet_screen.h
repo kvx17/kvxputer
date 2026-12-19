@@ -30,9 +30,19 @@ public:
     using LibraryExtrasFn =
         std::function<std::vector<view::widgets::ContextAction>(int data_row)>;
 
+    using LibraryKeyFn = std::function<bool(uint32_t key)>;
     void set_library_enter(LibraryRowFn fn) { library_enter_ = std::move(fn); }
     void set_library_back(LibraryBackFn fn) { library_back_ = std::move(fn); }
+    // Intercept a key before the sheet handles it (library mode); return true if consumed.
+    void set_library_key(LibraryKeyFn fn) { library_key_ = std::move(fn); }
     void set_library_extras(LibraryExtrasFn fn) { library_extras_ = std::move(fn); }
+    // Bottom nav keys 6 and 7 (slots 2–3). Icons show on the action bar.
+    void set_library_nav_mid(const char* icon6, LibraryRowFn on6, const char* icon7, LibraryRowFn on7) {
+        library_nav6_icon_ = icon6;
+        library_nav6_ = std::move(on6);
+        library_nav7_icon_ = icon7;
+        library_nav7_ = std::move(on7);
+    }
     void set_status_note(std::string note) {
         base_status_note_ = std::move(note);
         refresh_status();
@@ -165,6 +175,11 @@ private:
     LibraryRowFn library_enter_;
     LibraryBackFn library_back_;
     LibraryExtrasFn library_extras_;
+    LibraryKeyFn library_key_;
+    const char* library_nav6_icon_{nullptr};
+    const char* library_nav7_icon_{nullptr};
+    LibraryRowFn library_nav6_;
+    LibraryRowFn library_nav7_;
 
     lv_obj_t* status_{nullptr};
     lv_obj_t* input_ta_{nullptr};

@@ -189,6 +189,9 @@ void ChannelGridScreen::rebuild_geometry() {
         auto* tile = lv_obj_create(grid_);
         view::style_tile(tile, 8);
         lv_obj_set_size(tile, cell_w_, cell_h_);
+        lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_user_data(tile, reinterpret_cast<void*>(static_cast<intptr_t>(slot)));
+        lv_obj_add_event_cb(tile, on_tile_clicked, LV_EVENT_CLICKED, this);
         lv_obj_set_pos(tile,
                        model::HomeGridMetrics::kMarginX + col * (cell_w_ + model::HomeGridMetrics::kGap),
                        model::HomeGridMetrics::kMarginTop + row * (cell_h_ + model::HomeGridMetrics::kGap));
@@ -631,6 +634,15 @@ void ChannelGridScreen::change_page(int delta) {
     }
     view_model().set_home_cursor(page, slot);
     refresh_selection();
+}
+
+void ChannelGridScreen::on_tile_clicked(lv_event_t* event) {
+    auto* self = static_cast<ChannelGridScreen*>(lv_event_get_user_data(event));
+    auto* tile = static_cast<lv_obj_t*>(lv_event_get_target(event));
+    if (!self || !tile) return;
+    if (self->control_panel_ && self->control_panel_->is_open()) return;
+    const auto slot = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(tile)));
+    self->open_slot(slot);
 }
 
 void ChannelGridScreen::open_selected() {
