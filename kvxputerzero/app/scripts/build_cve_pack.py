@@ -32,10 +32,17 @@ CVE_API = "https://cveawg.mitre.org/api/cve/"
 WORKERS = 16
 
 
-def fetch(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": "kvxputerzero-cve-pack/1"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+def fetch(url, timeout=30, retries=4):
+    last = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "kvxputerzero-cve-pack/1"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as e:  # transient NVD/network errors over a long run
+            last = e
+            time.sleep(3 * (attempt + 1))
+    raise last
 
 
 def severity_from(score):
@@ -188,6 +195,44 @@ def fetch_nvd(tier):
     return list(items.values())
 
 
+def write_sqlite(path, out):
+    """On-device format for big tiers (Phase 2): queried on-disk, low RAM. Schema must match
+    src/tools/cvelib.cpp cve_db_* (cve table columns + meta)."""
+    import sqlite3
+    if os.path.exists(path):
+        os.remove(path)
+    con = sqlite3.connect(path)
+    con.executescript(
+        "PRAGMA journal_mode=OFF;PRAGMA synchronous=OFF;"
+        "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);"
+        "CREATE TABLE cve(id TEXT PRIMARY KEY,cvss REAL,severity TEXT,vector TEXT,cvss_version TEXT,"
+        "vendor TEXT,product TEXT,name TEXT,desc TEXT,date_added TEXT,ransomware TEXT,cwes TEXT);")
+    con.executemany("INSERT INTO meta VALUES(?,?)",
+                    [("version", out["version"]), ("date", out["date"]),
+                     ("source", out["source"]), ("count", str(out["count"]))])
+
+    def row(i):
+        return (i["id"], float(i["cvss"]) if i.get("cvss") is not None else -1.0,
+                i.get("severity", ""), i.get("vector", ""), i.get("cvss_version", ""),
+                i.get("vendor", ""), i.get("product", ""), i.get("name", ""), i.get("desc", ""),
+                i.get("date_added", ""), i.get("ransomware", ""), ", ".join(i.get("cwes", [])))
+
+    con.executemany("INSERT OR REPLACE INTO cve VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (row(i) for i in out["items"]))
+    con.execute("CREATE INDEX ix_cve_cvss ON cve(cvss)")
+    con.commit()
+    con.close()
+
+
+def write_pack(out_path, out):
+    """Write JSON (bundled KEV) or SQLite (big recent/full tiers) by file extension."""
+    if out_path.endswith(".sqlite"):
+        write_sqlite(out_path, out)
+    else:
+        with open(out_path, "w") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+
+
 def main():
     args = sys.argv[1:]
     tier = "kev"
@@ -215,8 +260,7 @@ def main():
             "count": len(items),
             "items": items,
         }
-        with open(out_path, "w") as f:
-            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        write_pack(out_path, out)
         assert len(items) > 100 and all(i["id"].startswith("CVE-") for i in items)
         print("wrote %s: %d entries, %d with CVSS, %d bytes"
               % (out_path, len(items), with_cvss, os.path.getsize(out_path)))
@@ -238,8 +282,7 @@ def main():
         "count": len(items),
         "items": items,
     }
-    with open(out_path, "w") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    write_pack(out_path, out)
 
     # self-check
     assert len(items) > 1000, "too few KEV entries"

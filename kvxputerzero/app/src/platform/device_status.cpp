@@ -6,12 +6,24 @@
 
 #include "device_status.h"
 
+#include "cap_power.h"
+
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <linux/i2c-dev.h>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <sys/ioctl.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
 
 #ifndef APP_POWER_SUPPLY_ROOT
 #define APP_POWER_SUPPLY_ROOT "/sys/class/power_supply"
@@ -145,24 +157,180 @@ void read_network(DeviceStatus& status) {
     }
 }
 
+void read_mem(DeviceStatus& status) {
+    std::ifstream in("/proc/meminfo");
+    long total_kb = -1;
+    long avail_kb = -1;
+    std::string key, unit;
+    long val = 0;
+    while (in >> key >> val >> unit) {
+        if (key == "MemTotal:") total_kb = val;
+        else if (key == "MemAvailable:") avail_kb = val;
+        if (total_kb >= 0 && avail_kb >= 0) break;
+    }
+    if (total_kb > 0 && avail_kb >= 0) {
+        const long used = total_kb - avail_kb;
+        status.mem_percent = std::clamp(static_cast<int32_t>((used * 100) / total_kb), 0, 100);
+    }
+}
+
+void read_disk(DeviceStatus& status) {
+    struct statvfs s {};
+    if (statvfs("/", &s) != 0 || s.f_blocks == 0) return;
+    const uint64_t total = static_cast<uint64_t>(s.f_blocks);
+    const uint64_t free = static_cast<uint64_t>(s.f_bavail);
+    if (free > total) return;
+    const uint64_t used = total - free;
+    status.disk_percent = std::clamp(static_cast<int32_t>((used * 100) / total), 0, 100);
+}
+
+struct CpuSample {
+    uint64_t idle{0};
+    uint64_t total{0};
+};
+
+bool read_cpu_sample(CpuSample& out) {
+    std::ifstream in("/proc/stat");
+    std::string cpu;
+    uint64_t user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0;
+    if (!(in >> cpu >> user >> nice >> system >> idle >> iowait >> irq >> softirq >> steal)) return false;
+    if (cpu != "cpu") return false;
+    out.idle = idle + iowait;
+    out.total = user + nice + system + idle + iowait + irq + softirq + steal;
+    return out.total > 0;
+}
+
+void read_cpu(DeviceStatus& status) {
+    static CpuSample prev{};
+    static bool have_prev = false;
+    CpuSample cur{};
+    if (!read_cpu_sample(cur)) return;
+    if (have_prev && cur.total > prev.total) {
+        const uint64_t dt = cur.total - prev.total;
+        const uint64_t di = cur.idle - prev.idle;
+        if (dt > 0) {
+            const uint64_t busy = dt > di ? dt - di : 0;
+            status.cpu_percent = std::clamp(static_cast<int32_t>((busy * 100) / dt), 0, 100);
+        }
+    }
+    prev = cur;
+    have_prev = true;
+}
+
+bool i2c_ack(int bus, uint8_t addr) {
+    const std::string path = "/dev/i2c-" + std::to_string(bus);
+    const int fd = ::open(path.c_str(), O_RDWR);
+    if (fd < 0) return false;
+    if (ioctl(fd, I2C_SLAVE, addr) < 0) {
+        ::close(fd);
+        return false;
+    }
+    uint8_t b = 0;
+    const ssize_t n = ::read(fd, &b, 1);
+    ::close(fd);
+    return n == 1;
+}
+
+int read_led_brightness(const char* name) {
+    std::ifstream in(std::string("/sys/class/leds/") + name + "/brightness");
+    int v = -1;
+    if (in >> v) return v;
+    return -1;
+}
+
+struct AccessoryCache {
+    std::mutex mu;
+    bool cap{false};
+    bool grove{false};
+    std::chrono::steady_clock::time_point next{};
+};
+
+AccessoryCache& accessory_cache() {
+    static AccessoryCache c;
+    return c;
+}
+
+void refresh_accessories(bool& cap_out, bool& grove_out) {
+    auto& cache = accessory_cache();
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(cache.mu);
+        if (now < cache.next) {
+            cap_out = cache.cap;
+            grove_out = cache.grove;
+            return;
+        }
+        cache.next = now + std::chrono::seconds(20);
+    }
+
+    bool cap = false;
+    bool grove = false;
+
+#if defined(USE_DESKTOP) && USE_DESKTOP
+    (void)cap;
+    (void)grove;
+#else
+    // Cap session already on the bus ⇒ something is present; do not fight SPI.
+    if (cap_session_held()) {
+        cap = true;
+    } else {
+        // Passive LoRa PI4IOE@0x43 on I2C1, plus Cap I2C modules.
+        if (i2c_ack(1, 0x43) || i2c_ack(1, 0x63) || i2c_ack(1, 0x24)) cap = true;
+    }
+
+    // Grove UART GPS: grove_fun=0 (UART) and grove_5v_out on.
+    const int grove_fun = read_led_brightness("grove_fun");
+    const int grove_5v = read_led_brightness("grove_5v_out");
+    if (grove_5v > 0 && grove_fun == 0) grove = true;
+
+    // Grove I2C accessories on bus 1 (Unit Scroll, etc.), skip Cap addresses.
+    if (!grove) {
+        for (int addr = 0x08; addr <= 0x77; ++addr) {
+            if (addr == 0x43 || addr == 0x63 || addr == 0x24) continue;
+            if (i2c_ack(1, static_cast<uint8_t>(addr))) {
+                grove = true;
+                break;
+            }
+        }
+    }
+#endif
+
+    {
+        std::lock_guard<std::mutex> lock(cache.mu);
+        cache.cap = cap;
+        cache.grove = grove;
+        cap_out = cap;
+        grove_out = grove;
+    }
+}
+
 } // namespace
 
 DeviceStatus read_device_status() {
 #if USE_DESKTOP
-    return DeviceStatus{
-        true,
-        true,
-        100,
-        true,
-        true,
-        true,
-        true,
-        100,
-    };
+    DeviceStatus status;
+    status.wifi_present = true;
+    status.wifi_connected = true;
+    status.wifi_strength_percent = 100;
+    status.ethernet_present = true;
+    status.ethernet_connected = true;
+    status.battery_present = true;
+    status.battery_charging = true;
+    status.battery_percent = 100;
+    status.cpu_percent = 12;
+    status.mem_percent = 45;
+    status.disk_percent = 60;
+    status.cap_present = false;
+    status.grove_present = false;
+    return status;
 #else
     DeviceStatus status;
     read_network(status);
     read_battery(status);
+    read_mem(status);
+    read_disk(status);
+    read_cpu(status);
+    refresh_accessories(status.cap_present, status.grove_present);
     return status;
 #endif
 }

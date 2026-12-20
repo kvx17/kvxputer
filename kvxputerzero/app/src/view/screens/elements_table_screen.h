@@ -32,6 +32,7 @@ private:
     void move(int dx, int dy);
     void open_current();
     void toggle_help();
+    void open_table_menu();
 
     const tools::ElementsData& data_;
     std::function<void(int)> on_select_;

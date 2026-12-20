@@ -7672,14 +7672,31 @@ Screen make_elements(VM& vm, AssetManager& assets, const Stage& st) {
                                                               tools::elements_table_csv(d), false, true);
         auto* raw = sheet.get();
         const int z_col = raw->library_col_index("Z");
-        sheet->set_library_enter([&vm, raw, z_col](int data_row) {
+        auto open_row = [&vm, raw, z_col](int data_row) {
             const std::string z = raw->library_cell(data_row, z_col);
             if (!z.empty()) nav(vm, ToolId::Elements, "detail", z);
-        });
+        };
+        sheet->set_library_enter(open_row);
         sheet->set_library_key([&vm](uint32_t key) {
             if (key == 't' || key == 'T') { nav(vm, ToolId::Elements, ""); return true; }
             return false;
         });
+        sheet->set_library_extras([&vm](int) {
+            return std::vector<view::widgets::ContextAction>{
+                {"Periodic table", view::ICON_CH_TOOLS, [&vm]() { nav(vm, ToolId::Elements, ""); }},
+            };
+        });
+        // 6 open · 7 help (color legend) · 8 periodic table — same jobs as the grid.
+        sheet->set_library_nav_mid(
+            view::ICON_CHECK, open_row, view::ICON_INFO,
+            [raw](int) {
+                std::vector<view::widgets::ContextAction> acts;
+                for (const auto& item : tools::category_legend()) {
+                    acts.push_back({item.first, view::ICON_INFO, []() {}, false, false});
+                }
+                raw->open_context_menu("Color legend", std::move(acts));
+            });
+        sheet->set_library_nav8(view::ICON_CH_TOOLS, [&vm]() { nav(vm, ToolId::Elements, ""); });
         return sheet;
     }
 
@@ -7703,9 +7720,9 @@ constexpr const char* kCveKevFeedUrl =
 // recent is a committed file; full is a Release asset (over GitHub's 100 MB file limit).
 // Override by placing a URL in data_dir("cve")/full_url or recent_url.
 constexpr const char* kCveFullUrl =
-    "https://github.com/kvx17/kvxputer-cve/releases/latest/download/cve_full.json";
+    "https://github.com/kvx17/kvxputer-cve/releases/latest/download/cve_full.sqlite";
 constexpr const char* kCveRecentUrl =
-    "https://raw.githubusercontent.com/kvx17/kvxputer-cve/main/cve_recent.json";
+    "https://github.com/kvx17/kvxputer-cve/releases/latest/download/cve_recent.sqlite";
 
 std::string cve_tier_url(const char* tier, const char* fallback) {
     std::ifstream f(tools::data_dir("cve") + "/" + tier + "_url");
@@ -7728,7 +7745,9 @@ Screen make_pocket_cvss(VM& vm, AssetManager& assets, const Stage& st) {
     const tools::CveData& d = cve_data(assets);
 
     if (st.name == "detail") {
-        const tools::CveEntry* c = tools::cve_by_id(d, st.arg);
+        tools::CveEntry hit;
+        const tools::CveEntry* c = tools::cve_by_id(d, st.arg);  // bundled KEV first
+        if (!c && tools::cve_db_available() && tools::cve_db_get(st.arg, hit)) c = &hit;  // downloaded pack
         if (c) {
             screen::InfoScreen::Fields info;
             for (auto& kv : tools::cve_fields(*c)) info.push_back({std::move(kv.first), std::move(kv.second)});
@@ -7846,31 +7865,23 @@ Screen make_pocket_cvss(VM& vm, AssetManager& assets, const Stage& st) {
                     kind = view::StatusPillKind::Error;
                     return;
                 }
-                const std::string dir = tools::data_dir("cve");
+                // Big tiers ship as a SQLite pack (queried on-disk, low RAM); install as cve.sqlite.
                 std::error_code ec;
-                std::filesystem::create_directories(dir, ec);
-                const std::string tmp = dir + "/cve_kev.json.new";
+                std::filesystem::create_directories(tools::data_dir("cve"), ec);
+                const std::string dest = tools::cve_db_path();
+                const std::string tmp = dest + ".new";
                 { std::ofstream f(tmp, std::ios::binary); f.write(body.data(), static_cast<std::streamsize>(body.size())); }
-                std::string perr;
-                tools::CveData fetched = tools::load_cve(tmp, perr);
-                if (fetched.items.empty()) {
-                    std::filesystem::remove(tmp, ec);
-                    out.push_back({"Result", "Invalid data: " + (perr.empty() ? "empty" : perr)});
-                    status = "FAILED";
-                    kind = view::StatusPillKind::Error;
-                    return;
-                }
-                std::filesystem::rename(tmp, dir + "/cve_kev.json", ec);
-                if (ec) {
-                    out.push_back({"Result", "Could not save to " + dir});
+                std::filesystem::rename(tmp, dest, ec);
+                if (ec || !tools::cve_db_available()) {
+                    std::filesystem::remove(dest, ec);
+                    out.push_back({"Result", "Invalid or unsaveable pack"});
                     status = "FAILED";
                     kind = view::StatusPillKind::Error;
                     return;
                 }
                 cve_data_invalidate();
                 out.push_back({"Installed", label});
-                out.push_back({"Version", fetched.version});
-                out.push_back({"CVEs", std::to_string(fetched.items.size())});
+                out.push_back({"Library", tools::cve_db_meta()});
                 out.push_back({"Result", "Reopen the tool to apply."});
                 status = "SAVED";
                 kind = view::StatusPillKind::Ok;
@@ -7934,8 +7945,9 @@ Screen make_pocket_cvss(VM& vm, AssetManager& assets, const Stage& st) {
     if (st.name == "about") {
         screen::InfoScreen::Fields f = {{"Catalog", d.version},
                                         {"Released", d.date},
-                                        {"CVEs", std::to_string(d.items.size())},
+                                        {"KEV CVEs", std::to_string(d.items.size())},
                                         {"Source", d.source}};
+        if (tools::cve_db_available()) f.push_back({"Library", tools::cve_db_meta()});
         return make_info_card(vm, assets, "Pocket CVSS", std::move(f));
     }
 
@@ -7944,9 +7956,12 @@ Screen make_pocket_cvss(VM& vm, AssetManager& assets, const Stage& st) {
         if (tools::cve_is_id(st.arg)) return make_pocket_cvss(vm, assets, Stage{"detail", st.arg});
         int shown = 0, total = 0;
         const std::string& query = st.arg;
+        // Prefer a downloaded SQLite library (full/recent); else the bundled KEV JSON.
+        std::string csv = tools::cve_db_available()
+                              ? tools::cve_db_search_csv(query, 500, shown, total)
+                              : tools::cve_search_csv(d, query, 500, shown, total);
         auto sheet = std::make_unique<screen::CsvSheetScreen>(
-            vm, assets, "", query.empty() ? "Pocket CVSS" : "CVE: " + query,
-            tools::cve_search_csv(d, query, 500, shown, total), false, true);
+            vm, assets, "", query.empty() ? "Pocket CVSS" : "CVE: " + query, std::move(csv), false, true);
         sheet->set_status_note(std::to_string(shown) + " of " + std::to_string(total) +
                                "  -  / search  o online");
         auto* raw = sheet.get();
@@ -7990,9 +8005,16 @@ Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
         return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
                                    std::move(fields));
     }
-    auto built = netlib::build_discovered_sheet();
-    auto sheet = std::make_unique<screen::CsvSheetScreen>(vm, assets, "", "Discovered Networks",
-                                                          std::move(built.bytes), false, true);
+    if (st.name == "search" && st.arg.empty()) {
+        return make_prompt(vm, assets, "Search networks", "SSID, BSSID or vendor", "",
+                           [&vm](const std::string& q) { nav(vm, ToolId::DiscoveredNetworks, "search", q); });
+    }
+    // Default list, or search results when st.name == "search" with a query. Both query the DB.
+    const bool searching = st.name == "search";
+    auto built = searching ? netlib::search_discovered_sheet(st.arg) : netlib::build_discovered_sheet();
+    auto sheet = std::make_unique<screen::CsvSheetScreen>(
+        vm, assets, "", searching ? "Search: " + st.arg : "Discovered Networks",
+        std::move(built.bytes), false, true);
     if (!built.status_note.empty()) sheet->set_status_note(std::move(built.status_note));
     auto* raw = sheet.get();
     const int bssid_col = raw->library_col_index("BSSID");
@@ -8016,6 +8038,10 @@ Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
         std::vector<view::widgets::ContextAction> extras;
         extras.push_back({"Show on Map", view::ICON_CH_GPS, [open_map, data_row]() { open_map(data_row); }});
         return extras;
+    });
+    sheet->set_library_key([&vm](uint32_t key) {
+        if (key == '/' || key == 's' || key == 'S') { nav(vm, ToolId::DiscoveredNetworks, "search"); return true; }
+        return false;
     });
     return sheet;
 }

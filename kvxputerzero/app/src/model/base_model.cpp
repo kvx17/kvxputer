@@ -192,6 +192,14 @@ void BaseModel::set_sound_volume(int volume) {
     sound_volume_ = volume;
 }
 
+bool BaseModel::status_meters() const {
+    return status_meters_;
+}
+
+void BaseModel::set_status_meters(bool enabled) {
+    status_meters_ = enabled;
+}
+
 const std::string& BaseModel::work_input() const {
     return work_input_;
 }
@@ -461,6 +469,8 @@ void BaseModel::load_user_config() {
                     set_sound_volume(std::stoi(val));
                 } catch (...) {
                 }
+            } else if (key == "status_meters") {
+                status_meters_ = (val == "yes" || val == "true" || val == "1");
             }
         }
         if (section == "shortcuts") {
@@ -534,6 +544,7 @@ void BaseModel::save_user_config() const {
     out << "dim_seconds=" << dim_seconds_ << "\n";
     out << "sound_enabled=" << (sound_enabled_ ? "yes" : "no") << "\n";
     out << "sound_volume=" << sound_volume_ << "\n";
+    out << "status_meters=" << (status_meters_ ? "yes" : "no") << "\n";
     out << "[pda]\n";
     out << "tmz=" << tmz_ << "\n";
     out << "dst=" << (dst_ ? "yes" : "no") << "\n";

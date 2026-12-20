@@ -9,7 +9,7 @@
 
 namespace screen {
 
-// Count-up chronometer (tenths). One screen shared by the Clock submenu and Timer.
+// Count-up chronometer. One screen shared by the Clock submenu, Tools, and Timer.
 class ChronometerScreen final : public KvxScreen {
 public:
     ChronometerScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
@@ -28,14 +28,20 @@ private:
     void reset();
     void record_lap();
     void scroll_laps(int delta);
+    void update_hint();
+    uint32_t elapsed_ms() const;
+    void format_time(char* buf, size_t n, uint32_t ms) const;
 
     lv_obj_t* label_{nullptr};
     lv_obj_t* laps_panel_{nullptr};
     lv_obj_t* laps_label_{nullptr};
+    lv_obj_t* hint_{nullptr};
     lv_timer_t* tick_{nullptr};
-    uint32_t elapsed_tenths_{0};
+    uint32_t base_ms_{0};       // accumulated while stopped
+    uint32_t started_at_{0};    // lv_tick_get() when last started
     bool running_{false};
-    std::vector<uint32_t> laps_; // newest first, tenths
+    bool show_ms_{false};
+    std::vector<uint32_t> laps_; // newest first, milliseconds
     int lap_scroll_{0};
 };
 

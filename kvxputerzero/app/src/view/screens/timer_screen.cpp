@@ -7,6 +7,7 @@
 #include "theme.h"
 #include "ui_const.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -14,9 +15,10 @@ namespace screen {
 
 TimerScreen::TimerScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
-    remaining_ = view_model.timer_seconds();
-    if (remaining_ < 1) remaining_ = 60;
-    preset_ = remaining_;
+    int sec = view_model.timer_seconds();
+    if (sec < 1) sec = 60;
+    remaining_ms_ = static_cast<int64_t>(sec) * 1000;
+    preset_sec_ = sec;
     init();
 }
 
@@ -27,10 +29,15 @@ TimerScreen::~TimerScreen() {
     tick_ = nullptr;
 }
 
+void TimerScreen::update_hint() {
+    if (!hint_) return;
+    lv_label_set_text(hint_, show_ms_ ? "Enter  +/-1s  hold faster  Tab  C  S hide ms"
+                                      : "Enter  +/-1s  hold faster  Tab  C  S show ms");
+}
+
 void TimerScreen::build() {
     make_header(content(), "Timer");
 
-    // Fill the content area under the header; hint stays on one short bottom line.
     auto* font = assets().load_standard_font(46);
     if (!font) font = assets().load_standard_font(40);
     label_ = lv_label_create(content());
@@ -43,44 +50,59 @@ void TimerScreen::build() {
 
     hint_ = lv_label_create(content());
     auto* hint_font = assets().load_standard_font(10);
-    lv_label_set_text(hint_, "Enter  +/-1s  hold faster  Tab  C");
     lv_obj_set_style_text_font(hint_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint_, tokens().ink_dim, 0);
     lv_obj_set_width(hint_, view::kScreenWidth - 8);
     lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(hint_, LV_LABEL_LONG_CLIP);
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    update_hint();
 
-    tick_ = lv_timer_create(on_tick, 1000, this);
+    tick_ = lv_timer_create(on_tick, 50, this);
     lv_timer_pause(tick_);
 }
 
+int64_t TimerScreen::remaining_ms() const {
+    if (running_ && deadline_ms_ > 0) {
+        const int64_t left = deadline_ms_ - static_cast<int64_t>(lv_tick_get());
+        return left > 0 ? left : 0;
+    }
+    return remaining_ms_;
+}
+
 void TimerScreen::refresh_label() {
-    if (remaining_ >= 3600) {
-        const int h = remaining_ / 3600;
-        const int m = (remaining_ % 3600) / 60;
-        const int s = remaining_ % 60;
-        lv_label_set_text_fmt(label_, "%d:%02d:%02d", h, m, s);
+    const int64_t ms = remaining_ms();
+    const int total_sec = static_cast<int>(ms / 1000);
+    const int frac = static_cast<int>(ms % 1000);
+    if (total_sec >= 3600) {
+        const int h = total_sec / 3600;
+        const int m = (total_sec % 3600) / 60;
+        const int s = total_sec % 60;
+        if (show_ms_) lv_label_set_text_fmt(label_, "%d:%02d:%02d.%03d", h, m, s, frac);
+        else lv_label_set_text_fmt(label_, "%d:%02d:%02d", h, m, s);
     } else {
-        const int m = remaining_ / 60;
-        const int s = remaining_ % 60;
-        lv_label_set_text_fmt(label_, "%02d:%02d", m, s);
+        const int m = total_sec / 60;
+        const int s = total_sec % 60;
+        if (show_ms_) lv_label_set_text_fmt(label_, "%02d:%02d.%03d", m, s, frac);
+        else lv_label_set_text_fmt(label_, "%02d:%02d", m, s);
     }
 }
 
 void TimerScreen::finish() {
     running_ = false;
     finished_ = true;
+    deadline_ms_ = 0;
     if (tick_) lv_timer_pause(tick_);
-    remaining_ = 0;
+    remaining_ms_ = 0;
     refresh_label();
     lv_obj_set_style_text_color(label_, tokens().main, 0);
     tools::pda::play_alarm_beep();
     if (repeat_) {
-        remaining_ = preset_ < 1 ? 1 : preset_;
+        remaining_ms_ = static_cast<int64_t>(std::max(1, preset_sec_)) * 1000;
         finished_ = false;
         running_ = true;
-        view_model().set_timer_seconds(remaining_);
+        deadline_ms_ = static_cast<int64_t>(lv_tick_get()) + remaining_ms_;
+        view_model().set_timer_seconds(preset_sec_);
         refresh_label();
         lv_obj_set_style_text_color(label_, tokens().accent, 0);
         if (tick_) lv_timer_resume(tick_);
@@ -90,41 +112,50 @@ void TimerScreen::finish() {
 void TimerScreen::on_tick(lv_timer_t* timer) {
     auto* self = static_cast<TimerScreen*>(lv_timer_get_user_data(timer));
     if (!self || !self->running_) return;
-    if (self->remaining_ > 0) {
-        self->remaining_--;
-        self->refresh_label();
-    }
-    if (self->remaining_ <= 0) {
+    self->refresh_label();
+    if (self->remaining_ms() <= 0) {
+        self->remaining_ms_ = 0;
         self->finish();
     }
 }
 
 void TimerScreen::toggle_running() {
-    if (finished_ && remaining_ <= 0 && !repeat_) return;
-    running_ = !running_;
-    finished_ = false;
-    if (running_) {
+    if (finished_ && remaining_ms_ <= 0 && !repeat_) return;
+    if (!running_) {
+        if (remaining_ms_ <= 0) remaining_ms_ = static_cast<int64_t>(std::max(1, preset_sec_)) * 1000;
+        deadline_ms_ = static_cast<int64_t>(lv_tick_get()) + remaining_ms_;
+        running_ = true;
+        finished_ = false;
         if (tick_) lv_timer_resume(tick_);
         lv_obj_set_style_text_color(label_, tokens().accent, 0);
     } else {
+        remaining_ms_ = remaining_ms();
+        deadline_ms_ = 0;
+        running_ = false;
         if (tick_) lv_timer_pause(tick_);
         lv_obj_set_style_text_color(label_, tokens().ink, 0);
+        refresh_label();
     }
 }
 
 void TimerScreen::adjust(int delta) {
-    remaining_ += delta;
-    if (remaining_ < 1) remaining_ = 1;
-    preset_ = remaining_;
+    if (running_) {
+        remaining_ms_ = remaining_ms();
+        deadline_ms_ = 0;
+        running_ = false;
+        if (tick_) lv_timer_pause(tick_);
+    }
+    remaining_ms_ += static_cast<int64_t>(delta) * 1000;
+    if (remaining_ms_ < 1000) remaining_ms_ = 1000;
+    preset_sec_ = static_cast<int>(remaining_ms_ / 1000);
     finished_ = false;
-    view_model().set_timer_seconds(remaining_);
+    view_model().set_timer_seconds(preset_sec_);
     refresh_label();
-    if (!running_) lv_obj_set_style_text_color(label_, tokens().ink, 0);
+    lv_obj_set_style_text_color(label_, tokens().ink, 0);
 }
 
 void TimerScreen::adjust_held(uint32_t key, int base_delta) {
     const uint32_t now = lv_tick_get();
-    // New hold if the key changed or the previous step was long enough ago to be a fresh press.
     if (key != hold_key_ || last_adjust_at_ == 0 || lv_tick_elaps(last_adjust_at_) > 350) {
         hold_key_ = key;
         hold_started_at_ = now;
@@ -134,7 +165,6 @@ void TimerScreen::adjust_held(uint32_t key, int base_delta) {
     int step = base_delta;
     const uint32_t held = lv_tick_elaps(hold_started_at_);
     if (held >= 2000) {
-        // After two seconds of hold, step faster (still in whole seconds).
         if (held >= 5000) step = base_delta * 30;
         else if (held >= 3500) step = base_delta * 10;
         else step = base_delta * 5;
@@ -144,20 +174,26 @@ void TimerScreen::adjust_held(uint32_t key, int base_delta) {
 
 void TimerScreen::apply_preset(int seconds) {
     if (seconds < 1) seconds = 1;
-    remaining_ = seconds;
-    preset_ = seconds;
+    if (running_) {
+        running_ = false;
+        deadline_ms_ = 0;
+        if (tick_) lv_timer_pause(tick_);
+    }
+    remaining_ms_ = static_cast<int64_t>(seconds) * 1000;
+    preset_sec_ = seconds;
     finished_ = false;
-    view_model().set_timer_seconds(remaining_);
+    view_model().set_timer_seconds(remaining_ms_ > 0 ? static_cast<int>(remaining_ms_ / 1000) : seconds);
     refresh_label();
-    if (!running_) lv_obj_set_style_text_color(label_, tokens().ink, 0);
+    lv_obj_set_style_text_color(label_, tokens().ink, 0);
 }
 
 void TimerScreen::reset_timer() {
     running_ = false;
     finished_ = false;
+    deadline_ms_ = 0;
     if (tick_) lv_timer_pause(tick_);
-    remaining_ = preset_ < 1 ? 1 : preset_;
-    view_model().set_timer_seconds(remaining_);
+    remaining_ms_ = static_cast<int64_t>(std::max(1, preset_sec_)) * 1000;
+    view_model().set_timer_seconds(preset_sec_);
     refresh_label();
     lv_obj_set_style_text_color(label_, tokens().ink, 0);
 }
@@ -182,8 +218,13 @@ bool TimerScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == ' ') {
-        // Space mirrors Enter for start/stop on timer.
         toggle_running();
+        return true;
+    }
+    if (key == 's' || key == 'S') {
+        show_ms_ = !show_ms_;
+        update_hint();
+        refresh_label();
         return true;
     }
     if (key == LV_KEY_RIGHT || key == '+' || key == '=') {

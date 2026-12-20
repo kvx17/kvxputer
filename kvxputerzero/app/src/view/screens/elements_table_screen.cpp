@@ -150,6 +150,14 @@ void ElementsTableScreen::toggle_help() {
     lv_obj_move_foreground(help_);
 }
 
+void ElementsTableScreen::open_table_menu() {
+    std::vector<view::widgets::ContextAction> acts;
+    acts.push_back({"Color legend", view::ICON_INFO, [this]() { toggle_help(); }});
+    acts.push_back({"Open", view::ICON_CHECK, [this]() { open_current(); }});
+    if (on_list_) acts.push_back({"List view", view::ICON_MENU_DICT, [this]() { on_list_(); }});
+    open_context_menu("Elements", std::move(acts));
+}
+
 bool ElementsTableScreen::handle_key(uint32_t key) {
     if (help_) {  // any key closes the legend
         toggle_help();
@@ -168,7 +176,7 @@ bool ElementsTableScreen::handle_key(uint32_t key) {
     case LV_KEY_ENTER: case '\r': open_current(); return true;
     case 'h': case 'H': case '?': toggle_help(); return true;
     case 'l': case 'L': if (on_list_) on_list_(); return true;
-    default: return false;  // Esc etc. fall through to the base (back/exit)
+    default: return false;  // Esc / 5 / 8 fall through to the action bar
     }
 }
 
@@ -185,11 +193,12 @@ bool ElementsTableScreen::handle_long_key(uint32_t key) {
 
 std::array<view::widgets::ActionSlot, 5> ElementsTableScreen::nav_actions() {
     using Slot = view::widgets::ActionSlot;
+    // 4 back · 5 menu · 6 open · 7 help · 8 list
     return {Slot{view::ICON_ARROW_BACK, [this] { view_model().go_back(); }, "Back"},
-            Slot{view::ICON_MENU_DICT, [this] { if (on_list_) on_list_(); }, "List"},
+            Slot{view::ICON_CH_TOOLS, [this] { open_table_menu(); }, "Menu"},
             Slot{view::ICON_CHECK, [this] { open_current(); }, "Open"},
             Slot{view::ICON_INFO, [this] { toggle_help(); }, "Help"},
-            Slot{nullptr, nullptr, nullptr}};
+            Slot{view::ICON_MENU_DICT, [this] { if (on_list_) on_list_(); }, "List"}};
 }
 
 } // namespace screen

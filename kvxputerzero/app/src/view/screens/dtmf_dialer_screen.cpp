@@ -96,41 +96,53 @@ void DtmfDialerScreen::build() {
     const int body_h = view::kScreenHeight - view::kTitleBarHeight;
     lv_obj_set_size(root, view::kScreenWidth, body_h);
 
-    constexpr int kListW = 156;
-    const int right_x = kListW + 2;
+    // 4x4 phone pad (digits + A–D). Wider than the old list so every key fits.
+    constexpr int kPadW = 176;
+    constexpr int kCols = 4;
+    constexpr int kRows = 4;
+    constexpr int kGap = 2;
+    constexpr int kInset = 2;
+    const int right_x = kPadW + 2;
     const int right_w = view::kScreenWidth - right_x;
+    const int cell_w = (kPadW - kInset * 2 - kGap * (kCols - 1)) / kCols;
+    const int cell_h = (body_h - kInset * 2 - kGap * (kRows - 1)) / kRows;
 
-    lv_font_t* loaded_list = assets().load_standard_font(12);
-    const lv_font_t* list_font = loaded_list ? loaded_list : &lv_font_montserrat_12;
+    const lv_font_t* glyph_font = assets().load_standard_font(14);
+    if (!glyph_font) glyph_font = &lv_font_montserrat_14;
+    const lv_font_t* caption_font = assets().load_standard_font(8);
+    if (!caption_font) caption_font = assets().load_standard_font(9);
+    if (!caption_font) caption_font = &lv_font_montserrat_12;
     const lv_font_t* hist_font = assets().load_standard_font(16);
     const lv_font_t* big_font = assets().load_standard_font(36);
     const lv_font_t* mid_font = assets().load_standard_font(20);
-    const lv_font_t* loaded_freq = assets().load_standard_font(11);
-    const lv_font_t* freq_font = loaded_freq ? loaded_freq : list_font;
+    const lv_font_t* freq_font = assets().load_standard_font(11);
+    if (!freq_font) freq_font = caption_font;
 
-    auto* list = lv_obj_create(root);
-    lv_obj_remove_style_all(list);
-    lv_obj_set_size(list, kListW, body_h);
-    lv_obj_set_pos(list, 0, 0);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(list, 2, 0);
-    lv_obj_set_style_pad_row(list, 2, 0);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    auto* pad = lv_obj_create(root);
+    lv_obj_remove_style_all(pad);
+    lv_obj_set_size(pad, kPadW, body_h);
+    lv_obj_set_pos(pad, 0, 0);
+    lv_obj_clear_flag(pad, LV_OBJ_FLAG_SCROLLABLE);
 
     for (int i = 0; i < 16; ++i) {
-        auto* row = lv_obj_create(list);
-        lv_obj_remove_style_all(row);
-        lv_obj_set_width(row, lv_pct(100));
-        lv_obj_set_height(row, 22);
-        lv_obj_set_style_radius(row, 2, 0);
-        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(row, tok.surface, 0);
-        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        auto on_row = [](lv_event_t* e) {
+        const int col = i % kCols;
+        const int row = i / kCols;
+        const int x = kInset + col * (cell_w + kGap);
+        const int y = kInset + row * (cell_h + kGap);
+
+        auto* key = lv_obj_create(pad);
+        lv_obj_remove_style_all(key);
+        lv_obj_set_size(key, cell_w, cell_h);
+        lv_obj_set_pos(key, x, y);
+        lv_obj_set_style_radius(key, 6, 0);
+        lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(key, tok.surface, 0);
+        lv_obj_set_style_border_width(key, 1, 0);
+        lv_obj_set_style_border_color(key, tok.rule, 0);
+        lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_clear_flag(key, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_user_data(key, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        auto on_key = [](lv_event_t* e) {
             auto* self = static_cast<DtmfDialerScreen*>(lv_event_get_user_data(e));
             auto* target = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
             if (!self || !target) return;
@@ -138,42 +150,60 @@ void DtmfDialerScreen::build() {
             if (lv_event_get_code(e) == LV_EVENT_PRESSED) self->begin_hold(index);
             else self->release_index(index);
         };
-        lv_obj_add_event_cb(row, on_row, LV_EVENT_PRESSED, this);
-        lv_obj_add_event_cb(row, on_row, LV_EVENT_RELEASED, this);
-        lv_obj_add_event_cb(row, on_row, LV_EVENT_PRESS_LOST, this);
+        lv_obj_add_event_cb(key, on_key, LV_EVENT_PRESSED, this);
+        lv_obj_add_event_cb(key, on_key, LV_EVENT_RELEASED, this);
+        lv_obj_add_event_cb(key, on_key, LV_EVENT_PRESS_LOST, this);
 
-        char text[24];
-        const char* alias = "";
-        if (kPad[i].label == '*') alias = " U";
-        else if (kPad[i].label == '#') alias = " W";
-        std::snprintf(text, sizeof(text), "%c%s  %.0f+%.0f", kPad[i].label, alias, static_cast<double>(kPad[i].lo),
+        // Digit (accent) above a smaller tone pair; nudge up so the pair centers.
+        auto* stack = lv_obj_create(key);
+        lv_obj_remove_style_all(stack);
+        lv_obj_set_size(stack, cell_w - 2, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(stack, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(stack, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(stack, -2, 0);
+        lv_obj_clear_flag(stack, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_align(stack, LV_ALIGN_CENTER, 0, -2);
+
+        char glyph[2] = {kPad[i].label, '\0'};
+        auto* label = lv_label_create(stack);
+        lv_label_set_text(label, glyph);
+        lv_obj_set_style_text_font(label, glyph_font, 0);
+        lv_obj_set_style_text_color(label, tok.accent, 0);
+        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_pad_bottom(label, 0, 0);
+        lv_obj_set_style_text_line_space(label, -2, 0);
+
+        char caption[16];
+        std::snprintf(caption, sizeof(caption), "%.0f+%.0f", static_cast<double>(kPad[i].lo),
                       static_cast<double>(kPad[i].hi));
-        auto* label = lv_label_create(row);
-        lv_label_set_text(label, text);
-        lv_obj_set_style_text_font(label, list_font, 0);
-        lv_obj_set_style_text_color(label, tok.ink, 0);
-        lv_obj_align(label, LV_ALIGN_LEFT_MID, 4, 0);
+        auto* freq = lv_label_create(stack);
+        lv_label_set_text(freq, caption);
+        lv_obj_set_style_text_font(freq, caption_font, 0);
+        lv_obj_set_style_text_color(freq, tok.ink_dim, 0);
+        lv_obj_set_style_text_align(freq, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_line_space(freq, -2, 0);
 
-        rows_[static_cast<size_t>(i)] = row;
-        row_labels_[static_cast<size_t>(i)] = label;
+        keys_[static_cast<size_t>(i)] = key;
+        key_labels_[static_cast<size_t>(i)] = label;
+        key_freqs_[static_cast<size_t>(i)] = freq;
     }
 
     auto* rule = lv_obj_create(root);
     lv_obj_remove_style_all(rule);
     lv_obj_set_size(rule, 1, body_h);
-    lv_obj_set_pos(rule, kListW, 0);
+    lv_obj_set_pos(rule, kPadW, 0);
     lv_obj_set_style_bg_color(rule, tok.rule, 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
 
     const int slot_w = right_w / kHist;
     for (int i = 0; i < kHist; ++i) {
         hist_[static_cast<size_t>(i)] =
-            centered_label(root, hist_font ? hist_font : list_font, right_x + i * slot_w, 4, slot_w);
+            centered_label(root, hist_font ? hist_font : glyph_font, right_x + i * slot_w, 4, slot_w);
     }
 
-    current_ch_ = centered_label(root, big_font ? big_font : list_font, right_x, 36, right_w);
+    current_ch_ = centered_label(root, big_font ? big_font : glyph_font, right_x, 36, right_w);
     current_hz_ = centered_label(root, freq_font, right_x, 78, right_w);
-    previous_ch_ = centered_label(root, mid_font ? mid_font : list_font, right_x, 102, right_w);
+    previous_ch_ = centered_label(root, mid_font ? mid_font : glyph_font, right_x, 102, right_w);
     previous_hz_ = centered_label(root, freq_font, right_x, 126, right_w);
 
     refresh();
@@ -215,10 +245,15 @@ void DtmfDialerScreen::refresh() {
     const auto tok = tokens();
     for (int i = 0; i < 16; ++i) {
         const bool on = i == current_;
-        auto* row = rows_[static_cast<size_t>(i)];
-        auto* label = row_labels_[static_cast<size_t>(i)];
-        if (row) lv_obj_set_style_bg_color(row, on ? tok.accent : tok.surface, 0);
-        if (label) lv_obj_set_style_text_color(label, on ? tok.bg : tok.ink, 0);
+        auto* key = keys_[static_cast<size_t>(i)];
+        auto* label = key_labels_[static_cast<size_t>(i)];
+        auto* freq = key_freqs_[static_cast<size_t>(i)];
+        if (key) {
+            lv_obj_set_style_bg_color(key, on ? tok.accent : tok.surface, 0);
+            lv_obj_set_style_border_color(key, on ? tok.accent : tok.rule, 0);
+        }
+        if (label) lv_obj_set_style_text_color(label, on ? tok.bg : tok.accent, 0);
+        if (freq) lv_obj_set_style_text_color(freq, on ? tok.bg : tok.ink_dim, 0);
     }
 
     for (int i = 0; i < kHist; ++i) {
@@ -286,7 +321,6 @@ void DtmfDialerScreen::remember(int index) {
         history_[kHist - 1] = index;
     }
     refresh();
-    if (rows_[static_cast<size_t>(index)]) lv_obj_scroll_to_view(rows_[static_cast<size_t>(index)], LV_ANIM_OFF);
 }
 
 void DtmfDialerScreen::note_error(std::string message) {
@@ -368,9 +402,6 @@ void DtmfDialerScreen::backspace() {
     current_ = hist_count_ > 0 ? history_[static_cast<size_t>(hist_count_ - 1)] : -1;
     previous_ = hist_count_ > 1 ? history_[static_cast<size_t>(hist_count_ - 2)] : -1;
     refresh();
-    if (current_ >= 0 && rows_[static_cast<size_t>(current_)]) {
-        lv_obj_scroll_to_view(rows_[static_cast<size_t>(current_)], LV_ANIM_OFF);
-    }
 }
 
 bool DtmfDialerScreen::handle_key(uint32_t key) {

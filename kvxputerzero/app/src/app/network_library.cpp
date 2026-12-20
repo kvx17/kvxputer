@@ -1,6 +1,7 @@
 #include "network_library.h"
 
 #include "csv_util.h"
+#include "db.h"
 #include "oui_lib.h"
 #include "user_paths.h"
 #include "wifi_scan.h"
@@ -178,36 +179,25 @@ void push_sighting(std::vector<Sighting>& out, Sighting s, const fs::path& path,
     out.push_back(std::move(s));
 }
 
-void load_analyzer(std::vector<Sighting>& out) {
-    const fs::path dir = tools::data_dir("wifi-analyzer");
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
-        if (!ent.is_regular_file(ec)) continue;
-        const auto name = ent.path().filename().string();
-        if (name.rfind("wifi.analyzer-", 0) != 0) continue;
-        if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-        const std::string data = read_file(ent.path());
-        if (data.empty()) continue;
-        const std::string slice = slice_from_header(data, "section,ssid,bssid,ch,rssi,auth,hidden");
-        if (slice.empty()) continue;
-        auto table = tools::parse_csv_table(slice, 64, 100000);
-        const auto idx = header_index(table.header);
-        const std::int64_t mtime = file_mtime_ns(ent.path());
-        for (const auto& row : table.rows) {
-            if (row.empty() || lower(trim(row[0])) != "ap") continue;
-            Sighting s;
-            s.ssid = col(row, idx, "ssid");
-            s.bssid = col(row, idx, "bssid");
-            s.channel = col(row, idx, "ch");
-            s.rssi = col(row, idx, "rssi");
-            s.security = col(row, idx, "auth");
-            s.pmf = pmf_from_row(row, idx);
-            s.hidden = col(row, idx, "hidden");
-            s.vendor = vendor_for({}, s.bssid);
-            push_sighting(out, std::move(s), ent.path(), mtime);
-        }
+void parse_analyzer_file(const fs::path& path, std::int64_t mtime, std::vector<Sighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    const std::string slice = slice_from_header(data, "section,ssid,bssid,ch,rssi,auth,hidden");
+    if (slice.empty()) return;
+    auto table = tools::parse_csv_table(slice, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        if (row.empty() || lower(trim(row[0])) != "ap") continue;
+        Sighting s;
+        s.ssid = col(row, idx, "ssid");
+        s.bssid = col(row, idx, "bssid");
+        s.channel = col(row, idx, "ch");
+        s.rssi = col(row, idx, "rssi");
+        s.security = col(row, idx, "auth");
+        s.pmf = pmf_from_row(row, idx);
+        s.hidden = col(row, idx, "hidden");
+        s.vendor = vendor_for({}, s.bssid);
+        push_sighting(out, std::move(s), path, mtime);
     }
 }
 
@@ -223,79 +213,96 @@ std::string captures_dir() {
     return (fs::path(tools::data_dir("gps")) / "captures").string();
 }
 
-void load_wigle(std::vector<Sighting>& out) {
-    const fs::path dir = captures_dir();
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
-        if (!ent.is_regular_file(ec)) continue;
-        const auto name = ent.path().filename().string();
-        if (name.rfind("wd_", 0) != 0) continue;
-        if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-        if (lower(name) == "stats.csv") continue;
-        const std::string data = read_file(ent.path());
-        if (data.empty()) continue;
-        const std::string slice = slice_from_header(data, "MAC,SSID");
-        if (slice.empty()) continue;
-        auto table = tools::parse_csv_table(slice, 64, 100000);
-        const auto idx = header_index(table.header);
-        const std::int64_t mtime = file_mtime_ns(ent.path());
-        for (const auto& row : table.rows) {
-            const std::string type = col(row, idx, "Type");
-            if (!type.empty() && lower(type) != "wifi") continue;
-            Sighting s;
-            s.bssid = col(row, idx, "MAC");
-            s.ssid = col(row, idx, "SSID");
-            s.security = strip_auth_brackets(col(row, idx, "AuthMode"));
-            s.pmf = pmf_from_row(row, idx);
-            s.seen = col(row, idx, "FirstSeen");
-            s.channel = col(row, idx, "Channel");
-            s.frequency = col(row, idx, "Frequency");
-            s.rssi = col(row, idx, "RSSI");
-            s.latitude = col(row, idx, "CurrentLatitude");
-            s.longitude = col(row, idx, "CurrentLongitude");
-            // MfgrId is not a vendor name; fill from OUI when possible.
-            s.vendor = vendor_for({}, s.bssid);
-            push_sighting(out, std::move(s), ent.path(), mtime);
-        }
+void parse_wigle_file(const fs::path& path, std::int64_t mtime, std::vector<Sighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    const std::string slice = slice_from_header(data, "MAC,SSID");
+    if (slice.empty()) return;
+    auto table = tools::parse_csv_table(slice, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        const std::string type = col(row, idx, "Type");
+        if (!type.empty() && lower(type) != "wifi") continue;
+        Sighting s;
+        s.bssid = col(row, idx, "MAC");
+        s.ssid = col(row, idx, "SSID");
+        s.security = strip_auth_brackets(col(row, idx, "AuthMode"));
+        s.pmf = pmf_from_row(row, idx);
+        s.seen = col(row, idx, "FirstSeen");
+        s.channel = col(row, idx, "Channel");
+        s.frequency = col(row, idx, "Frequency");
+        s.rssi = col(row, idx, "RSSI");
+        s.latitude = col(row, idx, "CurrentLatitude");
+        s.longitude = col(row, idx, "CurrentLongitude");
+        // MfgrId is not a vendor name; fill from OUI when possible.
+        s.vendor = vendor_for({}, s.bssid);
+        push_sighting(out, std::move(s), path, mtime);
     }
 }
 
-void load_recon(std::vector<Sighting>& out) {
-    const fs::path dir = fs::path(tools::data_dir("recon")) / "scans";
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
-        if (!ent.is_regular_file(ec)) continue;
-        const auto name = ent.path().filename().string();
-        if (name.rfind("recon_", 0) != 0) continue;
-        if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-        const std::string data = read_file(ent.path());
-        if (data.empty()) continue;
-        auto table = tools::parse_csv_table(data, 64, 100000);
-        const auto idx = header_index(table.header);
-        const std::int64_t mtime = file_mtime_ns(ent.path());
-        for (const auto& row : table.rows) {
-            const std::string radio = col(row, idx, "Radio");
-            if (lower(radio) != "wi-fi" && lower(radio) != "wifi") continue;
-            Sighting s;
-            s.ssid = col(row, idx, "SSID");
-            if (s.ssid == "(hidden)") s.ssid.clear();
-            s.bssid = col(row, idx, "BSSID");
-            s.vendor = vendor_for(col(row, idx, "Vendor"), s.bssid);
-            s.channel = col(row, idx, "Channel");
-            if (s.channel == "-") s.channel.clear();
-            s.rssi = col(row, idx, "RSSI");
-            s.security = col(row, idx, "Security");
-            s.pmf = pmf_from_row(row, idx);
-            s.hidden = col(row, idx, "Hidden");
-            s.latitude = col(row, idx, "Latitude");
-            s.longitude = col(row, idx, "Longitude");
-            // Seen in recon is a hit counter, not a timestamp — use mtime.
-            push_sighting(out, std::move(s), ent.path(), mtime);
+void parse_recon_file(const fs::path& path, std::int64_t mtime, std::vector<Sighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    auto table = tools::parse_csv_table(data, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        const std::string radio = col(row, idx, "Radio");
+        if (lower(radio) != "wi-fi" && lower(radio) != "wifi") continue;
+        Sighting s;
+        s.ssid = col(row, idx, "SSID");
+        if (s.ssid == "(hidden)") s.ssid.clear();
+        s.bssid = col(row, idx, "BSSID");
+        s.vendor = vendor_for(col(row, idx, "Vendor"), s.bssid);
+        s.channel = col(row, idx, "Channel");
+        if (s.channel == "-") s.channel.clear();
+        s.rssi = col(row, idx, "RSSI");
+        s.security = col(row, idx, "Security");
+        s.pmf = pmf_from_row(row, idx);
+        s.hidden = col(row, idx, "Hidden");
+        s.latitude = col(row, idx, "Latitude");
+        s.longitude = col(row, idx, "Longitude");
+        // Seen in recon is a hit counter, not a timestamp — use mtime.
+        push_sighting(out, std::move(s), path, mtime);
+    }
+}
+
+// All Wi-Fi capture files across the three formats, for unified loading/ingest.
+enum class Fmt { Analyzer, Wigle, Recon };
+struct CapFile {
+    fs::path path;
+    Fmt fmt;
+    std::int64_t mtime_ns;
+};
+
+bool ends_csv(const std::string& name) {
+    return name.size() >= 4 && lower(name.substr(name.size() - 4)) == ".csv";
+}
+
+std::vector<CapFile> list_capture_files() {
+    std::vector<CapFile> files;
+    auto scan = [&](const fs::path& dir, Fmt fmt, const char* prefix, bool skip_stats) {
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) return;
+        for (const auto& ent : fs::directory_iterator(dir, ec)) {
+            if (ec) break;
+            if (!ent.is_regular_file(ec)) continue;
+            const auto name = ent.path().filename().string();
+            if (name.rfind(prefix, 0) != 0 || !ends_csv(name)) continue;
+            if (skip_stats && lower(name) == "stats.csv") continue;
+            files.push_back({ent.path(), fmt, file_mtime_ns(ent.path())});
         }
+    };
+    scan(tools::data_dir("wifi-analyzer"), Fmt::Analyzer, "wifi.analyzer-", false);
+    scan(captures_dir(), Fmt::Wigle, "wd_", true);
+    scan(fs::path(tools::data_dir("recon")) / "scans", Fmt::Recon, "recon_", false);
+    return files;
+}
+
+void parse_capture_file(const CapFile& f, std::vector<Sighting>& out) {
+    switch (f.fmt) {
+    case Fmt::Analyzer: parse_analyzer_file(f.path, f.mtime_ns, out); break;
+    case Fmt::Wigle: parse_wigle_file(f.path, f.mtime_ns, out); break;
+    case Fmt::Recon: parse_recon_file(f.path, f.mtime_ns, out); break;
     }
 }
 
@@ -410,17 +417,6 @@ void trim_newest(std::vector<NetworkRow>& rows, size_t cap, SheetBuild& build) {
     build.status_note = "showing " + std::to_string(cap) + " of " + std::to_string(build.total_rows);
 }
 
-SheetBuild sheet_from_rows(std::vector<NetworkRow> rows, bool attach_nm) {
-    SheetBuild build;
-    if (attach_nm) attach_profiles(rows);
-    trim_newest(rows, kMaxSheetRows, build);
-    std::vector<std::vector<std::string>> data;
-    data.reserve(rows.size());
-    for (const auto& r : rows) data.push_back(to_cells(r));
-    build.bytes = tools::write_csv_table(discovered_header(), data);
-    return build;
-}
-
 bool bssid_compatible(const std::string& profile_bssid, const std::string& active_bssid,
                       const std::string& sighting_bssid) {
     const std::string want = !profile_bssid.empty() ? profile_bssid : active_bssid;
@@ -431,6 +427,279 @@ bool bssid_compatible(const std::string& profile_bssid, const std::string& activ
 std::vector<std::string> past_scans_header() {
     return {"Source", "Seen", "SSID", "BSSID", "Vendor", "Channel", "Frequency",
             "Security", "PMF", "RSSI", "Latitude", "Longitude"};
+}
+
+// ---- SQLite-backed capture store: uncapped history + search, low RAM ------------------------
+// sightings = append-only raw rows; networks = materialized merge per identity; imported_files
+// tracks what's ingested (by mtime) so re-opening only processes new/changed captures.
+const char* kNetCols =
+    "identity,ssid,bssid,vendor,channel,frequency,security,pmf,hidden,best_rssi,best_rssi_num,"
+    "first_seen,first_order,last_seen,last_order,times_seen,lat,lon,sources";
+
+tools::db::Db& captures_db() {
+    static tools::db::Db db = [] {
+        tools::db::Db d;
+        std::string err;
+        if (d.open(tools::data_dir("db") + "/captures.sqlite", err)) {
+            d.exec(
+                "CREATE TABLE IF NOT EXISTS sightings(file TEXT,identity TEXT,ssid TEXT,bssid TEXT,"
+                "vendor TEXT,channel TEXT,frequency TEXT,security TEXT,pmf TEXT,hidden TEXT,rssi TEXT,"
+                "rssi_num INT,seen TEXT,seen_order INT,lat TEXT,lon TEXT,source TEXT);"
+                "CREATE INDEX IF NOT EXISTS ix_s_identity ON sightings(identity);"
+                "CREATE INDEX IF NOT EXISTS ix_s_file ON sightings(file);"
+                "CREATE TABLE IF NOT EXISTS networks(identity TEXT PRIMARY KEY,ssid TEXT,bssid TEXT,"
+                "vendor TEXT,channel TEXT,frequency TEXT,security TEXT,pmf TEXT,hidden TEXT,best_rssi TEXT,"
+                "best_rssi_num INT,first_seen TEXT,first_order INT,last_seen TEXT,last_order INT,"
+                "times_seen INT,lat TEXT,lon TEXT,sources TEXT);"
+                "CREATE INDEX IF NOT EXISTS ix_n_last ON networks(last_order);"
+                "CREATE INDEX IF NOT EXISTS ix_n_ssid ON networks(ssid);"
+                "CREATE TABLE IF NOT EXISTS imported_files(file TEXT PRIMARY KEY,mtime_ns INT);"
+                // BLE devices (same two-table shape, separate import tracking).
+                "CREATE TABLE IF NOT EXISTS device_sightings(file TEXT,identity TEXT,name TEXT,"
+                "address TEXT,vendor TEXT,type TEXT,rssi TEXT,rssi_num INT,seen TEXT,seen_order INT,"
+                "services TEXT,mfg TEXT,distance TEXT,confidence TEXT,match TEXT,state TEXT,battery TEXT,"
+                "devkey TEXT,lat TEXT,lon TEXT,source TEXT);"
+                "CREATE INDEX IF NOT EXISTS ix_ds_identity ON device_sightings(identity);"
+                "CREATE INDEX IF NOT EXISTS ix_ds_file ON device_sightings(file);"
+                "CREATE TABLE IF NOT EXISTS devices(identity TEXT PRIMARY KEY,name TEXT,address TEXT,"
+                "vendor TEXT,type TEXT,best_rssi TEXT,best_rssi_num INT,first_seen TEXT,first_order INT,"
+                "last_seen TEXT,last_order INT,times_seen INT,services TEXT,mfg TEXT,distance TEXT,"
+                "confidence TEXT,match TEXT,state TEXT,battery TEXT,devkey TEXT,lat TEXT,lon TEXT,"
+                "sources TEXT);"
+                "CREATE INDEX IF NOT EXISTS ix_d_last ON devices(last_order);"
+                "CREATE TABLE IF NOT EXISTS imported_dev(file TEXT PRIMARY KEY,mtime_ns INT);",
+                err);
+        }
+        return d;
+    }();
+    return db;
+}
+
+Sighting sighting_from_db(const tools::db::Db::Stmt& q) {
+    Sighting s;
+    s.ssid = q.col_text(2);
+    s.bssid = q.col_text(3);
+    s.vendor = q.col_text(4);
+    s.channel = q.col_text(5);
+    s.frequency = q.col_text(6);
+    s.security = q.col_text(7);
+    s.pmf = q.col_text(8);
+    s.hidden = q.col_text(9);
+    s.rssi = q.col_text(10);
+    s.rssi_num = static_cast<int>(q.col_int(11));
+    s.seen = q.col_text(12);
+    s.seen_order = q.col_int(13);
+    s.latitude = q.col_text(14);
+    s.longitude = q.col_text(15);
+    s.source = q.col_text(16);
+    return s;
+}
+
+NetworkRow network_from_db(const tools::db::Db::Stmt& q) {
+    NetworkRow r;
+    r.identity = q.col_text(0);
+    r.ssid = q.col_text(1);
+    r.bssid = q.col_text(2);
+    r.vendor = q.col_text(3);
+    r.channel = q.col_text(4);
+    r.frequency = q.col_text(5);
+    r.security = q.col_text(6);
+    r.pmf = q.col_text(7);
+    r.hidden = q.col_text(8);
+    r.best_rssi = q.col_text(9);
+    r.best_rssi_num = static_cast<int>(q.col_int(10));
+    r.first_seen = q.col_text(11);
+    r.first_seen_order = q.col_int(12);
+    r.last_seen = q.col_text(13);
+    r.last_seen_order = q.col_int(14);
+    r.times_seen = static_cast<int>(q.col_int(15));
+    r.latitude = q.col_text(16);
+    r.longitude = q.col_text(17);
+    r.sources = q.col_text(18);
+    return r;
+}
+
+void upsert_network(tools::db::Db& db, const NetworkRow& r) {
+    std::string err;
+    auto st = db.prepare(
+        "INSERT INTO networks(identity,ssid,bssid,vendor,channel,frequency,security,pmf,hidden,"
+        "best_rssi,best_rssi_num,first_seen,first_order,last_seen,last_order,times_seen,lat,lon,sources)"
+        " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)"
+        " ON CONFLICT(identity) DO UPDATE SET ssid=excluded.ssid,bssid=excluded.bssid,vendor=excluded.vendor,"
+        "channel=excluded.channel,frequency=excluded.frequency,security=excluded.security,pmf=excluded.pmf,"
+        "hidden=excluded.hidden,best_rssi=excluded.best_rssi,best_rssi_num=excluded.best_rssi_num,"
+        "first_seen=excluded.first_seen,first_order=excluded.first_order,last_seen=excluded.last_seen,"
+        "last_order=excluded.last_order,times_seen=excluded.times_seen,lat=excluded.lat,lon=excluded.lon,"
+        "sources=excluded.sources;",
+        err);
+    if (!st.valid()) return;
+    st.bind(1, r.identity);
+    st.bind(2, r.ssid);
+    st.bind(3, r.bssid);
+    st.bind(4, r.vendor);
+    st.bind(5, r.channel);
+    st.bind(6, r.frequency);
+    st.bind(7, r.security);
+    st.bind(8, r.pmf);
+    st.bind(9, r.hidden);
+    st.bind(10, r.best_rssi);
+    st.bind(11, static_cast<std::int64_t>(r.best_rssi_num));
+    st.bind(12, r.first_seen);
+    st.bind(13, r.first_seen_order);
+    st.bind(14, r.last_seen);
+    st.bind(15, r.last_seen_order);
+    st.bind(16, static_cast<std::int64_t>(r.times_seen));
+    st.bind(17, r.latitude);
+    st.bind(18, r.longitude);
+    st.bind(19, r.sources);
+    st.step();
+}
+
+void recompute_network(tools::db::Db& db, const std::string& identity) {
+    std::string err;
+    auto q = db.prepare("SELECT * FROM sightings WHERE identity=?1;", err);
+    if (!q.valid()) return;
+    q.bind(1, identity);
+    std::vector<Sighting> sl;
+    while (q.step()) sl.push_back(sighting_from_db(q));
+    if (sl.empty()) return;
+    upsert_network(db, row_from_sightings(identity, std::move(sl)));
+}
+
+// Parse any new/changed capture files into the DB; unchanged files are skipped (low RAM).
+void ingest_captures() {
+    tools::db::Db& db = captures_db();
+    if (!db.is_open()) return;
+    tools::oui::ensure_loaded();
+    std::string err;
+    std::unordered_map<std::string, std::int64_t> done;
+    {
+        auto q = db.prepare("SELECT file,mtime_ns FROM imported_files;", err);
+        while (q.valid() && q.step()) done[q.col_text(0)] = q.col_int(1);
+    }
+    for (const auto& f : list_capture_files()) {
+        const std::string key = f.path.string();
+        const auto it = done.find(key);
+        if (it != done.end() && it->second >= f.mtime_ns) continue;
+        std::vector<Sighting> sl;
+        parse_capture_file(f, sl);
+        db.exec("BEGIN;", err);
+        {
+            auto del = db.prepare("DELETE FROM sightings WHERE file=?1;", err);
+            if (del.valid()) {
+                del.bind(1, key);
+                del.step();
+            }
+        }
+        std::unordered_set<std::string> ids;
+        {
+            auto ins = db.prepare(
+                "INSERT INTO sightings(file,identity,ssid,bssid,vendor,channel,frequency,security,pmf,"
+                "hidden,rssi,rssi_num,seen,seen_order,lat,lon,source) "
+                "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17);",
+                err);
+            if (ins.valid()) {
+                for (const auto& s : sl) {
+                    const std::string id = network_identity(s.bssid, s.ssid);
+                    if (id.empty()) continue;
+                    ids.insert(id);
+                    ins.reset();
+                    ins.bind(1, key);
+                    ins.bind(2, id);
+                    ins.bind(3, s.ssid);
+                    ins.bind(4, s.bssid);
+                    ins.bind(5, s.vendor);
+                    ins.bind(6, s.channel);
+                    ins.bind(7, s.frequency);
+                    ins.bind(8, s.security);
+                    ins.bind(9, s.pmf);
+                    ins.bind(10, s.hidden);
+                    ins.bind(11, s.rssi);
+                    ins.bind(12, static_cast<std::int64_t>(s.rssi_num));
+                    ins.bind(13, s.seen);
+                    ins.bind(14, s.seen_order);
+                    ins.bind(15, s.latitude);
+                    ins.bind(16, s.longitude);
+                    ins.bind(17, s.source);
+                    ins.step();
+                }
+            }
+        }
+        {
+            auto up = db.prepare("INSERT INTO imported_files(file,mtime_ns) VALUES(?1,?2) "
+                                 "ON CONFLICT(file) DO UPDATE SET mtime_ns=excluded.mtime_ns;",
+                                 err);
+            if (up.valid()) {
+                up.bind(1, key);
+                up.bind(2, f.mtime_ns);
+                up.step();
+            }
+        }
+        db.exec("COMMIT;", err);
+        for (const auto& id : ids) recompute_network(db, id);
+    }
+}
+
+SheetBuild sheet_from_network_query(const std::string& where, const std::string& like, size_t total) {
+    SheetBuild build;
+    build.total_rows = total;
+    tools::db::Db& db = captures_db();
+    std::string err;
+    std::vector<NetworkRow> rows;
+    // The WHERE (when searching) uses ?1 for the LIKE; give LIMIT its own next param.
+    const std::string limit_param = like.empty() ? "?1" : "?2";
+    auto q = db.prepare("SELECT " + std::string(kNetCols) + " FROM networks " + where +
+                            " ORDER BY last_order DESC LIMIT " + limit_param + ";",
+                        err);
+    if (q.valid()) {
+        int next = 1;
+        if (!like.empty()) q.bind(next++, like);
+        q.bind(next, static_cast<std::int64_t>(kMaxSheetRows));
+        while (q.step()) rows.push_back(network_from_db(q));
+    }
+    attach_profiles(rows);
+    build.shown_rows = rows.size();
+    if (build.total_rows > build.shown_rows) {
+        build.status_note = "showing " + std::to_string(build.shown_rows) + " of " +
+                            std::to_string(build.total_rows);
+    }
+    std::vector<std::vector<std::string>> data;
+    data.reserve(rows.size());
+    for (const auto& r : rows) data.push_back(to_cells(r));
+    build.bytes = tools::write_csv_table(discovered_header(), data);
+    return build;
+}
+
+std::int64_t count_networks(const std::string& where, const std::string& like) {
+    tools::db::Db& db = captures_db();
+    std::string err;
+    auto c = db.prepare("SELECT COUNT(*) FROM networks " + where + ";", err);
+    if (!c.valid()) return 0;
+    if (!like.empty()) c.bind(1, like);
+    return c.step() ? c.col_int(0) : 0;
+}
+
+// Raw sightings for one SSID (for Past scans / My Networks), from the DB.
+std::vector<Sighting> sightings_for_ssid(const std::string& ssid) {
+    std::vector<Sighting> out;
+    tools::db::Db& db = captures_db();
+    std::string err;
+    auto q = db.prepare("SELECT * FROM sightings WHERE ssid=?1;", err);
+    if (q.valid()) {
+        q.bind(1, ssid);
+        while (q.step()) out.push_back(sighting_from_db(q));
+    }
+    return out;
+}
+
+std::vector<std::string> distinct_ssids() {
+    std::vector<std::string> out;
+    tools::db::Db& db = captures_db();
+    std::string err;
+    auto q = db.prepare("SELECT DISTINCT ssid FROM networks WHERE ssid<>'';", err);
+    if (q.valid())
+        while (q.step()) out.push_back(q.col_text(0));
+    return out;
 }
 
 } // namespace
@@ -444,9 +713,7 @@ std::string network_identity(const std::string& bssid, const std::string& ssid) 
 std::vector<Sighting> load_all_sightings() {
     tools::oui::ensure_loaded();
     std::vector<Sighting> out;
-    load_analyzer(out);
-    load_wigle(out);
-    load_recon(out);
+    for (const auto& f : list_capture_files()) parse_capture_file(f, out);
     return out;
 }
 
@@ -466,7 +733,16 @@ std::vector<NetworkRow> merge_by_identity(const std::vector<Sighting>& sightings
 }
 
 SheetBuild build_discovered_sheet() {
-    return sheet_from_rows(merge_by_identity(load_all_sightings()), true);
+    ingest_captures();
+    return sheet_from_network_query("", "", static_cast<size_t>(count_networks("", "")));
+}
+
+SheetBuild search_discovered_sheet(const std::string& query) {
+    ingest_captures();
+    if (query.empty()) return build_discovered_sheet();
+    const std::string like = "%" + query + "%";
+    const std::string where = "WHERE ssid LIKE ?1 OR bssid LIKE ?1 OR vendor LIKE ?1";
+    return sheet_from_network_query(where, like, static_cast<size_t>(count_networks(where, like)));
 }
 
 std::vector<NetworkRow> load_my_network_rows(bool& nmcli_ok) {
@@ -475,12 +751,7 @@ std::vector<NetworkRow> load_my_network_rows(bool& nmcli_ok) {
     const auto link = platform::wifi_active_link();
     const bool active_ok = link.associated && lower(link.mode) != "ap" && !link.ssid.empty();
 
-    auto all = load_all_sightings();
-    std::unordered_map<std::string, std::vector<Sighting>> by_ssid;
-    for (const auto& s : all) {
-        if (s.ssid.empty()) continue;
-        by_ssid[s.ssid].push_back(s);
-    }
+    ingest_captures();
 
     std::vector<NetworkRow> rows;
     std::unordered_set<std::string> seen_ssid;
@@ -491,11 +762,9 @@ std::vector<NetworkRow> load_my_network_rows(bool& nmcli_ok) {
         std::vector<Sighting> attached;
         const std::string active_bssid =
             (active_ok && link.ssid == ssid) ? link.bssid : std::string{};
-        if (const auto it = by_ssid.find(ssid); it != by_ssid.end()) {
-            for (const auto& s : it->second) {
-                if (!bssid_compatible(profile_bssid, active_bssid, s.bssid)) continue;
-                attached.push_back(s);
-            }
+        for (auto& s : sightings_for_ssid(ssid)) {
+            if (!bssid_compatible(profile_bssid, active_bssid, s.bssid)) continue;
+            attached.push_back(std::move(s));
         }
         NetworkRow row = row_from_sightings(network_identity(profile_bssid, ssid), std::move(attached));
         row.ssid = ssid;
@@ -525,7 +794,7 @@ std::vector<NetworkRow> load_my_network_rows(bool& nmcli_ok) {
             add_ssid(link.ssid, pname, pbssid);
         }
     } else {
-        for (const auto& kv : by_ssid) add_ssid(kv.first, {}, {});
+        for (const auto& ssid : distinct_ssids()) add_ssid(ssid, {}, {});
     }
     return rows;
 }
@@ -570,11 +839,11 @@ SheetBuild build_past_scans_sheet(const std::string& ssid) {
     }
     const std::string active_bssid = active_ok ? link.bssid : std::string{};
 
+    ingest_captures();
     std::vector<Sighting> attached;
-    for (const auto& s : load_all_sightings()) {
-        if (s.ssid != ssid) continue;
+    for (auto& s : sightings_for_ssid(ssid)) {
         if (!bssid_compatible(profile_bssid, active_bssid, s.bssid)) continue;
-        attached.push_back(s);
+        attached.push_back(std::move(s));
     }
     std::sort(attached.begin(), attached.end(),
               [](const Sighting& a, const Sighting& b) { return a.seen_order > b.seen_order; });
@@ -666,127 +935,122 @@ void push_device(std::vector<DeviceSighting>& out, DeviceSighting s, const fs::p
     out.push_back(std::move(s));
 }
 
-void load_wigle_ble(std::vector<DeviceSighting>& out) {
-    const fs::path dir = captures_dir();
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
-        if (!ent.is_regular_file(ec)) continue;
-        const auto name = ent.path().filename().string();
-        if (name.rfind("wd_", 0) != 0) continue;
-        if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-        if (lower(name) == "stats.csv") continue;
-        const std::string data = read_file(ent.path());
-        if (data.empty()) continue;
-        const std::string slice = slice_from_header(data, "MAC,SSID");
-        if (slice.empty()) continue;
-        auto table = tools::parse_csv_table(slice, 64, 100000);
-        const auto idx = header_index(table.header);
-        const std::int64_t mtime = file_mtime_ns(ent.path());
-        for (const auto& row : table.rows) {
-            const std::string type = col(row, idx, "Type");
-            if (lower(type) != "ble") continue;
-            DeviceSighting s;
-            s.address = col(row, idx, "MAC");
-            s.name = clean_ble_name(col(row, idx, "SSID"));
-            s.type = "BLE";
-            s.seen = col(row, idx, "FirstSeen");
-            s.rssi = col(row, idx, "RSSI");
-            s.mfg = col(row, idx, "MfgrId");
-            s.latitude = col(row, idx, "CurrentLatitude");
-            s.longitude = col(row, idx, "CurrentLongitude");
-            s.vendor = vendor_for({}, s.address);
-            push_device(out, std::move(s), ent.path(), mtime);
-        }
+void parse_wigle_ble_file(const fs::path& path, std::int64_t mtime, std::vector<DeviceSighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    const std::string slice = slice_from_header(data, "MAC,SSID");
+    if (slice.empty()) return;
+    auto table = tools::parse_csv_table(slice, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        if (lower(col(row, idx, "Type")) != "ble") continue;
+        DeviceSighting s;
+        s.address = col(row, idx, "MAC");
+        s.name = clean_ble_name(col(row, idx, "SSID"));
+        s.type = "BLE";
+        s.seen = col(row, idx, "FirstSeen");
+        s.rssi = col(row, idx, "RSSI");
+        s.mfg = col(row, idx, "MfgrId");
+        s.latitude = col(row, idx, "CurrentLatitude");
+        s.longitude = col(row, idx, "CurrentLongitude");
+        s.vendor = vendor_for({}, s.address);
+        push_device(out, std::move(s), path, mtime);
     }
 }
 
-void load_recon_ble(std::vector<DeviceSighting>& out) {
-    const fs::path dir = fs::path(tools::data_dir("recon")) / "scans";
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
-        if (!ent.is_regular_file(ec)) continue;
-        const auto name = ent.path().filename().string();
-        if (name.rfind("recon_", 0) != 0) continue;
-        if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-        const std::string data = read_file(ent.path());
-        if (data.empty()) continue;
-        auto table = tools::parse_csv_table(data, 64, 100000);
-        const auto idx = header_index(table.header);
-        const std::int64_t mtime = file_mtime_ns(ent.path());
-        for (const auto& row : table.rows) {
-            const std::string radio = col(row, idx, "Radio");
-            if (lower(radio) != "ble") continue;
-            DeviceSighting s;
-            s.name = clean_ble_name(col(row, idx, "Name"));
-            s.address = col(row, idx, "Address");
-            s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
-            // Prefer Device badge (AIRTAG) over Type label ("Apple Find My / AirTag").
-            s.type = col(row, idx, "Device");
-            if (s.type.empty()) s.type = col(row, idx, "Type");
-            if (s.type.empty()) s.type = "BLE";
-            s.rssi = col(row, idx, "RSSI");
-            s.services = col(row, idx, "Services");
-            s.mfg = col(row, idx, "Mfg");
-            s.confidence = col(row, idx, "Confidence");
-            s.latitude = col(row, idx, "Latitude");
-            s.longitude = col(row, idx, "Longitude");
-            push_device(out, std::move(s), ent.path(), mtime);
-        }
+void parse_recon_ble_file(const fs::path& path, std::int64_t mtime, std::vector<DeviceSighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    auto table = tools::parse_csv_table(data, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        if (lower(col(row, idx, "Radio")) != "ble") continue;
+        DeviceSighting s;
+        s.name = clean_ble_name(col(row, idx, "Name"));
+        s.address = col(row, idx, "Address");
+        s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
+        s.type = col(row, idx, "Device");
+        if (s.type.empty()) s.type = col(row, idx, "Type");
+        if (s.type.empty()) s.type = "BLE";
+        s.rssi = col(row, idx, "RSSI");
+        s.services = col(row, idx, "Services");
+        s.mfg = col(row, idx, "Mfg");
+        s.confidence = col(row, idx, "Confidence");
+        s.latitude = col(row, idx, "Latitude");
+        s.longitude = col(row, idx, "Longitude");
+        push_device(out, std::move(s), path, mtime);
     }
 }
 
-void load_ble_tool_scans(std::vector<DeviceSighting>& out) {
-    static const char* kSlugs[] = {"ble-scan", "ble-hunter", "ble-sniffer", "ble-flipper",
-                                   "ble-airtag", "ble-skimmer", "ble-drone"};
-    for (const char* slug : kSlugs) {
-        const fs::path dir = fs::path(tools::data_dir(slug)) / "scans";
+void parse_ble_tool_file(const fs::path& path, std::int64_t mtime, std::vector<DeviceSighting>& out) {
+    const std::string data = read_file(path);
+    if (data.empty()) return;
+    auto table = tools::parse_csv_table(data, 64, 100000);
+    const auto idx = header_index(table.header);
+    for (const auto& row : table.rows) {
+        DeviceSighting s;
+        s.address = col(row, idx, "Address");
+        if (s.address.empty()) s.address = col(row, idx, "MAC");
+        s.name = clean_ble_name(col(row, idx, "Name"));
+        if (s.name.empty()) s.name = clean_ble_name(col(row, idx, "SSID"));
+        if (s.address.empty() && s.name.empty()) continue;
+        const std::string radio = col(row, idx, "Radio");
+        if (!radio.empty() && lower(radio) != "ble") continue;
+        s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
+        s.type = col(row, idx, "Device");
+        if (s.type.empty()) s.type = col(row, idx, "Type");
+        if (s.type.empty()) s.type = "BLE";
+        s.rssi = col(row, idx, "RSSI");
+        s.services = col(row, idx, "Services");
+        s.mfg = col(row, idx, "Mfg");
+        if (s.mfg.empty()) s.mfg = col(row, idx, "MfgrId");
+        s.distance = col(row, idx, "Est. distance");
+        s.confidence = col(row, idx, "Confidence");
+        s.match = col(row, idx, "Match");
+        s.state = col(row, idx, "State");
+        s.battery = col(row, idx, "Battery");
+        s.key = col(row, idx, "Key");
+        s.latitude = col(row, idx, "Latitude");
+        s.longitude = col(row, idx, "Longitude");
+        push_device(out, std::move(s), path, mtime);
+    }
+}
+
+enum class DevFmt { Wigle, Recon, BleTool };
+struct DevFile {
+    fs::path path;
+    DevFmt fmt;
+    std::int64_t mtime_ns;
+};
+
+std::vector<DevFile> list_device_files() {
+    std::vector<DevFile> files;
+    auto scan = [&](const fs::path& dir, DevFmt fmt, const std::string& prefix, bool skip_stats) {
         std::error_code ec;
-        if (!fs::is_directory(dir, ec)) continue;
-        const std::string prefix = std::string(slug) + "_";
+        if (!fs::is_directory(dir, ec)) return;
         for (const auto& ent : fs::directory_iterator(dir, ec)) {
             if (ec) break;
             if (!ent.is_regular_file(ec)) continue;
             const auto name = ent.path().filename().string();
-            if (name.rfind(prefix, 0) != 0) continue;
-            if (name.size() < 4 || lower(name.substr(name.size() - 4)) != ".csv") continue;
-            const std::string data = read_file(ent.path());
-            if (data.empty()) continue;
-            auto table = tools::parse_csv_table(data, 64, 100000);
-            const auto idx = header_index(table.header);
-            const std::int64_t mtime = file_mtime_ns(ent.path());
-            for (const auto& row : table.rows) {
-                DeviceSighting s;
-                s.address = col(row, idx, "Address");
-                if (s.address.empty()) s.address = col(row, idx, "MAC");
-                s.name = clean_ble_name(col(row, idx, "Name"));
-                if (s.name.empty()) s.name = clean_ble_name(col(row, idx, "SSID"));
-                // Skip empty rows / Wi-Fi leftovers if a mixed file somehow lands here.
-                if (s.address.empty() && s.name.empty()) continue;
-                const std::string radio = col(row, idx, "Radio");
-                if (!radio.empty() && lower(radio) != "ble") continue;
-                s.vendor = vendor_for(col(row, idx, "Vendor"), s.address);
-                s.type = col(row, idx, "Device");
-                if (s.type.empty()) s.type = col(row, idx, "Type");
-                if (s.type.empty()) s.type = "BLE";
-                s.rssi = col(row, idx, "RSSI");
-                s.services = col(row, idx, "Services");
-                s.mfg = col(row, idx, "Mfg");
-                if (s.mfg.empty()) s.mfg = col(row, idx, "MfgrId");
-                s.distance = col(row, idx, "Est. distance");
-                s.confidence = col(row, idx, "Confidence");
-                s.match = col(row, idx, "Match");
-                s.state = col(row, idx, "State");
-                s.battery = col(row, idx, "Battery");
-                s.key = col(row, idx, "Key");
-                s.latitude = col(row, idx, "Latitude");
-                s.longitude = col(row, idx, "Longitude");
-                push_device(out, std::move(s), ent.path(), mtime);
-            }
+            if (name.rfind(prefix, 0) != 0 || !ends_csv(name)) continue;
+            if (skip_stats && lower(name) == "stats.csv") continue;
+            files.push_back({ent.path(), fmt, file_mtime_ns(ent.path())});
         }
+    };
+    scan(captures_dir(), DevFmt::Wigle, "wd_", true);
+    scan(fs::path(tools::data_dir("recon")) / "scans", DevFmt::Recon, "recon_", false);
+    for (const char* slug : {"ble-scan", "ble-hunter", "ble-sniffer", "ble-flipper", "ble-airtag",
+                             "ble-skimmer", "ble-drone"}) {
+        scan(fs::path(tools::data_dir(slug)) / "scans", DevFmt::BleTool, std::string(slug) + "_", false);
+    }
+    return files;
+}
+
+void parse_device_file(const DevFile& f, std::vector<DeviceSighting>& out) {
+    switch (f.fmt) {
+    case DevFmt::Wigle: parse_wigle_ble_file(f.path, f.mtime_ns, out); break;
+    case DevFmt::Recon: parse_recon_ble_file(f.path, f.mtime_ns, out); break;
+    case DevFmt::BleTool: parse_ble_tool_file(f.path, f.mtime_ns, out); break;
     }
 }
 
@@ -869,50 +1133,219 @@ std::vector<std::string> device_to_cells(const DeviceAgg& row) {
             row.key,        row.latitude, row.longitude, row.sources};
 }
 
-void trim_newest_devices(std::vector<DeviceAgg>& rows, size_t cap, SheetBuild& build) {
-    build.total_rows = rows.size();
-    if (rows.size() <= cap) {
-        build.shown_rows = rows.size();
-        return;
-    }
-    std::stable_sort(rows.begin(), rows.end(), [](const DeviceAgg& a, const DeviceAgg& b) {
-        return a.last_seen_order > b.last_seen_order;
-    });
-    rows.resize(cap);
-    build.shown_rows = cap;
-    build.status_note = "showing " + std::to_string(cap) + " of " + std::to_string(build.total_rows);
+// ---- SQLite device layer (mirrors the networks layer) ---------------------------------------
+const char* kDevCols =
+    "identity,name,address,vendor,type,best_rssi,best_rssi_num,first_seen,first_order,last_seen,"
+    "last_order,times_seen,services,mfg,distance,confidence,match,state,battery,devkey,lat,lon,sources";
+
+DeviceSighting device_sighting_from_db(const tools::db::Db::Stmt& q) {
+    DeviceSighting s;
+    s.name = q.col_text(2);
+    s.address = q.col_text(3);
+    s.vendor = q.col_text(4);
+    s.type = q.col_text(5);
+    s.rssi = q.col_text(6);
+    s.rssi_num = static_cast<int>(q.col_int(7));
+    s.seen = q.col_text(8);
+    s.seen_order = q.col_int(9);
+    s.services = q.col_text(10);
+    s.mfg = q.col_text(11);
+    s.distance = q.col_text(12);
+    s.confidence = q.col_text(13);
+    s.match = q.col_text(14);
+    s.state = q.col_text(15);
+    s.battery = q.col_text(16);
+    s.key = q.col_text(17);
+    s.latitude = q.col_text(18);
+    s.longitude = q.col_text(19);
+    s.source = q.col_text(20);
+    return s;
 }
 
-std::vector<DeviceSighting> load_all_device_sightings() {
+DeviceAgg device_from_db(const tools::db::Db::Stmt& q) {
+    DeviceAgg r;
+    r.identity = q.col_text(0);
+    r.name = q.col_text(1);
+    r.address = q.col_text(2);
+    r.vendor = q.col_text(3);
+    r.type = q.col_text(4);
+    r.best_rssi = q.col_text(5);
+    r.best_rssi_num = static_cast<int>(q.col_int(6));
+    r.first_seen = q.col_text(7);
+    r.first_seen_order = q.col_int(8);
+    r.last_seen = q.col_text(9);
+    r.last_seen_order = q.col_int(10);
+    r.times_seen = static_cast<int>(q.col_int(11));
+    r.services = q.col_text(12);
+    r.mfg = q.col_text(13);
+    r.distance = q.col_text(14);
+    r.confidence = q.col_text(15);
+    r.match = q.col_text(16);
+    r.state = q.col_text(17);
+    r.battery = q.col_text(18);
+    r.key = q.col_text(19);
+    r.latitude = q.col_text(20);
+    r.longitude = q.col_text(21);
+    r.sources = q.col_text(22);
+    return r;
+}
+
+void upsert_device(tools::db::Db& db, const DeviceAgg& r) {
+    std::string err;
+    auto st = db.prepare(
+        "INSERT INTO devices(identity,name,address,vendor,type,best_rssi,best_rssi_num,first_seen,"
+        "first_order,last_seen,last_order,times_seen,services,mfg,distance,confidence,match,state,battery,"
+        "devkey,lat,lon,sources) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,"
+        "?20,?21,?22,?23) ON CONFLICT(identity) DO UPDATE SET name=excluded.name,address=excluded.address,"
+        "vendor=excluded.vendor,type=excluded.type,best_rssi=excluded.best_rssi,"
+        "best_rssi_num=excluded.best_rssi_num,first_seen=excluded.first_seen,first_order=excluded.first_order,"
+        "last_seen=excluded.last_seen,last_order=excluded.last_order,times_seen=excluded.times_seen,"
+        "services=excluded.services,mfg=excluded.mfg,distance=excluded.distance,confidence=excluded.confidence,"
+        "match=excluded.match,state=excluded.state,battery=excluded.battery,devkey=excluded.devkey,"
+        "lat=excluded.lat,lon=excluded.lon,sources=excluded.sources;",
+        err);
+    if (!st.valid()) return;
+    st.bind(1, r.identity);
+    st.bind(2, r.name);
+    st.bind(3, r.address);
+    st.bind(4, r.vendor);
+    st.bind(5, r.type);
+    st.bind(6, r.best_rssi);
+    st.bind(7, static_cast<std::int64_t>(r.best_rssi_num));
+    st.bind(8, r.first_seen);
+    st.bind(9, r.first_seen_order);
+    st.bind(10, r.last_seen);
+    st.bind(11, r.last_seen_order);
+    st.bind(12, static_cast<std::int64_t>(r.times_seen));
+    st.bind(13, r.services);
+    st.bind(14, r.mfg);
+    st.bind(15, r.distance);
+    st.bind(16, r.confidence);
+    st.bind(17, r.match);
+    st.bind(18, r.state);
+    st.bind(19, r.battery);
+    st.bind(20, r.key);
+    st.bind(21, r.latitude);
+    st.bind(22, r.longitude);
+    st.bind(23, r.sources);
+    st.step();
+}
+
+void recompute_device(tools::db::Db& db, const std::string& identity) {
+    std::string err;
+    auto q = db.prepare("SELECT * FROM device_sightings WHERE identity=?1;", err);
+    if (!q.valid()) return;
+    q.bind(1, identity);
+    std::vector<DeviceSighting> sl;
+    while (q.step()) sl.push_back(device_sighting_from_db(q));
+    if (sl.empty()) return;
+    upsert_device(db, device_row_from_sightings(identity, std::move(sl)));
+}
+
+void ingest_devices() {
+    tools::db::Db& db = captures_db();
+    if (!db.is_open()) return;
     tools::oui::ensure_loaded();
-    std::vector<DeviceSighting> out;
-    load_wigle_ble(out);
-    load_recon_ble(out);
-    load_ble_tool_scans(out);
-    return out;
+    std::string err;
+    std::unordered_map<std::string, std::int64_t> done;
+    {
+        auto q = db.prepare("SELECT file,mtime_ns FROM imported_dev;", err);
+        while (q.valid() && q.step()) done[q.col_text(0)] = q.col_int(1);
+    }
+    for (const auto& f : list_device_files()) {
+        const std::string key = f.path.string();
+        const auto it = done.find(key);
+        if (it != done.end() && it->second >= f.mtime_ns) continue;
+        std::vector<DeviceSighting> sl;
+        parse_device_file(f, sl);
+        db.exec("BEGIN;", err);
+        {
+            auto del = db.prepare("DELETE FROM device_sightings WHERE file=?1;", err);
+            if (del.valid()) {
+                del.bind(1, key);
+                del.step();
+            }
+        }
+        std::unordered_set<std::string> ids;
+        {
+            auto ins = db.prepare(
+                "INSERT INTO device_sightings(file,identity,name,address,vendor,type,rssi,rssi_num,seen,"
+                "seen_order,services,mfg,distance,confidence,match,state,battery,devkey,lat,lon,source) "
+                "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21);",
+                err);
+            if (ins.valid()) {
+                for (const auto& s : sl) {
+                    const std::string id = network_identity(s.address, s.name);
+                    if (id.empty()) continue;
+                    ids.insert(id);
+                    ins.reset();
+                    ins.bind(1, key);
+                    ins.bind(2, id);
+                    ins.bind(3, s.name);
+                    ins.bind(4, s.address);
+                    ins.bind(5, s.vendor);
+                    ins.bind(6, s.type);
+                    ins.bind(7, s.rssi);
+                    ins.bind(8, static_cast<std::int64_t>(s.rssi_num));
+                    ins.bind(9, s.seen);
+                    ins.bind(10, s.seen_order);
+                    ins.bind(11, s.services);
+                    ins.bind(12, s.mfg);
+                    ins.bind(13, s.distance);
+                    ins.bind(14, s.confidence);
+                    ins.bind(15, s.match);
+                    ins.bind(16, s.state);
+                    ins.bind(17, s.battery);
+                    ins.bind(18, s.key);
+                    ins.bind(19, s.latitude);
+                    ins.bind(20, s.longitude);
+                    ins.bind(21, s.source);
+                    ins.step();
+                }
+            }
+        }
+        {
+            auto up = db.prepare("INSERT INTO imported_dev(file,mtime_ns) VALUES(?1,?2) "
+                                 "ON CONFLICT(file) DO UPDATE SET mtime_ns=excluded.mtime_ns;",
+                                 err);
+            if (up.valid()) {
+                up.bind(1, key);
+                up.bind(2, f.mtime_ns);
+                up.step();
+            }
+        }
+        db.exec("COMMIT;", err);
+        for (const auto& id : ids) recompute_device(db, id);
+    }
 }
 
-std::vector<DeviceAgg> merge_devices_by_address(const std::vector<DeviceSighting>& sightings) {
-    std::unordered_map<std::string, std::vector<DeviceSighting>> buckets;
-    std::vector<std::string> order;
-    for (const auto& s : sightings) {
-        const std::string id = network_identity(s.address, s.name);
-        if (id.empty()) continue;
-        if (buckets.find(id) == buckets.end()) order.push_back(id);
-        buckets[id].push_back(s);
-    }
-    std::vector<DeviceAgg> rows;
-    rows.reserve(order.size());
-    for (const auto& id : order) rows.push_back(device_row_from_sightings(id, std::move(buckets[id])));
-    return rows;
+std::int64_t count_devices() {
+    tools::db::Db& db = captures_db();
+    std::string err;
+    auto c = db.prepare("SELECT COUNT(*) FROM devices;", err);
+    return (c.valid() && c.step()) ? c.col_int(0) : 0;
 }
 
 } // namespace
 
 SheetBuild build_discovered_devices_sheet() {
-    auto rows = merge_devices_by_address(load_all_device_sightings());
+    ingest_devices();
     SheetBuild build;
-    trim_newest_devices(rows, kMaxSheetRows, build);
+    build.total_rows = static_cast<size_t>(count_devices());
+    tools::db::Db& db = captures_db();
+    std::string err;
+    std::vector<DeviceAgg> rows;
+    auto q = db.prepare("SELECT " + std::string(kDevCols) + " FROM devices ORDER BY last_order DESC LIMIT ?1;",
+                        err);
+    if (q.valid()) {
+        q.bind(1, static_cast<std::int64_t>(kMaxSheetRows));
+        while (q.step()) rows.push_back(device_from_db(q));
+    }
+    build.shown_rows = rows.size();
+    if (build.total_rows > build.shown_rows) {
+        build.status_note = "showing " + std::to_string(build.shown_rows) + " of " +
+                            std::to_string(build.total_rows);
+    }
     std::vector<std::vector<std::string>> data;
     data.reserve(rows.size());
     for (const auto& r : rows) data.push_back(device_to_cells(r));
@@ -921,7 +1354,13 @@ SheetBuild build_discovered_devices_sheet() {
 }
 
 std::vector<DeviceRow> load_discovered_device_rows() {
-    const auto aggs = merge_devices_by_address(load_all_device_sightings());
+    ingest_devices();
+    tools::db::Db& db = captures_db();
+    std::string err;
+    std::vector<DeviceAgg> aggs;
+    auto q = db.prepare("SELECT " + std::string(kDevCols) + " FROM devices;", err);
+    if (q.valid())
+        while (q.step()) aggs.push_back(device_from_db(q));
     std::vector<DeviceRow> out;
     out.reserve(aggs.size());
     for (const auto& a : aggs) {
@@ -1051,13 +1490,21 @@ DetailFields fields_from_device(const DeviceAgg& row) {
 
 DetailFields network_detail_fields(const std::string& identity) {
     if (identity.empty()) return {{"Status", "not found"}};
-    auto rows = merge_by_identity(load_all_sightings());
-    attach_profiles(rows);
+    ingest_captures();
+    tools::db::Db& db = captures_db();
+    std::string err;
+    // Arg may be the stored identity, a colon-BSSID (normalize to hex), or an SSID.
     const std::string hex = only_hex_upper(identity);
-    for (const auto& row : rows) {
-        if (row.identity == identity || (!hex.empty() && only_hex_upper(row.bssid) == hex) ||
-            row.ssid == identity) {
-            return fields_from_network(row);
+    auto q = db.prepare("SELECT " + std::string(kNetCols) +
+                            " FROM networks WHERE identity=?1 OR identity=?2 OR ssid=?1 LIMIT 1;",
+                        err);
+    if (q.valid()) {
+        q.bind(1, identity);
+        q.bind(2, hex.empty() ? identity : hex);
+        if (q.step()) {
+            std::vector<NetworkRow> row{network_from_db(q)};
+            attach_profiles(row);
+            return fields_from_network(row.front());
         }
     }
     return {{"Status", "not found"}, {"Identity", identity}};
@@ -1065,13 +1512,17 @@ DetailFields network_detail_fields(const std::string& identity) {
 
 DetailFields device_detail_fields(const std::string& identity) {
     if (identity.empty()) return {{"Status", "not found"}};
-    const auto rows = merge_devices_by_address(load_all_device_sightings());
+    ingest_devices();
+    tools::db::Db& db = captures_db();
+    std::string err;
     const std::string hex = only_hex_upper(identity);
-    for (const auto& row : rows) {
-        if (row.identity == identity || (!hex.empty() && only_hex_upper(row.address) == hex) ||
-            row.name == identity) {
-            return fields_from_device(row);
-        }
+    auto q = db.prepare("SELECT " + std::string(kDevCols) +
+                            " FROM devices WHERE identity=?1 OR identity=?2 OR name=?1 LIMIT 1;",
+                        err);
+    if (q.valid()) {
+        q.bind(1, identity);
+        q.bind(2, hex.empty() ? identity : hex);
+        if (q.step()) return fields_from_device(device_from_db(q));
     }
     return {{"Status", "not found"}, {"Identity", identity}};
 }

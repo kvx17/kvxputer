@@ -69,12 +69,30 @@ const char* battery_icon(int32_t capacity_percent, bool charging) {
 }
 
 void set_visible(lv_obj_t* obj, bool visible) {
+    if (!obj) return;
     if (visible) {
         lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
-    }
-    else {
+    } else {
         lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+lv_color_t meter_color(int32_t percent, lv_color_t ink) {
+    if (percent < 0) return ink;
+    if (percent < 50) return lv_color_hex(0x39FF14);   // green
+    if (percent < 75) return lv_color_hex(0xF0D030);   // yellow
+    if (percent < 90) return lv_color_hex(0xF0A020);   // orange
+    return lv_color_hex(0xE03050);                     // red
+}
+
+void set_meter_pair(lv_obj_t* icon, lv_obj_t* pct, int32_t value, bool show, lv_color_t ink) {
+    set_visible(icon, show && value >= 0);
+    set_visible(pct, show && value >= 0);
+    if (!show || value < 0 || !pct) return;
+    std::array<char, 5> text{};
+    std::snprintf(text.data(), text.size(), "%d", std::clamp(value, 0, 100));
+    lv_label_set_text(pct, text.data());
+    lv_obj_set_style_text_color(pct, meter_color(value, ink), 0);
 }
 
 } // namespace
@@ -89,6 +107,12 @@ TitleBar::~TitleBar() {
     }
 }
 
+void TitleBar::layout_status_widths(bool meters_on) {
+    // One-line title with a moderately compact meter cluster (between tight and loose).
+    if (title_label_) lv_obj_set_width(title_label_, meters_on ? 92 : 124);
+    if (status_row_) lv_obj_set_size(status_row_, meters_on ? 224 : 192, LV_PCT(100));
+}
+
 void TitleBar::build() {
     if (core_obj_) {
         return;
@@ -96,6 +120,7 @@ void TitleBar::build() {
 
     const auto tokens = view::make_tokens(view_model_.pri_color(), view_model_.sec_color(),
                                           view_model_.bg_color());
+    meters_on_ = view_model_.model().status_meters();
 
     core_obj_ = lv_obj_create(parent_);
     lv_obj_remove_style_all(core_obj_);
@@ -108,30 +133,31 @@ void TitleBar::build() {
     lv_obj_set_style_border_color(core_obj_, tokens.rule, 0);
     lv_obj_set_style_border_opa(core_obj_, LV_OPA_COVER, 0);
 
-    auto* title = lv_label_create(core_obj_);
-    lv_label_bind_text(title, view_model_.title_subject(), nullptr);
-    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(title, 110);
-    const lv_font_t* title_font = assets_.load_standard_font(11);
-    lv_obj_set_style_text_font(title, title_font ? title_font : &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(title, tokens.ink, 0);
-    lv_obj_align(title, LV_ALIGN_LEFT_MID, 6, 0);
+    title_label_ = lv_label_create(core_obj_);
+    lv_label_bind_text(title_label_, view_model_.title_subject(), nullptr);
+    lv_label_set_long_mode(title_label_, LV_LABEL_LONG_DOT);
+    const lv_font_t* title_font = assets_.load_standard_font(10);
+    lv_obj_set_style_text_font(title_label_, title_font ? title_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(title_label_, tokens.ink, 0);
+    lv_obj_set_height(title_label_, 14);
+    lv_obj_set_style_max_height(title_label_, 14, 0);
+    lv_obj_align(title_label_, LV_ALIGN_LEFT_MID, 3, 0);
 
-    auto* status = lv_obj_create(core_obj_);
-    lv_obj_remove_style_all(status);
-    lv_obj_set_size(status, 200, LV_PCT(100));
-    lv_obj_align(status, LV_ALIGN_RIGHT_MID, -4, 0);
-    lv_obj_set_flex_flow(status, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(status, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(status, 2, 0);
-    lv_obj_clear_flag(status, LV_OBJ_FLAG_SCROLLABLE);
+    status_row_ = lv_obj_create(core_obj_);
+    lv_obj_remove_style_all(status_row_);
+    lv_obj_align(status_row_, LV_ALIGN_RIGHT_MID, -2, 0);
+    lv_obj_set_flex_flow(status_row_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(status_row_, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(status_row_, 1, 0);
+    lv_obj_clear_flag(status_row_, LV_OBJ_FLAG_SCROLLABLE);
+    layout_status_widths(meters_on_);
 
-    const lv_font_t* icon_font = assets_.load_font("Phosphor-Fill.ttf", 12);
+    const lv_font_t* icon_font = assets_.load_font("Phosphor-Fill.ttf", 11);
     if (!icon_font) {
         icon_font = &lv_font_montserrat_12;
     }
     const lv_font_t* status_font =
-        assets_.load_standard_font(11, app::StandardFontWeight::Regular);
+        assets_.load_standard_font(10, app::StandardFontWeight::Regular);
     if (!status_font) {
         status_font = &lv_font_montserrat_12;
     }
@@ -141,22 +167,53 @@ void TitleBar::build() {
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(label, tokens.ink, 0);
     };
-    playing_label_ = lv_label_create(status);
-    style_status(playing_label_, icon_font, 14);
+
+    playing_label_ = lv_label_create(status_row_);
+    style_status(playing_label_, icon_font, 11);
     lv_label_set_text(playing_label_, ICON_PLAY);
     set_visible(playing_label_, false);
-    wifi_label_ = lv_label_create(status);
-    style_status(wifi_label_, icon_font, 14);
-    bluetooth_label_ = lv_label_create(status);
-    style_status(bluetooth_label_, icon_font, 14);
-    ethernet_label_ = lv_label_create(status);
-    style_status(ethernet_label_, icon_font, 14);
-    battery_icon_label_ = lv_label_create(status);
-    style_status(battery_icon_label_, icon_font, 14);
-    battery_percent_label_ = lv_label_create(status);
-    style_status(battery_percent_label_, status_font, 30);
-    time_label_ = lv_label_create(status);
-    style_status(time_label_, status_font, 34);
+
+    wifi_label_ = lv_label_create(status_row_);
+    style_status(wifi_label_, icon_font, 11);
+    bluetooth_label_ = lv_label_create(status_row_);
+    style_status(bluetooth_label_, icon_font, 11);
+    ethernet_label_ = lv_label_create(status_row_);
+    style_status(ethernet_label_, icon_font, 11);
+
+    circuitry_label_ = lv_label_create(status_row_);
+    style_status(circuitry_label_, icon_font, 11);
+    lv_label_set_text(circuitry_label_, ICON_CIRCUITRY);
+    set_visible(circuitry_label_, false);
+
+    plugs_label_ = lv_label_create(status_row_);
+    style_status(plugs_label_, icon_font, 11);
+    lv_label_set_text(plugs_label_, ICON_PLUGS);
+    set_visible(plugs_label_, false);
+
+    cpu_icon_label_ = lv_label_create(status_row_);
+    style_status(cpu_icon_label_, icon_font, 11);
+    lv_label_set_text(cpu_icon_label_, ICON_CPU);
+    cpu_pct_label_ = lv_label_create(status_row_);
+    style_status(cpu_pct_label_, status_font, 16);
+
+    mem_icon_label_ = lv_label_create(status_row_);
+    style_status(mem_icon_label_, icon_font, 11);
+    lv_label_set_text(mem_icon_label_, ICON_MEMORY);
+    mem_pct_label_ = lv_label_create(status_row_);
+    style_status(mem_pct_label_, status_font, 16);
+
+    disk_icon_label_ = lv_label_create(status_row_);
+    style_status(disk_icon_label_, icon_font, 11);
+    lv_label_set_text(disk_icon_label_, ICON_DATABASE);
+    disk_pct_label_ = lv_label_create(status_row_);
+    style_status(disk_pct_label_, status_font, 16);
+
+    battery_icon_label_ = lv_label_create(status_row_);
+    style_status(battery_icon_label_, icon_font, 11);
+    battery_percent_label_ = lv_label_create(status_row_);
+    style_status(battery_percent_label_, status_font, 22);
+    time_label_ = lv_label_create(status_row_);
+    style_status(time_label_, status_font, 28);
 
     refresh_time();
     refresh_device_status();
@@ -178,6 +235,14 @@ void TitleBar::refresh_time() {
 
 void TitleBar::refresh_device_status() {
     const auto status = platform::read_device_status();
+    const auto tokens = view::make_tokens(view_model_.pri_color(), view_model_.sec_color(),
+                                          view_model_.bg_color());
+
+    const bool meters = view_model_.model().status_meters();
+    if (meters != meters_on_) {
+        meters_on_ = meters;
+        layout_status_widths(meters_on_);
+    }
 
     set_visible(playing_label_, platform::RadioPlayer::instance().is_active());
 
@@ -193,6 +258,13 @@ void TitleBar::refresh_device_status() {
 
     lv_label_set_text(ethernet_label_, status.ethernet_connected ? ICON_ETHERNET : ICON_NETWORK_SLASH);
     set_visible(ethernet_label_, true);
+
+    set_visible(circuitry_label_, status.cap_present);
+    set_visible(plugs_label_, status.grove_present);
+
+    set_meter_pair(cpu_icon_label_, cpu_pct_label_, status.cpu_percent, meters_on_, tokens.ink);
+    set_meter_pair(mem_icon_label_, mem_pct_label_, status.mem_percent, meters_on_, tokens.ink);
+    set_meter_pair(disk_icon_label_, disk_pct_label_, status.disk_percent, meters_on_, tokens.ink);
 
     lv_label_set_text(battery_icon_label_,
                       battery_icon(status.battery_percent, status.battery_charging));
@@ -211,7 +283,7 @@ void TitleBar::refresh_timer_cb(lv_timer_t* timer) {
         return;
     }
     title_bar->refresh_time();
-    // Playing glyph updates every second; Wi-Fi / battery every 5s.
+    // Playing glyph updates every second; Wi-Fi / battery / meters every 5s.
     set_visible(title_bar->playing_label_, platform::RadioPlayer::instance().is_active());
     if (++title_bar->refresh_tick_ >= kDeviceRefreshTicks) {
         title_bar->refresh_tick_ = 0;

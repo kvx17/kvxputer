@@ -68,6 +68,9 @@ std::vector<NetworkRow> merge_by_identity(const std::vector<Sighting>& sightings
 // Discovered Networks sheet: one row per identity across all sources.
 SheetBuild build_discovered_sheet();
 
+// Discovered networks matching a query (SSID/BSSID/vendor), over the full DB history.
+SheetBuild search_discovered_sheet(const std::string& query);
+
 // My Networks sheet: one row per saved SSID (or scan-only when nmcli missing).
 SheetBuild build_my_networks_sheet();
 

@@ -1,6 +1,7 @@
 #include "cvelib.h"
 
 #include "csv_util.h"
+#include "db.h"
 #include "user_paths.h"
 
 #define JSMN_STATIC
@@ -475,6 +476,109 @@ std::vector<CveEntry> cve_parse_nvd(const std::string& text) {
         e = json::tok_end(t, e);
     }
     return out;
+}
+
+// ---- SQLite CVE pack (Phase 2) ---------------------------------------------------------------
+// cve table columns, in this order (matches scripts/build_cve_pack.py sqlite output).
+namespace {
+const char* kCveDbCols = "id,cvss,severity,vector,cvss_version,vendor,product,name,desc,date_added,"
+                         "ransomware,cwes";
+
+CveEntry cve_from_db(const tools::db::Db::Stmt& q) {
+    CveEntry c;
+    c.id = q.col_text(0);
+    c.cvss = q.col_double(1);  // generator stores -1 for unscored
+    c.severity = q.col_text(2);
+    c.vector = q.col_text(3);
+    c.cvss_version = q.col_text(4);
+    c.vendor = q.col_text(5);
+    c.product = q.col_text(6);
+    c.name = q.col_text(7);
+    c.desc = q.col_text(8);
+    c.date_added = q.col_text(9);
+    c.ransomware = q.col_text(10);
+    c.cwes = q.col_text(11);
+    return c;
+}
+} // namespace
+
+std::string cve_db_path() { return data_dir("cve") + "/cve.sqlite"; }
+
+bool cve_db_available() {
+    std::ifstream f(cve_db_path());
+    if (!f.good()) return false;  // don't let open() create an empty file
+    tools::db::Db db;
+    std::string err;
+    if (!db.open(cve_db_path(), err)) return false;
+    auto q = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cve';", err);
+    return q.valid() && q.step();
+}
+
+std::string cve_db_meta() {
+    if (!cve_db_available()) return {};
+    tools::db::Db db;
+    std::string err;
+    if (!db.open(cve_db_path(), err)) return {};
+    std::string ver;
+    {
+        auto q = db.prepare("SELECT value FROM meta WHERE key='version';", err);
+        if (q.valid() && q.step()) ver = q.col_text(0);
+    }
+    std::int64_t n = 0;
+    {
+        auto q = db.prepare("SELECT COUNT(*) FROM cve;", err);
+        if (q.valid() && q.step()) n = q.col_int(0);
+    }
+    return ver + "  (" + std::to_string(n) + " CVEs)";
+}
+
+std::string cve_db_search_csv(const std::string& query, int max_rows, int& shown, int& total) {
+    shown = 0;
+    total = 0;
+    tools::db::Db db;
+    std::string err;
+    if (!db.open(cve_db_path(), err)) return write_csv_table({"CVE", "Score", "Severity", "Product", "Added"}, {});
+    const std::string q = lower(query);
+    const std::string where =
+        q.empty() ? std::string()
+                  : " WHERE lower(id) LIKE ?1 OR lower(vendor) LIKE ?1 OR lower(product) LIKE ?1 OR "
+                    "lower(name) LIKE ?1 OR lower(desc) LIKE ?1";
+    const std::string like = "%" + q + "%";
+    {
+        auto c = db.prepare("SELECT COUNT(*) FROM cve" + where + ";", err);
+        if (c.valid()) {
+            if (!q.empty()) c.bind(1, like);
+            if (c.step()) total = static_cast<int>(c.col_int(0));
+        }
+    }
+    const std::string lim = q.empty() ? "?1" : "?2";
+    auto s = db.prepare("SELECT " + std::string(kCveDbCols) + " FROM cve" + where +
+                            " ORDER BY cvss DESC, date_added DESC LIMIT " + lim + ";",
+                        err);
+    std::vector<std::vector<std::string>> rows;
+    if (s.valid()) {
+        int next = 1;
+        if (!q.empty()) s.bind(next++, like);
+        s.bind(next, static_cast<std::int64_t>(max_rows));
+        while (s.step()) {
+            const CveEntry c = cve_from_db(s);
+            rows.push_back({c.id, score_str(c.cvss), c.severity, c.product, c.date_added});
+        }
+    }
+    shown = static_cast<int>(rows.size());
+    return write_csv_table({"CVE", "Score", "Severity", "Product", "Added"}, rows);
+}
+
+bool cve_db_get(const std::string& id, CveEntry& out) {
+    tools::db::Db db;
+    std::string err;
+    if (!db.open(cve_db_path(), err)) return false;
+    auto q = db.prepare("SELECT " + std::string(kCveDbCols) + " FROM cve WHERE id=?1 LIMIT 1;", err);
+    if (!q.valid()) return false;
+    q.bind(1, id);
+    if (!q.step()) return false;
+    out = cve_from_db(q);
+    return true;
 }
 
 std::vector<std::pair<std::string, std::string>> cve_fields(const CveEntry& e) {

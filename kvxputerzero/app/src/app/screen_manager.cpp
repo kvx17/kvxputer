@@ -238,6 +238,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({"Barcode", [this]() { view_model_.open_barcode_menu(); }, view::ICON_MENU_BARCODE, 0, "page:barcode"});
         add({"PDA", [this]() { view_model_.open_pda_hub(); }, view::ICON_MENU_PDA, 0, "page:pda"});
         add({"Timer", [this]() { view_model_.open_timer(); }, view::ICON_MENU_TIMER, 0, "page:timer"});
+        add({"Chronometer", [this]() { view_model_.open_chronometer(model::AppPage::ChannelMenu); },
+             view::ICON_MENU_TIMER, 0, "page:chronometer"});
         add({"Matrix", [this]() { view_model_.open_matrix(); }, view::ICON_CH_SCRIPTS, 0x39FF14, "page:matrix"});
         add({"Flashlight", [this]() { view_model_.open_flashlight(); }, view::ICON_FLASHLIGHT});
         add({"Keys", [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
@@ -791,6 +793,17 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
             entries.push_back({dim_label, [this]() { view_model_.open_dim_time(); }, view::ICON_MOON});
         }
         entries.push_back({"Sound", [this]() { view_model_.open_sound_menu(); }, view::ICON_SPEAKER});
+        {
+            const bool meters = view_model_.model().status_meters();
+            const std::string label = meters ? "Status meters: On" : "Status meters: Off";
+            entries.push_back({label,
+                               [this]() {
+                                   view_model_.model().set_status_meters(!view_model_.model().status_meters());
+                                   view_model_.persist_theme();
+                                   view_model_.show_page(model::AppPage::ConfigMenu);
+                               },
+                               view::ICON_CPU});
+        }
         entries.push_back({"Power", [this]() { view_model_.open_power_menu(); }, view::ICON_BAT_CHARGING});
         entries.push_back({"Shortcuts", [this]() { view_model_.open_shortcut_menu(); }, view::ICON_OPTION});
         entries.push_back({"Home layout", [this]() { view_model_.open_home_layout(); }, view::ICON_CH_TOOLS});

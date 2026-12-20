@@ -30,6 +30,12 @@ ChronometerScreen::~ChronometerScreen() {
     }
 }
 
+void ChronometerScreen::update_hint() {
+    if (!hint_) return;
+    lv_label_set_text(hint_, show_ms_ ? "Enter start/stop  Space lap  Up/Dn  S hide ms"
+                                      : "Enter start/stop  Space lap  Up/Dn  S show ms");
+}
+
 void ChronometerScreen::build() {
     make_header(content(), "Chronometer");
     const auto tok = tokens();
@@ -41,8 +47,8 @@ void ChronometerScreen::build() {
     lv_obj_set_pos(time_panel, 2, 20);
     lv_obj_clear_flag(time_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-    auto* font = assets().load_standard_font(40);
-    if (!font) font = assets().load_standard_font(36);
+    auto* font = assets().load_standard_font(36);
+    if (!font) font = assets().load_standard_font(32);
     label_ = lv_label_create(time_panel);
     lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
@@ -72,26 +78,38 @@ void ChronometerScreen::build() {
     lv_obj_align(laps_label_, LV_ALIGN_TOP_LEFT, 0, 0);
     refresh_laps();
 
-    auto* hint = lv_label_create(content());
+    hint_ = lv_label_create(content());
     auto* hint_font = assets().load_standard_font(10);
-    lv_label_set_text(hint, "Enter start/stop  Space lap  Up/Dn scroll");
-    lv_obj_set_style_text_font(hint, hint_font ? hint_font : &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_set_width(hint, view::kScreenWidth - 8);
-    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_CLIP);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_set_style_text_font(hint_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
+    lv_obj_set_width(hint_, view::kScreenWidth - 8);
+    lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(hint_, LV_LABEL_LONG_CLIP);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    update_hint();
 
-    tick_ = lv_timer_create(on_tick, 100, this);
+    tick_ = lv_timer_create(on_tick, 50, this);
     lv_timer_pause(tick_);
 }
 
+uint32_t ChronometerScreen::elapsed_ms() const {
+    if (running_) return base_ms_ + (lv_tick_get() - started_at_);
+    return base_ms_;
+}
+
+void ChronometerScreen::format_time(char* buf, size_t n, uint32_t ms) const {
+    const uint32_t total_sec = ms / 1000;
+    const uint32_t frac = ms % 1000;
+    const uint32_t secs = total_sec % 60;
+    const uint32_t mins = total_sec / 60;
+    if (show_ms_) std::snprintf(buf, n, "%02u:%02u.%03u", mins, secs, frac);
+    else std::snprintf(buf, n, "%02u:%02u", mins, secs);
+}
+
 void ChronometerScreen::refresh_label() {
-    const uint32_t total = elapsed_tenths_;
-    const uint32_t tenths = total % 10;
-    const uint32_t secs = (total / 10) % 60;
-    const uint32_t mins = total / 600;
-    lv_label_set_text_fmt(label_, "%02u:%02u.%u", mins, secs, tenths);
+    char buf[24];
+    format_time(buf, sizeof(buf), elapsed_ms());
+    lv_label_set_text(label_, buf);
 }
 
 void ChronometerScreen::refresh_laps() {
@@ -109,12 +127,10 @@ void ChronometerScreen::refresh_laps() {
     const int start = lap_scroll_;
     const int end = std::min(start + kVisibleLaps, static_cast<int>(laps_.size()));
     for (int i = start; i < end; ++i) {
-        const uint32_t total = laps_[static_cast<size_t>(i)];
-        const uint32_t tenths = total % 10;
-        const uint32_t secs = (total / 10) % 60;
-        const uint32_t mins = total / 600;
-        char buf[28];
-        std::snprintf(buf, sizeof(buf), "%d %02u:%02u.%u", i + 1, mins, secs, tenths);
+        char time[24];
+        format_time(time, sizeof(time), laps_[static_cast<size_t>(i)]);
+        char buf[40];
+        std::snprintf(buf, sizeof(buf), "%d %s", i + 1, time);
         if (!text.empty()) text += '\n';
         text += buf;
     }
@@ -134,25 +150,29 @@ void ChronometerScreen::scroll_laps(int delta) {
 void ChronometerScreen::on_tick(lv_timer_t* timer) {
     auto* self = static_cast<ChronometerScreen*>(lv_timer_get_user_data(timer));
     if (!self || !self->running_) return;
-    ++self->elapsed_tenths_;
     self->refresh_label();
 }
 
 void ChronometerScreen::toggle_running() {
-    running_ = !running_;
-    if (running_) {
+    if (!running_) {
+        started_at_ = lv_tick_get();
+        running_ = true;
         lv_timer_resume(tick_);
         lv_obj_set_style_text_color(label_, tokens().accent, 0);
     } else {
+        base_ms_ = elapsed_ms();
+        running_ = false;
         lv_timer_pause(tick_);
         lv_obj_set_style_text_color(label_, tokens().ink, 0);
+        refresh_label();
     }
 }
 
 void ChronometerScreen::reset() {
     running_ = false;
     if (tick_) lv_timer_pause(tick_);
-    elapsed_tenths_ = 0;
+    base_ms_ = 0;
+    started_at_ = 0;
     laps_.clear();
     lap_scroll_ = 0;
     refresh_label();
@@ -162,7 +182,7 @@ void ChronometerScreen::reset() {
 
 void ChronometerScreen::record_lap() {
     if (!running_) return;
-    laps_.insert(laps_.begin(), elapsed_tenths_);
+    laps_.insert(laps_.begin(), elapsed_ms());
     lap_scroll_ = 0; // newest first
     refresh_laps();
 }
@@ -174,6 +194,13 @@ bool ChronometerScreen::handle_key(uint32_t key) {
     }
     if (key == ' ') {
         record_lap();
+        return true;
+    }
+    if (key == 's' || key == 'S') {
+        show_ms_ = !show_ms_;
+        update_hint();
+        refresh_label();
+        refresh_laps();
         return true;
     }
     if (key == 'r' || key == 'R') {

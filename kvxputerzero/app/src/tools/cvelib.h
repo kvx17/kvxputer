@@ -69,6 +69,18 @@ bool cve_is_id(const std::string& s);
 // cve.org has no keyword-search API, so online keyword search uses NVD (same CVE ids + CVSS).
 std::vector<CveEntry> cve_parse_nvd(const std::string& nvd_json);
 
+// ---- SQLite CVE pack (Phase 2): big recent/full tiers queried on-disk, low RAM ----
+// Path the downloaded cve.sqlite lives at (data_dir/cve/cve.sqlite).
+std::string cve_db_path();
+// True when a valid cve.sqlite is present (so the Tools library should use it, not the KEV JSON).
+bool cve_db_available();
+// "version  (N CVEs)" for the About screen; empty if no DB.
+std::string cve_db_meta();
+// Same filtered/score-sorted CSV as cve_search_csv, but queried from the DB (uncapped store).
+std::string cve_db_search_csv(const std::string& query, int max_rows, int& shown, int& total);
+// Detail lookup by id from the DB. False if not found.
+bool cve_db_get(const std::string& id, CveEntry& out);
+
 // Key/value rows for the detail card, in display order.
 std::vector<std::pair<std::string, std::string>> cve_fields(const CveEntry& e);
 

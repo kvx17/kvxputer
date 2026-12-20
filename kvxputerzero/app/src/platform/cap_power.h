@@ -58,6 +58,9 @@ int cc1101_gdo0_fd(); // line request fd, or -1
 
 CapPowerStatus query_cap_power_status();
 
+// True while a Cap session owns GPIO/SPI lines — status-bar probes must not fight it.
+bool cap_session_held();
+
 // Wait until SX1262 BUSY (GPIO22) is low, or timeout.
 bool wait_sx1262_not_busy(int timeout_ms, std::string& error, std::atomic<bool>* cancel = nullptr);
 

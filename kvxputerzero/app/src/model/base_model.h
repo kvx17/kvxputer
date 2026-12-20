@@ -180,6 +180,8 @@ public:
     void set_sound_enabled(bool enabled);
     int sound_volume() const; // 0-100
     void set_sound_volume(int volume);
+    bool status_meters() const; // title-bar CPU/RAM/disk
+    void set_status_meters(bool enabled);
 
     const std::string& work_input() const;
     void set_work_input(std::string value);
@@ -287,6 +289,7 @@ private:
     int dim_seconds_ = 0;
     bool sound_enabled_ = true;
     int sound_volume_ = 70;
+    bool status_meters_ = true;
     std::string work_input_;
     std::string work_output_;
     int barcode_type_ = 0;

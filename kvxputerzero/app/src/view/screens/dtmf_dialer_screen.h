@@ -12,9 +12,9 @@
 
 namespace screen {
 
-// Left half is the tone list. Right half shows the last five keys and the tone
-// that is playing. A tap plays a short beep. Holding the key keeps that tone
-// going until the key is released.
+// Left half is a 4x4 phone-style pad (digits + A–D). Right half shows the last
+// five keys and the tone that is playing. A tap plays a short beep. Holding the
+// key keeps that tone going until the key is released.
 class DtmfDialerScreen final : public KvxScreen {
 public:
     DtmfDialerScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
@@ -39,8 +39,9 @@ private:
     void play_held(int index);
     void note_error(std::string message);
 
-    std::array<lv_obj_t*, 16> rows_{};
-    std::array<lv_obj_t*, 16> row_labels_{};
+    std::array<lv_obj_t*, 16> keys_{};
+    std::array<lv_obj_t*, 16> key_labels_{};
+    std::array<lv_obj_t*, 16> key_freqs_{};
     std::array<lv_obj_t*, 5> hist_{};
     lv_obj_t* current_ch_{nullptr};
     lv_obj_t* current_hz_{nullptr};

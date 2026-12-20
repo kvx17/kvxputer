@@ -92,7 +92,8 @@ void CounterScreen::rebuild_cells() {
     const int rows = players_ > 4 ? 2 : 1;
     const int cols = (players_ + rows - 1) / rows;  // ceil
     const int area_w = view::kScreenWidth;
-    const int area_h = view::kContentHeight - 20;
+    // Match the grid height (header + hint reserve) so row 2 never covers the hint.
+    const int area_h = view::kContentHeight - 22 - 20;
     const int cell_w = area_w / cols;
     const int cell_h = area_h / rows;
     const lv_font_t* num_font = players_ == 1 ? num_big_ : (rows == 1 ? num_med_ : num_small_);

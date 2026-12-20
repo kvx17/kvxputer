@@ -82,12 +82,21 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:barcode", "Barcode", tools, AppPage::BarcodeMenu);
     add_page(out, "page:pda", "PDA", tools, AppPage::PdaHub);
     add_page(out, "page:timer", "Timer", clock >= 0 ? clock : tools, AppPage::Timer);
+    add_page(out, "page:chronometer", "Chronometer", clock >= 0 ? clock : tools, AppPage::Chronometer);
     add_page(out, "page:matrix", "Matrix", tools, AppPage::Matrix);
     add_page(out, "page:counter", "Counter", tools, AppPage::Counter);
+    add_page(out, "page:flashlight", "Flashlight", tools, AppPage::Flashlight);
+    add_page(out, "page:keys", "Keys", tools, AppPage::Keys);
+    add_page(out, "page:qr_scan", "QR Scan", tools, AppPage::QrScan);
+    add_page(out, "page:level", "Level", tools, AppPage::Level);
+    add_page(out, "page:motion", "Motion", tools, AppPage::Motion);
+    add_page(out, "page:system", "System", tools, AppPage::SystemInfo);
     const int multimedia = channel_index_of("multimedia");
     const int mm = multimedia >= 0 ? multimedia : tools;
     add_page(out, "page:guitar", "Guitar Chords", mm, AppPage::GuitarChords);
     add_page(out, "page:audio_bypass", "Audio Bypass", mm, AppPage::AudioBypass);
+    add_page(out, "page:metronome", "Metronome", mm, AppPage::Metronome);
+    add_page(out, "page:audio_analyzer", "Audio Analyzer", mm, AppPage::AudioAnalyzer);
 
     add_page(out, "page:color_main", "Main color", config, AppPage::ColorPicker, 0);
     add_page(out, "page:color_accent", "Accent color", config, AppPage::ColorPicker, 1);
@@ -98,6 +107,7 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:power", "Power", config, AppPage::PowerMenu);
     add_page(out, "page:about", "About", config, AppPage::About);
     add_page(out, "page:shortcuts", "Shortcuts", config, AppPage::ShortcutMenu);
+    add_page(out, "page:home_layout", "Home layout", config, AppPage::HomeLayout);
 
     for (const auto* tool : all_unique_tools()) {
         if (!tool || !tool->key || tool->id == ToolId::None) continue;

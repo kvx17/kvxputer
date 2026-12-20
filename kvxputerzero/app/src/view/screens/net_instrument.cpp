@@ -700,7 +700,7 @@ bool NetInstrument::hscroll_table(int dir) {
     if (!table_can_hscroll()) return false;
     const int step = 48;
     const int next = std::max(0, std::min(h_scroll_max_, h_scroll_ + (dir > 0 ? step : -step)));
-    if (next == h_scroll_) return true;  // consumed even at edge
+    if (next == h_scroll_) return true;  // at edge, still "handled" by arrows
     h_scroll_ = next;
     apply_hscroll();
     return true;
@@ -1832,14 +1832,12 @@ bool NetInstrument::handle_key(uint32_t key) {
         }
     }
 
-    // 5/7: pan wide table columns when overflowing; otherwise move the tab strip.
+    // 5/7 always move the tab strip (horizontal pan is on Left/Right).
     if (key == '5') {
-        if (hscroll_table(-1)) return true;
         if (move_strip_) move_strip_(-1);
         return true;
     }
     if (key == '7') {
-        if (hscroll_table(1)) return true;
         if (move_strip_) move_strip_(1);
         return true;
     }
@@ -1848,12 +1846,13 @@ bool NetInstrument::handle_key(uint32_t key) {
         exit_detail_or_up();
         return true;
     }
-    if (key == LV_KEY_LEFT) {
-        if (move_strip_) move_strip_(-1);
+    // Arrows stay inside the tab: pan wide tables, otherwise no-op here.
+    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (hscroll_table(-1)) return true;
         return true;
     }
-    if (key == LV_KEY_RIGHT) {
-        if (move_strip_) move_strip_(1);
+    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (hscroll_table(1)) return true;
         return true;
     }
     // PING: S pauses/resumes (keeps history), R restarts, C clears.

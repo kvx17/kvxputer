@@ -45,9 +45,112 @@ void disc(uint8_t* data, int stride, int w, int h, int cx, int cy, int r, uint16
         for (int x = -r; x <= r; ++x)
             if (x * x + y * y <= r * r) put_px(data, stride, w, h, cx + x, cy + y, c);
 }
+void triangle(uint8_t* data, int stride, int w, int h, int x0, int y0, int x1, int y1, int x2, int y2,
+              uint16_t c) {
+    // Filled triangle via scan of bounding box (small canvas, fine for the rose tip).
+    const int minx = std::max(0, std::min({x0, x1, x2}));
+    const int maxx = std::min(w - 1, std::max({x0, x1, x2}));
+    const int miny = std::max(0, std::min({y0, y1, y2}));
+    const int maxy = std::min(h - 1, std::max({y0, y1, y2}));
+    auto edge = [](int ax, int ay, int bx, int by, int px, int py) {
+        return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+    };
+    const int a0 = edge(x0, y0, x1, y1, x2, y2);
+    if (a0 == 0) {
+        line(data, stride, w, h, x0, y0, x1, y1, c);
+        line(data, stride, w, h, x1, y1, x2, y2, c);
+        return;
+    }
+    for (int y = miny; y <= maxy; ++y) {
+        for (int x = minx; x <= maxx; ++x) {
+            const int w0 = edge(x1, y1, x2, y2, x, y);
+            const int w1 = edge(x2, y2, x0, y0, x, y);
+            const int w2 = edge(x0, y0, x1, y1, x, y);
+            if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0))
+                put_px(data, stride, w, h, x, y, c);
+        }
+    }
+}
 const char* cardinal(float deg) {
     static const char* k[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     return k[static_cast<int>((deg + 22.5f) / 45.f) & 7];
+}
+
+// Tiny 5x7 glyphs for N/S/E/W on the canvas compass (no LVGL label needed).
+void blit_letter(uint8_t* data, int stride, int w, int h, int x0, int y0, char ch, uint16_t c) {
+    auto row = [](char ch, int r) -> uint8_t {
+        // bit4..bit0 = left..right
+        switch (ch) {
+        case 'N': {
+            static const uint8_t g[7] = {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11};
+            return g[r];
+        }
+        case 'S': {
+            static const uint8_t g[7] = {0x0E, 0x11, 0x10, 0x0E, 0x01, 0x11, 0x0E};
+            return g[r];
+        }
+        case 'E': {
+            static const uint8_t g[7] = {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F};
+            return g[r];
+        }
+        case 'W': {
+            static const uint8_t g[7] = {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11};
+            return g[r];
+        }
+        default:
+            return 0;
+        }
+    };
+    for (int r = 0; r < 7; ++r) {
+        const uint8_t bits = row(ch, r);
+        for (int cbit = 0; cbit < 5; ++cbit) {
+            if (bits & (1u << (4 - cbit))) put_px(data, stride, w, h, x0 + cbit, y0 + r, c);
+        }
+    }
+}
+
+// Standing pose: gravity lives in the XY plane (Z left the vertical when we
+// left "flat"). Pick the stronger of X/Y as the upright axis so bottom-edge and
+// short-edge stands both read 0° when plumb. Lateral lean drives the bubble.
+struct StandingLean {
+    float from_vertical_deg{0.f};  // 0 = plumb
+    float lateral_deg{0.f};        // signed L/R in the screen plane
+};
+StandingLean standing_lean(float ax, float ay, float /*az*/, float g) {
+    if (g < 1e-3f) g = 1.f;
+    const bool y_up = std::fabs(ay) >= std::fabs(ax);
+    const float a_up = y_up ? ay : ax;
+    const float a_lat = y_up ? ax : ay;
+    StandingLean out;
+    out.from_vertical_deg = std::acos(std::clamp(std::fabs(a_up) / g, 0.f, 1.f)) * 180.f / kPi;
+    const float denom = std::fabs(a_up) < 1e-3f ? 1e-3f : std::fabs(a_up);
+    out.lateral_deg = std::atan2(a_lat, denom) * 180.f / kPi;
+    return out;
+}
+
+// 0 → green, past ~6° → normal ink. Same mix drives the bubble / angle stroke.
+float level_green_t(float abs_deg) {
+    return std::clamp(1.f - abs_deg / 6.f, 0.f, 1.f);
+}
+lv_color_t mix_level_color(float t, lv_color_t ink) {
+    const lv_color_t green = lv_color_hex(0x39FF14);
+    return lv_color_mix(green, ink, static_cast<lv_opa_t>(std::clamp(t, 0.f, 1.f) * 255.f));
+}
+uint16_t mix_level_565(float t, uint16_t ink, uint16_t green) {
+    // Approximate RGB565 lerp via unpack.
+    auto unpack = [](uint16_t c, int& r, int& g, int& b) {
+        r = (c >> 11) & 0x1F;
+        g = (c >> 5) & 0x3F;
+        b = c & 0x1F;
+    };
+    int r0, g0, b0, r1, g1, b1;
+    unpack(ink, r0, g0, b0);
+    unpack(green, r1, g1, b1);
+    const float u = std::clamp(t, 0.f, 1.f);
+    const int r = static_cast<int>(r0 + (r1 - r0) * u);
+    const int g = static_cast<int>(g0 + (g1 - g0) * u);
+    const int b = static_cast<int>(b0 + (b1 - b0) * u);
+    return static_cast<uint16_t>((r << 11) | (g << 5) | b);
 }
 
 } // namespace
@@ -240,21 +343,24 @@ void LevelScreen::on_timer() {
                 const float mx = mxf_ - (mx_min_ + mx_max_) * 0.5f;  // hard-iron (all 3 axes)
                 const float my = myf_ - (my_min_ + my_max_) * 0.5f;
                 const float mz = mzf_ - (mz_min_ + mz_max_) * 0.5f;
-                // Gimbal-lock-free tilt-compensated heading via cross products. The
-                // bearing is of the TOP edge (device X) when flat, or the SCREEN
-                // normal (device Z) when standing, so pivoting in place (yaw about
-                // gravity) changes the heading in either orientation.
+                // Gimbal-lock-free tilt-compensated heading via cross products.
+                // Flat: bearing of the top/long edge (device X). Standing on the
+                // bottom edge: bearing of the screen face into the room (−Z), so
+                // yawing in place on the table tracks north correctly.
                 const float an = grav_g_ > 1e-3f ? grav_g_ : 1.f;
                 const float ux = ax_ / an, uy = ay_ / an, uz = az_ / an;  // up (accel)
                 const float mdu = mx * ux + my * uy + mz * uz;
                 const float nx = mx - mdu * ux, ny = my - mdu * uy, nz = mz - mdu * uz;      // north-h
                 const float ex = uy * nz - uz * ny, ey = uz * nx - ux * nz, ez = ux * ny - uy * nx;  // east
-                const float Px = flat_ ? 1.f : 0.f, Py = 0.f, Pz = flat_ ? 0.f : 1.f;
+                const float Px = flat_ ? 1.f : 0.f, Py = 0.f, Pz = flat_ ? 0.f : -1.f;
                 const float pdu = Px * ux + Py * uy + Pz * uz;
                 const float px = Px - pdu * ux, py = Py - pdu * uy, pz = Pz - pdu * uz;
-                float hd = std::atan2(px * ex + py * ey + pz * ez, px * nx + py * ny + pz * nz) * 180.f / kPi;
-                if (hd < 0) hd += 360.f;
-                heading_deg_ = hd;
+                const float plen = std::sqrt(px * px + py * py + pz * pz);
+                if (plen > 1e-4f) {
+                    float hd = std::atan2(px * ex + py * ey + pz * ez, px * nx + py * ny + pz * nz) * 180.f / kPi;
+                    if (hd < 0) hd += 360.f;
+                    heading_deg_ = hd;
+                }
                 mag_cal_ = (mx_max_ - mx_min_) > 5.f && (my_max_ - my_min_) > 5.f &&
                            (mz_max_ - mz_min_) > 5.f;
                 field_ut_ = std::sqrt(mxf_ * mxf_ + myf_ * myf_ + mzf_ * mzf_);
@@ -281,23 +387,33 @@ void LevelScreen::on_timer() {
         rose_.tick(static_cast<float>(dt), 120.f);
     }
 
+    const float g_now = grav_g_ > 1e-3f ? grav_g_ : 1.f;
+    const StandingLean stand = standing_lean(ax_, ay_, az_, g_now);
+
     const int sec = tabs_.active();
+    const auto tok = tokens();
     if (big_ && cap_) {
         if (sec == 0) {  // Level
-            const float tilt = std::sqrt(pitch_ * pitch_ + roll_ * roll_);
+            // Standing: same "from vertical" number as Angle (not pitch/roll magnitude).
+            const float tilt = flat_ ? std::sqrt(pitch_ * pitch_ + roll_ * roll_) : stand.from_vertical_deg;
             lv_label_set_text_fmt(big_, "%.1f\xC2\xB0", tilt);
-            lv_label_set_text_fmt(cap_, "R%+.0f P%+.0f  %.2fg\n%s", roll_, pitch_, grav_g_,
-                                  tilt < 1.5f ? "LEVEL (<1.5\xC2\xB0)" : "centre the bubble");
+            if (flat_) {
+                lv_label_set_text_fmt(cap_, "R%+.0f P%+.0f  %.2fg\n%s", roll_, pitch_, grav_g_,
+                                      tilt < 1.5f ? "LEVEL (<1.5\xC2\xB0)" : "centre the bubble");
+            } else {
+                lv_label_set_text_fmt(cap_, "lean %+.0f  %.2fg\n%s", stand.lateral_deg, grav_g_,
+                                      tilt < 1.5f ? "LEVEL (<1.5\xC2\xB0)" : "plumb the edge");
+            }
+            lv_obj_set_style_text_color(big_, mix_level_color(level_green_t(tilt), tok.ink), 0);
         } else if (sec == 1) {  // Angle finder: 0 at the rest position
-            const float g = grav_g_ > 1e-3f ? grav_g_ : 1.f;
-            // Flat: tilt of the surface from horizontal. Standing: lean of the long
-            // axis from vertical (0 when the Zero is upright on its bottom edge).
-            const float ang = flat_ ? tilt_deg_
-                                    : std::acos(std::clamp(std::fabs(ax_) / g, 0.f, 1.f)) * 180.f / kPi;
+            // Flat: tilt from horizontal. Standing: lean from vertical (same as Level).
+            const float ang = flat_ ? tilt_deg_ : stand.from_vertical_deg;
             lv_label_set_text_fmt(big_, "%.0f\xC2\xB0", ang);
             lv_label_set_text_fmt(cap_, "%s\ngrav %.2fg  zero:%s", flat_ ? "from horizontal" : "from vertical",
                                   grav_g_, zeroed_ ? "set" : "none");
+            lv_obj_set_style_text_color(big_, mix_level_color(level_green_t(std::fabs(ang)), tok.ink), 0);
         } else {  // Compass
+            lv_obj_set_style_text_color(big_, tok.ink, 0);
             if (!imu_.info().has_mag) {
                 lv_label_set_text(big_, "--");
                 lv_label_set_text(cap_, "no magnetometer");
@@ -329,19 +445,24 @@ void LevelScreen::draw() {
     const uint16_t guide = pack565(40, 46, 58);
     const uint16_t fg = pack565(120, 200, 255);
     const uint16_t ok = pack565(0x39, 0xFF, 0x14);
+    const uint16_t north = pack565(255, 80, 80);
     const int sec = tabs_.active();
+    const float g_draw = grav_g_ > 1e-3f ? grav_g_ : 1.f;
 
     if (sec == 0) {  // ---- LEVEL ----
+        const StandingLean stand = standing_lean(ax_, ay_, az_, g_draw);
+        const float tilt = flat_ ? std::sqrt(pitch_ * pitch_ + roll_ * roll_) : stand.from_vertical_deg;
+        const uint16_t bub =
+            mix_level_565(level_green_t(flat_ ? tilt : std::fabs(stand.lateral_deg)), fg, ok);
         if (flat_) {
             // Bullseye, looking down at the table.
             ring(data, stride_, w_, h_, cx, cy, R, ringc);
             ring(data, stride_, w_, h_, cx, cy, R / 2, pack565(50, 56, 70));
             const int bx = cx + static_cast<int>(bubx_.value * (R - 6));
             const int by = cy + static_cast<int>(buby_.value * (R - 6));
-            const bool lvl = std::fabs(pitch_) < 1.5f && std::fabs(roll_) < 1.5f;
-            disc(data, stride_, w_, h_, bx, by, 6, lvl ? ok : fg);
+            disc(data, stride_, w_, h_, bx, by, 6, bub);
         } else {
-            // Standing: horizontal spirit tube, bubble moves left/right by roll.
+            // Standing: horizontal spirit tube; bubble centres when plumb.
             const int tw = w_ - 16, th = 18;
             const int x0 = cx - tw / 2, y0 = cy - th / 2;
             for (int x = x0; x <= x0 + tw; ++x) {
@@ -352,57 +473,74 @@ void LevelScreen::draw() {
                 put_px(data, stride_, w_, h_, cx - 8, y, guide);
                 put_px(data, stride_, w_, h_, cx + 8, y, guide);
             }
-            const int bx = cx + static_cast<int>(bubx_.value * (tw / 2 - 8));
-            const bool lvl = std::fabs(roll_) < 1.0f;
-            disc(data, stride_, w_, h_, bx, cy, 7, lvl ? ok : fg);
+            const float lean_n = std::clamp(stand.lateral_deg / 30.f, -1.f, 1.f);
+            const int bx = cx + static_cast<int>(lean_n * (tw / 2 - 8));
+            disc(data, stride_, w_, h_, bx, cy, 7, bub);
         }
     } else if (sec == 1) {  // ---- ANGLE ----
+        const StandingLean stand = standing_lean(ax_, ay_, az_, g_draw);
+        const float ang = flat_ ? tilt_deg_ : stand.from_vertical_deg;
+        const uint16_t stroke = mix_level_565(level_green_t(std::fabs(ang)), fg, ok);
         if (flat_) {
             // Surface horizon tilting by roll.
             const float a = horizon_.value * kPi / 180.f;
             const int dx = static_cast<int>(std::cos(a) * (R - 2));
             const int dy = static_cast<int>(std::sin(a) * (R - 2));
-            line(data, stride_, w_, h_, cx - dx, cy + dy, cx + dx, cy - dy, fg);
+            line(data, stride_, w_, h_, cx - dx, cy + dy, cx + dx, cy - dy, stroke);
             for (int x = 0; x < w_; x += 2) put_px(data, stride_, w_, h_, x, cy, guide);
         } else {
-            // Standing: a centre-pivoted needle, straight up when upright, rotating
-            // by the lean-from-vertical. Stays centred (never leaves the frame).
+            // Standing: centre-pivoted needle, upright when the strong axis is plumb.
             const int ncx = w_ / 2, ncy = h_ / 2;
             const int nr = std::min(ncx, ncy) - 3;
             for (int y = ncy - nr; y <= ncy + nr; y += 2) put_px(data, stride_, w_, h_, ncx, y, guide);
-            const float denom = std::fabs(ax_) < 1e-3f ? 1e-3f : std::fabs(ax_);
-            const float lean = std::atan2(ay_, denom);
+            const float lean = stand.lateral_deg * kPi / 180.f;
             const int ex = ncx + static_cast<int>(std::sin(lean) * nr);
             const int ey = ncy - static_cast<int>(std::cos(lean) * nr);
-            line(data, stride_, w_, h_, ncx, ncy, ex, ey, fg);
+            line(data, stride_, w_, h_, ncx, ncy, ex, ey, stroke);
             disc(data, stride_, w_, h_, ncx, ncy, 2, pack565(200, 210, 230));
         }
     } else {  // ---- COMPASS ----
         const bool ready = imu_.info().has_mag && mag_cal_ && heading_deg_ >= 0.f;
         if (flat_) {
-            // Top-down navigator rose: it rotates so the heading is under the marker.
+            // Top-down rose: ticks every 15°, longer on cardinals, N/S/E/W + north needle.
             ring(data, stride_, w_, h_, cx, cy, R, ringc);
+            ring(data, stride_, w_, h_, cx, cy, R - 1, pack565(50, 56, 70));
             if (ready) {
-                struct Card { float bearing; uint16_t col; int inset; };
-                const Card cards[4] = {{0.f, pack565(255, 80, 80), 14},
-                                       {90.f, pack565(120, 130, 150), 8},
-                                       {180.f, pack565(120, 130, 150), 8},
-                                       {270.f, pack565(120, 130, 150), 8}};
-                for (const auto& c : cards) {
-                    const float t = (c.bearing - rose_.value - 90.f) * kPi / 180.f;
-                    line(data, stride_, w_, h_, cx + static_cast<int>(std::cos(t) * (R - c.inset)),
-                         cy + static_cast<int>(std::sin(t) * (R - c.inset)),
+                for (int b = 0; b < 360; b += 15) {
+                    const float t = (static_cast<float>(b) - rose_.value - 90.f) * kPi / 180.f;
+                    const bool card = (b % 90 == 0);
+                    const bool major = (b % 45 == 0);
+                    const int inset = card ? 16 : (major ? 11 : 7);
+                    const uint16_t col = (b == 0) ? north : (card ? pack565(200, 210, 230) : ringc);
+                    line(data, stride_, w_, h_, cx + static_cast<int>(std::cos(t) * (R - inset)),
+                         cy + static_cast<int>(std::sin(t) * (R - inset)),
                          cx + static_cast<int>(std::cos(t) * R), cy + static_cast<int>(std::sin(t) * R),
-                         c.col);
+                         col);
+                    if (card) {
+                        const char letter = (b == 0) ? 'N' : (b == 90) ? 'E' : (b == 180) ? 'S' : 'W';
+                        const int lx = cx + static_cast<int>(std::cos(t) * (R - 24)) - 2;
+                        const int ly = cy + static_cast<int>(std::sin(t) * (R - 24)) - 3;
+                        blit_letter(data, stride_, w_, h_, lx, ly, letter, col);
+                    }
                 }
+                // North needle (triangle pointing to N on the rose).
+                const float nt = (0.f - rose_.value - 90.f) * kPi / 180.f;
+                const float ct = std::cos(nt), st = std::sin(nt);
+                const int tip_x = cx + static_cast<int>(ct * (R - 18));
+                const int tip_y = cy + static_cast<int>(st * (R - 18));
+                const int base_x = cx + static_cast<int>(ct * 4);
+                const int base_y = cy + static_cast<int>(st * 4);
+                const int px = static_cast<int>(-st * 5), py = static_cast<int>(ct * 5);
+                triangle(data, stride_, w_, h_, tip_x, tip_y, base_x + px, base_y + py, base_x - px,
+                         base_y - py, north);
             }
-            line(data, stride_, w_, h_, cx, cy - R - 1, cx, cy - R + 8, ok);
-            disc(data, stride_, w_, h_, cx, cy, 2, pack565(200, 210, 230));
+            // Fixed index at the top of the ring.
+            triangle(data, stride_, w_, h_, cx, cy - R - 1, cx - 4, cy - R + 7, cx + 4, cy - R + 7, ok);
+            disc(data, stride_, w_, h_, cx, cy, 3, pack565(200, 210, 230));
         } else {
-            // Standing: horizontal heading tape (sighting compass), scrolls past a
-            // fixed center marker.
+            // Standing: horizontal heading tape with 15° ticks + N/S/E/W.
             const int ty = cy;
-            for (int x = 0; x < w_; ++x) put_px(data, stride_, w_, h_, x, ty + 9, guide);
+            for (int x = 0; x < w_; ++x) put_px(data, stride_, w_, h_, x, ty + 10, guide);
             if (ready) {
                 const float px_per_deg = static_cast<float>(w_) / 120.f;  // ~120deg visible
                 for (int b = 0; b < 360; b += 15) {
@@ -411,12 +549,18 @@ void LevelScreen::draw() {
                     while (rel < -180.f) rel += 360.f;
                     const int x = cx + static_cast<int>(rel * px_per_deg);
                     if (x < 2 || x > w_ - 2) continue;
-                    const uint16_t col = (b == 0) ? pack565(255, 80, 80) : ringc;
-                    const int hh = (b % 90 == 0) ? 8 : 5;
+                    const bool card = (b % 90 == 0);
+                    const uint16_t col = (b == 0) ? north : (card ? pack565(200, 210, 230) : ringc);
+                    const int hh = card ? 10 : 5;
                     for (int y = ty - hh; y <= ty + hh; ++y) put_px(data, stride_, w_, h_, x, y, col);
+                    if (card) {
+                        const char letter = (b == 0) ? 'N' : (b == 90) ? 'E' : (b == 180) ? 'S' : 'W';
+                        blit_letter(data, stride_, w_, h_, x - 2, ty + 12, letter, col);
+                    }
                 }
             }
-            line(data, stride_, w_, h_, cx, ty - 12, cx, ty + 12, ok);
+            triangle(data, stride_, w_, h_, cx, ty - 14, cx - 4, ty - 6, cx + 4, ty - 6, ok);
+            line(data, stride_, w_, h_, cx, ty - 6, cx, ty + 12, ok);
         }
     }
     if (canvas_) lv_obj_invalidate(canvas_);

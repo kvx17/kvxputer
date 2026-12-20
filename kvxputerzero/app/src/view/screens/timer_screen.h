@@ -28,15 +28,19 @@ private:
     void open_presets();
     void apply_preset(int seconds);
     void finish();
+    void update_hint();
+    int64_t remaining_ms() const;
 
     lv_obj_t* label_{nullptr};
     lv_obj_t* hint_{nullptr};
     lv_timer_t* tick_{nullptr};
-    int remaining_ = 0;
-    int preset_ = 60;
+    int64_t remaining_ms_{0};   // whole countdown budget
+    int64_t deadline_ms_{0};    // lv_tick_get() deadline while running
+    int preset_sec_{60};
     bool running_ = false;
     bool repeat_ = false;
     bool finished_ = false;
+    bool show_ms_{false};
 
     uint32_t hold_key_{0};
     uint32_t hold_started_at_{0};

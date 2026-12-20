@@ -615,6 +615,10 @@ void release_grove_uart_power(bool preserve_5v) {
     }
 }
 
+bool cap_session_held() {
+    return g_held.gpio26_held || g_held.busy_held || g_held.rf_sw_held || g_held.irq_held;
+}
+
 CapPowerStatus query_cap_power_status() {
     CapPowerStatus st;
     st.spidev = default_cap_spidev_path();

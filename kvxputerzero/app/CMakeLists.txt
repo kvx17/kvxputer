@@ -618,14 +618,25 @@ add_library(${PROJECT_NAME}_tools
     STATIC
     ${TOOLS_SOURCES}
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite/sqlite3.c"
 )
 add_dependencies(${PROJECT_NAME}_tools oui_table dictionary_blob)
+
+# Bundled SQLite amalgamation (captures DB; later CVE). No dlopen (no -ldl); pthread comes
+# from the app's existing std::thread use. FTS5 for future full-text search.
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite/sqlite3.c"
+    PROPERTIES COMPILE_DEFINITIONS
+    "SQLITE_OMIT_LOAD_EXTENSION;SQLITE_DEFAULT_MEMSTATUS=0;SQLITE_ENABLE_FTS5"
+)
 
 target_include_directories(${PROJECT_NAME}_tools
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/third_party"
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite"
 )
 target_compile_definitions(${PROJECT_NAME}_tools
     PUBLIC
@@ -1225,6 +1236,14 @@ if(USE_DESKTOP)
     )
     target_link_libraries(cvss_score_test PRIVATE ${PROJECT_NAME}_tools)
     target_include_directories(cvss_score_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
+    add_executable(db_test
+        src/helpers/db_test.cpp
+    )
+    target_link_libraries(db_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(db_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 

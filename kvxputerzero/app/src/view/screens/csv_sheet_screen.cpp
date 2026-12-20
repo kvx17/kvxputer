@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <system_error>
 
 namespace screen {
@@ -73,6 +74,21 @@ CsvSheetScreen::CsvSheetScreen(viewmodel::BaseViewModel& view_model, app::AssetM
 
 CsvSheetScreen::~CsvSheetScreen() {
     platform::set_text_entry(false);
+}
+
+void CsvSheetScreen::set_library_nav_mid(const char* icon6, LibraryRowFn on6, const char* icon7,
+                                        LibraryRowFn on7) {
+    library_nav6_icon_ = icon6;
+    library_nav6_ = std::move(on6);
+    library_nav7_icon_ = icon7;
+    library_nav7_ = std::move(on7);
+    rebuild_action_bar();
+}
+
+void CsvSheetScreen::set_library_nav8(const char* icon, LibraryBackFn on8) {
+    library_nav8_icon_ = icon;
+    library_nav8_ = std::move(on8);
+    rebuild_action_bar();
 }
 
 void CsvSheetScreen::on_shown() {
@@ -929,6 +945,9 @@ void CsvSheetScreen::open_menu() {
                 for (auto& a : extras) acts.push_back(std::move(a));
             }
         }
+        if (library_nav8_) {
+            acts.push_back({"Home", view::ICON_HOUSE, [this]() { view_model().go_home(); }});
+        }
         open_context_menu(col_name(cursor_col_) + std::to_string(cursor_row_), std::move(acts));
         return;
     }
@@ -1000,15 +1019,21 @@ std::array<view::widgets::ActionSlot, 5> CsvSheetScreen::nav_actions() {
             const int ri = real_data_index(cursor_row_);
             if (ri >= 0) fn(ri);
         };
+        std::function<void()> on8 = [this]() {
+            if (input_ == Input::Find) close_input(false);
+            request_leave(true);
+        };
+        const char* icon8 = view::ICON_HOUSE;
+        if (library_nav8_) {
+            on8 = library_nav8_;
+            icon8 = library_nav8_icon_ ? library_nav8_icon_ : view::ICON_CH_TOOLS;
+        }
         return {{
             {view::ICON_ARROW_BACK, [this]() { handle_key(LV_KEY_ESC); }},
             {view::ICON_CH_TOOLS, [this]() { open_menu(); }},
             {library_nav6_icon_, [this, run_nav]() { run_nav(library_nav6_); }},
             {library_nav7_icon_, [this, run_nav]() { run_nav(library_nav7_); }},
-            {view::ICON_HOUSE, [this]() {
-                 if (input_ == Input::Find) close_input(false);
-                 request_leave(true);
-             }},
+            {icon8, std::move(on8)},
         }};
     }
     return {{

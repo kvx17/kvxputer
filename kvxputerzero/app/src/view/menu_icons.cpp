@@ -20,6 +20,18 @@ const char* page_icon(const std::string& id) {
     if (id == "page:pda") return ICON_MENU_PDA;
     if (id == "page:timer") return ICON_MENU_TIMER;
     if (id == "page:matrix") return ICON_CH_SCRIPTS;
+    if (id == "page:counter") return ICON_MENU_COMBO;
+    if (id == "page:flashlight") return ICON_FLASHLIGHT;
+    if (id == "page:keys") return ICON_CH_TOOLS;
+    if (id == "page:qr_scan") return ICON_MENU_QR;
+    if (id == "page:level") return ICON_COMPASS;
+    if (id == "page:motion") return ICON_CH_TOOLS;
+    if (id == "page:system") return ICON_LINUX_LOGO;
+    if (id == "page:chronometer") return ICON_MENU_TIMER;
+    if (id == "page:metronome") return ICON_METRONOME;
+    if (id == "page:audio_analyzer") return ICON_MIC_STAGE;
+    if (id == "page:guitar") return ICON_CH_MULTIMEDIA;
+    if (id == "page:audio_bypass") return ICON_CH_MULTIMEDIA;
     if (id == "page:color_main") return ICON_MENU_MAIN_CLR;
     if (id == "page:color_accent") return ICON_MENU_ACCENT;
     if (id == "page:color_bg") return ICON_MENU_BG;
@@ -29,6 +41,7 @@ const char* page_icon(const std::string& id) {
     if (id == "page:power") return ICON_BAT_CHARGING;
     if (id == "page:about") return ICON_MENU_ABOUT;
     if (id == "page:shortcuts") return ICON_OPTION;
+    if (id == "page:home_layout") return ICON_CH_TOOLS;
     return ICON_CH_TOOLS;
 }
 

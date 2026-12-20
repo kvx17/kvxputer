@@ -924,61 +924,48 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         return true;
     }
 
-    // Probe tabs: NetInstrument owns Esc / Left / Right / S / E / K / …
-    // Return false for unhandled keys so 4/6/8 still reach the action bar.
-    if (on_probe_tab() && inst_) {
-        if (inst_->handle_key(key)) {
-            sync_strip();
-            return true;
-        }
-        // Editing may leave 5/7 unhandled so the strip still moves.
-        if (key == '5') {
-            move_strip(-1);
-            return true;
-        }
-        if (key == '7') {
-            move_strip(1);
-            return true;
-        }
-        return false;
-    }
-
-    // AP detail: scroll + network actions.
-    if (strip_idx_ == kStripAp && mode_ == Mode::Detail) {
-        if (key == LV_KEY_ESC) {
-            leave_mode();
-            return true;
-        }
-        if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
-            scroll_ap_detail(18);
-            return true;
-        }
-        if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
-            scroll_ap_detail(-18);
-            return true;
-        }
-        if (key == 'n' || key == 'N' || key == LV_KEY_ENTER) {
-            open_network_actions_menu();
-            return true;
-        }
-        if (key == '5') {
-            move_strip(-1);
-            return true;
-        }
-        if (key == '7') {
-            move_strip(1);
-            return true;
-        }
-        return true;
-    }
-
-    // CH / AP list: 5/7 move tabs (column pan is on probe result tables).
+    // 5/7 only change tabs — never pan inside a section.
     if (key == '5') {
         move_strip(-1);
         return true;
     }
     if (key == '7') {
         move_strip(1);
+        return true;
+    }
+
+    // Probe tabs: NetInstrument owns Esc / arrows / S / E / K / …
+    // Return false for unhandled keys so 4/6/8 still reach the action bar.
+    if (on_probe_tab() && inst_) {
+        if (inst_->handle_key(key)) {
+            sync_strip();
+            return true;
+        }
+        return false;
+    }
+
+    // AP detail: scroll + network actions. Arrows stay in this tab.
+    if (strip_idx_ == kStripAp && mode_ == Mode::Detail) {
+        if (key == LV_KEY_ESC) {
+            leave_mode();
+            return true;
+        }
+        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+            scroll_ap_detail(18);
+            return true;
+        }
+        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+            scroll_ap_detail(-18);
+            return true;
+        }
+        if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT || key == 'z' || key == 'Z' || key == 'c' ||
+            key == 'C') {
+            return true;  // consume; do not leave the tab
+        }
+        if (key == 'n' || key == 'N' || key == LV_KEY_ENTER) {
+            open_network_actions_menu();
+            return true;
+        }
         return true;
     }
 
@@ -995,27 +982,29 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         return KvxScreen::handle_key(key);
     }
 
-    if (strip_idx_ == kStripCh && (key == LV_KEY_BACKSPACE || key == 8 || key == 127)) {
-        move_strip(-1);
-        return true;
-    }
-
     if (strip_idx_ == kStripAp) {
-        if (key == LV_KEY_LEFT) {
-            move_strip(-1);
+        // Left/Right pan a wide list when it overflows; otherwise stay put.
+        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+            if (ap_h_scroll_max_ > 0) {
+                ap_h_scroll_ = std::max(0, ap_h_scroll_ - 48);
+                refresh_list_ui();
+            }
             return true;
         }
-        if (key == LV_KEY_RIGHT) {
-            move_strip(1);
+        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+            if (ap_h_scroll_max_ > 0) {
+                ap_h_scroll_ = std::min(ap_h_scroll_max_, ap_h_scroll_ + 48);
+                refresh_list_ui();
+            }
             return true;
         }
         if (mode_ == Mode::Detail) return true;
-        if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
             list_sel_ = std::max(0, list_sel_ - 1);
             refresh_list_ui();
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
             list_sel_++;
             refresh_list_ui();
             return true;
@@ -1033,82 +1022,59 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         return true;
     }
 
-    // CH (bars): Left/Right step within the visible band; past the ends, leave the strip.
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
-        {
-            std::lock_guard<std::mutex> lock(data_mu_);
-            const uint8_t band = state_.view_band == 5 ? 5 : 2;
-            const int n = platform::wifi_analyzer_bin_count_band(state_, band);
-            int nth = 0;
-            for (int i = 0; i < n; ++i) {
-                const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, i);
-                if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
-                    nth = i;
-                    break;
-                }
-            }
-            if (nth > 0) {
-                const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, nth - 1);
-                if (bi >= 0) {
-                    state_.nav_ch = state_.bins[bi].channel;
-                    state_.nav_freq = state_.bins[bi].freq_mhz;
-                    want_freq_ = state_.nav_freq;
-                    data_ready_ = true;
-                    return true;
-                }
+    // CH (bars): Left/Right step within the band and stop at the ends.
+    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        std::lock_guard<std::mutex> lock(data_mu_);
+        const uint8_t band = state_.view_band == 5 ? 5 : 2;
+        const int n = platform::wifi_analyzer_bin_count_band(state_, band);
+        int nth = 0;
+        for (int i = 0; i < n; ++i) {
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, i);
+            if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
+                nth = i;
+                break;
             }
         }
-        move_strip(-1);
-        return true;
-    }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
-        {
-            std::lock_guard<std::mutex> lock(data_mu_);
-            const uint8_t band = state_.view_band == 5 ? 5 : 2;
-            const int n = platform::wifi_analyzer_bin_count_band(state_, band);
-            int nth = 0;
-            for (int i = 0; i < n; ++i) {
-                const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, i);
-                if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
-                    nth = i;
-                    break;
-                }
-            }
-            if (nth < n - 1) {
-                const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, nth + 1);
-                if (bi >= 0) {
-                    state_.nav_ch = state_.bins[bi].channel;
-                    state_.nav_freq = state_.bins[bi].freq_mhz;
-                    want_freq_ = state_.nav_freq;
-                    data_ready_ = true;
-                    return true;
-                }
+        if (nth > 0) {
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, nth - 1);
+            if (bi >= 0) {
+                state_.nav_ch = state_.bins[bi].channel;
+                state_.nav_freq = state_.bins[bi].freq_mhz;
+                want_freq_ = state_.nav_freq;
+                data_ready_ = true;
             }
         }
-        move_strip(1);
         return true;
     }
-    // Up/Down (and B) switch 2.4 ↔ 5 GHz. Z/C still change dwell.
-    if (key == LV_KEY_UP || key == LV_KEY_DOWN || key == 'b' || key == 'B') {
+    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        std::lock_guard<std::mutex> lock(data_mu_);
+        const uint8_t band = state_.view_band == 5 ? 5 : 2;
+        const int n = platform::wifi_analyzer_bin_count_band(state_, band);
+        int nth = 0;
+        for (int i = 0; i < n; ++i) {
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, i);
+            if (bi >= 0 && state_.bins[bi].freq_mhz == state_.nav_freq) {
+                nth = i;
+                break;
+            }
+        }
+        if (nth < n - 1) {
+            const int bi = platform::wifi_analyzer_nth_bin_band(state_, band, nth + 1);
+            if (bi >= 0) {
+                state_.nav_ch = state_.bins[bi].channel;
+                state_.nav_freq = state_.bins[bi].freq_mhz;
+                want_freq_ = state_.nav_freq;
+                data_ready_ = true;
+            }
+        }
+        return true;
+    }
+    // Up/Down (and B) switch 2.4 ↔ 5 GHz.
+    if (key == LV_KEY_UP || key == LV_KEY_DOWN || key == 'f' || key == 'F' || key == 'x' ||
+        key == 'X' || key == 'b' || key == 'B') {
         std::lock_guard<std::mutex> lock(data_mu_);
         platform::wifi_analyzer_toggle_band(state_);
         want_freq_ = state_.nav_freq;
-        data_ready_ = true;
-        return true;
-    }
-    if (key == 'z' || key == 'Z') {
-        std::lock_guard<std::mutex> lock(data_mu_);
-        int d = static_cast<int>(state_.dwell_ms) + 100;
-        platform::wifi_analyzer_set_dwell(state_, d);
-        want_dwell_ = state_.dwell_ms;
-        data_ready_ = true;
-        return true;
-    }
-    if (key == 'c' || key == 'C') {
-        std::lock_guard<std::mutex> lock(data_mu_);
-        int d = static_cast<int>(state_.dwell_ms) - 100;
-        platform::wifi_analyzer_set_dwell(state_, d);
-        want_dwell_ = state_.dwell_ms;
         data_ready_ = true;
         return true;
     }
@@ -1169,14 +1135,7 @@ std::array<view::widgets::ActionSlot, 5> WifiAnalyzerScreen::nav_actions() {
              stop_worker();
              view_model().go_back();
          }},
-        {view::ICON_ARROW_LEFT,
-         [this]() {
-             if (on_probe_tab() && inst_ && inst_->table_can_hscroll()) {
-                 inst_->hscroll_table(-1);
-                 return;
-             }
-             move_strip(-1);
-         }},
+        {view::ICON_ARROW_LEFT, [this]() { move_strip(-1); }},
         {view::ICON_CHECK,
          [this]() {
              if (on_probe_tab() && inst_) {
@@ -1204,14 +1163,7 @@ std::array<view::widgets::ActionSlot, 5> WifiAnalyzerScreen::nav_actions() {
                  open_detail(platform::wifi_ap_index_at_row(st, list_filter_, list_sel_));
              }
          }},
-        {view::ICON_ARROW_RIGHT,
-         [this]() {
-             if (on_probe_tab() && inst_ && inst_->table_can_hscroll()) {
-                 inst_->hscroll_table(1);
-                 return;
-             }
-             move_strip(1);
-         }},
+        {view::ICON_ARROW_RIGHT, [this]() { move_strip(1); }},
         {view::ICON_HOUSE,
          [this]() {
              if (inst_ && inst_->has_scans()) {
