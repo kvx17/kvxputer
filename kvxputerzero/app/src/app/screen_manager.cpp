@@ -228,6 +228,8 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::ICON_CH_ETH, 0, "page:mac_vendor"});
         add({"Elements", [this]() { view_model_.open_tool(model::ToolId::Elements); }, view::ICON_CH_TOOLS, 0,
              "tool:elements"});
+        add({"Pocket CVSS", [this]() { view_model_.open_tool(model::ToolId::PocketCvss); }, view::ICON_CH_TOOLS,
+             0, "tool:cvss"});
         add({"Codec / Hash", [this]() { view_model_.open_codec_menu(); }, view::ICON_MENU_CODEC, 0, "page:codec"});
         add({"Passgen", [this]() { view_model_.open_passgen(); }, view::ICON_MENU_PASSGEN, 0, "page:passgen"});
         add({"TOTP", [this]() { view_model_.open_totp_menu(); }, view::ICON_MENU_TOTP, 0, "page:totp"});

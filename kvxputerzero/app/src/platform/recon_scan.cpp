@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 
@@ -30,6 +31,24 @@ std::string normalize_path(std::string p) {
     if (p.empty()) return {};
     if (p.front() != '/') p = "/" + p;
     return p;
+}
+
+// Value of a response header by (case-insensitive) name, from the raw header block.
+std::string header_value(const std::string& headers, const char* name) {
+    size_t pos = 0;
+    while (pos < headers.size()) {
+        const size_t eol = headers.find("\r\n", pos);
+        const std::string line = headers.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+        const size_t colon = line.find(':');
+        if (colon != std::string::npos) {
+            std::string h = line.substr(0, colon);
+            for (char& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (h == name) return trim_copy(line.substr(colon + 1));
+        }
+        if (eol == std::string::npos) break;
+        pos = eol + 2;
+    }
+    return {};
 }
 
 } // namespace
@@ -122,9 +141,12 @@ ReconStats http_sweep(const std::string& seed_ip, const std::vector<std::string>
                 break;
             }
         }
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "%s  HTTP %d%s", ip, r.status, camera ? "  [camera?]" : "");
-        if (emit) emit(buf);
+        // Server header = best-effort product/version for CVE matching (srv=... last).
+        const std::string server = header_value(r.headers, "server");
+        std::string out = std::string(ip) + "  HTTP " + std::to_string(r.status);
+        if (camera) out += "  [camera?]";
+        if (!server.empty()) out += "  srv=" + server;
+        if (emit) emit(out);
     }
     return st;
 }

@@ -2,9 +2,11 @@
 
 #include <arpa/inet.h>
 #include <cstring>
+#include <fcntl.h>
 #include <netdb.h>
 #include <sstream>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace platform {
@@ -127,6 +129,61 @@ HttpResult http_request(const std::string& method, const std::string& url, const
         }
     }
     return out;
+}
+
+bool curl_fetch(const std::string& url, std::string& out, std::string& error, int timeout_sec,
+                size_t cap) {
+    out.clear();
+    int pipefd[2];
+    if (::pipe(pipefd) != 0) {
+        error = "pipe failed";
+        return false;
+    }
+    const pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        error = "fork failed";
+        return false;
+    }
+    if (pid == 0) {
+        ::close(pipefd[0]);
+        ::dup2(pipefd[1], STDOUT_FILENO);
+        ::close(pipefd[1]);
+        const int devnull = ::open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDERR_FILENO);
+            ::close(devnull);
+        }
+        const std::string to = std::to_string(timeout_sec);
+        // Generic UA (never the user's identity). -f fails on HTTP errors so the body stays clean.
+        const char* argv[] = {"curl", "-fsSL", "--max-time", to.c_str(), "-A", "kvxputerzero",
+                              url.c_str(), nullptr};
+        ::execvp("curl", const_cast<char* const*>(argv));
+        _exit(127);
+    }
+    ::close(pipefd[1]);
+    char buf[8192];
+    ssize_t n;
+    while ((n = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
+        if (out.size() + static_cast<size_t>(n) > cap) {
+            error = "response too large";
+            out.clear();
+            ::close(pipefd[0]);
+            ::waitpid(pid, nullptr, 0);
+            return false;
+        }
+        out.append(buf, static_cast<size_t>(n));
+    }
+    ::close(pipefd[0]);
+    int status = 0;
+    ::waitpid(pid, &status, 0);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = "no connection or not found";
+        out.clear();
+        return false;
+    }
+    return true;
 }
 
 } // namespace platform

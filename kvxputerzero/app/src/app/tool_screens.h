@@ -7,7 +7,15 @@
 
 #include <memory>
 
+namespace tools {
+struct CveData;
+}
+
 namespace app {
+
+// Shared, cached CVE pack (prefers the updater's data_dir copy over the bundled one).
+// Exposed so Recon (gps_screens) can match devices against the same data the Pocket CVSS tool uses.
+const tools::CveData& cve_data(AssetManager& assets);
 
 std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewModel& vm,
                                                           AssetManager& assets);

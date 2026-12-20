@@ -1209,6 +1209,25 @@ if(USE_DESKTOP)
         ELEMENTS_JSON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/files/elements.json"
     )
 
+    add_executable(cvelib_test
+        src/helpers/cvelib_test.cpp
+    )
+    target_link_libraries(cvelib_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(cvelib_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+    target_compile_definitions(cvelib_test PRIVATE
+        CVE_JSON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/files/cve_kev.json"
+    )
+
+    add_executable(cvss_score_test
+        src/helpers/cvss_score_test.cpp
+    )
+    target_link_libraries(cvss_score_test PRIVATE ${PROJECT_NAME}_tools)
+    target_include_directories(cvss_score_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
     add_executable(redteam_install_test
         src/helpers/redteam_install_test.cpp
     )

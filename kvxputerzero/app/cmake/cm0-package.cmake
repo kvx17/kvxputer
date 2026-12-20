@@ -91,6 +91,10 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/pcconnect/"
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/files/elements.json"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
 )
+# Bundled CVE/CVSS pack (read-only), resolved at runtime as files/cve_kev.json.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/files/cve_kev.json"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/files"
+)
 # Generated MAC vendor table (built by the oui_table target; not the raw CSV).
 if(DEFINED OUI_TABLE_BIN)
     install(FILES "${OUI_TABLE_BIN}"

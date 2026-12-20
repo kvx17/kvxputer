@@ -9,6 +9,7 @@
 #include "linux_input.h"
 #include "net_ping.h"
 #include "netdiag.h"
+#include "cvelib.h"
 #include "oui_lib.h"
 #include "tcp_probe.h"
 #include "tool_registry.h"
@@ -852,8 +853,8 @@ void NetInstrument::build_arp() {
         std::snprintf(h, sizeof(h),
                       cfg_.link == Link::WifiSta ? "ARP sweep   (no IP on Wi-Fi)"
                                                  : "ARP sweep   (no IP on wired port)");
-    // Freeze IP; double-width MAC/vendor for readability.
-    make_result_table(h, "IP", "MAC", "Vendor", "Conf", 100, 192, 160, 64);
+    // Freeze IP; double-width MAC/vendor. Last column = known-exploited CVE count for the vendor.
+    make_result_table(h, "IP", "MAC", "Vendor", "CVE", 100, 192, 160, 64);
     flush_probe();
 }
 
@@ -1354,17 +1355,27 @@ void NetInstrument::start_probe() {
                     if (tools::oui::ensure_loaded()) match = tools::oui::lookup(mac);
                     r.confidence = oui_confidence(match.bit_length, match.found);
                     r.c2 = match.vendor.empty() ? (match.found ? "(private)" : "?") : match.vendor;
+                    std::string conf_str = "-";
                     if (r.confidence >= 0) {
                         char conf[8];
                         std::snprintf(conf, sizeof(conf), "%d%%", r.confidence);
-                        r.c3 = conf;
-                    } else {
-                        r.c3 = "-";
+                        conf_str = conf;
                     }
+                    // Known-exploited CVEs for this vendor (cached per vendor token).
+                    static std::map<std::string, int> cve_cache;
+                    const std::string tok = tools::cve_vendor_token(r.c2);
+                    int ncve = 0;
+                    if (!tok.empty()) {
+                        auto it = cve_cache.find(tok);
+                        ncve = it != cve_cache.end() ? it->second
+                                                     : (cve_cache[tok] = tools::cve_count(tools::cve_shared(), tok));
+                    }
+                    r.c3 = ncve > 0 ? std::to_string(ncve) : "-";
                     r.fields = {{"IP", ip},
                                 {"MAC", mac},
                                 {"Vendor", r.c2},
-                                {"Confidence", r.c3},
+                                {"CVE", r.c3},
+                                {"Confidence", conf_str},
                                 {"OUI block", match.block_type ? match.block_type : ""},
                                 {"Prefix bits", match.found ? std::to_string(match.bit_length) : "-"}};
                     push(std::move(r));

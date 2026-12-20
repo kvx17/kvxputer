@@ -414,6 +414,16 @@ void BaseViewModel::go_back() {
             }
             // table ("") or list: fall through to leave the tool.
         }
+        // Pocket CVSS: Esc from any sub-screen returns to the tool's home menu.
+        if (model_.active_tool_id() == model::ToolId::PocketCvss) {
+            const std::string& p = model_.tool_param();
+            const std::string stage = p.substr(0, p.find(':'));
+            if (!stage.empty()) {
+                open_tool(model::ToolId::PocketCvss, "");  // back to the home menu
+                return;
+            }
+            // home (""): fall through to leave the tool.
+        }
         // Discovery library: Esc / key 4 from map or list-detail → sheet;
         // detail opened from the map returns to that map highlight.
         if (model_.active_tool_id() == model::ToolId::DiscoveredNetworks ||

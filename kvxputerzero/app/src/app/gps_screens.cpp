@@ -16,7 +16,9 @@
 #include "result_list_screen.h"
 #include "run_screen.h"
 #include "csv_util.h"
+#include "cvelib.h"
 #include "shell_util.h"
+#include "tool_screens.h"
 #include "user_paths.h"
 #include "ui_const.h"
 #include "wardrive_screen.h"
@@ -1487,8 +1489,18 @@ Screen make_scan(VM& vm, AssetManager& assets, const char* mode) {
 Screen make_recon(VM& vm, AssetManager& assets) {
     auto screen = std::make_unique<screen::WardriveScreen>(
         vm, assets, "Recon", "Device",
-        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
-           const screen::WardriveScreen::StatusFn& status) {
+        [cve = app::cve_data(assets), cve_cache = std::map<std::string, int>{}](
+            Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+            const screen::WardriveScreen::StatusFn& status) mutable {
+            // Known-exploited CVEs for a device's vendor (cached per vendor token).
+            auto cve_for = [&](const std::string& vendor) -> std::string {
+                const std::string tok = tools::cve_vendor_token(vendor);
+                if (tok.empty()) return "-";
+                auto it = cve_cache.find(tok);
+                const int n = it != cve_cache.end() ? it->second
+                                                    : (cve_cache[tok] = tools::cve_count(cve, tok));
+                return n > 0 ? std::to_string(n) : "-";
+            };
             platform::GpsSession session;
             std::string gerr;
             const bool gps_ok = start_gps_session(session, gerr);
@@ -1570,6 +1582,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                             {"Vendor", shown(tag.vendor)},
                             {"Confidence", std::to_string(tag.confidence) + "%"},
                             {"Radio", "Wi-Fi"},
+                            {"CVE", cve_for(tag.vendor)},
                             {"SSID", row.name},
                             {"Hidden", hidden_state},
                             {"BSSID", shown(ap.bssid)},
@@ -1617,6 +1630,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                                 {"Vendor", shown(tag.vendor)},
                                 {"Confidence", std::to_string(tag.confidence) + "%"},
                                 {"Radio", "BLE"},
+                                {"CVE", cve_for(tag.vendor)},
                                 {"Name", shown(d.name)},
                                 {"Address", d.address},
                                 {"RSSI", sfmt("%d dBm", d.rssi)},
@@ -1660,6 +1674,24 @@ Screen make_recon(VM& vm, AssetManager& assets) {
             }
             session.stop();
         });
+    auto* raw = screen.get();
+    // Selecting a device: Details, plus its vendor's known-exploited CVEs (opens Pocket CVSS).
+    screen->set_row_menu([&vm, raw](const screen::WardriveRow& row)
+                             -> std::vector<view::widgets::ContextAction> {
+        std::string vendor, cve;
+        for (const auto& kv : row.details) {
+            if (kv.first == "Vendor") vendor = kv.second;
+            else if (kv.first == "CVE") cve = kv.second;
+        }
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+        const std::string tok = tools::cve_vendor_token(vendor);
+        if (!tok.empty() && cve != "-" && !cve.empty()) {
+            acts.push_back({"CVE findings (" + cve + ")", view::ICON_MAGNIFYING_GLASS,
+                            [&vm, tok]() { nav(vm, ToolId::PocketCvss, "results", tok); }});
+        }
+        return acts;
+    });
     screen->set_save_slug("recon");
     screen->set_column_headers("CH", "dBm", "Device");
     return screen;

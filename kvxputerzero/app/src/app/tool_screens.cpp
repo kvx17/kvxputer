@@ -62,6 +62,9 @@
 #include "sip_options.h"
 #include "tagtinker_lib.h"
 #include "tcp_probe.h"
+#include "cvelib.h"
+#include "cvss_calc_screen.h"
+#include "oui_lib.h"
 #include "elements.h"
 #include "elements_table_screen.h"
 #include "tvbgone_lib.h"
@@ -111,6 +114,7 @@
 #include <functional>
 #include <initializer_list>
 #include <map>
+#include <optional>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -1176,8 +1180,18 @@ Screen make_cctv(VM& vm, AssetManager& assets, const Stage& st) {
         const std::string seed = st.arg;
         auto scr = std::make_unique<screen::WardriveScreen>(
             vm, assets, "CCTV Scan", "IP",
-            [seed](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
-                   const screen::WardriveScreen::StatusFn& status) {
+            [seed, cve = cve_data(assets), cve_cache = std::map<std::string, int>{}](
+                Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                const screen::WardriveScreen::StatusFn& status) mutable {
+                // Known-exploited CVEs for a host's Server product (cached per product token).
+                auto cve_for = [&](const std::string& product) -> std::string {
+                    const std::string tok = tools::cve_vendor_token(product);
+                    if (tok.empty()) return "-";
+                    auto it = cve_cache.find(tok);
+                    const int n = it != cve_cache.end() ? it->second
+                                                        : (cve_cache[tok] = tools::cve_count(cve, tok));
+                    return n > 0 ? std::to_string(n) : "-";
+                };
                 auto paths = platform::read_path_list(tools::config_file("cctv_paths.txt"));
                 if (paths.empty()) paths = platform::default_cctv_paths();
                 status("sweeping " + seed + "/24");
@@ -1186,27 +1200,50 @@ Screen make_cctv(VM& vm, AssetManager& assets, const Stage& st) {
                     seed, paths,
                     [&](const std::string& s) {
                         const std::string line = printable(s);
-                        // "<ip>  HTTP <status>  [camera?]"
+                        // "<ip>  HTTP <status>[  camera?][  srv=<server>]"
                         const auto sp = line.find(' ');
                         const std::string ip = sp == std::string::npos ? line : line.substr(0, sp);
-                        const bool camera = line.find("camera") != std::string::npos;
+                        const bool camera = line.find("[camera?]") != std::string::npos;
                         std::string http_status = "?";
                         const auto http = line.find("HTTP ");
                         if (http != std::string::npos) {
                             const auto end = line.find_first_not_of("0123456789", http + 5);
                             http_status = line.substr(http + 5, (end == std::string::npos ? line.size() : end) - (http + 5));
                         }
+                        const auto sv = line.find("srv=");
+                        const std::string server = sv == std::string::npos ? std::string() : line.substr(sv + 4);
                         screen::WardriveRow row;
                         row.key = ip;
                         row.name = ip;
                         row.mark = camera ? "CAMERA" : "HTTP";
-                        row.details = {{"IP", ip}, {"Status", http_status}, {"Seed", seed}, {"Hit", line}};
+                        row.details = {{"IP", ip},
+                                       {"Status", http_status},
+                                       {"Server", server.empty() ? "-" : server},
+                                       {"CVE", cve_for(server)},
+                                       {"Seed", seed}};
                         rows.push_back(std::move(row));
                         set_rows(rows);
                     },
                     [&]() { return cancel.load(); });
                 status(sfmt("tried %d  hosts %d", r.tried, r.hits));
             });
+        auto* raw = scr.get();
+        scr->set_row_menu([&vm, raw](const screen::WardriveRow& row)
+                              -> std::vector<view::widgets::ContextAction> {
+            std::string server, cve;
+            for (const auto& kv : row.details) {
+                if (kv.first == "Server") server = kv.second;
+                else if (kv.first == "CVE") cve = kv.second;
+            }
+            std::vector<view::widgets::ContextAction> acts;
+            acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+            const std::string tok = tools::cve_vendor_token(server);
+            if (!tok.empty() && cve != "-" && !cve.empty()) {
+                acts.push_back({"CVE findings (" + cve + ")", view::ICON_MAGNIFYING_GLASS,
+                                [&vm, tok]() { nav(vm, ToolId::PocketCvss, "results", tok); }});
+            }
+            return acts;
+        });
         scr->set_show_channel(false);
         scr->set_show_rssi(false);
         return scr;
@@ -1229,8 +1266,18 @@ std::string neigh_mac(const std::string& line) {
 Screen make_scan_hosts(VM& vm, AssetManager& assets, const std::string& param) {
     auto scr = std::make_unique<screen::WardriveScreen>(
         vm, assets, "Scan Hosts", "IP",
-        [param](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
-                const screen::WardriveScreen::StatusFn& status) {
+        [param, cve = cve_data(assets), cve_cache = std::map<std::string, int>{}](
+            Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+            const screen::WardriveScreen::StatusFn& status) mutable {
+            // Known-exploited CVEs for a host's MAC vendor (cached per vendor token).
+            auto cve_for = [&](const std::string& vendor) -> std::string {
+                const std::string tok = tools::cve_vendor_token(vendor);
+                if (tok.empty()) return "-";
+                auto it = cve_cache.find(tok);
+                const int n = it != cve_cache.end() ? it->second
+                                                    : (cve_cache[tok] = tools::cve_count(cve, tok));
+                return n > 0 ? std::to_string(n) : "-";
+            };
             std::string err;
             platform::NetIface pick;
             const std::string want = trim(param);
@@ -1272,8 +1319,11 @@ Screen make_scan_hosts(VM& vm, AssetManager& assets, const std::string& param) {
                     row.key = h.ip;
                     row.name = h.ip;
                     row.mark = h.mark;
+                    const std::string vendor = h.mac.empty() ? std::string() : tools::oui::lookup(h.mac).vendor;
                     row.details = {{"IP", h.ip},
                                    {"MAC", h.mac.empty() ? "-" : h.mac},
+                                   {"Vendor", vendor.empty() ? "-" : vendor},
+                                   {"CVE", cve_for(vendor)},
                                    {"Iface", pick.name},
                                    {"Neigh", h.raw.empty() ? "-" : h.raw}};
                     rows.push_back(std::move(row));
@@ -1358,6 +1408,23 @@ Screen make_scan_hosts(VM& vm, AssetManager& assets, const std::string& param) {
             publish();
             status(sfmt("done: %d alive, %zu neighbours", alive, hosts.size()));
         });
+    auto* raw = scr.get();
+    scr->set_row_menu([&vm, raw](const screen::WardriveRow& row)
+                          -> std::vector<view::widgets::ContextAction> {
+        std::string vendor, cve;
+        for (const auto& kv : row.details) {
+            if (kv.first == "Vendor") vendor = kv.second;
+            else if (kv.first == "CVE") cve = kv.second;
+        }
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({"Details", view::ICON_INFO, [raw]() { raw->show_details(); }});
+        const std::string tok = tools::cve_vendor_token(vendor);
+        if (!tok.empty() && cve != "-" && !cve.empty()) {
+            acts.push_back({"CVE findings (" + cve + ")", view::ICON_MAGNIFYING_GLASS,
+                            [&vm, tok]() { nav(vm, ToolId::PocketCvss, "results", tok); }});
+        }
+        return acts;
+    });
     scr->set_show_channel(false);
     scr->set_show_rssi(false);
     return scr;
@@ -7622,6 +7689,296 @@ Screen make_elements(VM& vm, AssetManager& assets, const Stage& st) {
     return grid;
 }
 
+// Offline CVE/CVSS library (CISA KEV enriched with cve.org CVSS). Browse reuses the
+// generic CsvSheetScreen (library mode); cvelib is the store (filter + 500 cap), so '/'
+// re-queries the whole pack. Enter opens a CVE's detail card.
+
+// The updater fetches the live CISA KEV catalog (always reachable, the known-exploited source)
+// and merges CVSS from the current pack. New KEV entries stay unscored until the next bundled
+// regen (scripts/build_cve_pack.py enriches CVSS from cve.org on the dev PC).
+constexpr const char* kCveKevFeedUrl =
+    "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+
+// Fuller prebuilt packs, hosted in the dedicated kvxputer-cve data repo (like kvxputer-dicts).
+// recent is a committed file; full is a Release asset (over GitHub's 100 MB file limit).
+// Override by placing a URL in data_dir("cve")/full_url or recent_url.
+constexpr const char* kCveFullUrl =
+    "https://github.com/kvx17/kvxputer-cve/releases/latest/download/cve_full.json";
+constexpr const char* kCveRecentUrl =
+    "https://raw.githubusercontent.com/kvx17/kvxputer-cve/main/cve_recent.json";
+
+std::string cve_tier_url(const char* tier, const char* fallback) {
+    std::ifstream f(tools::data_dir("cve") + "/" + tier + "_url");
+    std::string u;
+    if (f && std::getline(f, u)) {
+        while (!u.empty() && (u.back() == '\n' || u.back() == '\r' || u.back() == ' ')) u.pop_back();
+        if (!u.empty()) return u;
+    }
+    return fallback;
+}
+
+const tools::CveData& cve_data(AssetManager& assets) {
+    (void)assets;  // cvelib self-resolves (bundled or the updater's data_dir copy)
+    return tools::cve_shared();
+}
+
+void cve_data_invalidate() { tools::cve_shared_invalidate(); }
+
+Screen make_pocket_cvss(VM& vm, AssetManager& assets, const Stage& st) {
+    const tools::CveData& d = cve_data(assets);
+
+    if (st.name == "detail") {
+        const tools::CveEntry* c = tools::cve_by_id(d, st.arg);
+        if (c) {
+            screen::InfoScreen::Fields info;
+            for (auto& kv : tools::cve_fields(*c)) info.push_back({std::move(kv.first), std::move(kv.second)});
+            return make_info_card(vm, assets, c->id, std::move(info));
+        }
+        if (!tools::cve_is_id(st.arg)) return make_info(vm, assets, "Pocket CVSS", "Unknown CVE");
+        // Not in the offline list: look it up live from the cve.org CVE Services API.
+        const std::string id = st.arg;
+        return make_info_card(
+            vm, assets, id,
+            [id](std::atomic<bool>& cancel, screen::InfoScreen::Fields& out, std::string& status,
+                 view::StatusPillKind& kind) {
+                (void)cancel;
+                std::string body, err;
+                if (!platform::curl_fetch("https://cveawg.mitre.org/api/cve/" + id, body, err)) {
+                    out.push_back({"Result", "Not in offline list"});
+                    out.push_back({"Online", "connect to internet to look up (" + err + ")"});
+                    status = "OFFLINE";
+                    kind = view::StatusPillKind::Missing;
+                    return;
+                }
+                tools::CveEntry e;
+                if (!tools::cve_parse_record(body, e)) {
+                    out.push_back({"Result", "CVE not found on cve.org"});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                for (auto& kv : tools::cve_fields(e)) out.push_back({kv.first, kv.second});
+                out.push_back({"Source", "cve.org (live)"});
+                status = "LIVE";
+                kind = view::StatusPillKind::Ok;
+            });
+    }
+
+    // Calculator needs no data; st.arg optionally seeds it from a vector string.
+    if (st.name == "calc") return std::make_unique<screen::CvssCalcScreen>(vm, assets, st.arg);
+
+    if (st.name == "decode") {
+        return make_prompt(vm, assets, "Decode vector", "paste a CVSS:3.1/... vector", "",
+                           [&vm](const std::string& v) { nav(vm, ToolId::PocketCvss, "calc", v); });
+    }
+
+    if (d.items.empty()) return make_info(vm, assets, "Pocket CVSS", "CVE data not found");
+
+    if (st.name == "search") {
+        return make_prompt(vm, assets, "Search CVE", "vendor, product, CVE id or keyword", "",
+                           [&vm](const std::string& q) { nav(vm, ToolId::PocketCvss, "results", q); });
+    }
+
+    if (st.name == "osearch" && st.arg.empty()) {
+        return make_prompt(vm, assets, "Search online", "keyword or CVE id (needs internet)", "",
+                           [&vm](const std::string& q) { nav(vm, ToolId::PocketCvss, "osearch", q); });
+    }
+    if (st.name == "osearch") {
+        // cve.org has no keyword API; query NVD (same CVE data + CVSS). Synchronous fetch.
+        auto enc = [](const std::string& s) {
+            static const char* hex = "0123456789ABCDEF";
+            std::string o;
+            for (unsigned char ch : s) {
+                if (std::isalnum(ch) || ch == '-' || ch == '.' || ch == '_') o += static_cast<char>(ch);
+                else { o += '%'; o += hex[ch >> 4]; o += hex[ch & 0xF]; }
+            }
+            return o;
+        };
+        std::string body, err;
+        const std::string url =
+            "https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=50&keywordSearch=" + enc(st.arg);
+        if (!platform::curl_fetch(url, body, err, 12)) {
+            return make_info(vm, assets, "Online search",
+                             "No connection (" + err + ").\nOffline search still works from Search.");
+        }
+        tools::CveData online;
+        online.items = tools::cve_parse_nvd(body);
+        if (online.items.empty())
+            return make_info(vm, assets, "Online search", "No cve.org results for: " + st.arg);
+        int shown = 0, total = 0;
+        auto sheet = std::make_unique<screen::CsvSheetScreen>(
+            vm, assets, "", "Online: " + st.arg, tools::cve_search_csv(online, "", 500, shown, total),
+            false, true);
+        sheet->set_status_note(std::to_string(shown) + " online results  -  Enter opens");
+        auto* raw = sheet.get();
+        const int id_col = raw->library_col_index("CVE");
+        sheet->set_library_enter([&vm, raw, id_col](int data_row) {
+            const std::string id = raw->library_cell(data_row, id_col);
+            if (!id.empty()) nav(vm, ToolId::PocketCvss, "detail", id);
+        });
+        return sheet;
+    }
+
+    if (st.name == "update" && st.arg.empty()) {
+        std::vector<MenuEntry> e;
+        e.push_back({"Refresh known-exploited (live)",
+                     [&vm]() { nav(vm, ToolId::PocketCvss, "update", "kev"); }});
+        e.push_back({"Download full library", [&vm]() { nav(vm, ToolId::PocketCvss, "update", "full"); }});
+        e.push_back({"Download recent library",
+                     [&vm]() { nav(vm, ToolId::PocketCvss, "update", "recent"); }});
+        return make_options(vm, assets, "CVE data update", std::move(e));
+    }
+
+    if (st.name == "update" && (st.arg == "full" || st.arg == "recent")) {
+        const std::string url = st.arg == "full" ? cve_tier_url("full", kCveFullUrl)
+                                                 : cve_tier_url("recent", kCveRecentUrl);
+        const std::string label = st.arg == "full" ? "Full library" : "Recent library";
+        return make_info_card(
+            vm, assets, label,
+            [url, label](std::atomic<bool>& cancel, screen::InfoScreen::Fields& out, std::string& status,
+                         view::StatusPillKind& kind) {
+                (void)cancel;
+                std::string body, err;
+                if (!platform::curl_fetch(url, body, err)) {
+                    out.push_back({"Result", "Download failed (" + err + ")"});
+                    out.push_back({"URL", url});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                const std::string dir = tools::data_dir("cve");
+                std::error_code ec;
+                std::filesystem::create_directories(dir, ec);
+                const std::string tmp = dir + "/cve_kev.json.new";
+                { std::ofstream f(tmp, std::ios::binary); f.write(body.data(), static_cast<std::streamsize>(body.size())); }
+                std::string perr;
+                tools::CveData fetched = tools::load_cve(tmp, perr);
+                if (fetched.items.empty()) {
+                    std::filesystem::remove(tmp, ec);
+                    out.push_back({"Result", "Invalid data: " + (perr.empty() ? "empty" : perr)});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                std::filesystem::rename(tmp, dir + "/cve_kev.json", ec);
+                if (ec) {
+                    out.push_back({"Result", "Could not save to " + dir});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                cve_data_invalidate();
+                out.push_back({"Installed", label});
+                out.push_back({"Version", fetched.version});
+                out.push_back({"CVEs", std::to_string(fetched.items.size())});
+                out.push_back({"Result", "Reopen the tool to apply."});
+                status = "SAVED";
+                kind = view::StatusPillKind::Ok;
+            });
+    }
+
+    if (st.name == "update") {  // st.arg == "kev": live refresh (merge CVSS from current pack)
+        return make_info_card(
+            vm, assets,
+            "CVE data update", [&assets](std::atomic<bool>& cancel, screen::InfoScreen::Fields& out,
+                                         std::string& status, view::StatusPillKind& kind) {
+                (void)cancel;
+                const tools::CveData& cur = cve_data(assets);
+                const std::string cur_ver = cur.version;
+                const size_t cur_n = cur.items.size();
+                out.push_back({"Current", cur_ver.empty() ? "(none)" : cur_ver});
+                std::string body, err;
+                if (!platform::curl_fetch(kCveKevFeedUrl, body, err)) {
+                    out.push_back({"Result", "Download failed (" + err + ")"});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                std::string perr;
+                tools::CveData merged = tools::cve_merge_kev(body, cur, perr);
+                if (merged.items.empty()) {
+                    out.push_back({"Result", "Invalid KEV data: " + (perr.empty() ? "empty" : perr)});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                out.push_back({"Latest", merged.version});
+                out.push_back({"CVEs", std::to_string(merged.items.size())});
+                if (merged.version == cur_ver && merged.items.size() == cur_n) {
+                    out.push_back({"Result", "Already up to date"});
+                    status = "OK";
+                    kind = view::StatusPillKind::Ok;
+                    return;
+                }
+                const std::string dir = tools::data_dir("cve");
+                std::error_code ec;
+                std::filesystem::create_directories(dir, ec);
+                if (!tools::cve_write_json(merged, dir + "/cve_kev.json")) {
+                    out.push_back({"Result", "Could not save to " + dir});
+                    status = "FAILED";
+                    kind = view::StatusPillKind::Error;
+                    return;
+                }
+                int unscored = 0;
+                for (const auto& c : merged.items)
+                    if (c.cvss < 0) ++unscored;
+                cve_data_invalidate();  // next open reloads the new pack
+                out.push_back({"Result", "Updated. Reopen the tool to apply."});
+                if (unscored > 0)
+                    out.push_back({"Note", std::to_string(unscored) + " new, unscored until next release"});
+                status = "SAVED";
+                kind = view::StatusPillKind::Ok;
+            });
+    }
+
+    if (st.name == "about") {
+        screen::InfoScreen::Fields f = {{"Catalog", d.version},
+                                        {"Released", d.date},
+                                        {"CVEs", std::to_string(d.items.size())},
+                                        {"Source", d.source}};
+        return make_info_card(vm, assets, "Pocket CVSS", std::move(f));
+    }
+
+    if (st.name == "results") {
+        // An exact CVE-id query goes straight to the detail (offline, or live from cve.org).
+        if (tools::cve_is_id(st.arg)) return make_pocket_cvss(vm, assets, Stage{"detail", st.arg});
+        int shown = 0, total = 0;
+        const std::string& query = st.arg;
+        auto sheet = std::make_unique<screen::CsvSheetScreen>(
+            vm, assets, "", query.empty() ? "Pocket CVSS" : "CVE: " + query,
+            tools::cve_search_csv(d, query, 500, shown, total), false, true);
+        sheet->set_status_note(std::to_string(shown) + " of " + std::to_string(total) +
+                               "  -  / search  o online");
+        auto* raw = sheet.get();
+        const int id_col = raw->library_col_index("CVE");
+        sheet->set_library_enter([&vm, raw, id_col](int data_row) {
+            const std::string id = raw->library_cell(data_row, id_col);
+            if (!id.empty()) nav(vm, ToolId::PocketCvss, "detail", id);
+        });
+        const std::string online_q = query;
+        sheet->set_library_key([&vm, online_q](uint32_t key) {
+            if (key == 'o' || key == 'O') {
+                nav(vm, ToolId::PocketCvss, "osearch", online_q.empty() ? std::string() : online_q);
+                return true;
+            }
+            if (key == '/' || key == 's' || key == 'S') { nav(vm, ToolId::PocketCvss, "search"); return true; }
+            return false;
+        });
+        return sheet;
+    }
+
+    // default: the tool home menu (arrow/enter driven — robust vs. key-remapped letters).
+    std::vector<MenuEntry> e;
+    e.push_back({"Search vulnerabilities", [&vm]() { nav(vm, ToolId::PocketCvss, "search"); }});
+    e.push_back({"Search online (cve.org)", [&vm]() { nav(vm, ToolId::PocketCvss, "osearch"); }});
+    e.push_back({"Browse all (by score)", [&vm]() { nav(vm, ToolId::PocketCvss, "results"); }});
+    e.push_back({"CVSS calculator", [&vm]() { nav(vm, ToolId::PocketCvss, "calc"); }});
+    e.push_back({"Decode a vector", [&vm]() { nav(vm, ToolId::PocketCvss, "decode"); }});
+    e.push_back({"Check for updates", [&vm]() { nav(vm, ToolId::PocketCvss, "update"); }});
+    e.push_back({"About / data version", [&vm]() { nav(vm, ToolId::PocketCvss, "about"); }});
+    return make_options(vm, assets, "Pocket CVSS", std::move(e));
+}
+
 Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
     if (st.name == "map") {
         app::ensure_discovery_map_layers_registered();
@@ -7928,6 +8285,7 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::Calculator:
         return make_info(vm, assets, "Calculator", "Open Tools → Calculator");
     case ToolId::Elements: return make_elements(vm, assets, st);
+    case ToolId::PocketCvss: return make_pocket_cvss(vm, assets, st);
     case ToolId::Dictionary:
         return make_info(vm, assets, "Dictionary", "Open Tools → Dictionary");
     case ToolId::MediaPlayer: return make_media_player(vm, assets, st);
