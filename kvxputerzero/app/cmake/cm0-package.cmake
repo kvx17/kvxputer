@@ -51,6 +51,9 @@ install(TARGETS ${PROJECT_NAME}-hidgadget
 install(TARGETS ${PROJECT_NAME}-msgadget
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
+install(TARGETS ${PROJECT_NAME}-floppy
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+)
 install(TARGETS ${PROJECT_NAME}-netdiag
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
@@ -185,7 +188,12 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 # Shipping them as Depends means installing the app package pulls them in — the
 # user does not need a separate apt install.
 set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, dosfstools, mtools, curl, mpv")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcamera0.8 | libcamera0.7 | libcamera0.6 | libcamera0.5 | libcamera0.4 | libcamera0.3 | libcamera0.2 | libcamera0.1 | libcamera0")
+# Vision YOLOX: bundled onnxruntime (cp313) needs matching python3 + numpy + OpenMP.
+# libgomp1 is required by the wheel; tesseract is optional OCR.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    string(APPEND APP_DEBIAN_DEPENDS ", python3 (>= 3.13), python3 (<< 3.14), python3-numpy, libgomp1")
+endif()
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcamera0.8 | libcamera0.7 | libcamera0.6 | libcamera0.5 | libcamera0.4 | libcamera0.3 | libcamera0.2 | libcamera0.1 | libcamera0, tesseract-ocr")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()
@@ -215,5 +223,15 @@ configure_file(
 )
 file(CHMOD "${APP_GENERATED_DIR}/postinst" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${APP_GENERATED_DIR}/conffiles;${APP_GENERATED_DIR}/postinst")
+
+# Bundled llama-server for on-device AI (aarch64 package builds only).
+include("${CMAKE_CURRENT_LIST_DIR}/fetch_llama_server.cmake")
+
+# Bundled onnxruntime Python module for Vision YOLOX (aarch64 package builds only).
+include("${CMAKE_CURRENT_LIST_DIR}/fetch_onnxruntime.cmake")
+
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/assets/ai/yolox_detect.py"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/ai"
+)
 
 include(CPack)

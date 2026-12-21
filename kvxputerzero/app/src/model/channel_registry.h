@@ -9,6 +9,7 @@ enum class ChannelKind {
     ToolsFill,      // has Wave 1 tools (+ leftovers)
     ConfigFill,     // theme colors
     MultimediaFill, // multimedia apps (Audio Bypass, players, camera, gallery)
+    AiFill,         // local AI (Code, Chat, Vision, Models, Settings) + remote LLM Chat
     ClockFill,      // live clock face (+ Timer submenu)
     ChargeFill,     // charge / battery face
     CameraFill,     // live camera preview
@@ -56,6 +57,7 @@ inline constexpr ChannelDesc kChannels[] = {
     {"weather", "Weather", ChannelKind::WeatherFill, nullptr},
     {"pda", "PDA", ChannelKind::PdaFill, nullptr},
     {"multimedia", "Multimedia", ChannelKind::MultimediaFill, nullptr},
+    {"ai", "AI", ChannelKind::AiFill, nullptr},
     {"others", "Tools", ChannelKind::ToolsFill, nullptr},
     {"modules", "Modules", ChannelKind::ChannelFill, nullptr},
     {"config", "Config", ChannelKind::ConfigFill, nullptr},

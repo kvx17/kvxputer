@@ -34,6 +34,7 @@ constexpr uint32_t kKeyBrightnessDown = kSpecialKeyBase | 0x46U;
 constexpr uint32_t kKeyBrightnessUp = kSpecialKeyBase | 0x47U;
 constexpr uint32_t kKeyInsert = kSpecialKeyBase | 0x48U;
 constexpr uint32_t kKeyTab = kSpecialKeyBase | 0x49U;
+constexpr uint32_t kKeyFullscreen = kSpecialKeyBase | 0x4AU;
 
 // Cardputer Zero layers (printed keycap guide, not Cardputer ADV):
 //   bare letter/digit = the keycap; shift = uppercase

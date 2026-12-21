@@ -260,8 +260,11 @@ int interactive() {
         {"media_player", "Media Player"}, {"world_radio", "World Radios"}, {"timer", "Timer"},
         {"matrix", "Matrix"},
         {"dtmf", "Tone Dialer"},      {"morse", "Morse"},         {"microphone", "Microphone"},
-        {"mqtt", "MQTT"},             {"llm_chat", "LLM Chat"},   {"drone_id", "Drone ID"},
-        {"ibutton", "iButton"},
+        {"mqtt", "MQTT"},             {"drone_id", "Drone ID"},   {"ibutton", "iButton"},
+    };
+
+    const std::vector<std::pair<std::string, std::string>> ai_menu = {
+        {"llm_chat", "LLM Chat"},
     };
 
     int ch_sel = 0;
@@ -278,6 +281,20 @@ int interactive() {
             for (const auto& t : tools_menu) {
                 items.push_back(t.second);
                 entries.push_back(runner::find_entry("tools", t.first.c_str()));
+            }
+        } else if (cid == "ai") {
+            for (const auto& t : ai_menu) {
+                items.push_back(t.second);
+                entries.push_back(runner::find_entry("ai", t.first.c_str()));
+            }
+            if (entries.empty() || !entries.front()) {
+                // Fallback: still listed under the tools runner id in older builds.
+                entries.clear();
+                items.clear();
+                for (const auto& t : ai_menu) {
+                    items.push_back(t.second);
+                    entries.push_back(runner::find_entry("tools", t.first.c_str()));
+                }
             }
         } else if (cid == "discovery") {
             items.push_back("All tools");

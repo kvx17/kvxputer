@@ -19,7 +19,8 @@ public:
                                         const std::function<void(const std::string&)>& append_line,
                                         const std::function<void(const std::string&)>& set_status)>;
     // Invoked on the UI thread after the worker joins (Esc, home, or natural finish).
-    using DoneFn = std::function<void(bool cancelled)>;
+    // Return true if DoneFn already navigated (Esc/back/home must not go_back/go_home).
+    using DoneFn = std::function<bool(bool cancelled)>;
 
     RunScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string title,
               WorkerFn worker, DoneFn on_done = {}, std::string help = {});
@@ -39,7 +40,8 @@ protected:
 
 private:
     void start_worker();
-    void stop_worker();
+    // Joins the worker and fires on_done_ once. Returns true if DoneFn handled leave.
+    bool stop_worker();
     void move_selection(int delta);
     void accept_line();
     void refresh_list();

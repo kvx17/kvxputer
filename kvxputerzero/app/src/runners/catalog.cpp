@@ -250,6 +250,12 @@ std::vector<Entry> build() {
                                   "(kvxkeyboard HID / BadUSB Script); authorized testing only.")));
     out.push_back(make("usb", "usb_mass_storage", "USB Mass Storage", Tid::UsbMassStorage, Kind::Log,
                        tools_usb_mass_storage()));
+    out.push_back(make("usb", "floppy_emu", "Floppy Emulator", Tid::FloppyEmu, Kind::Info,
+                       tools_info("Emulate a USB floppy drive from a .img (1.44M/720K). Open from the "
+                                  "device UI (USB → Floppy Emulator); needs the USB switch on Slave.")));
+    out.push_back(make("usb", "cdrom_emu", "CD-ROM Emulator", Tid::CdromEmu, Kind::Info,
+                       tools_info("Emulate a USB CD-ROM drive from an .iso. Open from the device UI "
+                                  "(USB → CD-ROM Emulator); needs the USB switch on Slave.")));
     out.push_back(make("usb", "badusb_hunter", "BadUSB Hunter", Tid::BadUsbHunter, Kind::Log,
                        net_badusb_hunter()));
 
@@ -500,7 +506,7 @@ std::vector<Entry> build() {
     out.push_back(make("others", "text2sam", "Text to SAM", Tid::TextToSam, Kind::Log, tools_text2sam()));
     out.push_back(make("others", "microphone", "Microphone", Tid::Microphone, Kind::Log, tools_microphone()));
     out.push_back(make("others", "mqtt", "MQTT", Tid::Mqtt, Kind::Log, tools_mqtt()));
-    out.push_back(make("others", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat()));
+    out.push_back(make("ai", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat()));
     out.push_back(make("others", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(), false, true));
     out.push_back(make("others", "calculator", "Calculator", Tid::Calculator, Kind::Log, tools_calculator()));
     out.push_back(make("others", "dictionary", "Dictionary", Tid::Dictionary, Kind::Info,

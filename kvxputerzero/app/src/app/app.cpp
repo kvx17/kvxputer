@@ -17,6 +17,7 @@
 #include "logger.h"
 #include "launch_catalog.h"
 #include "linux_input.h"
+#include "llama_server.h"
 #include "pda_lib.h"
 #include "screenshot_service.h"
 #include "screen_manager.h"
@@ -75,6 +76,9 @@ namespace {
 void quit_requested_observer(lv_observer_t* observer, lv_subject_t* subject) {
     auto* running = static_cast<bool*>(lv_observer_get_user_data(observer));
     if (running && lv_subject_get_int(subject)) {
+        // Kill local llama-server immediately so AI worker threads unblock and
+        // APPLaunch is not left waiting on a child that holds ~100 MB RAM.
+        platform::llama_server_shutdown();
         *running = false;
     }
 }
@@ -1605,6 +1609,9 @@ int Application::run() {
         }
         lv_delay_ms(5);
     }
+
+    // Belt-and-suspenders: even if quit came from elsewhere, never leave llama up.
+    platform::llama_server_shutdown();
 
     if (quit_observer) {
         lv_observer_remove(quit_observer);

@@ -36,6 +36,16 @@
 #include "flashlight_screen.h"
 #include "keys_screen.h"
 #include "audio_bypass_screen.h"
+#include "ai_catalog.h"
+#include "ai_chat_screen.h"
+#include "ai_code_screen.h"
+#include "ai_editor_screen.h"
+#include "ai_models_screen.h"
+#include "ai_project_screen.h"
+#include "ai_run_screen.h"
+#include "ai_vision_screen.h"
+#include "elevate.h"
+#include "prompt_screen.h"
 #include "counter_screen.h"
 #include "guitar_chords_screen.h"
 #include "metronome_screen.h"
@@ -74,6 +84,9 @@
 
 namespace app {
 namespace {
+
+// -1 idle, 0 disable power mode, 1 enable. Consumed by AppPage::AiPowerAuth.
+int g_ai_power_pending = -1;
 
 void flush_requested_page_async(void* user_data) {
     auto* manager = static_cast<ScreenManager*>(user_data);
@@ -147,6 +160,9 @@ ScreenManager::~ScreenManager() {
         lv_observer_remove(page_observer_);
         page_observer_ = nullptr;
     }
+    // Drop the active screen before other members die so AI workers join after
+    // llama_server_shutdown() has already unblocked them.
+    current_screen_.reset();
 }
 
 void ScreenManager::start() {
@@ -256,8 +272,6 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::tool_icon(model::ToolId::TextToSam), 0, "tool:text2sam"});
         add({"MQTT", [this]() { view_model_.open_tool(model::ToolId::Mqtt); },
              view::tool_icon(model::ToolId::Mqtt), 0, "tool:mqtt"});
-        add({"LLM Chat", [this]() { view_model_.open_tool(model::ToolId::LlmChat); },
-             view::tool_icon(model::ToolId::LlmChat), 0, "tool:llm_chat"});
         add({"Drone ID", [this]() { view_model_.open_tool(model::ToolId::DroneId); },
              view::tool_icon(model::ToolId::DroneId), 0, "tool:drone_id"});
         add({"iButton", [this]() { view_model_.open_tool(model::ToolId::IButtonHint); },
@@ -290,6 +304,126 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::ICON_CH_CAMERA});
         return std::make_unique<OptionsListScreen>(view_model_, assets_, "Multimedia",
                                                    std::move(entries));
+    }
+
+    case model::AppPage::AiMenu: {
+        std::vector<MenuEntry> entries;
+        auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
+        add({"Code", [this]() { view_model_.show_page(model::AppPage::AiCode); }, view::ICON_CH_SCRIPTS,
+             0, "page:ai_code"});
+        add({"Chat", [this]() { view_model_.show_page(model::AppPage::AiChat); }, view::ICON_CHATS, 0,
+             "page:ai_chat"});
+        add({"Vision", [this]() { view_model_.show_page(model::AppPage::AiVision); },
+             view::ICON_CH_CAMERA, 0, "page:ai_vision"});
+        add({"Models", [this]() { view_model_.show_page(model::AppPage::AiModels); },
+             view::ICON_DATABASE, 0, "page:ai_models"});
+        add({"Settings", [this]() { view_model_.show_page(model::AppPage::AiSettings); },
+             view::ICON_CH_CONFIG, 0, "page:ai_settings"});
+        add({"LLM Chat", [this]() { view_model_.open_tool(model::ToolId::LlmChat); },
+             view::tool_icon(model::ToolId::LlmChat), 0, "tool:llm_chat"});
+        return std::make_unique<OptionsListScreen>(view_model_, assets_, "AI", std::move(entries));
+    }
+
+    case model::AppPage::AiCode:
+        return std::make_unique<screen::AiCodeScreen>(view_model_, assets_);
+    case model::AppPage::AiCodeProject:
+        return std::make_unique<screen::AiCodeProjectScreen>(view_model_, assets_);
+    case model::AppPage::AiCodeEditor:
+        return std::make_unique<screen::AiCodeEditorScreen>(view_model_, assets_);
+    case model::AppPage::AiCodeRun:
+        return std::make_unique<screen::AiCodeRunScreen>(view_model_, assets_);
+    case model::AppPage::AiChat:
+        return std::make_unique<screen::AiChatScreen>(view_model_, assets_);
+    case model::AppPage::AiVision:
+        return std::make_unique<screen::AiVisionScreen>(view_model_, assets_);
+    case model::AppPage::AiModels:
+        return std::make_unique<screen::AiModelsScreen>(view_model_, assets_);
+
+    case model::AppPage::AiSettings: {
+        std::vector<MenuEntry> entries;
+        auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
+        const std::string models_dir = tools::ai_models_dir();
+        const std::string active = tools::ai_active_model_key();
+        add({"Models folder (SD)", nullptr, view::ICON_CH_FILES, 0, "", models_dir});
+        add({"Active model", [this]() { view_model_.show_page(model::AppPage::AiModels); },
+             view::ICON_DATABASE, 0, "", active.empty() ? std::string("(none)") : active});
+        add({"RAM note", [this]() { view_model_.show_page(model::AppPage::AiRamNote); },
+             view::ICON_MEMORY});
+        const bool power_on = tools::ai_power_mode_active();
+        add({power_on ? "Power mode: ON" : "Power mode: OFF", nullptr, view::ICON_BAT_CHARGING,
+             power_on ? 0x39FF14u : 0u});
+        const bool flip = tools::ai_camera_flip();
+        add({flip ? "Camera flip: ON" : "Camera flip: OFF",
+             [this]() {
+                 tools::ai_set_camera_flip(!tools::ai_camera_flip());
+                 view_model_.show_page(model::AppPage::AiSettings);
+             },
+             view::ICON_CH_CAMERA});
+        auto screen =
+            std::make_unique<OptionsListScreen>(view_model_, assets_, "AI Settings", std::move(entries));
+        const int power_idx = 3;
+        screen->set_context_provider(
+            [this, power_idx, power_on](int idx) -> std::vector<view::widgets::ContextAction> {
+                if (idx != power_idx) return {};
+                std::vector<view::widgets::ContextAction> acts;
+                if (!power_on) {
+                    acts.push_back({.label = "Enable (camera off)…",
+                                    .on_select = [this]() {
+                                        g_ai_power_pending = 1;
+                                        view_model_.show_page(model::AppPage::AiPowerAuth);
+                                    }});
+                } else {
+                    acts.push_back({.label = "Disable Power mode…",
+                                    .on_select = [this]() {
+                                        g_ai_power_pending = 0;
+                                        view_model_.show_page(model::AppPage::AiPowerAuth);
+                                    }});
+                }
+                return acts;
+            });
+        return screen;
+    }
+
+    case model::AppPage::AiRamNote:
+        return std::make_unique<screen::DocScreen>(
+            view_model_, assets_, "RAM",
+            "Stock Cardputer Zero shows ~352 MB with gpu_mem=128; only ~90 MB models stay "
+            "resident with this app loaded.\n\n"
+            "Power mode sets gpu_mem=16 (~462 MB visible) so a ~350 MB model can fit. The "
+            "camera stays off until you turn Power mode off. Needs admin password and a "
+            "reboot.\n\n"
+            "Larger models (~470 MB) can run from storage at ~1 token/s.");
+
+    case model::AppPage::AiPowerAuth: {
+        const bool enable = g_ai_power_pending != 0;
+        const std::string title = enable ? "Enable Power mode" : "Disable Power mode";
+        const std::string hint =
+            enable ? "Admin password. Sets gpu_mem=16; camera off until disabled. Reboot after."
+                   : "Admin password. Restores previous gpu_mem. Reboot after.";
+        return std::make_unique<screen::PromptScreen>(
+            view_model_, assets_, title, hint, "",
+            [this, enable](const std::string& pw) {
+                g_ai_power_pending = -1;
+                std::string err;
+                if (!platform::accept_root_password(pw, err)) {
+                    view_model_.show_page(model::AppPage::AiSettings);
+                    return;
+                }
+                // Second confirm via applying only after password; script is the real change.
+                const std::string script =
+                    enable ? tools::ai_power_mode_enable_script() : tools::ai_power_mode_disable_script();
+                if (script.empty()) {
+                    view_model_.show_page(model::AppPage::AiSettings);
+                    return;
+                }
+                std::string out;
+                if (!platform::sudo_exec({"/bin/sh", "-c", script}, out, err)) {
+                    view_model_.show_page(model::AppPage::AiSettings);
+                    return;
+                }
+                view_model_.show_page(model::AppPage::AiRamNote);
+            },
+            true);
     }
 
     case model::AppPage::AudioBypass:

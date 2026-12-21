@@ -98,6 +98,14 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:metronome", "Metronome", mm, AppPage::Metronome);
     add_page(out, "page:audio_analyzer", "Audio Analyzer", mm, AppPage::AudioAnalyzer);
 
+    const int ai = channel_index_of("ai");
+    const int ai_ch = ai >= 0 ? ai : tools;
+    add_page(out, "page:ai_code", "Code", ai_ch, AppPage::AiCode);
+    add_page(out, "page:ai_chat", "Chat", ai_ch, AppPage::AiChat);
+    add_page(out, "page:ai_vision", "Vision", ai_ch, AppPage::AiVision);
+    add_page(out, "page:ai_models", "Models", ai_ch, AppPage::AiModels);
+    add_page(out, "page:ai_settings", "AI Settings", ai_ch, AppPage::AiSettings);
+
     add_page(out, "page:color_main", "Main color", config, AppPage::ColorPicker, 0);
     add_page(out, "page:color_accent", "Accent color", config, AppPage::ColorPicker, 1);
     add_page(out, "page:color_bg", "Background", config, AppPage::ColorPicker, 2);

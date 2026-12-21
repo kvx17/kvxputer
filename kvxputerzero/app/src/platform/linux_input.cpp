@@ -722,7 +722,8 @@ bool is_sym_key(uint16_t code) {
 }
 
 bool is_fn_key(uint16_t code) {
-    return code == KEY_FN;
+    // Cardputer Zero prints Fn on the key the v5 overlay reports as KEY_DVD.
+    return code == KEY_FN || code == KEY_DVD;
 }
 
 bool is_ctrl_key(uint16_t code) {
@@ -853,6 +854,7 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             else if (input.value == 0) {
                 layer_up(ctrl_mod);
             }
+            sync_layer_flags();
             continue;
         }
         if (alt_is_modifier && is_alt_key(input.code)) {
@@ -889,6 +891,10 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             }
             KeyMods snap;
             snap.ctrl = layer_on(ctrl_mod);
+            // Ctrl+F is fullscreen in Chat. Promote it before text entry types "f".
+            if (snap.ctrl && (base == 'f' || key == 'f' || key == 'F' || key == 0x06)) {
+                key = kKeyFullscreen;
+            }
             snap.alt = layer_on(alt_mod);
             snap.shift = shift_held;
             snap.fn = fn_held || is_fn_keycode(input.code);

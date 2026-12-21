@@ -75,6 +75,8 @@
 #include "roku_screen.h"
 #include "hid_remote_screen.h"
 #include "mass_storage_screen.h"
+#include "floppy.h"
+#include "mass_storage.h"
 #include "jam_detect_screen.h"
 #include "radio_screen.h"
 #include "world_radio_screen.h"
@@ -4745,8 +4747,11 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
                                 std::lock_guard<std::mutex> lock(s.mu);
                                 have = s.have_capture;
                             }
-                            if (!cancelled && have)
+                            if (!cancelled && have) {
                                 nav(vm, id, "dorescan", file + "|" + std::to_string(idx));
+                                return true;
+                            }
+                            return false;
                         });
     }
     if (st.name == "dorescan") {
@@ -4777,7 +4782,11 @@ Screen make_ir_use(VM& vm, AssetManager& assets, const Stage& st) {
                 std::lock_guard<std::mutex> lock(s.mu);
                 have = s.have_capture;
             }
-            if (!cancelled && have) nav(vm, id, "addname", file);
+            if (!cancelled && have) {
+                nav(vm, id, "addname", file);
+                return true;
+            }
+            return false;
         });
     }
     if (st.name == "addname") {
@@ -4992,7 +5001,11 @@ Screen make_ir_learn(VM& vm, AssetManager& assets, const Stage& st) {
                 std::lock_guard<std::mutex> lock(s.mu);
                 have = s.have_capture;
             }
-            if (!cancelled && have) nav(vm, id, "confirm");
+            if (!cancelled && have) {
+                nav(vm, id, "confirm");
+                return true;
+            }
+            return false;
         });
     }
 
@@ -6665,9 +6678,11 @@ std::string tool_help(ToolId id) {
         return "Change MAC\n\nSets the active interface MAC.\n\nType 'random' or a MAC like "
                "02:11:22:33:44:55.\n\nControls: Esc back.\nNeeds: root.";
     case ToolId::WifiSniffer:
-        return "Sniffer\n\nLive packet capture (tcpdump). With a monitor adapter it captures 802.11; "
-               "otherwise the active interface.\n\nControls: Up/Down scroll, Esc stops.\nNeeds: root + "
-               "tcpdump. A USB monitor adapter for 802.11.";
+        return "Sniffer\n\nCapture: live packet log (tcpdump). With a monitor adapter it captures "
+               "802.11; otherwise the active interface. Esc stops, then you can save the log.\n\n"
+               "View: open saved captures on this device (~/kvxputer/captures).\n\n"
+               "Controls: Up/Down scroll, Esc stops/back.\nNeeds: root + tcpdump for Capture. "
+               "A USB monitor adapter for 802.11.";
     case ToolId::WifiHandshake:
         return "Handshake / PMKID\n\nCaptures WPA handshakes and PMKIDs (hashcat 22000) with "
                "hcxdumptool. No deauth.\n\nSaved to /tmp/kvxputerzero-captures.\n\nControls: Esc stops.\n"
@@ -7058,27 +7073,189 @@ Screen make_change_mac(VM& vm, AssetManager& assets, const Stage& st) {
     return ask_then(vm, assets, id, "Change MAC", "'random' or a MAC", "random", "run");
 }
 
-// pcap Sniffer: with a USB monitor adapter, hold monitor mode via wifimon then
-// tcpdump 802.11; otherwise sniff the active iface as plain traffic.
+// Live sniffer that tees tcpdump lines to log_path (for on-device View later).
+Worker sniffer_capture_worker(std::string status_text, std::string log_path, std::string mon_iface,
+                              std::vector<std::string> tcpdump_argv) {
+    return [status_text, log_path, mon_iface, tcpdump_argv](Cancel& cancel, const Log& log,
+                                                            const Status& status) {
+        std::ofstream out(log_path, std::ios::binary | std::ios::trunc);
+        auto tee = [&](const std::string& line) {
+            const std::string p = printable(line);
+            log(p);
+            if (out) out << p << '\n';
+        };
+
+        auto run_dump = [&](std::vector<std::string> argv) {
+            std::string err;
+            const bool ok = platform::run_root_stream(
+                argv, [&cancel]() { return cancel.load(); },
+                [&tee](const std::string& line) { tee(line); }, err);
+            if (!ok) {
+                tee(err.empty() ? "could not start" : err);
+                status("error");
+                return;
+            }
+            status(cancel ? "stopped" : "finished");
+        };
+
+        if (!mon_iface.empty()) {
+            platform::WifiMonitorSession hold;
+            std::string err;
+            if (!hold.start(mon_iface, err, platform::WifiMonitorSession::Mode::Hold)) {
+                tee(err.empty() ? "monitor helper failed" : err);
+                status("error");
+                return;
+            }
+            const std::string cap = hold.capture_ifname().empty() ? mon_iface : hold.capture_ifname();
+            status(status_text + "  (" + cap + ")");
+            tee("monitor on " + cap);
+            std::vector<std::string> argv = tcpdump_argv;
+            bool have_i = false;
+            for (size_t i = 0; i + 1 < argv.size(); ++i) {
+                if (argv[i] == "-i") {
+                    argv[i + 1] = cap;
+                    have_i = true;
+                    break;
+                }
+            }
+            if (!have_i) {
+                argv.insert(argv.begin() + 1, "-i");
+                argv.insert(argv.begin() + 2, cap);
+            }
+            run_dump(std::move(argv));
+            hold.stop();
+            return;
+        }
+        status(status_text);
+        run_dump(tcpdump_argv);
+    };
+}
+
+bool sniffer_log_has_packets(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        if (line.rfind("monitor on ", 0) == 0) continue;
+        if (line.rfind("could not", 0) == 0) continue;
+        if (line.rfind("monitor helper", 0) == 0) continue;
+        return true;
+    }
+    return false;
+}
+
+// Sniffer: Capture (live tcpdump + save prompt) / View (on-device saved logs).
 Screen make_wifi_sniffer(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiSniffer;
-    if (Screen miss = offer_if_missing(vm, assets, "Sniffer", {"tcpdump"})) return miss;
-    if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
-    const std::string bin = which_bin("tcpdump");
-    if (monitor_adapter_selected()) {
-        if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, st.name);
-        const std::string mon = platform::load_monitor_iface();
-        return make_run(vm, assets, "Sniffer",
-                        monitor_tcpdump_worker("802.11 sniffer", mon, {bin, "-l", "-e", "-n", "-i", mon}),
-                        tool_help(id));
+    const std::string dir = captures_dir();
+
+    if (st.name == "view") {
+        std::vector<std::string> names;
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        for (const auto& de : fs::directory_iterator(dir, ec)) {
+            std::error_code e2;
+            if (!de.is_regular_file(e2)) continue;
+            const std::string n = de.path().filename().string();
+            if (n.rfind("sniff-", 0) != 0) continue;
+            if (de.path().extension() != ".txt") continue;
+            if (safe_file_name(n)) names.push_back(n);
+        }
+        std::sort(names.begin(), names.end());
+        std::reverse(names.begin(), names.end()); // newest first (timestamp names)
+        std::vector<MenuEntry> e;
+        for (const auto& n : names) e.push_back(stage_entry(vm, id, n, "open", n));
+        if (e.empty()) e.push_back({"No saved captures yet", [&vm]() { vm.go_back(); }});
+        return make_options(vm, assets, "Sniffer captures", std::move(e));
     }
-    std::string err;
-    const auto r = platform::default_route_iface(err);
-    if (r.name.empty()) return make_info(vm, assets, "Sniffer", "No interface available.");
-    return make_run(vm, assets, "Sniffer",
-                    root_stream_worker("traffic on " + r.name + " (no monitor adapter)",
-                                       {bin, "-l", "-n", "-i", r.name}),
-                    tool_help(id));
+
+    if (st.name == "open") {
+        if (!safe_file_name(st.arg) || st.arg.rfind("sniff-", 0) != 0)
+            return make_info(vm, assets, "Sniffer", "Bad capture name");
+        const std::string path = (fs::path(dir) / st.arg).string();
+        const std::string text = read_text_file(path);
+        if (text.empty()) return make_info(vm, assets, st.arg, "(empty file)");
+        std::vector<std::string> lines = split_lines(text);
+        if (lines.size() > 2000) lines.resize(2000);
+        return make_results(vm, assets, st.arg, std::move(lines));
+    }
+
+    if (st.name == "saveask") {
+        const std::string tmp = st.arg;
+        return make_options(vm, assets, "Save capture?",
+                            {{"Save...", [&vm, id, tmp]() { nav(vm, id, "savename", tmp); }},
+                             {"Discard", [&vm, id, tmp]() {
+                                  std::error_code ec;
+                                  fs::remove(tmp, ec);
+                                  nav(vm, id, "");
+                              }}});
+    }
+
+    if (st.name == "savename") {
+        const std::string tmp = st.arg;
+        return make_prompt(
+            vm, assets, "Save as", "name (letters, digits, - _)", "sniff-" + timestamp_name(),
+            [&vm, id, tmp](const std::string& v) {
+                std::string name = trim(v);
+                if (name.rfind("sniff-", 0) != 0) name = "sniff-" + name;
+                if (name.size() < 7) name = "sniff-" + timestamp_name();
+                if (name.size() > 4 && name.substr(name.size() - 4) == ".txt") name.resize(name.size() - 4);
+                for (char& c : name) {
+                    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_')) c = '_';
+                }
+                if (!safe_file_name(name + ".txt")) {
+                    nav_info(vm, "Invalid name");
+                    return;
+                }
+                std::error_code ec;
+                fs::create_directories(captures_dir(), ec);
+                const std::string dest = (fs::path(captures_dir()) / (name + ".txt")).string();
+                fs::copy_file(tmp, dest, fs::copy_options::overwrite_existing, ec);
+                fs::remove(tmp, ec);
+                if (ec) {
+                    nav_info(vm, "Save failed: " + ec.message());
+                    return;
+                }
+                nav(vm, id, "open", name + ".txt");
+            });
+    }
+
+    if (st.name == "capture") {
+        if (Screen miss = offer_if_missing(vm, assets, "Sniffer", {"tcpdump"})) return miss;
+        if (Screen need = require_root_session(vm, assets, id, "capture"); need) return need;
+        const std::string bin = which_bin("tcpdump");
+        const std::string tmp = "/tmp/kvxputerzero-sniff-" + timestamp_name() + ".txt";
+        auto after = [&vm, id, tmp](bool /*cancelled*/) -> bool {
+            if (sniffer_log_has_packets(tmp)) {
+                nav(vm, id, "saveask", tmp);
+                return true; // keep saveask; Esc/back must not go_back past it
+            }
+            std::error_code ec;
+            fs::remove(tmp, ec);
+            return false;
+        };
+        if (monitor_adapter_selected()) {
+            if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, "capture");
+            const std::string mon = platform::load_monitor_iface();
+            return make_run(vm, assets, "Sniffer",
+                            sniffer_capture_worker("802.11 sniffer", tmp, mon,
+                                                   {bin, "-l", "-e", "-n", "-i", mon}),
+                            after);
+        }
+        std::string err;
+        const auto r = platform::default_route_iface(err);
+        if (r.name.empty()) return make_info(vm, assets, "Sniffer", "No interface available.");
+        return make_run(vm, assets, "Sniffer",
+                        sniffer_capture_worker("traffic on " + r.name + " (no monitor adapter)", tmp, "",
+                                               {bin, "-l", "-n", "-i", r.name}),
+                        after);
+    }
+
+    std::vector<MenuEntry> e;
+    e.push_back(stage_entry(vm, id, "Capture", "capture"));
+    e.push_back(stage_entry(vm, id, "View", "view"));
+    return make_options(vm, assets, "Sniffer", std::move(e));
 }
 
 // Handshake / PMKID capture: hcxdumptool on the monitor adapter -> hashcat 22000.
@@ -8194,6 +8371,187 @@ std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewMode
     return make_options(vm, assets, "Discovery", std::move(e));
 }
 
+// ---------------------------------------------------------------------------------------------
+// USB floppy / CD-ROM emulators — pick an image with a nested-menu file browser, then
+// bring the matching gadget up and poll its link state in a live info card. The card's
+// worker is cancelled on Esc/back, which tears the gadget down.
+// ---------------------------------------------------------------------------------------------
+
+// List a directory as menu rows: "..", sub-dirs, then regular files whose lowercased
+// name ends in `ext`. Files go to `serve_stage`; dirs re-open `browse_stage`.
+std::vector<MenuEntry> dir_menu(VM& vm, ToolId id, const std::string& dir, const std::string& default_dir,
+                                const std::string& ext, const std::string& browse_stage,
+                                const std::string& serve_stage) {
+    const fs::path here = dir.empty() ? fs::path(default_dir) : fs::path(dir);
+    std::vector<MenuEntry> rows;
+    rows.push_back(stage_entry(vm, id, ".. (up)", browse_stage, here.parent_path().string()));
+    std::error_code ec;
+    std::vector<std::string> dirs, files;
+    for (const auto& e : fs::directory_iterator(here, ec)) {
+        const std::string name = e.path().filename().string();
+        if (name.empty() || name[0] == '.') continue;  // skip hidden
+        if (e.is_directory(ec)) {
+            dirs.push_back(name);
+        } else if (e.is_regular_file(ec)) {
+            std::string low = name;
+            for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (low.size() >= ext.size() && low.compare(low.size() - ext.size(), ext.size(), ext) == 0)
+                files.push_back(name);
+        }
+    }
+    std::sort(dirs.begin(), dirs.end());
+    std::sort(files.begin(), files.end());
+    for (const auto& d : dirs)
+        rows.push_back(stage_entry(vm, id, d + "/", browse_stage, (here / d).string()));
+    for (const auto& f : files)
+        rows.push_back(stage_entry(vm, id, f, serve_stage, (here / f).string()));
+    if (dirs.empty() && files.empty()) rows.push_back({"(no " + ext + " files here)", {}});
+    return rows;
+}
+
+// A live-card worker that keeps a gadget up and reports its link state. `up` is
+// retried (covers "switch still on Host" / UDC coming up) until it succeeds; `down`
+// runs once when the user leaves. `ready_label` is shown while mounted on the host.
+screen::InfoScreen::LiveWorkerFn gadget_worker(std::function<bool(std::string&)> up,
+                                               std::function<void()> down,
+                                               std::function<platform::massstorage::Status()> poll,
+                                               std::string media_line, std::string ready_label) {
+    return [up = std::move(up), down = std::move(down), poll = std::move(poll),
+            media_line = std::move(media_line), ready_label = std::move(ready_label)](
+               std::atomic<bool>& cancel, const screen::InfoScreen::PublishFn& publish) {
+        using LS = platform::massstorage::LinkState;
+        const screen::InfoScreen::Fields fields{{"Media", media_line}};
+        auto nap = [&](int tenths) {
+            for (int i = 0; i < tenths && !cancel.load(); ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        };
+        bool started = false;
+        while (!cancel.load()) {
+            if (!started) {
+                std::string err;
+                if (up(err)) {
+                    started = true;
+                } else {
+                    publish(fields, err.empty() ? "Waiting for the computer…" : err,
+                            view::StatusPillKind::Busy);
+                    nap(10);
+                    continue;
+                }
+            }
+            const platform::massstorage::Status s = poll();
+            std::string label;
+            view::StatusPillKind kind = view::StatusPillKind::Busy;
+            switch (s.state) {
+            case LS::Ready: label = ready_label; kind = view::StatusPillKind::Ok; break;
+            case LS::Handshake: label = "Linking…"; break;
+            case LS::Waiting: label = "Plug the USB-C port into the computer (switch on Slave)."; break;
+            default: label = "Starting…"; break;
+            }
+            publish(fields, label + "   ·   Esc to stop", kind);
+            nap(3);
+        }
+        if (started) down();
+    };
+}
+
+Screen make_floppy_emu(VM& vm, AssetManager& assets, const Stage& st) {
+    const ToolId id = ToolId::FloppyEmu;
+    using Geom = platform::floppy::Geom;
+    if (st.name.empty()) {
+        return make_options(vm, assets, "Floppy Emulator",
+                            {stage_entry(vm, id, "Insert floppy (read/write)", "browse_rw"),
+                             stage_entry(vm, id, "Insert floppy (write-protected)", "browse_ro"),
+                             stage_entry(vm, id, "Create blank 1.44M floppy", "ask1440"),
+                             stage_entry(vm, id, "Create blank 720K floppy", "ask720"),
+                             stage_entry(vm, id, "Help", "help")});
+    }
+    if (st.name == "help")
+        return make_info(vm, assets, "Floppy Emulator",
+                         "Serves a raw floppy image (.img) to a PC as a real USB floppy drive.\n\n"
+                         "The image must be exactly 1.44M (1,474,560 bytes) or 720K. Use Create to make "
+                         "a blank formatted one.\n\nSet the side USB switch to Slave and plug the right "
+                         "USB-C port into the PC. Esc stops sharing.");
+    if (st.name == "ask1440")
+        return ask_then(vm, assets, id, "New 1.44M floppy", "name, e.g. disk.img", "", "mk1440");
+    if (st.name == "ask720")
+        return ask_then(vm, assets, id, "New 720K floppy", "name, e.g. disk.img", "", "mk720");
+    if (st.name == "mk1440" || st.name == "mk720") {
+        if (st.arg.empty()) return make_floppy_emu(vm, assets, {});
+        std::string path, err;
+        const bool ok = platform::floppy::create_image(
+            st.arg, st.name == "mk720" ? Geom::F720 : Geom::F1440, path, err);
+        if (!ok) return make_info(vm, assets, "Floppy Emulator", "Could not create image:\n" + err);
+        // Offer to mount the fresh image right away.
+        return make_options(vm, assets, "Created " + fs::path(path).filename().string(),
+                            {stage_entry(vm, id, "Insert now (read/write)", "serve_rw", path),
+                             stage_entry(vm, id, "Insert now (write-protected)", "serve_ro", path),
+                             stage_entry(vm, id, "Not now", "")});
+    }
+    if (st.name == "browse_rw")
+        return make_options(vm, assets, "Pick .img (read/write)",
+                            dir_menu(vm, id, st.arg, platform::floppy::images_dir(), ".img", "browse_rw",
+                                     "serve_rw"));
+    if (st.name == "browse_ro")
+        return make_options(vm, assets, "Pick .img (write-protected)",
+                            dir_menu(vm, id, st.arg, platform::floppy::images_dir(), ".img", "browse_ro",
+                                     "serve_ro"));
+    if (st.name == "serve_rw" || st.name == "serve_ro") {
+        if (Screen need = require_root_session(vm, assets, id, st.name + ":" + st.arg); need) return need;
+        const bool ro = st.name == "serve_ro";
+        const std::string path = st.arg;
+        std::error_code ec;
+        const auto size = fs::file_size(path, ec);
+        if (ec || (size != platform::floppy::kBytes1440 && size != platform::floppy::kBytes720))
+            return make_info(vm, assets, "Floppy Emulator",
+                             "Not a floppy image. The file must be exactly 1.44M (1,474,560 bytes) "
+                             "or 720K (737,280 bytes).");
+        const Geom geom = size == platform::floppy::kBytes720 ? Geom::F720 : Geom::F1440;
+        const std::string name = fs::path(path).filename().string();
+        return make_info_card(
+            vm, assets, ro ? "Floppy (write-protected)" : "Floppy (read/write)",
+            gadget_worker([path, ro, geom](std::string& e) { return platform::floppy::start(path, ro, geom, e); },
+                          []() { std::string e; platform::floppy::stop(e); },
+                          []() { return platform::floppy::status(); }, name,
+                          "Host sees a floppy drive."));
+    }
+    return make_info(vm, assets, "Floppy Emulator", "Unknown step");
+}
+
+Screen make_cdrom_emu(VM& vm, AssetManager& assets, const Stage& st) {
+    const ToolId id = ToolId::CdromEmu;
+    if (st.name.empty())
+        return make_options(vm, assets, "CD-ROM Emulator",
+                            {stage_entry(vm, id, "Insert disc", "browse"),
+                             stage_entry(vm, id, "Help", "help")});
+    if (st.name == "help")
+        return make_info(vm, assets, "CD-ROM Emulator",
+                         "Serves an .iso to a PC as a real USB CD-ROM drive (read-only).\n\nSet the side "
+                         "USB switch to Slave and plug the right USB-C port into the PC. To swap discs, "
+                         "press Esc and pick another. Esc stops sharing.");
+    if (st.name == "browse")
+        return make_options(vm, assets, "Pick an .iso",
+                            dir_menu(vm, id, st.arg, platform::massstorage::images_dir(), ".iso", "browse",
+                                     "serve"));
+    if (st.name == "serve") {
+        if (Screen need = require_root_session(vm, assets, id, "serve:" + st.arg); need) return need;
+        const std::string path = st.arg;
+        const std::string name = fs::path(path).filename().string();
+        auto up = [path](std::string& e) {
+            platform::massstorage::Backing b;
+            b.kind = platform::massstorage::Kind::Iso;
+            b.path = path;
+            b.read_only = true;
+            return platform::massstorage::start({b}, e);
+        };
+        return make_info_card(
+            vm, assets, "CD-ROM",
+            gadget_worker(std::move(up), []() { std::string e; platform::massstorage::stop(e); },
+                          []() { return platform::massstorage::status(); }, name,
+                          "Host sees a CD-ROM drive — eject before Stop."));
+    }
+    return make_info(vm, assets, "CD-ROM Emulator", "Unknown step");
+}
+
 std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     const ToolId id = vm.active_tool_id();
     const std::string param = vm.tool_param();
@@ -8234,6 +8592,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         return std::make_unique<screen::HidRemoteScreen>(vm, assets,
                                                          screen::HidRemoteScreen::Seed::BadUsbBle);
     case ToolId::UsbMassStorage: return std::make_unique<screen::MassStorageScreen>(vm, assets);
+    case ToolId::FloppyEmu: return make_floppy_emu(vm, assets, st);
+    case ToolId::CdromEmu: return make_cdrom_emu(vm, assets, st);
     case ToolId::WireGuard: return make_wireguard(vm, assets, st);
     case ToolId::Printer: return make_printer(vm, assets, st);
     case ToolId::UpnpList: return make_upnp_list(vm, assets);

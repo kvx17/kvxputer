@@ -122,6 +122,7 @@ constexpr const char* ICON_CH_NFC       = "\uED42"; // contactless-payment
 constexpr const char* ICON_CH_FILES     = "\uE256"; // folder-open
 constexpr const char* ICON_CH_CAMERA    = "\uE10E"; // camera-fill
 constexpr const char* ICON_CH_MULTIMEDIA = "\uED2E"; // cassette-tape-fill
+constexpr const char* ICON_CH_AI        = "\uE17C"; // chats-fill
 constexpr const char* ICON_CH_GALLERY   = "\uE836"; // images-fill
 constexpr const char* ICON_CH_SCRIPTS   = "\uEAE8"; // terminal-window
 constexpr const char* ICON_CH_PDA       = "\uE63E"; // notepad (PDA organizer)

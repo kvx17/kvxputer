@@ -197,18 +197,19 @@ void RunScreen::flush_pending() {
         if (worker_thread_.joinable()) worker_thread_.join();
         if (on_done_ && !done_notified_) {
             done_notified_ = true;
-            on_done_(cancel_.load());
+            (void)on_done_(cancel_.load());
         }
     }
 }
 
-void RunScreen::stop_worker() {
+bool RunScreen::stop_worker() {
     cancel_ = true;
     if (worker_thread_.joinable()) worker_thread_.join();
     if (on_done_ && !done_notified_) {
         done_notified_ = true;
-        on_done_(true);
+        return on_done_(true);
     }
+    return false;
 }
 
 void RunScreen::refresh_list() {
@@ -269,8 +270,7 @@ bool RunScreen::handle_key(uint32_t key) {
         }
     }
     if (key == LV_KEY_ESC) {
-        stop_worker();
-        view_model().go_back();
+        if (!stop_worker()) view_model().go_back();
         return true;
     }
     if (key == LV_KEY_DOWN) {
@@ -293,8 +293,7 @@ std::array<view::widgets::ActionSlot, 5> RunScreen::nav_actions() {
     return {{
         {view::ICON_ARROW_BACK,
          [this]() {
-             stop_worker();
-             view_model().go_back();
+             if (!stop_worker()) view_model().go_back();
          }},
         {view::ICON_CARET_UP, [this]() { move_selection(-1); }},
         (help_body_.empty() ? view::widgets::ActionSlot{"", {}}
@@ -303,8 +302,7 @@ std::array<view::widgets::ActionSlot, 5> RunScreen::nav_actions() {
         {view::ICON_CARET_DOWN, [this]() { move_selection(1); }},
         {view::ICON_HOUSE,
          [this]() {
-             stop_worker();
-             view_model().go_home();
+             if (!stop_worker()) view_model().go_home();
          }},
     }};
 }

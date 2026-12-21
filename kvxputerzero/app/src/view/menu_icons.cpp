@@ -32,6 +32,11 @@ const char* page_icon(const std::string& id) {
     if (id == "page:audio_analyzer") return ICON_MIC_STAGE;
     if (id == "page:guitar") return ICON_CH_MULTIMEDIA;
     if (id == "page:audio_bypass") return ICON_CH_MULTIMEDIA;
+    if (id == "page:ai_code") return ICON_CH_SCRIPTS;
+    if (id == "page:ai_chat") return ICON_CHATS;
+    if (id == "page:ai_vision") return ICON_CH_CAMERA;
+    if (id == "page:ai_models") return ICON_DATABASE;
+    if (id == "page:ai_settings") return ICON_CH_CONFIG;
     if (id == "page:color_main") return ICON_MENU_MAIN_CLR;
     if (id == "page:color_accent") return ICON_MENU_ACCENT;
     if (id == "page:color_bg") return ICON_MENU_BG;
@@ -67,6 +72,7 @@ const char* channel_icon(const char* id) {
     if (std::strcmp(id, "files") == 0) return ICON_CH_FILES;
     if (std::strcmp(id, "camera") == 0) return ICON_CH_CAMERA;
     if (std::strcmp(id, "multimedia") == 0) return ICON_CH_MULTIMEDIA;
+    if (std::strcmp(id, "ai") == 0) return ICON_CH_AI;
     if (std::strcmp(id, "gallery") == 0) return ICON_CH_GALLERY;
     if (std::strcmp(id, "scripts") == 0) return ICON_CH_SCRIPTS;
     if (std::strcmp(id, "pcconnect") == 0) return ICON_DESKTOP_TOWER;

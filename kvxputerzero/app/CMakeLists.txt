@@ -1109,6 +1109,14 @@ add_executable(${PROJECT_NAME}-msgadget
     src/helpers/msgadget_main.cpp
 )
 
+# Privileged USB floppy gadget helper (FunctionFS; serves the UFI command set from
+# userspace so the host sees a real floppy drive). Standalone — just libc. Long-lived:
+# `up` daemonizes and serves until `down`.
+add_executable(${PROJECT_NAME}-floppy
+    src/helpers/floppygadget_main.cpp
+    src/helpers/floppy_ufi.cpp
+)
+
 # SSH / TTY CLI — no LVGL, SDL, view, or core.
 file(GLOB_RECURSE CLI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/*.c"
@@ -1245,6 +1253,12 @@ if(USE_DESKTOP)
     target_link_libraries(db_test PRIVATE ${PROJECT_NAME}_tools)
     target_include_directories(db_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+
+    # UFI/SFF-8070i command dispatcher self-check (no UDC/FunctionFS needed).
+    add_executable(floppygadget_test
+        src/helpers/floppygadget_test.cpp
+        src/helpers/floppy_ufi.cpp
     )
 
     add_executable(redteam_install_test

@@ -124,7 +124,7 @@ Settings, PDA data, scans, and radio prefs live under `~/.config/kvxputerzero/`.
 
 **Radios & wireless:** [WiFi](#wifi) · [Discovery](#discovery) · [NetOps](#netops) · [BLE](#ble) · [RF](#rf-cap-cc1101) · [NRF24](#nrf24) · [LoRa](#lora-cap-sx1262) · [FM](#fm-si4713) · [Infrared](#infrared) · [Ethernet](#ethernet) · [USB](#usb)
 **Sensing & data:** [GPS](#gps) · [RFID](#rfid) · [NFC](#nfc)
-**System & utilities:** [Files](#files) · [Camera](#camera) · [Gallery](#gallery) · [Scripts](#scripts) · [PC Connect](#pc-connect) · [Clock / Charge](#clock--charge) · [Tools](#tools) · [Modules](#modules) · [Config](#config)
+**System & utilities:** [Files](#files) · [Camera](#camera) · [Gallery](#gallery) · [Scripts](#scripts) · [PC Connect](#pc-connect) · [Clock / Charge](#clock--charge) · [AI](#ai) · [Tools](#tools) · [Modules](#modules) · [Config](#config)
 
 Cap radios (RF, NRF24, LoRa, FM, NFC) need the matching Cardputer Cap fitted and the user in the `spi`, `i2c`, and `gpio` groups. Do not hot-plug a Cap. Optional bus overrides, one path per file:
 
@@ -395,6 +395,21 @@ The bundled copy is [`app/assets/pcconnect/`](app/assets/pcconnect/README.md).
 | **Clock** | Full-screen clock. **Enter** opens the Timer. |
 | **Charge** | Charge-style face, color cycle, backlight steps. |
 
+### AI
+
+Local models on the Cardputer Zero (download and chat without another PC), plus the existing remote URL client.
+
+| Entry | What it does |
+| --- | --- |
+| **Code** | Projects under `~/kvxputer-code`. A local model can write shell/Python; you confirm before a script runs. |
+| **Chat** | Talk to a downloaded GGUF through the bundled `llama-server`. |
+| **Vision** | Camera OCR (tesseract when installed), photos, optional ONNX detector when that model is downloaded. |
+| **Models** | Download / select / delete catalog GGUFs (and any `.gguf` / `.onnx` you copy in). Stored on the microSD under `~/kvxputer/models`; only the active model is loaded into RAM when you chat. Download as many as disk space allows. |
+| **Settings** | Active model, RAM note, **Power mode** (`gpu_mem=16` so a ~350 MB model fits; reversible; needs admin password and reboot), camera flip. |
+| **LLM Chat** | Remote HTTP chat (Ollama or OpenAI-compatible URL) — unchanged from the old Tools entry. |
+
+Stock RAM only keeps ~90 MB models resident. Use Power mode for larger ones. Build the `.deb` on a PC; do not compile on the device.
+
 ### Tools
 
 | Tool | Purpose |
@@ -414,7 +429,6 @@ The bundled copy is [`app/assets/pcconnect/`](app/assets/pcconnect/README.md).
 | **DTMF / Morse** | Tones and Morse through the speaker. |
 | **Microphone** | Level and a short recording. |
 | **MQTT** | Connect, subscribe, publish. |
-| **LLM Chat** | Chat against an HTTP endpoint you configure. |
 | **Drone ID** | Same BLE drone advertisements as under BLE. |
 | **iButton** | 1-Wire iButton read. The live read is also under Modules. |
 

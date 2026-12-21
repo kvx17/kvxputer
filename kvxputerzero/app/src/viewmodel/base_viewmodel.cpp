@@ -272,6 +272,27 @@ void BaseViewModel::go_back() {
     case model::AppPage::MultimediaMenu:
         show_page(model::AppPage::ChannelGrid);
         break;
+    case model::AppPage::AiMenu:
+        show_page(model::AppPage::ChannelGrid);
+        break;
+    case model::AppPage::AiCode:
+    case model::AppPage::AiChat:
+    case model::AppPage::AiVision:
+    case model::AppPage::AiModels:
+    case model::AppPage::AiSettings:
+        show_page(model::AppPage::AiMenu);
+        break;
+    case model::AppPage::AiRamNote:
+    case model::AppPage::AiPowerAuth:
+        show_page(model::AppPage::AiSettings);
+        break;
+    case model::AppPage::AiCodeProject:
+        show_page(model::AppPage::AiCode);
+        break;
+    case model::AppPage::AiCodeEditor:
+    case model::AppPage::AiCodeRun:
+        show_page(model::AppPage::AiCodeProject);
+        break;
     case model::AppPage::Flashlight:
     case model::AppPage::Keys:
     case model::AppPage::Counter:
@@ -513,6 +534,9 @@ void BaseViewModel::open_selected_channel() {
         break;
     case model::ChannelKind::MultimediaFill:
         show_page(model::AppPage::MultimediaMenu);
+        break;
+    case model::ChannelKind::AiFill:
+        show_page(model::AppPage::AiMenu);
         break;
     case model::ChannelKind::ConfigFill:
         show_page(model::AppPage::ConfigMenu);

@@ -604,7 +604,11 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                 log(std::to_string(info.baud) + " baud");
             },
             [&vm, ok](bool cancelled) {
-                if (!cancelled && ok && *ok) nav(vm, ToolId::LoraMeshHint, "menu");
+                if (!cancelled && ok && *ok) {
+                    nav(vm, ToolId::LoraMeshHint, "menu");
+                    return true;
+                }
+                return false;
             });
     }
     return nullptr;
