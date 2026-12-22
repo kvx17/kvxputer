@@ -113,11 +113,12 @@ def main() -> int:
             bt = BLOCK.get((row.get("Block Type") or "").strip(), 0)
             sections[bits].append((value, vendor, private, bt))
 
-    # Deduplicate by prefix (last wins), then sort.
+    # Deduplicate by prefix (last wins, but a blank "private" row never hides a named one), then sort.
     for bits in BIT_ORDER:
         by_pref: dict[int, tuple[int, str, int, int]] = {}
         for value, vendor, private, bt in sections[bits]:
-            by_pref[value] = (value, vendor, private, bt)
+            if vendor or value not in by_pref:
+                by_pref[value] = (value, vendor, private, bt)
         sections[bits] = sorted(by_pref.values(), key=lambda t: t[0])
 
     # String pool: offset 0 is empty string "".

@@ -16,8 +16,10 @@ namespace screen {
 // capture, plus a bottom stats bar (uptime, PWND, PMKID, iface).
 class KvxgotchiScreen final : public KvxScreen {
 public:
+    // resume: continue the session paused while the captured-nets list was open
+    // (same capture dir + uptime) instead of starting a fresh one.
     KvxgotchiScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets, std::string iface,
-                    std::string hcx_path);
+                    std::string hcx_path, bool resume = false);
     ~KvxgotchiScreen() override;
 
     void on_shown() override;
@@ -31,12 +33,19 @@ protected:
 private:
     void start_worker();
     void stop_worker();
+    // Confirm before ending the capture session (home=true leaves to the home grid).
+    void confirm_exit(bool home);
 
     std::string iface_;
     std::string hcx_path_;                         // absolute hcxdumptool binary
-    lv_obj_t* speech_{nullptr};
+    bool resume_{false};                           // reuse the paused session on build
+    int last_toast_captures_{0};                   // UI thread only; last count we announced
+    lv_obj_t* top_{nullptr};    // pwnagotchi-style top stat bar (APS / UP)
+    lv_obj_t* name_{nullptr};   // unit name, top-right ("kvxgotchi>")
+    lv_obj_t* speech_{nullptr}; // status phrase under the face
     lv_obj_t* face_{nullptr};
-    lv_obj_t* stats_{nullptr};
+    lv_obj_t* stats_{nullptr};  // bottom-left: PWND count
+    lv_obj_t* mode_{nullptr};   // bottom-right: mode ("AUTO")
     lv_timer_t* timer_{nullptr};
     int blink_{0};
     std::chrono::steady_clock::time_point start_;  // UI thread only
@@ -49,6 +58,7 @@ private:
     // capture restarts and never depends on hcxdumptool's version-specific status text.
     std::string session_dir_;                            // UI thread only
     int captures_{0};                                    // UI thread only; EAPOL frames seen
+    int aps_{0};                                         // UI thread only; unique BSSIDs this session
     int poll_div_{0};                                    // UI thread only; throttles file polling
     std::chrono::steady_clock::time_point last_event_{}; // UI thread only; last new capture
 

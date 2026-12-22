@@ -5,6 +5,7 @@
 
 #include <arpa/inet.h>
 #include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -93,20 +94,14 @@ bool health_ok() {
     return r.error.empty() && r.status == 200;
 }
 
-// Extract "content" string from a streaming JSON delta chunk.
-std::string delta_content(const std::string& json) {
-    const size_t d = json.find("\"delta\"");
-    if (d == std::string::npos) return {};
-    const size_t c = json.find("\"content\"", d);
-    if (c == std::string::npos) return {};
-    size_t pos = json.find(':', c + 9);
-    if (pos == std::string::npos) return {};
-    pos = json.find('"', pos);
-    if (pos == std::string::npos) return {};
+std::string json_unescape(const std::string& json, size_t open_quote, size_t& end_out) {
     std::string text;
-    for (size_t i = pos + 1; i < json.size(); ++i) {
+    for (size_t i = open_quote + 1; i < json.size(); ++i) {
         const char ch = json[i];
-        if (ch == '"') break;
+        if (ch == '"') {
+            end_out = i + 1;
+            return text;
+        }
         if (ch == '\\' && i + 1 < json.size()) {
             const char n = json[++i];
             if (n == 'n') text.push_back('\n');
@@ -118,7 +113,33 @@ std::string delta_content(const std::string& json) {
         }
         text.push_back(ch);
     }
+    end_out = json.size();
     return text;
+}
+
+// Value of "key" inside the delta object. A null/missing value is empty.
+// Must not treat the chunk's "created" timestamp as text when content is null.
+std::string delta_field(const std::string& json, const char* key) {
+    const size_t d = json.find("\"delta\"");
+    if (d == std::string::npos) return {};
+    const size_t brace = json.find('{', d);
+    if (brace == std::string::npos) return {};
+    const std::string pat = std::string("\"") + key + "\"";
+    size_t pos = brace;
+    while ((pos = json.find(pat, pos)) != std::string::npos) {
+        if (pos > brace && (std::isalnum(static_cast<unsigned char>(json[pos - 1])) || json[pos - 1] == '_')) {
+            pos += pat.size();
+            continue;
+        }
+        const size_t colon = json.find(':', pos + pat.size());
+        if (colon == std::string::npos) return {};
+        size_t i = colon + 1;
+        while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+        if (i >= json.size() || json[i] != '"') return {};
+        size_t end = i;
+        return json_unescape(json, i, end);
+    }
+    return {};
 }
 
 void stop_locked() {
@@ -428,10 +449,15 @@ bool llama_server_chat(const std::vector<LlamaChatMessage>& messages,
         if (line.empty()) return;
         if (line.rfind("data: ", 0) != 0) return;
         if (line == "data: [DONE]") return;
-        const std::string piece = delta_content(line.substr(6));
-        if (piece.empty()) return;
+        const std::string raw = line.substr(6);
+        const std::string think = delta_field(raw, "reasoning_content");
+        const std::string piece = delta_field(raw, "content");
+        if (think.empty() && piece.empty()) return;
         got_any = true;
-        if (on_delta) on_delta(piece);
+        if (on_delta) {
+            if (!think.empty()) on_delta("<think>" + think + "</think>");
+            if (!piece.empty()) on_delta(piece);
+        }
     };
 
     while (true) {

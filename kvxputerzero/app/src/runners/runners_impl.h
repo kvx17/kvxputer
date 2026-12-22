@@ -43,7 +43,7 @@ RunFn net_shell(const char* title, const char* prefix);
 RunFn net_upnp();
 RunFn net_lan_watch();
 RunFn net_eth_link();
-RunFn net_ble_scan();
+RunFn net_ble_scan(bool drones_only = false);
 RunFn net_ble_status(const char* name_substr, const char* uuid_substr);
 RunFn net_ble_disconnect();
 RunFn net_sip_options();

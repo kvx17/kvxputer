@@ -39,3 +39,22 @@ of this software and associated documentation files (the "Software"), to use,
 copy, modify, merge, publish, distribute, sublicense, and/or sell copies...
 
 (Full MIT license text must be preserved)
+
+------------------------------------------------------------
+4. DejaVu Sans Mono
+------------------------------------------------------------
+
+DejaVuSansMono.ttf — DejaVu Fonts, a public-domain / Bitstream Vera
+derivative. Used for the kvxgotchi Unicode faces (full BMP symbol
+coverage: arrows, geometric shapes, Arabic, misc symbols).
+
+Fonts are (c) 2003 Bitstream Inc. and (c) the DejaVu changes are in
+public domain. "Bitstream Vera" is a trademark of Bitstream Inc.
+
+Bitstream Vera Fonts Copyright: Permission is hereby granted, free of
+charge, to any person obtaining a copy of the fonts accompanying this
+license ("Fonts") and associated documentation files (the "Font
+Software"), to reproduce and distribute the Font Software, including
+without limitation the rights to use, copy, merge, publish, distribute,
+and/or sell copies of the Font Software, subject to the Bitstream Vera
+license terms (full text: https://dejavu-fonts.github.io/License.html).

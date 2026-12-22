@@ -69,6 +69,7 @@ private:
     std::thread chat_worker_;
 
     std::string last_reply_;
+    std::string chat_view_;
     bool naming_file_{false};
     lv_obj_t* file_name_in_{nullptr};
 

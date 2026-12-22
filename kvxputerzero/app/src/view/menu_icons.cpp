@@ -231,6 +231,7 @@ const char* device_mark_icon(const char* mark, const char* vendor) {
         if (std::strcmp(mark, "GOOGLE") == 0) return ICON_CHROME;
         if (std::strcmp(mark, "BLE") == 0) return ICON_CH_BLE;
         if (std::strcmp(mark, "FLIPPER") == 0) return ICON_CH_TOOLS;
+        if (std::strcmp(mark, "DRONE") == 0 || std::strcmp(mark, "DRONE?") == 0) return ICON_DRONE;
         if (std::strcmp(mark, "AIRTAG") == 0 || std::strcmp(mark, "TILE") == 0 ||
             std::strcmp(mark, "SMARTTAG") == 0)
             return ICON_CH_BLE;
@@ -256,7 +257,7 @@ uint32_t device_mark_color(const char* mark) {
         {"PC", 0x5C6BC0},       {"WATCH", 0xC08CF0},   {"AUDIO", 0xFFD60A},   {"SPEAKER", 0xFFA000},
         {"BEACON", 0x9CCC65},   {"EXPOSURE", 0x80D8FF}, {"DIY", 0x39FF14},    {"ROUTER", 0x00E5FF},
         {"CAST", 0xE040FB},     {"PRINTER", 0xBCAAA4}, {"AP", 0x8FA0B3},      {"ANDROID", 0x3DDC84},
-        {"IOS", 0xA2AAAD},      {"BLE", 0x2979FF},     {"OPN", 0xFF1744},     {"OPEN", 0xFF1744},
+        {"DRONE?", 0xFF80AB},   {"IOS", 0xA2AAAD},      {"BLE", 0x2979FF},     {"OPN", 0xFF1744},     {"OPEN", 0xFF1744},
         {"WEP", 0xFFC400},
     };
     for (const auto& e : kTable) {

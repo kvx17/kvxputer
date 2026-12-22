@@ -17,13 +17,50 @@ namespace {
 
 constexpr int kLeftW = 156;
 constexpr int kPaneTop = 20;
-constexpr int kPaneH = view::kContentHeight - kPaneTop - 2;
+constexpr int kPaneH = view::kScreenHeight - view::kTitleBarHeight - kPaneTop - 2;
 
 std::string parent_of(const std::string& dir) {
     if (dir.empty()) return {};
     const auto pos = dir.find_last_of('/');
     if (pos == std::string::npos) return {};
     return dir.substr(0, pos);
+}
+
+std::string strip_think(const std::string& s) {
+    std::string out;
+    size_t i = 0;
+    while (i < s.size()) {
+        const size_t a = s.find("<think>", i);
+        if (a == std::string::npos) {
+            out += s.substr(i);
+            break;
+        }
+        out += s.substr(i, a - i);
+        const size_t b = s.find("</think>", a + 7);
+        if (b == std::string::npos) break;
+        i = b + 8;
+    }
+    return out;
+}
+
+std::string filename_in(const std::string& s) {
+    std::string tok;
+    auto consider = [&](const std::string& t) {
+        const auto dot = t.rfind('.');
+        if (dot == std::string::npos || dot == 0 || dot + 1 >= t.size()) return std::string{};
+        const std::string ext = t.substr(dot);
+        if (ext == ".py" || ext == ".sh" || ext == ".txt" || ext == ".json") return t;
+        return std::string{};
+    };
+    for (char c : s) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-') tok.push_back(c);
+        else {
+            const std::string hit = consider(tok);
+            if (!hit.empty()) return hit;
+            tok.clear();
+        }
+    }
+    return consider(tok);
 }
 
 bool extract_code_block(const std::string& text, std::string& body, std::string& lang_hint) {
@@ -64,6 +101,59 @@ std::vector<std::string> files_in_dir(const std::string& dir) {
     }
     std::sort(out.begin(), out.end());
     return out;
+}
+
+void paint_code_log(lv_obj_t* box, const std::string& raw, lv_color_t answer) {
+    if (!box) return;
+    const lv_font_t* font = lv_obj_get_style_text_font(box, LV_PART_MAIN);
+    const int width = std::max(20, lv_obj_get_width(box) - 4);
+    lv_obj_clean(box);
+    enum class Kind { User, Think, Answer };
+    struct Block {
+        Kind kind;
+        std::string text;
+    };
+    std::vector<Block> blocks;
+    auto push = [&](Kind kind, std::string text) {
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+        if (text.empty()) return;
+        if (!blocks.empty() && blocks.back().kind == kind) {
+            blocks.back().text += "\n" + text;
+        } else {
+            blocks.push_back({kind, std::move(text)});
+        }
+    };
+    size_t i = 0;
+    while (i < raw.size()) {
+        if (raw.compare(i, 7, "<think>") == 0) {
+            const size_t end = raw.find("</think>", i + 7);
+            if (end == std::string::npos) {
+                push(Kind::Think, raw.substr(i + 7));
+                break;
+            }
+            push(Kind::Think, raw.substr(i + 7, end - (i + 7)));
+            i = end + 8;
+            continue;
+        }
+        const size_t nl = raw.find('\n', i);
+        const size_t n = (nl == std::string::npos) ? raw.size() - i : nl - i;
+        const std::string line = raw.substr(i, n);
+        const bool user = line.size() >= 2 && line[0] == '>' && line[1] == ' ';
+        push(user ? Kind::User : Kind::Answer, line);
+        if (nl == std::string::npos) break;
+        i = nl + 1;
+    }
+    for (const auto& b : blocks) {
+        auto* lb = lv_label_create(box);
+        lv_label_set_long_mode(lb, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(lb, width);
+        lv_obj_set_style_text_font(lb, font ? font : &lv_font_montserrat_12, 0);
+        lv_color_t col = answer;
+        if (b.kind == Kind::User) col = lv_color_hex(0xE6A23C);
+        else if (b.kind == Kind::Think) col = lv_color_hex(0xA3A3A3);
+        lv_obj_set_style_text_color(lb, col, 0);
+        lv_label_set_text(lb, b.text.c_str());
+    }
 }
 
 } // namespace
@@ -111,18 +201,17 @@ void AiCodeProjectScreen::build() {
 
     const int input_h = std::max(40, kPaneH * 40 / 100);
     const int log_h = std::max(28, kPaneH - input_h - 34);
-    chat_log_ = lv_textarea_create(chat_pane_);
+    chat_log_ = lv_obj_create(chat_pane_);
     lv_obj_set_size(chat_log_, kLeftW - 10, log_h);
     lv_obj_align(chat_log_, LV_ALIGN_TOP_LEFT, 0, 16);
-    lv_textarea_set_text(chat_log_, "");
-    lv_obj_clear_flag(chat_log_, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_set_style_bg_opa(chat_log_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(chat_log_, 0, 0);
+    lv_obj_set_style_pad_all(chat_log_, 0, 0);
     lv_obj_add_flag(chat_log_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(chat_log_, LV_DIR_VER);
-    lv_obj_set_style_border_width(chat_log_, 0, 0);
-    lv_obj_set_style_bg_opa(chat_log_, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(chat_log_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(chat_log_, 2, 0);
     lv_obj_set_style_text_font(chat_log_, font, 0);
-    lv_obj_set_style_text_color(chat_log_, tok.ink, 0);
-    lv_obj_set_style_pad_all(chat_log_, 0, 0);
 
     chat_status_ = lv_label_create(chat_pane_);
     lv_obj_set_width(chat_status_, kLeftW - 10);
@@ -185,10 +274,12 @@ void AiCodeProjectScreen::build() {
     bind_escape_back();
     refresh_focus_borders();
     rebuild_files();
+    hide_action_bar();
     timer_ = lv_timer_create(tick_cb, 100, this);
 }
 
 void AiCodeProjectScreen::on_shown() {
+    hide_action_bar();
     show_toast("Tab switches files and chat", 2400);
     platform::set_text_entry(focus_ == Pane::Chat || naming_file_);
     if (tools::ai_code_active_project().empty()) {
@@ -306,7 +397,7 @@ void AiCodeProjectScreen::new_file_prompt() {
         lv_obj_clear_flag(file_name_in_, LV_OBJ_FLAG_HIDDEN);
         lv_textarea_set_text(file_name_in_, "");
     }
-    rebuild_action_bar();
+    hide_action_bar();
 }
 
 void AiCodeProjectScreen::confirm_delete_file() {
@@ -365,11 +456,9 @@ void AiCodeProjectScreen::pump_chat() {
         status = chat_status_text_;
     }
     if (!delta.empty() && chat_log_) {
-        const char* cur = lv_textarea_get_text(chat_log_);
-        std::string all = cur ? cur : "";
-        all += delta;
+        chat_view_ += delta;
         const bool pinned = chat_follow_;
-        lv_textarea_set_text(chat_log_, all.c_str());
+        paint_code_log(chat_log_, chat_view_, tokens().ink);
         if (pinned) lv_obj_scroll_to_y(chat_log_, LV_COORD_MAX, LV_ANIM_OFF);
     }
     if (dirty && chat_status_) lv_label_set_text(chat_status_, status.c_str());
@@ -411,9 +500,9 @@ void AiCodeProjectScreen::send_chat() {
             return;
         }
         std::vector<platform::LlamaChatMessage> msgs;
-        msgs.push_back({"system", skills + "\nYou help edit code files. When you write a file, put the full "
-                                       "source in one fenced block and name it on that line, like ```python hello.py. "
-                                       "The app saves that block as a file."});
+        msgs.push_back({"system", skills + "\nWrite the file the user asked for. Keep it short. "
+                                       "Put the whole file in one fence and name it, like ```python hello.py. "
+                                       "Put private reasoning inside <think></think>."});
         {
             std::lock_guard<std::mutex> lock(chat_mu_);
             for (const auto& l : chat_lines_) {
@@ -433,7 +522,7 @@ void AiCodeProjectScreen::send_chat() {
                 chat_pending_ += delta;
                 chat_dirty_ = true;
             },
-            err, 400, 0.7f);
+            err, 280, 0.4f);
         if (ok) {
             std::lock_guard<std::mutex> lock(chat_mu_);
             chat_lines_.push_back(reply);
@@ -446,31 +535,29 @@ void AiCodeProjectScreen::send_chat() {
             chat_status_text_ = err.empty() ? "failed" : err;
             chat_dirty_ = true;
         }
-        chat_busy_ = false;
+        std::string body;
+        std::string lang;
         if (ok) {
-            std::string body;
-            std::string lang;
-            bool have = extract_code_block(reply, body, lang);
-            const bool scriptish = reply.find("#!/") != std::string::npos ||
-                                   reply.find("def ") != std::string::npos ||
-                                   reply.find("import ") != std::string::npos ||
-                                   reply.find("print(") != std::string::npos ||
-                                   reply.find("echo ") != std::string::npos;
-            if (!have && scriptish && reply.find('\n') != std::string::npos) {
-                body = reply;
-                lang = (reply.find("def ") != std::string::npos || reply.find("import ") != std::string::npos ||
-                        reply.find("print(") != std::string::npos)
-                           ? "python"
-                           : "sh";
-                have = true;
+            const std::string visible = strip_think(reply);
+            bool have = extract_code_block(visible, body, lang);
+            if (!have) {
+                body = visible;
+                while (!body.empty() && (body.front() == '\n' || body.front() == ' ')) body.erase(body.begin());
+                have = body.find('\n') != std::string::npos || body.find('(') != std::string::npos ||
+                       body.find('=') != std::string::npos;
             }
-            if (have) {
+            if (lang.find('.') == std::string::npos) {
+                const std::string named = filename_in(prompt + "\n" + visible);
+                if (!named.empty()) lang += " " + named;
+            }
+            if (have && !body.empty()) {
                 std::lock_guard<std::mutex> lock(chat_mu_);
                 save_offer_pending_ = true;
                 save_offer_body_ = body;
                 save_offer_lang_ = lang;
             }
         }
+        chat_busy_ = false;
     });
 }
 
@@ -571,7 +658,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
             naming_file_ = false;
             lv_obj_add_flag(file_name_in_, LV_OBJ_FLAG_HIDDEN);
             platform::set_text_entry(focus_ == Pane::Chat);
-            rebuild_action_bar();
+            hide_action_bar();
             return true;
         }
         if (key == LV_KEY_ENTER) {
@@ -591,7 +678,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
             lv_obj_add_flag(file_name_in_, LV_OBJ_FLAG_HIDDEN);
             platform::set_text_entry(focus_ == Pane::Chat);
             rebuild_files();
-            rebuild_action_bar();
+            hide_action_bar();
             return true;
         }
         if (type_into(file_name_in_, key)) return true;
@@ -606,7 +693,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
         focus_ = focus_ == Pane::Files ? Pane::Chat : Pane::Files;
         refresh_focus_borders();
         platform::set_text_entry(focus_ == Pane::Chat);
-        rebuild_action_bar();
+        hide_action_bar();
         return true;
     }
 
@@ -654,7 +741,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
         focus_ = Pane::Chat;
         refresh_focus_borders();
         platform::set_text_entry(true);
-        rebuild_action_bar();
+        hide_action_bar();
         return true;
     }
     if (key == LV_KEY_UP || key == 'f' || key == 'F') {

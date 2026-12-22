@@ -2766,100 +2766,12 @@ bool ble_matches(BleMode mode, const platform::BleDevice& d, std::string& tag) {
         return false;
     }
     case BleMode::DroneId:
-        tag = contains_ci(d.services, "fffa") ? "ODID" : "";
-        return true;
+        tag.clear();
+        return platform::is_drone(platform::classify_ble(d));
     default:
         tag.clear();
         return true;
     }
-}
-
-std::string rssi_bar(int rssi) {
-    const int n = std::max(0, std::min(20, (rssi + 100) * 20 / 70));
-    return std::string(static_cast<size_t>(n), '#');
-}
-
-Worker ble_worker(BleMode mode, std::string target) {
-    return [mode, target](Cancel& cancel, const Log& log, const Status& status) {
-        std::map<std::string, int> last_rssi;
-        bool ever_ok = false;
-        bool noted = false;
-        int scans = 0;
-        // Wall apps need a longer live-discovery window: BlueZ only exposes
-        // ManufacturerData/UUIDs/RSSI while Discovering=yes (NimBLE-equivalent).
-        const int window =
-            (mode == BleMode::Flipper || mode == BleMode::Airtag || mode == BleMode::Skimmer) ? 8 : 4;
-        status("scanning...");
-        while (!cancel) {
-            std::vector<platform::BleDevice> devs;
-            std::string err;
-            if (!platform::ble_scan_once(devs, err, window, cancel_ptr(cancel))) {
-                if (cancel) break;
-                log("BLE: " + err);
-                if (!ever_ok) return;
-                sleep_cancel(cancel, 2000);
-                continue;
-            }
-            ever_ok = true;
-            ++scans;
-            if (mode == BleMode::DroneId && !noted) {
-                log("ODID parse unavailable (no adv data); listing BLE devices");
-                noted = true;
-            }
-            if (mode == BleMode::Flipper && !noted) {
-                log("match: name Flipper or UUID 3080-3083 (raw AD)");
-                noted = true;
-            }
-            if (mode == BleMode::Airtag && !noted) {
-                log("match: Apple mfg 0x004C type 0x12 (Find My)");
-                noted = true;
-            }
-            if (mode == BleMode::Hunter) {
-                const platform::BleDevice* best = nullptr;
-                for (const auto& d : devs) {
-                    if (!target.empty() && !contains_ci(d.name, target) && !contains_ci(d.address, target)) continue;
-                    if (!best || d.rssi > best->rssi) best = &d;
-                }
-                if (best) log(sfmt("%-14s %4d %s", shorten(best->name, 14).c_str(), best->rssi, rssi_bar(best->rssi).c_str()));
-                else log(target.empty() ? "no devices" : "target not seen");
-            } else {
-                int shown = 0;
-                for (const auto& d : devs) {
-                    std::string tag;
-                    if (!ble_matches(mode, d, tag)) continue;
-                    ++shown;
-                    const auto it = last_rssi.find(d.address);
-                    const bool fresh = it == last_rssi.end();
-                    if (mode != BleMode::Sniffer && !fresh && std::abs(it->second - d.rssi) < 8) continue;
-                    last_rssi[d.address] = d.rssi;
-                    const std::string label =
-                        (d.name.empty() || d.name == "(unknown)") ? shorten(d.address, 14) : shorten(d.name, 14);
-                    std::string line = sfmt("%s %s %d", label.c_str(), d.address.c_str(), d.rssi);
-                    if (mode == BleMode::Airtag) {
-                        FindMyInfo info;
-                        if (parse_find_my_device(d, info)) {
-                            const float meters =
-                                std::pow(10.0f, (-59.0f - static_cast<float>(d.rssi)) / 20.0f);
-                            const float m = std::max(0.1f, std::min(99.0f, meters));
-                            line = sfmt("%s %ddBm ~%.1fm %s%s",
-                                        shorten(d.address, 17).c_str(), d.rssi, static_cast<double>(m),
-                                        find_my_battery_label(info.battery),
-                                        info.separated ? " sep" : " near");
-                            if (!info.key_prefix.empty()) line += std::string(" ") + info.key_prefix;
-                        }
-                    }
-                    if (!tag.empty() && mode != BleMode::Airtag) line += " [" + tag + "]";
-                    log(line);
-                    if (mode == BleMode::Sniffer || mode == BleMode::Flipper) {
-                        if (!d.services.empty()) log("  svc " + shorten(d.services, 48));
-                        if (!d.mfg_hex.empty()) log("  mfg " + shorten(d.mfg_hex, 48));
-                    }
-                }
-                status(sfmt("scan %d: %d match / %zu seen", scans, shown, devs.size()));
-            }
-            if (mode == BleMode::Hunter) status(sfmt("scan %d", scans));
-        }
-    };
 }
 
 // Very rough BLE range estimate from RSSI (log-distance path loss, ~-60 dBm @ 1 m).
@@ -2916,8 +2828,7 @@ screen::WardriveScreen::WorkerFn ble_wall_worker(BleMode mode) {
                 if (mode == BleMode::Flipper) badge = "FLIPPER";
                 else if (mode == BleMode::Airtag) badge = "AIRTAG";
                 else if (mode == BleMode::Skimmer) badge = "SKIMMER";
-                else if (mode == BleMode::DroneId) badge = mtag.empty() ? cls.tag : "DRONE";
-                else badge = cls.tag;  // Scan — full auto-classification
+                else badge = cls.tag;  // Scan / Drone ID — full auto-classification
 
                 const std::string clean_name = (d.name.empty() || d.name == "(unknown)") ? std::string() : d.name;
                 screen::WardriveRow row;
@@ -6374,59 +6285,127 @@ Screen make_loot_console(VM& vm, AssetManager& assets, const Stage& st) {
 // subdirs) and lists one row per AP: SSID, BSSID, channel, and whether a handshake
 // (EAPOL) was captured. Reuses the wardrive table so the rows expand to details.
 Screen make_check_handshakes(VM& vm, AssetManager& assets, const Stage&) {
-    auto scr = std::make_unique<screen::WardriveScreen>(
-        vm, assets, "Captured Nets", "SSID",
-        [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
-           const screen::WardriveScreen::StatusFn& status) {
-            status("scanning captures...");
-            std::vector<std::string> roots = {"/tmp/kvxputerzero-captures"};
-            const std::string cfg = captures_dir();
-            if (cfg != roots[0]) roots.push_back(cfg);
+    // Read-only review of captured APs. The filter (Both / Handshakes / Networks)
+    // is read by the worker, which re-emits the filtered rows when it changes; the
+    // scan itself runs once. 0=Both (all), 1=Handshakes (got a handshake),
+    // 2=Networks (beacon-only, no handshake yet).
+    struct Shared {
+        std::mutex mu;
+        std::vector<screen::WardriveRow> all;
+        int files = 0;
+        bool scanned = false;
+        std::atomic<int> filter{0};
+        std::atomic<bool> dirty{true};
+    };
+    auto sh = std::make_shared<Shared>();
+    static const char* const kFilterName[] = {"Both", "Handshakes", "Networks"};
+    auto keep = [](int f, const screen::WardriveRow& r) {
+        const bool hs = r.mark == "HANDSHAKE";
+        return f == 0 || (f == 1 && hs) || (f == 2 && !hs);
+    };
 
-            std::map<std::string, kvx::redteam::CapNetwork> nets;
-            int files = 0;
-            for (const auto& root : roots) {
-                std::error_code ec;
-                for (const auto& de : fs::recursive_directory_iterator(root, ec)) {
-                    if (cancel.load()) return;
-                    std::error_code e2;
-                    if (!de.is_regular_file(e2)) continue;
-                    const auto ext = lower(de.path().extension().string());
-                    if (ext != ".pcap" && ext != ".cap" && ext != ".pcapng") continue;
-                    kvx::redteam::scan_capture_file(de.path().string(), nets);
-                    if (++files >= 500) break;  // shortcut: bound work; raise if sessions grow
+    auto worker = [sh, keep](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
+                             const screen::WardriveScreen::StatusFn& status) {
+        status("scanning captures...");
+        std::vector<std::string> roots = {"/tmp/kvxputerzero-captures"};
+        const std::string cfg = captures_dir();
+        if (cfg != roots[0]) roots.push_back(cfg);
+
+        std::map<std::string, kvx::redteam::CapNetwork> nets;
+        int files = 0;
+        for (const auto& root : roots) {
+            std::error_code ec;
+            for (const auto& de : fs::recursive_directory_iterator(root, ec)) {
+                if (cancel.load()) return;
+                std::error_code e2;
+                if (!de.is_regular_file(e2)) continue;
+                const auto ext = lower(de.path().extension().string());
+                if (ext != ".pcap" && ext != ".cap" && ext != ".pcapng") continue;
+                kvx::redteam::scan_capture_file(de.path().string(), nets);
+                if (++files >= 500) break;  // shortcut: bound work; raise if sessions grow
+            }
+        }
+
+        std::vector<screen::WardriveRow> all;
+        for (const auto& [bssid, n] : nets) {
+            screen::WardriveRow row;
+            row.key = bssid;
+            row.name = n.ssid.empty() ? "(hidden)" : n.ssid;
+            row.mac = bssid;
+            row.radio = "wifi";
+            if (n.channel > 0) row.channel = std::to_string(n.channel);
+            row.mark = n.eapol > 0 ? "HANDSHAKE" : "beacon";
+            row.details = {
+                {"SSID", row.name},
+                {"BSSID", bssid},
+                {"Channel", n.channel > 0 ? std::to_string(n.channel) : "?"},
+                {"Beacons", std::to_string(n.beacons)},
+                {"EAPOL frames", std::to_string(n.eapol)},
+            };
+            all.push_back(std::move(row));
+        }
+        {
+            std::lock_guard<std::mutex> lk(sh->mu);
+            sh->all = std::move(all);
+            sh->files = files;
+            sh->scanned = true;
+        }
+        sh->dirty = true;
+
+        // Emit the filtered view, then re-emit whenever the filter changes.
+        while (!cancel.load()) {
+            if (sh->dirty.exchange(false)) {
+                const int f = sh->filter.load();
+                std::vector<screen::WardriveRow> out;
+                size_t total = 0;
+                {
+                    std::lock_guard<std::mutex> lk(sh->mu);
+                    total = sh->all.size();
+                    for (const auto& r : sh->all)
+                        if (keep(f, r)) out.push_back(r);
                 }
+                const size_t shown = out.size();
+                set_rows(std::move(out));
+                if (total == 0)
+                    status(sh->files == 0 ? "no capture files found"
+                                          : sfmt("%d files, no networks", sh->files));
+                else
+                    status(sfmt("%s \u00b7 %d of %d", kFilterName[f], static_cast<int>(shown),
+                                static_cast<int>(total)));
             }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    };
 
-            std::vector<screen::WardriveRow> rows;
-            int with_hs = 0;
-            for (const auto& [bssid, n] : nets) {
-                screen::WardriveRow row;
-                row.key = bssid;
-                row.name = n.ssid.empty() ? "(hidden)" : n.ssid;
-                row.mac = bssid;
-                row.radio = "wifi";
-                if (n.channel > 0) row.channel = std::to_string(n.channel);
-                const bool hs = n.eapol > 0;
-                if (hs) ++with_hs;
-                row.mark = hs ? "HANDSHAKE" : "beacon";
-                row.details = {
-                    {"SSID", row.name},
-                    {"BSSID", bssid},
-                    {"Channel", n.channel > 0 ? std::to_string(n.channel) : "?"},
-                    {"Beacons", std::to_string(n.beacons)},
-                    {"EAPOL frames", std::to_string(n.eapol)},
-                };
-                rows.push_back(std::move(row));
-            }
-            set_rows(rows);
-            if (rows.empty())
-                status(files == 0 ? "no capture files found" : sfmt("%d files, no networks", files));
-            else
-                status(sfmt("%d nets  %d w/ handshake", static_cast<int>(rows.size()), with_hs));
-        });
+    auto set_filter = [sh](int f) {
+        sh->filter = f;
+        sh->dirty = true;
+    };
+    auto on_key = [set_filter](uint32_t key) -> bool {
+        switch (key) {
+        case 'b': case 'B': set_filter(0); return true;
+        case 'h': case 'H': set_filter(1); return true;
+        case 'n': case 'N': set_filter(2); return true;
+        default: return false;
+        }
+    };
+
+    auto scr = std::make_unique<screen::WardriveScreen>(vm, assets, "Captured Nets", "SSID",
+                                                        std::move(worker), on_key);
     scr->set_show_rssi(false);
     scr->set_column_headers("", "", "Handshake");
+    scr->set_tab_menu([sh, set_filter]() {
+        const int cur = sh->filter.load();
+        std::vector<view::widgets::ContextAction> acts;
+        for (int f = 0; f < 3; ++f) {
+            view::widgets::ContextAction a;
+            a.label = kFilterName[f];
+            a.active = (f == cur);
+            a.on_select = [set_filter, f]() { set_filter(f); };
+            acts.push_back(std::move(a));
+        }
+        return acts;
+    });
     return scr;
 }
 
@@ -7474,7 +7453,7 @@ Screen make_kvxgotchi(VM& vm, AssetManager& assets, const Stage& st) {
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, st.name);
     return std::make_unique<screen::KvxgotchiScreen>(vm, assets, platform::load_monitor_iface(),
-                                                     which_bin("hcxdumptool"));
+                                                     which_bin("hcxdumptool"), st.name == "resume");
 }
 
 // iBeacon: advertise an Apple iBeacon frame via BlueZ mgmt (btmgmt). The advertising

@@ -245,7 +245,22 @@ void parse_payload_into(BleDevice& d) {
     const uint8_t* p = d.adv_payload.data();
     const size_t len = d.adv_payload.size();
     size_t i = 0;
-    bool have_svc = false;
+    auto add_uuid16 = [&d](const uint8_t* le) {
+        const unsigned u = le[0] | (static_cast<unsigned>(le[1]) << 8);
+        char hex[8];
+        std::snprintf(hex, sizeof(hex), "%04X", u);
+        if (d.services.find(hex) == std::string::npos) {
+            if (!d.services.empty()) d.services.push_back(' ');
+            d.services += hex;
+        }
+        // Also record Bluetooth base UUID form BlueZ uses.
+        char full[40];
+        std::snprintf(full, sizeof(full), "0000%04x-0000-1000-8000-00805f9b34fb", u);
+        if (!contains_ci(d.services, full)) {
+            d.services.push_back(' ');
+            d.services += full;
+        }
+    };
     while (i + 1 < len) {
         const uint8_t dlen = p[i];
         if (dlen == 0) break;
@@ -266,24 +281,10 @@ void parse_payload_into(BleDevice& d) {
                 d.mfg_hex += entry;
             }
         } else if ((type == 0x02 || type == 0x03) && vlen >= 2) {
-            for (uint8_t j = 0; j + 1 < vlen; j = static_cast<uint8_t>(j + 2)) {
-                const uint16_t u = static_cast<uint16_t>(v[j] | (static_cast<uint16_t>(v[j + 1]) << 8));
-                char hex[5];
-                std::snprintf(hex, sizeof(hex), "%04X", u);
-                if (d.services.find(hex) == std::string::npos) {
-                    if (!d.services.empty()) d.services.push_back(' ');
-                    d.services += hex;
-                }
-                // Also record Bluetooth base UUID form BlueZ uses.
-                char full[40];
-                std::snprintf(full, sizeof(full), "0000%04x-0000-1000-8000-00805f9b34fb", u);
-                if (!contains_ci(d.services, full)) {
-                    d.services.push_back(' ');
-                    d.services += full;
-                }
-                have_svc = true;
-                (void)have_svc;
-            }
+            for (uint8_t j = 0; j + 1 < vlen; j = static_cast<uint8_t>(j + 2)) add_uuid16(v + j);
+        } else if (type == 0x16 && vlen >= 2) {
+            // Service data: Drone Remote ID (FFFA) is only ever advertised here.
+            add_uuid16(v);
         } else if (type == 0x0A && vlen >= 1) {
             d.tx_power = std::to_string(static_cast<int>(static_cast<int8_t>(v[0]))) + " dBm";
         } else if (type == 0x19 && vlen >= 2) {
@@ -813,9 +814,9 @@ bool ble_scan_once(std::vector<BleDevice>& devices, std::string& error, int seco
     }
 
     const std::string text = run_capture("bluetoothctl devices 2>/dev/null");
-    if (by_addr.empty() && text.empty()) {
-        error = ble_power_is_on() ? "BLE scan unavailable (bluetoothctl / BlueZ)"
-                                  : "Bluetooth is off. Enable it and try again.";
+    if (by_addr.empty()) {
+        if (ble_power_is_on()) return true; // nothing nearby is a valid result
+        error = "Bluetooth is off. Enable it and try again.";
         return false;
     }
     std::istringstream iss(text);
@@ -840,12 +841,6 @@ bool ble_scan_once(std::vector<BleDevice>& devices, std::string& error, int seco
             // leave empty — matchers also use mfg_hex / services
         }
         devices.push_back(std::move(kv.second));
-    }
-
-    if (devices.empty()) {
-        error = ble_power_is_on() ? "no BLE devices nearby"
-                                  : "Bluetooth is off. Enable it and try again.";
-        return false;
     }
     return true;
 }

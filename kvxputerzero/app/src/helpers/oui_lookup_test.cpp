@@ -45,12 +45,18 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Private /3:6 block
+    // The export repeats named blocks as blank "private" rows; the name must win.
     {
         const auto m = tools::oui::lookup("00:1B:C5:00:10:AB");
-        if (!m.found) return fail("private 00:1B:C5:00:10 not found");
+        if (!m.found || m.bit_length != 36) return fail("36-bit 00:1B:C5:00:1 not found");
+        if (m.vendor.find("OpenRB") == std::string::npos) return fail("blank row hid the OpenRB name");
+    }
+
+    // Block that only has a blank row
+    {
+        const auto m = tools::oui::lookup("00:1B:C5:0F:FF:FF");
+        if (!m.found || m.bit_length != 28) return fail("private 00:1B:C5:0 not found");
         if (!m.is_private) return fail("expected private registration");
-        if (m.bit_length != 36) return fail("private /3:6 should be 36-bit");
     }
 
     // Locally administered: no vendor required; lookup may miss

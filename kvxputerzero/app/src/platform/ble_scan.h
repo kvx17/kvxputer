@@ -23,7 +23,7 @@ struct BleDevice {
 };
 
 // LE scan via BlueZ discovery + HCI advert sniff (raw AD). Desktop without BlueZ
-// returns a clear error.
+// returns a clear error. True with an empty list means nothing is nearby.
 bool ble_scan_once(std::vector<BleDevice>& devices, std::string& error, int seconds = 5,
                    bool* cancel = nullptr);
 

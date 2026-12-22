@@ -67,7 +67,7 @@ std::vector<Entry> build() {
                        {{"host", "broker", true}, {"topic", "topic", true}}));
     out.push_back(make("tools", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat(), false, false,
                        {{"prompt", "text", true}}));
-    out.push_back(make("tools", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(), false, true));
+    out.push_back(make("tools", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(true), false, true));
     out.push_back(make("tools", "ibutton", "iButton", Tid::IButtonHint, Kind::Info,
                        tools_info("Needs a 1-Wire accessory. Use Modules → ibutton_read.")));
 
@@ -225,7 +225,7 @@ std::vector<Entry> build() {
                        true));
     out.push_back(make("ble", "skimmer", "Skimmer Detector", Tid::SkimmerDetector, Kind::Log, net_ble_scan(), false,
                        true));
-    out.push_back(make("ble", "drone_id", "Drone ID (BLE)", Tid::DroneId, Kind::Log, net_ble_scan(), false, true));
+    out.push_back(make("ble", "drone_id", "Drone ID (BLE)", Tid::DroneId, Kind::Log, net_ble_scan(true), false, true));
     out.push_back(make("ble", "ble_disconnect", "Disconnect", Tid::BleDisconnect, Kind::Log, net_ble_disconnect(),
                        false, true));
     out.push_back(make("ble", "ninebot_status", "Ninebot Status", Tid::NinebotStatus, Kind::Log,
@@ -507,7 +507,7 @@ std::vector<Entry> build() {
     out.push_back(make("others", "microphone", "Microphone", Tid::Microphone, Kind::Log, tools_microphone()));
     out.push_back(make("others", "mqtt", "MQTT", Tid::Mqtt, Kind::Log, tools_mqtt()));
     out.push_back(make("ai", "llm_chat", "LLM Chat", Tid::LlmChat, Kind::Log, tools_llm_chat()));
-    out.push_back(make("others", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(), false, true));
+    out.push_back(make("others", "drone_id", "Drone ID", Tid::DroneId, Kind::Log, net_ble_scan(true), false, true));
     out.push_back(make("others", "calculator", "Calculator", Tid::Calculator, Kind::Log, tools_calculator()));
     out.push_back(make("others", "dictionary", "Dictionary", Tid::Dictionary, Kind::Info,
                        tools_info("Offline WordNet dictionary. Open Tools → Dictionary.")));

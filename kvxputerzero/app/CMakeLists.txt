@@ -1177,6 +1177,16 @@ if(USE_DESKTOP)
     target_link_libraries(oui_lookup_test PRIVATE ${PROJECT_NAME}_tools)
     add_dependencies(oui_lookup_test oui_table)
 
+    add_executable(drone_classify_test
+        src/helpers/drone_classify_test.cpp
+    )
+    target_link_libraries(drone_classify_test PRIVATE ${PROJECT_NAME}_platform ${PROJECT_NAME}_tools)
+    target_include_directories(drone_classify_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    )
+    add_dependencies(drone_classify_test oui_table)
+
     add_executable(map_gateway_test
         src/helpers/map_gateway_test.cpp
     )

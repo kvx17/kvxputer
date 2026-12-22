@@ -16,8 +16,61 @@ namespace {
 constexpr int kMaxLines = 80;
 constexpr int kHeaderH = 18;
 constexpr int kStatusH = 14;
-constexpr int kInputH = 28;
 constexpr int kGap = 4;
+
+enum class TurnKind { User, Think, Answer };
+
+void paint_turns(lv_obj_t* box, const std::string& raw, const lv_font_t* font, int width) {
+    if (!box) return;
+    lv_obj_clean(box);
+    struct Block {
+        TurnKind kind;
+        std::string text;
+    };
+    std::vector<Block> blocks;
+    auto push = [&](TurnKind kind, std::string text) {
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+        if (text.empty()) return;
+        if (!blocks.empty() && blocks.back().kind == kind) {
+            blocks.back().text += "\n";
+            blocks.back().text += text;
+        } else {
+            blocks.push_back({kind, std::move(text)});
+        }
+    };
+    size_t i = 0;
+    while (i < raw.size()) {
+        if (raw.compare(i, 7, "<think>") == 0) {
+            const size_t end = raw.find("</think>", i + 7);
+            if (end == std::string::npos) {
+                push(TurnKind::Think, raw.substr(i + 7));
+                break;
+            }
+            push(TurnKind::Think, raw.substr(i + 7, end - (i + 7)));
+            i = end + 8;
+            continue;
+        }
+        const size_t nl = raw.find('\n', i);
+        const size_t n = (nl == std::string::npos) ? raw.size() - i : nl - i;
+        const std::string line = raw.substr(i, n);
+        const bool user = line.size() >= 2 && line[0] == '>' && line[1] == ' ';
+        push(user ? TurnKind::User : TurnKind::Answer, line);
+        if (nl == std::string::npos) break;
+        i = nl + 1;
+    }
+    const int label_w = std::max(20, width - 8);
+    for (const auto& b : blocks) {
+        auto* lb = lv_label_create(box);
+        lv_label_set_long_mode(lb, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(lb, label_w);
+        lv_obj_set_style_text_font(lb, font ? font : &lv_font_montserrat_12, 0);
+        const uint32_t hex = b.kind == TurnKind::User ? 0xE6A23C
+                             : b.kind == TurnKind::Think ? 0xA3A3A3
+                                                         : 0x8EC8FF;
+        lv_obj_set_style_text_color(lb, lv_color_hex(hex), 0);
+        lv_label_set_text(lb, b.text.c_str());
+    }
+}
 
 } // namespace
 
@@ -55,11 +108,9 @@ void AiChatScreen::build() {
     lv_obj_add_flag(transcript_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(transcript_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(transcript_, LV_SCROLLBAR_MODE_AUTO);
-    transcript_lbl_ = lv_label_create(transcript_);
-    lv_label_set_long_mode(transcript_lbl_, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(transcript_lbl_, "");
-    lv_obj_set_style_text_color(transcript_lbl_, tok.ink, 0);
-    lv_obj_set_style_text_font(transcript_lbl_, font, 0);
+    lv_obj_set_flex_flow(transcript_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(transcript_, 2, 0);
+    lv_obj_set_style_text_font(transcript_, font, 0);
 
     status_ = lv_label_create(content());
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
@@ -81,7 +132,6 @@ void AiChatScreen::build() {
     lv_obj_set_scroll_dir(input_, LV_DIR_VER);
     lv_obj_set_style_border_width(input_, 2, 0);
     lv_obj_set_style_border_color(input_, tok.rule, 0);
-    if (transcript_lbl_) lv_label_set_recolor(transcript_lbl_, true);
 
     apply_layout();
     set_focus(Focus::Input);
@@ -91,13 +141,13 @@ void AiChatScreen::build() {
 
 void AiChatScreen::apply_layout() {
     if (!transcript_ || !input_ || !status_) return;
-    const int content_h =
-        fullscreen_ ? (view::kScreenHeight - view::kTitleBarHeight) : view::kContentHeight;
+    // No key bar on this screen. Title/status bar stays.
+    hide_action_bar();
+    const int content_h = view::kScreenHeight - view::kTitleBarHeight;
     const int body_top = kHeaderH + 2;
     const int usable = content_h - body_top - 2;
 
     if (fullscreen_) {
-        hide_action_bar(); // status/title bar stays; action bar strip goes to content
         if (focus_ == Focus::Transcript) {
             lv_obj_clear_flag(transcript_, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_size(transcript_, view::kScreenWidth - 8, usable - kStatusH - 2);
@@ -114,11 +164,6 @@ void AiChatScreen::apply_layout() {
         lv_obj_set_width(status_, view::kScreenWidth - 8);
         lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, body_top + usable - kStatusH);
     } else {
-        if (lv_obj_t* c = content()) {
-            lv_obj_set_size(c, view::kScreenWidth, view::kContentHeight);
-            lv_obj_align(c, LV_ALIGN_TOP_MID, 0, view::kTitleBarHeight);
-        }
-        rebuild_action_bar();
         lv_obj_clear_flag(transcript_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(input_, LV_OBJ_FLAG_HIDDEN);
         lv_textarea_set_one_line(input_, false);
@@ -149,8 +194,9 @@ void AiChatScreen::apply_layout() {
         lv_obj_set_style_border_color(input_, focus_ == Focus::Input ? tok.accent : tok.rule, 0);
     }
     platform::set_text_entry(focus_ == Focus::Input);
-    if (transcript_lbl_ && transcript_) {
-        lv_obj_set_width(transcript_lbl_, std::max(20, lv_obj_get_width(transcript_) - 8));
+    if (!transcript_body_.empty()) {
+        const lv_font_t* font = lv_obj_get_style_text_font(transcript_, LV_PART_MAIN);
+        paint_turns(transcript_, transcript_body_, font, lv_obj_get_width(transcript_));
     }
 }
 
@@ -165,12 +211,7 @@ void AiChatScreen::set_focus(Focus f) {
         lv_obj_set_style_border_color(input_, f == Focus::Input ? tok.accent : tok.rule, 0);
     }
     platform::set_text_entry(f == Focus::Input);
-    // rebuild_action_bar would un-hide the bar after hide_action_bar(); keep fullscreen clean.
-    if (fullscreen_) {
-        hide_action_bar();
-    } else {
-        rebuild_action_bar();
-    }
+    hide_action_bar();
 }
 
 void AiChatScreen::toggle_fullscreen() {
@@ -212,6 +253,7 @@ void AiChatScreen::warm_server() {
 }
 
 void AiChatScreen::on_shown() {
+    hide_action_bar();
     show_toast("Press Tab to switch between chat and input", 2800);
     platform::set_text_entry(focus_ == Focus::Input);
     if (tools::ai_active_model_key().empty()) {
@@ -326,32 +368,11 @@ void AiChatScreen::append_pending() {
         delta.swap(pending_delta_);
         status = status_text_;
     }
-    if (!delta.empty() && transcript_lbl_) {
+    if (!delta.empty() && transcript_) {
         transcript_body_ += delta;
-        std::string colored;
-        colored.reserve(transcript_body_.size() + 32);
-        std::string line;
-        auto flush_line = [&](bool last) {
-            const bool user = line.size() >= 2 && line[0] == '>' && line[1] == ' ';
-            colored += user ? "#E6A23C " : "#8EC8FF ";
-            for (char c : line) {
-                if (c != '#') colored.push_back(c);
-            }
-            colored += '#';
-            if (!last) colored.push_back('\n');
-        };
-        for (size_t i = 0; i < transcript_body_.size(); ++i) {
-            const char c = transcript_body_[i];
-            if (c == '\n') {
-                flush_line(false);
-                line.clear();
-            } else {
-                line.push_back(c);
-            }
-        }
-        if (!line.empty()) flush_line(true);
-        lv_label_set_text(transcript_lbl_, colored.c_str());
-        if (follow_tail_ && transcript_) lv_obj_scroll_to_y(transcript_, LV_COORD_MAX, LV_ANIM_OFF);
+        const lv_font_t* font = lv_obj_get_style_text_font(transcript_, LV_PART_MAIN);
+        paint_turns(transcript_, transcript_body_, font, lv_obj_get_width(transcript_));
+        if (follow_tail_) lv_obj_scroll_to_y(transcript_, LV_COORD_MAX, LV_ANIM_OFF);
     }
     if ((dirty || !status.empty()) && status_) {
         lv_label_set_text(status_, status.c_str());
@@ -368,7 +389,7 @@ void AiChatScreen::clear_thread() {
     }
     transcript_body_.clear();
     follow_tail_ = true;
-    if (transcript_lbl_) lv_label_set_text(transcript_lbl_, "");
+    if (transcript_) lv_obj_clean(transcript_);
 }
 
 void AiChatScreen::send() {
@@ -420,8 +441,9 @@ void AiChatScreen::send() {
         }
 
         std::vector<platform::LlamaChatMessage> msgs;
-        msgs.push_back({"system", "You are a helpful assistant on a small handheld Linux computer. "
-                                  "Keep answers short."});
+        msgs.push_back({"system", "You are a helpful assistant on a small handheld. "
+                                  "Finish the answer. Keep it to a few short sentences. "
+                                  "Put any private reasoning inside <think></think>."});
         {
             std::lock_guard<std::mutex> lock(mu_);
             for (const auto& l : lines_) {
@@ -446,7 +468,7 @@ void AiChatScreen::send() {
                 pending_delta_ += delta;
                 dirty_ = true;
             },
-            err, 300, 0.8f);
+            err, 256, 0.7f);
 
         std::lock_guard<std::mutex> lock(mu_);
         if (!ok) {

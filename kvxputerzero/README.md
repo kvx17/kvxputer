@@ -227,7 +227,7 @@ Scan and identify nearby advertisers. Raw advertisements come from `/usr/lib/kvx
 | **Wall Of Flipper** | Flipper Zero BLE advertisements. |
 | **Wall Of Airtag** | AirTag / Find My advertisements. |
 | **Skimmer Detector** | Heuristics for BLE skimmer modules. |
-| **Drone ID (BLE)** | OpenDroneID-style advertisements. |
+| **Drone ID (BLE)** | Only drones: `DRONE` broadcasts Bluetooth Remote ID (OpenDroneID); `DRONE?` is a guess from a drone maker's MAC. Wi-Fi Remote ID is not scanned. Recon and Wardrive use the same badges. |
 | **Disconnect** | Drop the current BLE session. |
 | **kvxkeyboard HID** | The Zero as a Bluetooth LE keyboard, mouse, presenter and media remote. Same app as under **USB**. |
 | **Ninebot / Amiibolink / PN532-BLE / Chameleon Status** | Companion status: connect and read. They do not clone those devices. |
@@ -429,7 +429,7 @@ Stock RAM only keeps ~90 MB models resident. Use Power mode for larger ones. Bui
 | **DTMF / Morse** | Tones and Morse through the speaker. |
 | **Microphone** | Level and a short recording. |
 | **MQTT** | Connect, subscribe, publish. |
-| **Drone ID** | Same BLE drone advertisements as under BLE. |
+| **Drone ID** | Same drone list as under BLE. |
 | **iButton** | 1-Wire iButton read. The live read is also under Modules. |
 
 On calculator screens, fill the labeled fields (or paste box) and press **Enter**. **Tab** opens that calculator’s help. **Esc** returns to that tool’s menu, then to Tools. After **Enter**, **F/X** scroll the result. Codec screens still use a single input line.

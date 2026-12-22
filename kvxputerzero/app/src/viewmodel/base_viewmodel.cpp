@@ -323,6 +323,13 @@ void BaseViewModel::go_back() {
         break;
     case model::AppPage::ToolRun:
     case model::AppPage::ToolPrompt: {
+        // Captured-nets list opened from Kvxgotchi: Esc / key 4 resume the paused
+        // session instead of dropping to the tool menu.
+        if (model_.active_tool_id() == model::ToolId::CheckHandshakes &&
+            model_.tool_param().rfind("from:gotchi", 0) == 0) {
+            open_tool(model::ToolId::WifiKvxgotchi, "resume");
+            return;
+        }
         // IR Learn is a wizard: Esc walks back one step instead of jumping out.
         if (model_.active_tool_id() == model::ToolId::IrLearn) {
             const std::string& p = model_.tool_param();

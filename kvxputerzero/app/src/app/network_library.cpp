@@ -948,6 +948,9 @@ void parse_wigle_ble_file(const fs::path& path, std::int64_t mtime, std::vector<
         s.address = col(row, idx, "MAC");
         s.name = clean_ble_name(col(row, idx, "SSID"));
         s.type = "BLE";
+        // Wardrive logs drones as "[BLE DRONE]" / "[BLE DRONE?]".
+        const std::string auth = col(row, idx, "AuthMode");
+        if (auth.rfind("[BLE DRONE", 0) == 0 && auth.back() == ']') s.type = auth.substr(5, auth.size() - 6);
         s.seen = col(row, idx, "FirstSeen");
         s.rssi = col(row, idx, "RSSI");
         s.mfg = col(row, idx, "MfgrId");

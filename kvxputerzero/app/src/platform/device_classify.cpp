@@ -41,6 +41,16 @@ std::string mfg_entry(const std::string& mfg_hex, const char* company4) {
     return {};
 }
 
+// Lowercase vendor of a drone maker. DJI's Osmo / Ronin blocks are camera gear.
+bool drone_vendor(const std::string& ven) {
+    if (has(ven, "osmo") || has(ven, "ronin")) return false;
+    // "autel " keeps out Autelan / Autelis.
+    for (const char* v : {"sz dji", "dji ", "parrot", "autel ", "skydio", "yuneec"}) {
+        if (ven.rfind(v, 0) == 0) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 DeviceTag classify_wifi(const WifiAp& ap) {
@@ -48,6 +58,13 @@ DeviceTag classify_wifi(const WifiAp& ap) {
     out.vendor = vendor_of(ap.bssid);
     const std::string ssid = lower(ap.ssid);
     const std::string ven = lower(out.vendor);
+
+    if (drone_vendor(ven)) {
+        out.tag = "DRONE?";
+        out.label = "Possible drone / controller";
+        out.confidence = 60;
+        return out;
+    }
 
     // Phone / personal hotspots.
     if (has(ssid, "iphone")) {
@@ -113,6 +130,10 @@ DeviceTag classify_ble(const BleDevice& dev) {
         out.confidence = conf;
         return out;
     };
+
+    // Remote ID (ASTM F3411 / OpenDroneID): full UUID, so a 128-bit UUID that merely contains FFFA can't match.
+    if (has(svc, "0000FFFA-0000-1000-8000-00805F9B34FB")) return done("DRONE", "Drone (Remote ID)", 95);
+    if (drone_vendor(ven)) return done("DRONE?", "Possible drone / controller", 60);
 
     // Flipper Zero advertises its name as "Flipper <name>".
     if (name.rfind("flipper", 0) == 0) return done("FLIPPER", "Flipper Zero", 95);

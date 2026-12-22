@@ -20,6 +20,9 @@ struct DeviceTag {
     int confidence{0};     // 0..100, rough
 };
 
+// "DRONE" = broadcasts Remote ID; "DRONE?" = only the maker (OUI) suggests a drone.
+inline bool is_drone(const DeviceTag& t) { return t.tag.rfind("DRONE", 0) == 0; }
+
 // Classify a Wi-Fi access point (router / hotspot / printer / cast / …).
 DeviceTag classify_wifi(const WifiAp& ap);
 

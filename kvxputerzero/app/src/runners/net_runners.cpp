@@ -2,6 +2,7 @@
 #include "util.h"
 
 #include "ble_scan.h"
+#include "device_classify.h"
 #include "ldap_read.h"
 #include "net_info.h"
 #include "shell_util.h"
@@ -261,8 +262,8 @@ RunFn net_eth_link() {
     };
 }
 
-RunFn net_ble_scan() {
-    return [](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
+RunFn net_ble_scan(bool drones_only) {
+    return [drones_only](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {
         std::vector<platform::BleDevice> devices;
         std::string err;
         bool c = false;
@@ -270,12 +271,16 @@ RunFn net_ble_scan() {
             if (cancelled(cancel) || c) return 130;
             return emit_error(line, err.empty() ? "ble scan failed" : err);
         }
+        int shown = 0;
         for (const auto& d : devices) {
+            if (drones_only && !platform::is_drone(platform::classify_ble(d))) continue;
+            ++shown;
             if (line) {
                 line(d.address + "  " + std::to_string(d.rssi) + "  " +
                      (d.name.empty() ? "(no name)" : d.name));
             }
         }
+        if (!shown && line) line(drones_only ? "no drones nearby" : "no BLE devices nearby");
         return 0;
     };
 }

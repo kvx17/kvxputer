@@ -978,6 +978,7 @@ Screen make_captures(VM& vm, AssetManager& assets, const Stage& st) {
                             } catch (...) {
                             }
                             d.mfg_hex = col(12);
+                            if (col(2) == "[BLE DRONE]") d.services = "0000fffa-0000-1000-8000-00805f9b34fb";
                             apply_ble_row_meta(row, d);
                         } else {
                             platform::WifiAp ap;
@@ -1321,7 +1322,10 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                                 {"GPS", fix.status_note},
                             };
                             s.row = std::move(row);
-                            write_row(d.address, d.name, "BLE", fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE", "");
+                            // The WiGLE CSV has no services column; keep the drone verdict in AuthMode.
+                            const auto tag = platform::classify_ble(d);
+                            const std::string auth = platform::is_drone(tag) ? "BLE " + tag.tag : "BLE";
+                            write_row(d.address, d.name, auth, fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE", "");
                             if (is_new) beep_if(cfg.beep_on_new);
                         }
                     }
