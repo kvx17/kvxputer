@@ -46,6 +46,14 @@ JsonDocument KvxputerConfig::toJson() const {
     JsonObject _wifiAp = setting["wifiAp"].to<JsonObject>();
     _wifiAp["ssid"] = wifiAp.ssid;
     _wifiAp["pwd"] = wifiAp.pwd;
+    JsonObject _fileShare = setting["fileShare"].to<JsonObject>();
+    _fileShare["ssid"] = fileShare.ssid;
+    _fileShare["pwd"] = fileShare.pwd;
+    _fileShare["user"] = fileShare.user;
+    _fileShare["portalPwd"] = fileShare.portalPwd;
+    _fileShare["readOnly"] = fileShare.readOnly;
+    _fileShare["channel"] = fileShare.channel;
+    _fileShare["root"] = fileShare.root;
     setting["wifiMAC"] = wifiMAC; //@IncursioHack
     setting["TerminalLog"] = TerminalLog;
 
@@ -115,6 +123,10 @@ JsonDocument KvxputerConfig::toJson() const {
     setting["rokuName"] = rokuName;
     setting["rokuSerial"] = rokuSerial;
     setting["morseWpm"] = morseWpm;
+    setting["calcUseImperial"] = calcUseImperial;
+    setting["calcUnitDim"] = calcUnitDim;
+    setting["calcUnitFrom"] = calcUnitFrom;
+    setting["calcUnitTo"] = calcUnitTo;
     setting["jamDetectAlertPerSec"] = jamDetectAlertPerSec;
     setting["jamDetectRssiFloor"] = jamDetectRssiFloor;
     setting["bleHunterAlertPkts"] = bleHunterAlertPkts;
@@ -133,6 +145,12 @@ JsonDocument KvxputerConfig::toJson() const {
 
     JsonObject sch = setting["mainscreenShortcutHolds"].to<JsonObject>();
     for (const auto &pair : mainscreenShortcutHolds) { sch[pair.first] = pair.second; }
+
+    JsonArray sra = setting["searchRecentApps"].to<JsonArray>();
+    for (const String &id : searchRecentApps) sra.add(id);
+
+    JsonArray srf = setting["searchRecentFiles"].to<JsonArray>();
+    for (const String &path : searchRecentFiles) srf.add(path);
 
     JsonArray qrArray = setting["qrCodes"].to<JsonArray>();
     for (const auto &entry : qrCodes) {
@@ -350,6 +368,20 @@ void KvxputerConfig::fromFile(bool checkFS) {
     } else {
         count++;
         log_e("Fail");
+    }
+
+    if (!setting["fileShare"].isNull()) {
+        JsonObject fsObj = setting["fileShare"].as<JsonObject>();
+        if (!fsObj["ssid"].isNull()) fileShare.ssid = fsObj["ssid"].as<String>();
+        if (!fsObj["pwd"].isNull()) fileShare.pwd = fsObj["pwd"].as<String>();
+        if (!fsObj["user"].isNull()) fileShare.user = fsObj["user"].as<String>();
+        if (!fsObj["portalPwd"].isNull()) fileShare.portalPwd = fsObj["portalPwd"].as<String>();
+        if (!fsObj["readOnly"].isNull()) fileShare.readOnly = fsObj["readOnly"].as<int>();
+        if (!fsObj["channel"].isNull()) fileShare.channel = fsObj["channel"].as<int>();
+        if (!fsObj["root"].isNull()) fileShare.root = fsObj["root"].as<String>();
+    } else {
+        count++;
+        log_e("fileShare not found, using defaults");
     }
 
     //@IncursioHack
@@ -643,6 +675,12 @@ void KvxputerConfig::fromFile(bool checkFS) {
         if (w > 40) w = 40;
         morseWpm = (uint8_t)w;
     }
+    if (!setting["calcUseImperial"].isNull()) {
+        calcUseImperial = setting["calcUseImperial"].as<bool>();
+    }
+    if (!setting["calcUnitDim"].isNull()) calcUnitDim = setting["calcUnitDim"].as<int>();
+    if (!setting["calcUnitFrom"].isNull()) calcUnitFrom = setting["calcUnitFrom"].as<int>();
+    if (!setting["calcUnitTo"].isNull()) calcUnitTo = setting["calcUnitTo"].as<int>();
     if (!setting["jamDetectAlertPerSec"].isNull()) {
         jamDetectAlertPerSec = setting["jamDetectAlertPerSec"].as<int>();
         if (jamDetectAlertPerSec < 5) jamDetectAlertPerSec = 5;
@@ -709,6 +747,22 @@ void KvxputerConfig::fromFile(bool checkFS) {
         JsonObject sch = setting["mainscreenShortcutHolds"].as<JsonObject>();
         for (JsonPair kv : sch) {
             mainscreenShortcutHolds[String(kv.key().c_str())] = kv.value().as<String>();
+        }
+    }
+
+    if (!setting["searchRecentApps"].isNull()) {
+        searchRecentApps.clear();
+        for (JsonVariant e : setting["searchRecentApps"].as<JsonArray>()) {
+            searchRecentApps.push_back(e.as<String>());
+            if (searchRecentApps.size() >= 4) break;
+        }
+    }
+
+    if (!setting["searchRecentFiles"].isNull()) {
+        searchRecentFiles.clear();
+        for (JsonVariant e : setting["searchRecentFiles"].as<JsonArray>()) {
+            searchRecentFiles.push_back(e.as<String>());
+            if (searchRecentFiles.size() >= 4) break;
         }
     }
 
@@ -988,6 +1042,20 @@ void KvxputerConfig::setWebUICreds(const String &usr, const String &pwd) {
 void KvxputerConfig::setWifiApCreds(const String &ssid, const String &pwd) {
     wifiAp.ssid = ssid;
     wifiAp.pwd = pwd;
+    saveFile();
+}
+
+void KvxputerConfig::setFileShareSettings(
+    const String &ssid, const String &pwd, const String &user, const String &portalPwd, int readOnly,
+    int channel, const String &root
+) {
+    fileShare.ssid = ssid;
+    fileShare.pwd = pwd;
+    fileShare.user = user;
+    fileShare.portalPwd = portalPwd;
+    fileShare.readOnly = readOnly ? 1 : 0;
+    fileShare.channel = channel;
+    fileShare.root = root;
     saveFile();
 }
 

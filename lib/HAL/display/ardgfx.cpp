@@ -169,7 +169,14 @@ void tft_display::drawRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t 
     if (_gfx) { RUN_ON_MUTEX(_gfx->drawRect(x, y, w, h, color)); }
 }
 
+extern "C" void kvxInvalidateTopBarCache_C(void) __attribute__((weak));
+static inline void tftMaybeInvalidateTopBar(int32_t y, int32_t h) {
+    if (!kvxInvalidateTopBarCache_C || h <= 0) return;
+    if (y < 24 && (y + h) > 0) kvxInvalidateTopBarCache_C();
+}
+
 void tft_display::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+    tftMaybeInvalidateTopBar(y, h);
     if (_gfx) { RUN_ON_MUTEX(_gfx->fillRect(x, y, w, h, color)); }
 }
 
@@ -188,6 +195,7 @@ void tft_display::fillRectVGradient(
 }
 
 void tft_display::fillScreen(uint32_t color) {
+    tftMaybeInvalidateTopBar(0, _height > 0 ? _height : 240);
     if (_gfx) { RUN_ON_MUTEX(_gfx->fillScreen(color)); }
 }
 
@@ -323,6 +331,8 @@ int16_t tft_display::getCursorX() const { return _gfx ? _gfx->getCursorX() : 0; 
 int16_t tft_display::getCursorY() const { return _gfx ? _gfx->getCursorY() : 0; }
 
 void tft_display::setTextSize(uint8_t s) {
+    // UI_FONT_BODY (32): no GFXfont path on Arduino_GFX — fall back to FP-scale GLCD.
+    if (s == 32) s = 2;
     _textSize = s ? s : 1;
     if (_gfx) _gfx->setTextSize(_textSize);
 }

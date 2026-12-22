@@ -10,12 +10,13 @@
 #include <cstring>
 #include <globals.h>
 
-static constexpr int SCANNER_FOOTER_H = 14;
 static constexpr unsigned long SCANNER_BAR_MS = 30000;
+
+static int scannerFooterH() { return uiLineH(uiDenseFont()) + 4; }
 
 static int scannerBodyTop() { return KVX_TOPBAR_H + 2; }
 
-static int scannerBodyBottom() { return tftHeight - SCANNER_FOOTER_H; }
+static int scannerBodyBottom() { return tftHeight - scannerFooterH(); }
 
 static int scannerLineH() { return uiRowH(uiMenuFont()); }
 
@@ -26,9 +27,10 @@ static int scannerVisibleRows() {
 
 static void scannerDrawFooter() {
     const int dense = uiDenseFont();
+    const int footH = scannerFooterH();
     const uint16_t bg = kvxConfig.bgColor;
     const uint16_t fg = kvxConfig.priColor;
-    tft.fillRect(0, scannerBodyBottom(), tftWidth, SCANNER_FOOTER_H, bg);
+    tft.fillRect(0, scannerBodyBottom(), tftWidth, footH, bg);
     tft.drawFastHLine(0, scannerBodyBottom(), tftWidth, kvxConfig.priColor);
     tft.setTextSize(dense);
     tft.setTextColor(fg, bg);
@@ -37,9 +39,10 @@ static void scannerDrawFooter() {
 
 static void scannerDrawDetailFooter() {
     const int dense = uiDenseFont();
+    const int footH = scannerFooterH();
     const uint16_t bg = kvxConfig.bgColor;
     const uint16_t fg = kvxConfig.priColor;
-    tft.fillRect(0, scannerBodyBottom(), tftWidth, SCANNER_FOOTER_H, bg);
+    tft.fillRect(0, scannerBodyBottom(), tftWidth, footH, bg);
     tft.drawFastHLine(0, scannerBodyBottom(), tftWidth, kvxConfig.priColor);
     tft.setTextSize(dense);
     tft.setTextColor(fg, bg);
@@ -73,7 +76,7 @@ static String scannerRowText(const ScannerListState &st, int idx, int nchars) {
     return line;
 }
 
-static void scannerDrawRow(ScannerListState &st, int idx, int scroll, int nchars) {
+static void scannerDrawRow(ScannerListState &st, int idx, int scroll, int nchars, bool bgChanged) {
     const int lineH = scannerLineH();
     const int startY = scannerBodyTop();
     const int y = startY + (idx - scroll) * lineH;
@@ -82,11 +85,17 @@ static void scannerDrawRow(ScannerListState &st, int idx, int scroll, int nchars
     const bool sel = (idx == st.cursor);
     const uint16_t bg = sel ? kvxConfig.secColor : kvxConfig.bgColor;
     const uint16_t fg = sel ? kvxConfig.bgColor : kvxConfig.priColor;
+    const int menuFont = uiMenuFont();
 
-    tft.fillRect(0, y, tftWidth, lineH, bg);
-    tft.setTextSize(uiMenuFont());
-    tft.setTextColor(fg, bg);
-    tft.drawString(scannerRowText(st, idx, nchars), 4, y + 1, 1);
+    // Fill the row only when selection (background) changes. Label updates use
+    // opaque text so the panel never blanks the row first.
+    if (bgChanged) tft.fillRect(0, y, tftWidth, lineH, bg);
+    tft.setTextSize(menuFont);
+    tft.setTextColor(fg, bg, true);
+    String line = scannerRowText(st, idx, nchars);
+    tft.drawString(line, 4, y + 1, 1);
+    const int used = 4 + tft.textWidth(line);
+    if (used < tftWidth) tft.fillRect(used, y, tftWidth - used, lineH, bg);
 }
 
 static void scannerRedrawBody(ScannerListState &st, bool forceAll) {
@@ -116,12 +125,12 @@ static void scannerRedrawBody(ScannerListState &st, bool forceAll) {
         for (int i = 0; i < visible; i++) {
             int idx = st.scroll + i;
             if (idx >= count) break;
-            scannerDrawRow(st, idx, st.scroll, nchars);
+            scannerDrawRow(st, idx, st.scroll, nchars, true);
             st.lastVisible.push_back(st.rows[idx]);
         }
         if (count == 0) {
             tft.setTextSize(uiDenseFont());
-            tft.setTextColor(TFT_DARKGREY, kvxConfig.bgColor);
+            tft.setTextColor(TFT_DARKGREY, kvxConfig.bgColor, true);
             const char *placeholder = st.status.length() ? st.status.c_str() : "Scanning...";
             tft.drawString(placeholder, 8, startY + 4, 1);
         }
@@ -133,7 +142,7 @@ static void scannerRedrawBody(ScannerListState &st, bool forceAll) {
             bool labelChanged = (i >= (int)st.lastVisible.size()) || st.lastVisible[i] != st.rows[idx];
             bool selChanged = (idx == st.cursor || idx == st.lastCursor) && st.cursor != st.lastCursor;
             if (labelChanged || selChanged || forceAll) {
-                scannerDrawRow(st, idx, st.scroll, nchars);
+                scannerDrawRow(st, idx, st.scroll, nchars, selChanged || forceAll);
                 if (i < (int)st.lastVisible.size()) st.lastVisible[i] = st.rows[idx];
                 else st.lastVisible.push_back(st.rows[idx]);
             }
@@ -191,9 +200,9 @@ void scannerListSetStatus(ScannerListState &st, const char *status) {
     }
 }
 
-void scannerListSetRows(ScannerListState &st, const std::vector<String> &rows) {
+void scannerListSetRows(ScannerListState &st, std::vector<String> rows) {
     const bool countChanged = (int)rows.size() != (int)st.rows.size();
-    st.rows = rows;
+    st.rows = std::move(rows);
     unsigned long now = millis();
     if (!countChanged && now - st.lastPaintMs < 220) return;
     st.lastPaintMs = now;
@@ -302,16 +311,17 @@ void scannerListShowDetail(
             if (sep >= 0) {
                 String lab = pr.text.substring(0, sep);
                 String val = pr.text.substring(sep + 1);
-                tft.setTextColor(accent, bg);
+                // Label priColor, value secColor — matches ScrollableTextArea::addField.
+                tft.setTextColor(fg, bg);
                 tft.drawString(lab + ":", 4, y + 1, 1);
                 int lx = 4 + (int)(lab.length() + 1) * uiCharW(bodyFont);
-                tft.setTextColor(fg, bg);
+                tft.setTextColor(accent, bg);
                 tft.drawString(val, lx + uiCharW(bodyFont), y + 1, 1);
             } else if (pr.isLabel) {
-                tft.setTextColor(accent, bg);
+                tft.setTextColor(fg, bg);
                 tft.drawString(pr.text, 4, y + 1, 1);
             } else {
-                tft.setTextColor(fg, bg);
+                tft.setTextColor(accent, bg);
                 tft.drawString(pr.text, 4, y + 1, 1);
             }
         }
@@ -452,29 +462,31 @@ NimBLEScan *scannerBleStart() {
     portEXIT_CRITICAL(&g_advMux);
     g_advCount.store(0, std::memory_order_relaxed);
 
-    if (WiFi.getMode() != WIFI_MODE_NULL || wifiConnected) {
-        wifiDisconnect();
-        delay(200);
+    // radioHasMemForBle() pauses Wi-Fi for the BLE session, then reclaims canvas.
+    if (!radioHasMemForBle()) {
+        Serial.println("[scanner] low DMA for BLE");
+        return nullptr;
     }
-
-    uiRamEnterHeavy();
 
     if (NimBLEDevice::isInitialized()) {
         NimBLEScan *old = NimBLEDevice::getScan();
         if (old) {
             old->stop();
             delay(20);
+            old->clearResults();
         }
-        NimBLEDevice::deinit(true);
-        delay(80);
+    } else {
+        if (!NimBLEDevice::init("")) {
+            Serial.println("[scanner] NimBLE init failed");
+            radioBleSessionEnd();
+            return nullptr;
+        }
+        delay(150);
     }
-
-    NimBLEDevice::init("");
-    delay(150);
 
     NimBLEScan *scan = NimBLEDevice::getScan();
     if (!scan) {
-        uiRamLeaveHeavy();
+        radioBleSessionEnd();
         return nullptr;
     }
 
@@ -493,7 +505,7 @@ NimBLEScan *scannerBleStart() {
     }
     if (!(ok || scan->isScanning())) {
         NimBLEDevice::deinit(true);
-        uiRamLeaveHeavy();
+        radioBleSessionEnd();
         return nullptr;
     }
     return scan;
@@ -513,8 +525,9 @@ std::vector<ScannerAdvSnap> scannerBleTakeInbox(NimBLEScan *scan) {
     portEXIT_CRITICAL(&g_advMux);
 
     std::vector<ScannerAdvSnap> out;
+    if (radioBleHeapLow()) return out; // drop this batch; callers' lists stop growing
     out.reserve(n);
-    for (size_t i = 0; i < n; i++) out.push_back(snapFromRaw(tmp[i]));
+    for (size_t i = 0; i < n && !radioBleHeapLow(); i++) out.push_back(snapFromRaw(tmp[i]));
     return out;
 }
 
@@ -539,5 +552,5 @@ void scannerBleTeardown(bool deinit) {
         delay(30);
         NimBLEDevice::deinit(true);
     }
-    uiRamLeaveHeavy();
+    radioBleSessionEnd();
 }

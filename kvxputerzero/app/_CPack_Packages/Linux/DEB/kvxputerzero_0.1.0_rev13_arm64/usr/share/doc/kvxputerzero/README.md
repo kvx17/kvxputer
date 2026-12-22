@@ -1,0 +1,278 @@
+# kvxputerzero — user guide
+
+**kvxputerzero** is a Cardputer Zero app: a Wii-style channel home (like Cardputer kvxputer). The channel and tool catalog is in [`../README.md`](../README.md). This file is the keyboard, emulator, and install reference.
+
+On launch it plays a live matrix rain with the **KVXPUTER** wordmark for 5 seconds. **Press any key to skip.** The same animation is in **Tools → Matrix**.
+
+This guide covers **how to use the app**, **how to run the desktop emulator**, and **how to build and install it on a Cardputer Zero**.
+
+---
+
+## How to use
+
+### Channel home
+
+On launch you get a **3×2** grid of channels (purple tiles, green selection border). The footer shows the selected channel name and page (`1/4`, etc.).
+
+The bottom bar is the Cardputer Zero **4 5 6 7 8** row. The green number is the key; the icon is what it does on this screen.
+
+| Control | Action |
+| --- | --- |
+| **Fn + F / X / Z / C** | Up / down / left / right. Menus also accept those keys bare |
+| **Letter key** | Types the letter, including **F X Z C** while a text field is open |
+| **Sym + letter** | Blue punctuation on that key (**Sym+Q**=`~` **Sym+B**=`.` **Sym+V**=`,` **Sym+N**=`/` …). On device many Sym chords arrive as ready-made codes (`KEY_DOT`, `F13`…). Desktop: click **sym** or hold **Left Alt** |
+| **Fn + letter** | Orange Fn legend (Help, Insert, media, arrows) |
+| **4 / 8** on the channel home | Previous / next page |
+| **5 / 7 / 6** on the channel home | Up / down / open |
+| **4 / 5 / 6 / 7 / 8** on a menu | Back / up / select / down / home |
+| **Enter** | Open or activate |
+| **Space** on the channel home | Search menus and the items inside them. Recent searches stay on screen |
+| **Space** in a menu | Activate |
+| **Esc** | Go back one screen. A short tap on the channel home stays there |
+| **Hold Esc** for 3 seconds | After 1 second a progress bar appears, then the app quits |
+| **Hold Tab** for 3 seconds | After 1 second a progress bar appears, then the display turns off and the keypad locks. Apps keep running. Press any two keys to wake the display, then hold Enter. That unlock bar appears only on the prompt, after 1 second |
+| **Hold F / X / Z / C** or an arrow | Keep moving in that direction |
+| **Fn+H** | Keyboard help overlay |
+| **Fn+J** | Screenshot |
+
+Letters are bare keys. **Shift** is uppercase, **Sym** is the blue symbol, **Fn** is the orange shortcut. Number keys stay digits so **4–8** keep driving the bar; **Fn+1**…**0** are F1–F10; **Sym+1**… emit `!@#…`.
+
+### What’s available now
+
+| Channel | What you get |
+| --- | --- |
+| **Tools** | **Calculator** (scientific), Calculators (engineering), **Vendor MAC Search**, Codec / Hash, Passgen, TOTP, Combo, QR / Barcode, **PDA**, Media Player, Timer, **Matrix**, DTMF, Morse, **Text to SAM** (SAM speech synth; type a phrase, Enter speaks, Fn+F/X change voice), Microphone, MQTT, LLM Chat, Drone ID (BLE), iButton hint |
+| **WiFi / NetOps** | **WiFi Analyzer** (Adv-style channel bars + SSIDs; onboard scan, optional USB monitor), Monitor adapter, Connect, Disconnect, **Start WiFi AP**, AP info, **Jam Detect**, **Deauth IDS**, Net Toolkit (Help + port scan/banner/ping/dig/trace/curl), Scan Hosts, Listen/Client TCP, SOCKS4, Telnet, File Share, Dead Drop, LAN Watch, PineAP Hunter, open networks, AP detail, **Roku Remote** (device grid → D-pad: F/X/Z/C arrows, Enter Select, Bksp Back; 4 Vol− / 5 Rew / 6 Play / 7 FF / 8 Vol+; Esc tap Remote↔Keyboard, hold Esc exit; S Search; Q Home; M Mute; I Info; G Replay; A Apps; B audio status; P Power; R FindRemote; D devices; H help), WireGuard, Printer, UPnP list, HoneyPot; Loot Console, Check Handshakes, NTLM Clean; SMB Status, SIP OPTIONS, LDAP Read (shared tools; NetOps also has UART Shell) |
+| **BLE** | Scan, Hunter, Sniffer UI, Wall Of Flipper / Airtag (raw AD via `kvxputerzero-blescan`, same matchers as Cardputer), Skimmer Detector, Disconnect; Ninebot / Amiibolink / PN532 / Chameleon status (connect/read only) |
+| **Ethernet** | Link status, Scan Hosts (onboard NIC) |
+| **Infrared** | Use, Learn, Browse (Flipper `.ir` library), Read, Favorites, Config (library folder, onboard TX GPIO12 / RX GPIO13 test); TV-B-Gone, TagTinker ESL, IR Carrier; Roku Remote |
+| **Files** | Browse home / mounts, text preview, confirmed delete; File Share stays under Wi-Fi |
+| **Camera** | Live filtered preview (desktop: labeled Simulation; device: V4L2 / CSI when present). Cycle filters, brightness, framing guides (grid / diamond / lines), stills to `~/Pictures/DCIM/Camera`, MJPEG AVI to `~/Videos/Camera`. Keys: left/right or H/J filter, up/down brightness, Enter/6 shutter, R record, G guides, 1 hide chrome, 8 open Gallery |
+| **Gallery** | Recursive stills under `~/Pictures` (JPEG/PNG). Enter opens detail with zoom/pan; 1 hides chrome; 8 resets zoom. Esc backs out |
+| **GPS** | ADV menu: **Wardriving** (Wi-Fi / BLE / Both → live table + WiGLE CSV; View Captures; WD Config; Master stub), **Site Survey**, **GPS Tracker** (GPX), **Config** (hardware Cap vs Unit GPS v1.1 / source / NMEA path / baud / live Status / captures folder). Prefs under `~/.config/kvxputerzero/gps/` (`hardware.txt`: `unit_v11` or `cap_lora`). Both use `/dev/serial0` @ 115200; Unit enables Grove UART+5V (and prefers NMEA over gpsd), Cap enables `ext_5v_out`. Disable `scrolld` grove-setup if Unit GPS shares the Grove port. Desktop shows “No GPS on desktop” |
+| **Scripts** | Local allowlist runner under `~/.config/kvxputerzero/scripts/`; PC Connect script browser + how-to |
+| **PC Connect** | How to use / what you need; browse bundled host scripts; export to `~/.config/kvxputerzero/pcconnect/` (for a Cardputer running kvxputer PC Connect — not on Zero) |
+| **Modules** | Cap Probe, Bus / I2C scan, Unit Scroll, UART Shell, PaHub scan, Companion bins, iButton, PN532Killer UART, UART LLM, Joystick presence |
+| **RF** | Cap-CC1101 status, spectrum, listen, record `.sub`, library / replay, test TX (no jammer/bruteforce) |
+| **NRF24** | Info, status, spectrum, listen, send payload (no MouseJack / jammer) |
+| **LoRa** | Cap-SX1262 status, chat, antenna check, frequency / username; Meshtastic Nodes/Chat over USB CDC PhoneAPI (or TEXTMSG when `lora/mesh_mode.txt` is `text`), else one clear “no mesh serial API” row |
+| **RFID** | Cap ST25 / PN532 status, read/scan UID, load/save dumps |
+| **NFC** | ADV menu parity: Read/Scan/Load/Erase; Classic (dict/magic/dump editor; Detect Reader/MFKey stubs); Tags (ISO15693/DESFire/FeliCa/forced type; UL-C stub); NDEF write/emulate/records/save-as/memory/chip/lock/password/format/APDU; Lab (APDU script, compare, field poll); Parsers; Companions (EMV on PN532, SRIX gate, BLE/UART status links); Config (Auto/ST25/PN532, wiring, MIF keys). Dumps under `~/.config/kvxputerzero/nfc/` (`.nfc` / `.rfid`) |
+| **FM** | Si4713 status, broadcast, stop, spectrum (no TA hijack) |
+| **Discovery** | Discovery tools (BLE scan, walls, spectrum, wardrive), same set as ADV |
+| **Clock** | Live face (digital / charge-style); Enter → Timer |
+| **Charge** | Charge-style face, color cycle, backlight steps |
+| **Config** | Colors, brightness, dim time, sound, power (reboot / off), shortcuts, About (intro, repo / GitHub / coffee links with QR codes, then host, OS, CPU, memory, disk, battery, and network). Shortcuts bind a free letter to an app: tap, or hold for 3 seconds. 4–8, F/X/Z/C, Ok, Esc, Space, and Tab cannot be bound |
+| **USB** | **kvxkeyboard HID**: keyboard, mouse, presenter, media remote, clicker, jigglers, push-to-talk and system shortcuts over USB (Host/Slave switch on Slave, USB-C2) or Bluetooth LE (6 host slots). Also under BLE. **BadUSB Hunter**: host-side USB device list with HID keyboard flags. Desktop emulator adds a **Simulator** transport that logs reports to stderr. Keys: see the USB section of [`../README.md`](../README.md) |
+
+Optional Cap SPI/I2C paths: `~/.config/kvxputerzero/spi_cc1101.txt`, `spi_nrf24.txt`, `spi_sx1262.txt`, `i2c_si4713.txt`, `i2c_pn532.txt`. Cap radios default to **`/dev/spidev0.1`** (CE1). Cap-CC1101 NFC is **ST25R3916** on the same SPI (mode 1, 5 MHz) with soft-CS **GPIO22** / IRQ **GPIO23** on Zero (Cap docs Adv map is G6/G4). Card Emulation is NFC-A Passive Target on the Cap PCB coil (not the RP-SMA). Bring-up enables `/sys/class/leds/ext_5v_out`, GPIO26 POWER_EN/RST, CC1101 RF_SW0 (GPIO14), and Cap-LoRa PI4IOE@0x43 antenna (P0). Keep the user in `spi`/`i2c`/`gpio`. Do not hot-plug Caps.
+
+Meshtastic serial prefs (under `~/.config/kvxputerzero/lora/`): `mesh_port.txt` (e.g. `/dev/ttyACM0`), optional `mesh_baud.txt`, and `mesh_mode.txt`=`text` for TEXTMSG line mode. Cap-LoRa GPS UART (`/dev/serial0`) is not used as a mesh API.
+
+Theme colors, PDA prefs, and tool data live under `~/.config/kvxputerzero/` (on device or desktop). Network / BLE / audio helpers need the matching host tools (`nmcli`, `bluetoothctl`, `aplay`/`arecord`, …); desktop builds show a clear error instead of hanging.
+
+**WiFi Analyzer** (`WiFi → WiFi Analyzer`) always opens: channel bars + SSID list using the **onboard** radio via `nmcli` scan by default. Optional **WiFi → Monitor adapter**: pick a USB stick with monitor mode for real airtime hopping (Host switch toward the hub; drivers already installed). Saved as `~/.config/kvxputerzero/wifi_monitor_iface` (`onboard` or iface name). USB capture uses `/usr/lib/kvxputerzero/kvxputerzero-wifimon`.
+
+**Wall Of Flipper / AirTag** use `/usr/lib/kvxputerzero/kvxputerzero-blescan` for raw LE adverts (same matchers as Cardputer). The App Store package does not change sudoers or file modes. The first time you open a BLE wall, Deauth IDS, or USB HID, the app asks for your administrator password and runs `sudo` for that action only. The password is not saved. Wi-Fi Analyzer keeps scanning with the onboard radio without that prompt.
+
+Keys: **F/X** select channel, **Z/C** dwell, **Enter** AP list for channel, **L** all APs, **K** lock/hop (monitor), **E** export CSV, **Esc** back.
+
+### Tools briefly
+
+1. Open **Tools** → pick Calculator, Calculators, Vendor MAC Search, Codec / Hash, Passgen, TOTP, Combo, QRCodes, Barcode, PDA, Media Player, Timer, Matrix, DTMF, Morse, Text to SAM, Microphone, MQTT, LLM, or Drone ID. Matrix plays the boot rain for 5 seconds; any key leaves it early.
+2. **Calculator**: type an expression (`sin(90)`, `2^10`, `ans*2`). **Enter** evaluates; DEG/RAD chip sets angle mode. PDA → Calc opens the same screen. **Tab** opens calculator help (hold Tab still locks the screen).
+3. On Codec/Combo work screens: type input in the field, press **Enter** to run, **Esc** to go back to that tool’s menu (then Esc again to Tools).
+4. **Calculator / Calculators:** labeled fields with **F/X** to move, **Z/C** to change mode when a mode chip exists, ops strip inserts punctuation (**↑** focuses it). **Tab** opens per-calc help; click the info icon on the hint bar for the same modal. Favorites (list icon) live under `~/.config/kvxputerzero/calc/`. After **Enter**, **F/X** scroll the result. Vendor MAC Search is also under Calculators → Cyber and uses the packaged OUI table.
+5. **Passgen**: **Z/C** length, **F/X** count, **Enter** / **Sym+G** generate, **Sym+U/L/D/C** charsets, **Sym+S** append to `~/.config/kvxputerzero/passwords.txt`.
+6. **TOTP**: accounts stored plaintext in `~/.config/kvxputerzero/totp.json` (mode 0600). Needs correct system time. **Z/C** switch accounts.
+7. **QR / Barcode**: Enter on the work screen draws the glyph; **Space** inverts QR; Esc returns to the tool menu. Type **B** for `.` in URLs / IPs.
+8. **PDA**: 4×2 hub (Notes, Memos, To-Do, Calendar, Contacts, Alarms, World Clock, Calculator). **F/X/Z/C** move; Enter opens; keys **1–8** open the bound channel; **9** rebinds. Calculator tile opens the in-app scientific Calculator. Data lives under `~/.config/kvxputerzero/pda/` (notes/, memos.txt, todo.txt, calendar/events.txt, contacts.txt, alarms.txt). Lists: **Del** deletes; **8** / **Sym+N** new. Calendar: **Z/C** day, **F/X** week, **L/M** month, **-/+** (bare R/T) year. World Clock: **Z/C** cycle faces; Enter sets app TZ offset (not OS timezone); **Sym+Y** toggles 12/24h. Alarms fire only while this app is open (about every 15s); any key dismisses.
+9. **Run screens** (scans, shares, BLE, UART, IR, media, …): Esc cancels the worker and returns. Optional save writes under `~/.config/kvxputerzero/scans/`.
+
+---
+
+## Desktop emulator (PC / laptop)
+
+Use this to try the UI without a Cardputer Zero. You need a graphical session (a normal desktop; `DISPLAY` set on Linux).
+
+### Requirements
+
+- CMake **≥ 3.31**
+- **Ninja** (Multi-Config generator; install `ninja` / `ninja-build`)
+- **SDL2**, PNG, FreeType (and a C++17 compiler)
+
+On Arch-like systems, for example:
+
+```bash
+sudo pacman -S cmake ninja sdl2 libpng freetype2 gcc
+```
+
+### Build and run (Linux)
+
+```bash
+cd kvxputerzero/app
+
+cmake --preset linux-x86-64
+cmake --build --preset linux-x86-64-dbg
+
+./build/linux-x86-64/Debug/kvxputerzero
+```
+
+Release build:
+
+```bash
+cmake --build --preset linux-x86-64-rel
+./build/linux-x86-64/Release/kvxputerzero
+```
+
+### macOS
+
+```bash
+cmake --preset darwin-arm64    # or darwin-x86-64
+cmake --build --preset darwin-arm64-dbg
+./build/darwin-arm64/Debug/kvxputerzero
+```
+
+### Optional: auto screenshot then exit
+
+```bash
+DISPLAY=:0 KVX_SCREENSHOT_PATH=screenshot/linux_screenshot.png \
+  ./build/linux-x86-64/Debug/kvxputerzero
+```
+
+---
+
+## Install on Cardputer Zero
+
+Cardputer Zero is **aarch64 Linux**. Build the `.deb` on a PC with a cross-compiler — **do not** compile this app on the device (512 MB RAM; easy to OOM).
+
+### 1. Host requirements
+
+- `aarch64-linux-gnu-g++` (Arch: `aarch64-linux-gnu-gcc`; Debian/Ubuntu: `g++-aarch64-linux-gnu`)
+- Same CMake / Ninja as above
+- Network on first configure (dependencies are fetched into `.cache/`)
+
+If the Release build dies inside `<cmath>` / `bits/mathcalls.h` with `__intmax_t` errors, you are mixing Arch host cross headers with the CM0 BSP. Reconfigure after pulling the toolchain fix in `cmake/toolchains/cp0-aarch64-linux-gnu.cmake` (`rm -rf build/cp0-cross` then rerun the workflow).
+
+### 2. Build the arm64 package
+
+From `kvxputerzero/app`:
+
+```bash
+# One-shot: configure, Release build, package → dist/*.deb
+cmake --workflow --preset cp0-cross-package
+```
+
+Or step by step:
+
+```bash
+cmake --preset cp0-cross
+cmake --build --preset cp0-cross-rel
+cmake --build --preset cp0-cross-rel --target package
+```
+
+The Debian package appears as:
+
+```text
+dist/kvxputerzero_0.1.0_rev13_arm64.deb
+```
+
+### 3. Copy the package to the device
+
+**Option A — helper script** (builds via the workflow, then `scp`):
+
+```bash
+REMOTE_USER=pi REMOTE_HOST=192.168.1.42 ./deploy.sh
+```
+
+Replace `pi` / IP with your Cardputer Zero SSH user and address. The `.deb` lands in that user’s home directory by default (`REMOTE_DIR` overrides).
+
+**Option B — manual copy**
+
+```bash
+scp dist/kvxputerzero_*_arm64.deb pi@CARDPUTER_IP:~/
+```
+
+### 4. Install on the Cardputer Zero
+
+SSH in, then:
+
+```bash
+ssh pi@CARDPUTER_IP
+sudo apt install ./kvxputerzero_*_arm64.deb
+```
+
+Or:
+
+```bash
+sudo dpkg -i kvxputerzero_*_arm64.deb
+sudo apt-get install -f   # only if dpkg reports missing deps
+```
+
+### 5. Launch on device
+
+Open **APPLaunch** (the Cardputer Zero launcher) and start **kvxputerzero**.  
+Or from a shell:
+
+```bash
+kvxputerzero
+```
+
+Keyboard input uses the device keypad (evdev). Hold **Esc** on the channel home to quit.
+
+### SSH / remote CLI
+
+The graphical app needs the framebuffer. Over SSH, quit **kvxputerzero** first (hold Esc on the channel home), then run the TTY front-end:
+
+```bash
+kvxputerzero-cli                 # interactive channel → tool menu
+kvxputerzero-cli list            # channels
+kvxputerzero-cli list wifi       # tools in a channel
+kvxputerzero-cli run tools codec b64e hello
+kvxputerzero-cli run --yes rf rf_send_test   # confirm destructive / TX actions
+```
+
+`kvxputerzero-cli` uses the same `~/.config/kvxputerzero/` tree as the GUI. Keys are a normal terminal (arrows / j/k, Enter, Esc or q, Ctrl-C cancels a live tool). Do not run radio / SPI / BlueZ tools while the graphical app is still open.
+
+### Update / remove
+
+After a Tools feature drop, rebuild the arm64 package and reinstall on device (same package name):
+
+```bash
+# On the build host
+cmake --workflow --preset cp0-cross-package
+# or: ./deploy.sh
+
+# On the Cardputer Zero
+sudo apt install ./kvxputerzero_*_arm64.deb
+
+# Remove
+sudo apt remove kvxputerzero
+```
+
+Re-check the keypad after each install (evdev / tca8418 grab).
+
+---
+
+## App Store publish (optional)
+
+Publishing to the Cardputer Zero Store is separate from installing on your own device. Metadata lives in [`app-builder.json`](app-builder.json). Typical flow uses [AppBuilder](https://github.com/CardputerZero/AppBuilder) / `czdev` after a validated `cp0-cross-package` build. `deploy.sh` only copies a `.deb` to a machine; it does **not** publish to the Store.
+
+---
+
+## Project map (for developers)
+
+| Path | Role |
+| --- | --- |
+| `src/model/channel_registry.h` | Channel IDs / labels / kinds |
+| `src/model/tool_registry.h` | Shared tool ids across channels |
+| `src/app/tool_screens.*` | Channel tool menus + every ToolId screen |
+| `src/runners/` | Shared tool runners (GUI + `kvxputerzero-cli`) |
+| `src/cli/` | SSH/TTY interactive CLI |
+| `src/platform/` | net / wifi / ble / tcp / dns / http / audio / i2c / uart helpers |
+| `src/view/screens/channel_grid_screen.*` | 3×2 home |
+| `src/tools/` | Codec / EngCalc / PDA / … logic |
+| `app-builder.json` | Store listing |
+| `deploy.sh` | Cross package + `scp` to device |
+
+Channel and tool guide: [`../README.md`](../README.md).

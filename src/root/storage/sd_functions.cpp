@@ -1060,7 +1060,7 @@ void viewFile(FS &fs, const String &filepath) {
     File file = fs.open(filepath, FILE_READ);
     if (!file) return;
 
-    ScrollableTextArea area = ScrollableTextArea("VIEW FILE");
+    ScrollableTextArea area = ScrollableTextArea("View File");
     area.fromFile(file);
 
     file.close();
@@ -1128,12 +1128,12 @@ void fileInfo(FS &fs, const String &filepath) {
 
     file.close();
 
-    ScrollableTextArea area = ScrollableTextArea("FILE INFO");
-    area.addLine("Path: " + filepath);
+    ScrollableTextArea area = ScrollableTextArea("File Info");
+    area.addField("Path:", filepath);
     area.addLine("");
-    area.addLine("Bytes: " + String(bytesize));
-    area.addLine("Size: " + String(sizeBuf));
-    area.addLine("Modified: " + modified);
+    area.addField("Bytes:", String(bytesize));
+    area.addField("Size:", String(sizeBuf));
+    area.addField("Modified:", modified);
     area.show();
 }
 

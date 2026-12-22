@@ -19,8 +19,12 @@ const MenuDescriptor kMenus[] = {
     {"ethernet",  "Ethernet",  &mainMenu.ethernetMenu, MENU_FLAG_LITE_EXCLUDED | MENU_FLAG_BOARD_ETHERNET},
 #endif
     {"usb",       "USB",       &mainMenu.usbMenu,      MENU_FLAG_LITE_EXCLUDED},
+#if !defined(LITE_VERSION)
+    {"pcconnect", "PC Connect", &mainMenu.pcConnectMenu, MENU_FLAG_LITE_EXCLUDED},
+#endif
     {"gps",       "GPS",       &mainMenu.gpsMenu,      MENU_FLAG_NONE},
     {"rfid",      "RFID",      &mainMenu.rfidMenu,     MENU_FLAG_NONE},
+    {"nfc",       "NFC",       &mainMenu.nfcMenu,      MENU_FLAG_NONE},
     {"files",     "Files",     &mainMenu.fileMenu,     MENU_FLAG_NONE},
     {"scripts",   "Scripts",   &mainMenu.scriptsMenu,  MENU_FLAG_LITE_EXCLUDED | MENU_FLAG_SCRIPTS},
     {"clock",     "Clock",     &mainMenu.clockMenu,    MENU_FLAG_NONE},

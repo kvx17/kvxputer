@@ -8,7 +8,9 @@
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
 #include "root/scripting/bjs_interpreter/interpreter.h"
 #endif
+#if !defined(KVX_NO_NIMBLE)
 #include "menu/ble/ble_api/ble_api.hpp"
+#endif
 #include "menu/others/qrcode_menu.h"
 #ifndef LITE_VERSION
 #include "menu/others/pda/pda_alarms.h"
@@ -146,19 +148,26 @@ int gsetRotation(bool set) {
     }
     returnToMenu = true;
 
-    if (result & 0b01) { // if 1 or 3
-        tftWidth = TFT_HEIGHT;
-#if defined(HAS_TOUCH)
-        tftHeight = TFT_WIDTH - 20;
+    // Prefer live panel size after setRotation — TFT_WIDTH/HEIGHT are native (portrait)
+    // dims; Tab5 MIPI reports the rotated size correctly via M5.Display.
+    tftWidth = tft.width();
+#if defined(HAS_TOUCH) && !defined(ARDUINO_M5STACK_TAB5)
+    // Core2-style touch footer reserve. Tab5 uses keyboard + gesture chrome, not this strip.
+    tftHeight = tft.height() - 20;
 #else
-        tftHeight = TFT_WIDTH;
+    tftHeight = tft.height();
 #endif
-    } else { // if 2 or 0
-        tftWidth = TFT_WIDTH;
-#if defined(HAS_TOUCH)
-        tftHeight = TFT_HEIGHT - 20;
-#else
-        tftHeight = TFT_HEIGHT;
+    if (tftWidth <= 0 || tftHeight <= 0) {
+        // Fallback if the HAL has not published size yet
+        if (result & 0b01) {
+            tftWidth = TFT_HEIGHT;
+            tftHeight = TFT_WIDTH;
+        } else {
+            tftWidth = TFT_WIDTH;
+            tftHeight = TFT_HEIGHT;
+        }
+#if defined(HAS_TOUCH) && !defined(ARDUINO_M5STACK_TAB5)
+        tftHeight -= 20;
 #endif
     }
     return result;
@@ -834,11 +843,10 @@ void setRFFreqMenu() {
 
 /*********************************************************************
 **  Function: setRFIDModuleMenu
-**  Handles Menu to set the RFID module in use
+**  Unit RFID2 / RC522 only (not PN532 / ST25 — those are NFC Config).
 **********************************************************************/
 void setRFIDModuleMenu() {
     int8_t rfid2Ch = pahubEnabled() ? pahubChannelFor(PahubDevRFID2) : (int8_t)-2;
-    int8_t nfcCh = pahubEnabled() ? pahubChannelFor(PahubDevNFC) : (int8_t)-2;
     bool mux = pahubEnabled();
 
     options.clear();
@@ -851,55 +859,72 @@ void setRFIDModuleMenu() {
              kvxConfigPins.rfidModule == M5_RFID2_MODULE}
         );
     }
-#ifdef M5STICK
-    if (!mux || nfcCh >= 0) {
-        options.push_back(
-            {"PN532 I2C G33",
-             [=]() { kvxConfigPins.setRfidModule(PN532_I2C_MODULE); },
-             kvxConfigPins.rfidModule == PN532_I2C_MODULE}
-        );
-        options.push_back(
-            {"PN532 I2C G36",
-             [=]() { kvxConfigPins.setRfidModule(PN532_I2C_SPI_MODULE); },
-             kvxConfigPins.rfidModule == PN532_I2C_SPI_MODULE}
-        );
-    }
-#else
-    if (!mux || nfcCh >= 0) {
-        String lbl = mux ? "M5 NFC" : "PN532 on I2C";
-        if (nfcCh >= 0) lbl += " (ch" + String(nfcCh) + ")";
-        options.push_back(
-            {lbl,
-             [=]() { kvxConfigPins.setRfidModule(PN532_I2C_MODULE); },
-             kvxConfigPins.rfidModule == PN532_I2C_MODULE}
-        );
-    }
-#endif
-    options.push_back(
-        {"PN532 on SPI",
-         [=]() { kvxConfigPins.setRfidModule(PN532_SPI_MODULE); },
-         kvxConfigPins.rfidModule == PN532_SPI_MODULE}
-    );
     options.push_back(
         {"RC522 on SPI",
          [=]() { kvxConfigPins.setRfidModule(RC522_SPI_MODULE); },
          kvxConfigPins.rfidModule == RC522_SPI_MODULE}
     );
+    loopOptions(options, "RFID Module");
+}
+
+/*********************************************************************
+**  Function: setNFCModuleMenu
+**  PN532 / ST25 only (not Unit RFID2 / RC522 — those are RFID Config).
+**********************************************************************/
+void setNFCModuleMenu() {
+    int8_t nfcCh = pahubEnabled() ? pahubChannelFor(PahubDevNFC) : (int8_t)-2;
+    bool mux = pahubEnabled();
+
+    options.clear();
 #if !defined(LITE_VERSION)
-    options.push_back(
-        {"ST25R3916 SPI",
-         [=]() { kvxConfigPins.setRfidModule(ST25R3916_SPI_MODULE); },
-         kvxConfigPins.rfidModule == ST25R3916_SPI_MODULE}
-    );
-    if (!mux) {
+    // M5 Unit NFC (U216) is ST25R3916 I2C @ 0x50 — not PN532.
+    if (!mux || nfcCh >= 0) {
+        String lbl = "M5 Unit NFC";
+        if (nfcCh >= 0) lbl += " (ch" + String(nfcCh) + ")";
         options.push_back(
-            {"ST25R3916 I2C",
-             [=]() { kvxConfigPins.setRfidModule(ST25R3916_I2C_MODULE); },
-             kvxConfigPins.rfidModule == ST25R3916_I2C_MODULE}
+            {lbl,
+             [=]() { kvxConfigPins.setNfcModule(ST25R3916_I2C_MODULE); },
+             kvxConfigPins.nfcModule == ST25R3916_I2C_MODULE}
         );
     }
 #endif
-    loopOptions(options, "RFID Module");
+#ifdef M5STICK
+    if (!mux || nfcCh >= 0) {
+        options.push_back(
+            {"PN532 I2C G33",
+             [=]() { kvxConfigPins.setNfcModule(PN532_I2C_MODULE); },
+             kvxConfigPins.nfcModule == PN532_I2C_MODULE}
+        );
+        options.push_back(
+            {"PN532 I2C G36",
+             [=]() { kvxConfigPins.setNfcModule(PN532_I2C_SPI_MODULE); },
+             kvxConfigPins.nfcModule == PN532_I2C_SPI_MODULE}
+        );
+    }
+#else
+    if (!mux || nfcCh >= 0) {
+        String lbl = "PN532 on I2C";
+        if (nfcCh >= 0) lbl += " (ch" + String(nfcCh) + ")";
+        options.push_back(
+            {lbl,
+             [=]() { kvxConfigPins.setNfcModule(PN532_I2C_MODULE); },
+             kvxConfigPins.nfcModule == PN532_I2C_MODULE}
+        );
+    }
+#endif
+    options.push_back(
+        {"PN532 on SPI",
+         [=]() { kvxConfigPins.setNfcModule(PN532_SPI_MODULE); },
+         kvxConfigPins.nfcModule == PN532_SPI_MODULE}
+    );
+#if !defined(LITE_VERSION)
+    options.push_back(
+        {"ST25R3916 SPI",
+         [=]() { kvxConfigPins.setNfcModule(ST25R3916_SPI_MODULE); },
+         kvxConfigPins.nfcModule == ST25R3916_SPI_MODULE}
+    );
+#endif
+    loopOptions(options, "NFC Module");
 }
 
 /*********************************************************************
@@ -1395,7 +1420,7 @@ void setStartupApp() {
 #if !defined(LITE_VERSION) && !defined(DISABLE_INTERPRETER)
                                if (appName == "JS Interpreter") {
                                    options = getScriptsOptionsList("", true);
-                                   loopOptions(options, MENU_TYPE_SUBMENU, "Startup Script");
+                                   loopOptions(options, MENU_TYPE_SUBMENU, "Startup");
                                }
 #endif
                            }});
@@ -1815,6 +1840,9 @@ void setTheme() {
     }
 }
 #if !defined(LITE_VERSION)
+#if defined(KVX_NO_NIMBLE)
+void enableBLEAPI() { displayError("BLE API\nneeds hosted C6 BLE GATT", true); }
+#else
 BLE_API bleApi;
 static bool ble_api_enabled = false;
 
@@ -1831,6 +1859,7 @@ void enableBLEAPI() {
 
     ble_api_enabled = !ble_api_enabled;
 }
+#endif // !KVX_NO_NIMBLE
 
 bool appStoreInstalled() {
     FS *fs;

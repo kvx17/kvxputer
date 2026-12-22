@@ -98,13 +98,13 @@ void HostInfo::setup(const Host &host) {
     drawMainBorder();
     tft.setTextSize(FP);
 
-    ScrollableTextArea area = ScrollableTextArea("HOST INFO");
+    ScrollableTextArea area = ScrollableTextArea("Host Info");
 
-    area.addLine("Host: " + host.ip.toString());
-    area.addLine("Mac: " + host.mac);
-    area.addLine("Manufacturer: " + getManufacturer(host.mac));
+    area.addField("Host:", host.ip.toString());
+    area.addField("Mac:", host.mac);
+    area.addField("Manufacturer:", getManufacturer(host.mac));
     area.addLine("Scanning Ports... Wait");
-    area.addLine("Open TCP Ports: ");
+    area.addLine("Open TCP Ports:");
 
     area.draw();
 

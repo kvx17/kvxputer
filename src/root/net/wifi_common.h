@@ -39,6 +39,15 @@ bool wifiConnecttoKnownNet(void);
 String checkMAC();
 
 /**
+ * Probe hosted raw TX / promiscuous. On Cardputer and StickS3 this is a no-op
+ * (returns true). On Tab5, if the WiFi-remote weak stub returns
+ * ESP_ERR_NOT_SUPPORTED, show one error naming `feature` and return false so
+ * the menu entry stays visible but does not spin. Any other error (stack not
+ * up yet) returns true and the caller starts WiFi itself.
+ */
+bool tab5RadioLater(const char *feature = "WiFi raw/promisc");
+
+/**
  * @brief Transmits a raw 802.11 frame while respecting TX-buffer backpressure.
  *
  * esp_wifi_80211_tx() returns ESP_ERR_NO_MEM when the static TX buffers are
@@ -58,11 +67,19 @@ esp_err_t wifiRawTx(wifi_interface_t ifx, const void *frame, int len, uint8_t re
  * @TODO fix: rn it skips open networks due to password == "" check
  */
 void wifiConnectTask(void *pvParameters);
+// One long-lived task with a static stack. Spawning a 4096-byte heap stack
+// at resume time was cutting the largest DMA block to just under 15 KiB.
+void wifiScheduleConnect();
 
 /**
  * @brief Ensures esp_netif and the default event loop are initialized (idempotent)
  */
 void ensureWifiPlatform();
+
+#if defined(ARDUINO_M5STACK_TAB5)
+/** Assert C6 SDIO pins / settle before STA or scan on Tab5. */
+void wifiPrepareTab5Hosted();
+#endif
 
 // private
 /**
@@ -77,6 +94,28 @@ bool _connectToWifiNetwork(const String &ssid, const String &pwd);
  */
 bool _setupAP();
 
+/**
+ * Ensure the SoftAP DHCP server is running. Safe after a failed
+ * enableDhcpCaptivePortal() which can leave DHCPS stopped.
+ */
+bool wifiEnsureApDhcpRunning();
+
+/**
+ * Start a captive-portal SoftAP with DNS in the DHCP lease (phones send
+ * captive probes to us) and power-save off. Does not start DNSServer/HTTP —
+ * callers own those. passphrase empty = open AP.
+ *
+ * @param mode WIFI_AP or WIFI_AP_STA (e.g. Evil Portal password verify)
+ */
+bool wifiStartPortalAp(
+    const String &ssid, const String &passphrase, uint8_t channel, IPAddress apIp,
+    wifi_mode_t mode = WIFI_AP
+);
+
+// Register the STA-got-IP hook and the static NTP task. Safe to call more than once.
+// The task stack is static: a heap task created after Wi-Fi init fails once the
+// last contiguous block is held by the driver and the DMA reserve.
+void wifiArmNtpOnConnect();
 void updateTimezoneTask(void *pvParameters);
 
 #endif

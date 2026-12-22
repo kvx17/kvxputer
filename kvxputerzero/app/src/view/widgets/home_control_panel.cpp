@@ -1,0 +1,541 @@
+#include "home_control_panel.h"
+
+#include "audio.h"
+#include "backlight.h"
+#include "ble_scan.h"
+#include "home_layout.h"
+#include "linux_input.h"
+#include "theme.h"
+#include "ui_const.h"
+#include "wifi_scan.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace view::widgets {
+namespace {
+
+constexpr int kPanelW = 292;
+constexpr int kPanelH = 128;
+constexpr int kRowH = 17;
+constexpr int kBarTrackH = 6;
+constexpr int kPctReserve = 36; // room for "100%" / "Mute"
+constexpr int kPlusW = 16;
+constexpr int kBarLeft = 40; // icon + minus
+
+void style_row(lv_obj_t* obj, const view::KvxTokens& tok, bool focused) {
+    if (!obj) return;
+    lv_obj_set_style_radius(obj, 4, 0);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(obj, focused ? tok.surface_sel : tok.surface, 0);
+    lv_obj_set_style_border_width(obj, focused ? 2 : 0, 0);
+    lv_obj_set_style_border_color(obj, tok.accent, 0);
+}
+
+lv_color_t rgb(uint32_t c) {
+    return lv_color_make(static_cast<uint8_t>((c >> 16) & 0xff),
+                         static_cast<uint8_t>((c >> 8) & 0xff),
+                         static_cast<uint8_t>(c & 0xff));
+}
+
+} // namespace
+
+HomeControlPanel::HomeControlPanel(lv_obj_t* parent, app::AssetManager& assets,
+                                   viewmodel::BaseViewModel& vm)
+    : parent_(parent), assets_(assets), vm_(vm) {}
+
+HomeControlPanel::~HomeControlPanel() {
+    if (backdrop_) {
+        lv_obj_delete(backdrop_);
+        backdrop_ = nullptr;
+    }
+}
+
+void HomeControlPanel::set_customize_label(const std::string& label) {
+    customize_label_ = label;
+    if (customize_lbl_) lv_label_set_text(customize_lbl_, customize_label_.c_str());
+}
+
+lv_obj_t* HomeControlPanel::make_focus_row(int y, int h) {
+    auto* row = lv_obj_create(panel_);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, kPanelW - 8, h);
+    lv_obj_set_pos(row, 4, y);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    return row;
+}
+
+lv_obj_t* HomeControlPanel::make_half_row(int x, int y, int w, int h) {
+    auto* row = lv_obj_create(panel_);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, w, h);
+    lv_obj_set_pos(row, x, y);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    return row;
+}
+
+void HomeControlPanel::build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t*& val,
+                                        const char* icon, lv_color_t accent, const lv_font_t* font,
+                                        const lv_font_t* icon_font) {
+    const int row_w = kPanelW - 8;
+    bar_track_w_ = std::max(40, row_w - kBarLeft - kPlusW - 4 - kPctReserve - 4);
+
+    auto* lead = lv_label_create(row);
+    auto* minus = lv_label_create(row);
+    auto* track = lv_obj_create(row);
+    auto* plus = lv_label_create(row);
+    val = lv_label_create(row);
+    if (icon_font) {
+        lv_obj_set_style_text_font(lead, icon_font, 0);
+        lv_obj_set_style_text_font(minus, icon_font, 0);
+        lv_obj_set_style_text_font(plus, icon_font, 0);
+    }
+    lv_obj_set_style_text_font(val, font, 0);
+    lv_label_set_text(lead, icon);
+    lv_obj_set_style_text_color(lead, accent, 0);
+    lv_label_set_text(minus, view::ICON_MINUS);
+    lv_label_set_text(plus, view::ICON_PLUS);
+    lv_obj_set_style_text_color(minus, accent, 0);
+    lv_obj_set_style_text_color(plus, accent, 0);
+    lv_obj_set_style_text_color(val, tokens_.ink, 0);
+
+    lv_obj_align(lead, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(minus, LV_ALIGN_LEFT_MID, 24, 0);
+    lv_obj_remove_style_all(track);
+    lv_obj_set_size(track, bar_track_w_, kBarTrackH);
+    lv_obj_set_style_radius(track, 3, 0);
+    lv_obj_set_style_bg_color(track, tokens_.rule, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+    lv_obj_align(track, LV_ALIGN_LEFT_MID, kBarLeft, 0);
+
+    fill = lv_obj_create(track);
+    lv_obj_remove_style_all(fill);
+    lv_obj_set_height(fill, kBarTrackH);
+    lv_obj_set_style_radius(fill, 3, 0);
+    lv_obj_set_style_bg_color(fill, accent, 0);
+    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
+
+    lv_obj_align(plus, LV_ALIGN_LEFT_MID, kBarLeft + bar_track_w_ + 4, 0);
+    lv_obj_align(val, LV_ALIGN_RIGHT_MID, -4, 0);
+}
+
+void HomeControlPanel::open(const view::KvxTokens& tokens) {
+    tokens_ = tokens;
+    focus_ = Focus::Wifi;
+    open_ = true;
+
+    int32_t bright = 70;
+    if (platform::read_brightness_percent(bright)) brightness_ = static_cast<int>(bright);
+    volume_ = std::clamp(vm_.model().sound_volume(), 0, 100);
+    muted_ = !vm_.model().sound_enabled();
+
+    if (!backdrop_) {
+        backdrop_ = lv_obj_create(parent_);
+        lv_obj_remove_style_all(backdrop_);
+        lv_obj_set_size(backdrop_, view::kScreenWidth, view::kContentHeight);
+        lv_obj_set_pos(backdrop_, 0, 0);
+        lv_obj_set_style_bg_color(backdrop_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(backdrop_, LV_OPA_60, 0);
+        lv_obj_clear_flag(backdrop_, LV_OBJ_FLAG_SCROLLABLE);
+
+        panel_ = lv_obj_create(backdrop_);
+        lv_obj_remove_style_all(panel_);
+        lv_obj_set_size(panel_, kPanelW, kPanelH);
+        lv_obj_center(panel_);
+        lv_obj_set_style_radius(panel_, 8, 0);
+        lv_obj_set_style_border_width(panel_, 1, 0);
+        lv_obj_set_style_pad_all(panel_, 0, 0);
+        lv_obj_clear_flag(panel_, LV_OBJ_FLAG_SCROLLABLE);
+    }
+
+    lv_obj_clear_flag(backdrop_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(backdrop_);
+    rebuild();
+}
+
+void HomeControlPanel::close() {
+    open_ = false;
+    if (backdrop_) lv_obj_add_flag(backdrop_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void HomeControlPanel::rebuild() {
+    if (!panel_) return;
+    lv_obj_clean(panel_);
+    wifi_row_ = ble_row_ = wifi_settings_row_ = ble_settings_row_ = nullptr;
+    wifi_icon_ = ble_icon_ = wifi_text_ = ble_text_ = nullptr;
+    bright_row_ = vol_row_ = bright_val_ = vol_val_ = bright_fill_ = vol_fill_ = nullptr;
+    settings_row_ = customize_row_ = customize_lbl_ = nullptr;
+
+    lv_obj_set_style_bg_color(panel_, tokens_.surface, 0);
+    lv_obj_set_style_bg_opa(panel_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(panel_, tokens_.accent, 0);
+
+    auto* f10 = assets_.load_standard_font(10);
+    auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", 14);
+    const lv_font_t* font = f10 ? f10 : &lv_font_montserrat_12;
+
+    const bool wifi_on = platform::wifi_radio_is_on();
+    const bool ble_on = platform::ble_power_is_on();
+    const lv_color_t green = rgb(0x18a058);
+    const lv_color_t blue = rgb(0x2080f0);
+    const lv_color_t red = rgb(0xd03050);
+    const lv_color_t amber = rgb(0xf0a020);
+    const lv_color_t grey = rgb(0x9aa0a6);
+
+    const int half = (kPanelW - 12) / 2;
+
+    // Row 0: Wi-Fi | BLE power toggles
+    wifi_row_ = make_half_row(4, 2, half, kRowH);
+    wifi_icon_ = lv_label_create(wifi_row_);
+    wifi_text_ = lv_label_create(wifi_row_);
+    if (icon_font) lv_obj_set_style_text_font(wifi_icon_, icon_font, 0);
+    lv_obj_set_style_text_font(wifi_text_, font, 0);
+    lv_label_set_text(wifi_icon_, wifi_on ? view::ICON_WIFI_HIGH : view::ICON_WIFI_OFF);
+    lv_obj_set_style_text_color(wifi_icon_, wifi_on ? green : red, 0);
+    lv_label_set_text(wifi_text_, wifi_on ? "Wi-Fi ON" : "Wi-Fi OFF");
+    lv_obj_set_style_text_color(wifi_text_, tokens_.ink, 0);
+    lv_obj_align(wifi_icon_, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(wifi_text_, LV_ALIGN_LEFT_MID, 22, 0);
+
+    ble_row_ = make_half_row(4 + half + 4, 2, half, kRowH);
+    ble_icon_ = lv_label_create(ble_row_);
+    ble_text_ = lv_label_create(ble_row_);
+    if (icon_font) lv_obj_set_style_text_font(ble_icon_, icon_font, 0);
+    lv_obj_set_style_text_font(ble_text_, font, 0);
+    lv_label_set_text(ble_icon_, ble_on ? view::ICON_CH_BLE : view::ICON_BLE_OFF);
+    lv_obj_set_style_text_color(ble_icon_, ble_on ? blue : red, 0);
+    lv_label_set_text(ble_text_, ble_on ? "BT ON" : "BT OFF");
+    lv_obj_set_style_text_color(ble_text_, tokens_.ink, 0);
+    lv_obj_align(ble_icon_, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(ble_text_, LV_ALIGN_LEFT_MID, 22, 0);
+
+    // Row 1: Wi-Fi Settings | BLE Settings (under the radio icons)
+    wifi_settings_row_ = make_half_row(4, 2 + kRowH + 1, half, kRowH);
+    {
+        auto* gear = lv_label_create(wifi_settings_row_);
+        auto* st = lv_label_create(wifi_settings_row_);
+        if (icon_font) lv_obj_set_style_text_font(gear, icon_font, 0);
+        lv_obj_set_style_text_font(st, font, 0);
+        lv_label_set_text(gear, view::ICON_CH_CONFIG);
+        lv_obj_set_style_text_color(gear, green, 0);
+        lv_label_set_text(st, "Wi-Fi Settings");
+        lv_obj_set_style_text_color(st, tokens_.ink, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+    }
+
+    ble_settings_row_ = make_half_row(4 + half + 4, 2 + kRowH + 1, half, kRowH);
+    {
+        auto* gear = lv_label_create(ble_settings_row_);
+        auto* st = lv_label_create(ble_settings_row_);
+        if (icon_font) lv_obj_set_style_text_font(gear, icon_font, 0);
+        lv_obj_set_style_text_font(st, font, 0);
+        lv_label_set_text(gear, view::ICON_CH_CONFIG);
+        lv_obj_set_style_text_color(gear, blue, 0);
+        lv_label_set_text(st, "BLE Settings");
+        lv_obj_set_style_text_color(st, tokens_.ink, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+    }
+
+    const int slider_y0 = 2 + 2 * (kRowH + 1);
+    bright_row_ = make_focus_row(slider_y0, kRowH);
+    build_slider_row(bright_row_, bright_fill_, bright_val_, view::ICON_SUN_BRIGHT, amber, font,
+                     icon_font);
+
+    vol_row_ = make_focus_row(slider_y0 + kRowH + 1, kRowH);
+    build_slider_row(vol_row_, vol_fill_, vol_val_, view::ICON_SPEAKER, grey, font, icon_font);
+
+    const int action_y = slider_y0 + 2 * (kRowH + 1);
+    settings_row_ = make_half_row(4, action_y, half, kRowH);
+    {
+        auto* gear = lv_label_create(settings_row_);
+        auto* st = lv_label_create(settings_row_);
+        if (icon_font) lv_obj_set_style_text_font(gear, icon_font, 0);
+        lv_obj_set_style_text_font(st, font, 0);
+        lv_label_set_text(gear, view::ICON_CH_CONFIG);
+        lv_obj_set_style_text_color(gear, tokens_.ink, 0);
+        lv_label_set_text(st, "Settings");
+        lv_obj_set_style_text_color(st, tokens_.ink, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+    }
+
+    customize_row_ = make_half_row(4 + half + 4, action_y, half, kRowH);
+    {
+        auto* star = lv_label_create(customize_row_);
+        customize_lbl_ = lv_label_create(customize_row_);
+        if (icon_font) lv_obj_set_style_text_font(star, icon_font, 0);
+        lv_obj_set_style_text_font(customize_lbl_, font, 0);
+        lv_label_set_text(star, view::ICON_BADGE_STAR);
+        lv_obj_set_style_text_color(star, amber, 0);
+        lv_label_set_text(customize_lbl_, customize_label_.c_str());
+        lv_label_set_long_mode(customize_lbl_, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(customize_lbl_, half - 28);
+        lv_obj_set_style_text_color(customize_lbl_, tokens_.ink, 0);
+        lv_obj_align(star, LV_ALIGN_LEFT_MID, 4, 0);
+        lv_obj_align(customize_lbl_, LV_ALIGN_LEFT_MID, 22, 0);
+    }
+
+    auto* hint = lv_label_create(panel_);
+    lv_obj_set_style_text_font(hint, font, 0);
+    lv_obj_set_style_text_color(hint, tokens_.ink_dim, 0);
+    lv_label_set_text(hint, "OK toggle/open/mute  Z/C slide  Esc close");
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -2);
+
+    update_bars();
+    paint_focus();
+}
+
+void HomeControlPanel::update_bars() {
+    if (bright_fill_) {
+        const int w = std::max(1, (bar_track_w_ * std::clamp(brightness_, 0, 100)) / 100);
+        lv_obj_set_width(bright_fill_, w);
+    }
+    if (vol_fill_) {
+        const int pct = muted_ ? 0 : std::clamp(volume_, 0, 100);
+        const int w = std::max(muted_ ? 0 : 1, (bar_track_w_ * pct) / 100);
+        lv_obj_set_width(vol_fill_, w);
+    }
+    if (bright_val_) lv_label_set_text(bright_val_, (std::to_string(brightness_) + "%").c_str());
+    if (vol_val_) {
+        if (muted_) lv_label_set_text(vol_val_, "Mute");
+        else lv_label_set_text(vol_val_, (std::to_string(volume_) + "%").c_str());
+    }
+}
+
+void HomeControlPanel::refresh_radios() {
+    if (!open_ || !panel_) return;
+    rebuild();
+}
+
+void HomeControlPanel::paint_focus() {
+    style_row(wifi_row_, tokens_, focus_ == Focus::Wifi);
+    style_row(ble_row_, tokens_, focus_ == Focus::Ble);
+    style_row(wifi_settings_row_, tokens_, focus_ == Focus::WifiSettings);
+    style_row(ble_settings_row_, tokens_, focus_ == Focus::BleSettings);
+    style_row(bright_row_, tokens_, focus_ == Focus::Brightness);
+    style_row(vol_row_, tokens_, focus_ == Focus::Volume);
+    style_row(settings_row_, tokens_, focus_ == Focus::Settings);
+    style_row(customize_row_, tokens_, focus_ == Focus::Customize);
+}
+
+void HomeControlPanel::set_brightness(int pct) {
+    brightness_ = std::clamp(pct, 5, 100);
+    platform::write_brightness_percent(brightness_);
+    update_bars();
+}
+
+void HomeControlPanel::set_volume(int pct) {
+    volume_ = std::clamp(pct, 0, 100);
+    muted_ = false;
+    const int cur = vm_.model().sound_volume();
+    const int delta = volume_ - cur;
+    platform::OutputLevel level;
+    if (delta != 0 && platform::adjust_output_volume(delta, level)) {
+        if (level.percent >= 0) {
+            volume_ = level.percent;
+            muted_ = level.muted;
+            vm_.model().set_sound_volume(level.percent);
+            vm_.model().set_sound_enabled(!level.muted && level.percent > 0);
+            vm_.model().save_user_config();
+        }
+    } else {
+        vm_.model().set_sound_volume(volume_);
+        vm_.model().set_sound_enabled(volume_ > 0);
+        vm_.model().save_user_config();
+    }
+    update_bars();
+}
+
+void HomeControlPanel::toggle_mute() {
+    platform::OutputLevel level;
+    if (platform::toggle_output_mute(level)) {
+        if (level.percent >= 0) {
+            volume_ = level.percent;
+            muted_ = level.muted;
+            vm_.model().set_sound_volume(level.percent);
+            vm_.model().set_sound_enabled(!level.muted && level.percent > 0);
+            vm_.model().save_user_config();
+        } else {
+            muted_ = level.muted;
+            vm_.model().set_sound_enabled(!muted_);
+            vm_.model().save_user_config();
+        }
+    } else {
+        muted_ = !muted_;
+        vm_.model().set_sound_enabled(!muted_);
+        vm_.model().save_user_config();
+    }
+    update_bars();
+}
+
+void HomeControlPanel::nudge_slider(int delta) {
+    if (focus_ == Focus::Brightness) set_brightness(brightness_ + delta);
+    else if (focus_ == Focus::Volume) set_volume(volume_ + delta);
+}
+
+void HomeControlPanel::open_channel(const char* channel_id) {
+    close();
+    const int idx = model::HomeLayout::catalog_index(channel_id);
+    if (idx < 0) return;
+    vm_.set_channel_index(idx);
+    vm_.open_selected_channel();
+}
+
+void HomeControlPanel::activate() {
+    std::string err;
+    switch (focus_) {
+    case Focus::Wifi:
+        if (platform::wifi_radio_is_on()) platform::wifi_radio_off(err);
+        else platform::wifi_radio_on(err);
+        rebuild();
+        break;
+    case Focus::Ble:
+        if (platform::ble_power_is_on()) platform::ble_power_off(err);
+        else platform::ble_power_on(err);
+        rebuild();
+        break;
+    case Focus::WifiSettings:
+        open_channel("wifi");
+        break;
+    case Focus::BleSettings:
+        open_channel("ble");
+        break;
+    case Focus::Brightness:
+        break;
+    case Focus::Volume:
+        toggle_mute();
+        break;
+    case Focus::Settings:
+        close();
+        if (on_settings_) on_settings_();
+        break;
+    case Focus::Customize:
+        close();
+        if (on_customize_) on_customize_();
+        break;
+    default:
+        break;
+    }
+}
+
+bool HomeControlPanel::focus_pair_swap(int dir) {
+    // Horizontal move within a paired row (left/right halves).
+    struct Pair {
+        Focus a;
+        Focus b;
+    };
+    const Pair pairs[] = {
+        {Focus::Wifi, Focus::Ble},
+        {Focus::WifiSettings, Focus::BleSettings},
+        {Focus::Settings, Focus::Customize},
+    };
+    for (const auto& p : pairs) {
+        if (focus_ == p.a && dir > 0) {
+            focus_ = p.b;
+            paint_focus();
+            return true;
+        }
+        if (focus_ == p.b && dir < 0) {
+            focus_ = p.a;
+            paint_focus();
+            return true;
+        }
+    }
+    return false;
+}
+
+HomeControlPanel::Focus HomeControlPanel::focus_vertical(Focus cur, int dir) const {
+    // Move by visual row, preserving left/right column when possible.
+    const bool right = cur == Focus::Ble || cur == Focus::BleSettings || cur == Focus::Customize;
+    enum class Row { Radios, RadioSettings, Brightness, Volume, Actions };
+    Row row = Row::Radios;
+    switch (cur) {
+    case Focus::Wifi:
+    case Focus::Ble:
+        row = Row::Radios;
+        break;
+    case Focus::WifiSettings:
+    case Focus::BleSettings:
+        row = Row::RadioSettings;
+        break;
+    case Focus::Brightness:
+        row = Row::Brightness;
+        break;
+    case Focus::Volume:
+        row = Row::Volume;
+        break;
+    case Focus::Settings:
+    case Focus::Customize:
+        row = Row::Actions;
+        break;
+    default:
+        break;
+    }
+    int r = static_cast<int>(row) + dir;
+    if (r < 0) r = static_cast<int>(Row::Actions);
+    if (r > static_cast<int>(Row::Actions)) r = 0;
+    switch (static_cast<Row>(r)) {
+    case Row::Radios:
+        return right ? Focus::Ble : Focus::Wifi;
+    case Row::RadioSettings:
+        return right ? Focus::BleSettings : Focus::WifiSettings;
+    case Row::Brightness:
+        return Focus::Brightness;
+    case Row::Volume:
+        return Focus::Volume;
+    case Row::Actions:
+        return right ? Focus::Customize : Focus::Settings;
+    }
+    return cur;
+}
+
+bool HomeControlPanel::handle_key(uint32_t key) {
+    if (!open_) return false;
+    if (key == LV_KEY_ESC || key == platform::kKeyTab) {
+        close();
+        return true;
+    }
+    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        focus_ = focus_vertical(focus_, -1);
+        paint_focus();
+        return true;
+    }
+    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        focus_ = focus_vertical(focus_, 1);
+        paint_focus();
+        return true;
+    }
+    const bool on_slider = focus_ == Focus::Brightness || focus_ == Focus::Volume;
+    if (on_slider && (key == LV_KEY_LEFT || key == 'z' || key == 'Z')) {
+        nudge_slider(-10);
+        return true;
+    }
+    if (on_slider && (key == LV_KEY_RIGHT || key == 'c' || key == 'C')) {
+        nudge_slider(10);
+        return true;
+    }
+    if (!on_slider && (key == LV_KEY_LEFT || key == 'z' || key == 'Z')) {
+        if (!focus_pair_swap(-1)) {
+            focus_ = focus_vertical(focus_, -1);
+            paint_focus();
+        }
+        return true;
+    }
+    if (!on_slider && (key == LV_KEY_RIGHT || key == 'c' || key == 'C')) {
+        if (!focus_pair_swap(1)) {
+            focus_ = focus_vertical(focus_, 1);
+            paint_focus();
+        }
+        return true;
+    }
+    if (key == LV_KEY_ENTER || key == '\n' || key == ' ') {
+        activate();
+        return true;
+    }
+    return true;
+}
+
+} // namespace view::widgets

@@ -1,0 +1,9 @@
+Architecture: arm64
+Depends: libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, iw, iproute2, libcap2-bin, libbluetooth3, libcamera0.7
+Description: kvxputer toolkit shell for Cardputer Zero
+Maintainer: kvx <kvx@users.noreply.github.com>
+Package: kvxputerzero
+Priority: optional
+Section: utils
+Version: 0.1.0-rev13
+Installed-Size: 13339

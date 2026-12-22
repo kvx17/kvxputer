@@ -159,7 +159,7 @@ tft_logger tft = tft_logger(); // Invoke custom library
 tft_sprite sprite = tft_sprite(&tft);
 tft_sprite draw = tft_sprite(&tft);
 volatile int tftWidth = TFT_HEIGHT;
-#ifdef HAS_TOUCH
+#if defined(HAS_TOUCH) && !defined(ARDUINO_M5STACK_TAB5)
 volatile int tftHeight =
     TFT_WIDTH - 20; // 20px to draw the TouchFooter(), were the btns are being read in touch devices.
 #else
@@ -259,7 +259,7 @@ void begin_tft() {
     tft.invertDisplay(kvxConfig.colorInverted);
     tft.setRotation(kvxConfigPins.rotation);
     tftWidth = tft.width();
-#ifdef HAS_TOUCH
+#if defined(HAS_TOUCH) && !defined(ARDUINO_M5STACK_TAB5)
     tftHeight = tft.height() - 20;
 #else
     tftHeight = tft.height();
@@ -465,6 +465,7 @@ void setup() {
     RAM_LOG("after-storage"); // kvxConfig/kvxConfigPins loaded from FS
     begin_tft();
     init_clock();
+    wifiArmNtpOnConnect();
     init_led();
     RAM_LOG("after-tft-clock-led");
 
@@ -472,19 +473,13 @@ void setup() {
 
     RAM_LOG("before-wifi-init"); // largest contiguous internal block here gates Wi-Fi/BLE
 
-    // Set WiFi country to avoid warnings and ensure max power
-    const wifi_country_t country = {
-        .cc = "US",
-        .schan = 1,
-        .nchan = 14,
-#ifdef CONFIG_ESP_PHY_MAX_TX_POWER
-        .max_tx_power = CONFIG_ESP_PHY_MAX_TX_POWER, // 20
+#if !defined(ARDUINO_M5STACK_TAB5)
+    // Country / TX power require an initialized Wi-Fi driver. Doing this with
+    // raw esp_wifi_* before WiFi.mode() can leave the driver loaded while
+    // Arduino still reports WIFI_MODE_NULL, which then crashes the first
+    // esp_bt_controller_init (ipc0 overflow on no-PSRAM). Apply them on the
+    // first real STA/AP bring-up in wifi_common instead.
 #endif
-        .policy = WIFI_COUNTRY_POLICY_MANUAL
-    };
-
-    esp_wifi_set_max_tx_power(80); // 80 translates to 20dBm
-    esp_wifi_set_country(&country);
 
     // Some GPIO Settings (such as CYD's brightness control must be set after tft and sdcard)
     _post_setup_gpio();
@@ -525,16 +520,10 @@ void setup() {
     } else {
         ledSetStatus(LED_STATUS_IDLE);
     }
+
     if (kvxConfig.wifiAtStartup) {
         log_i("Loading Wifi at Startup");
-        xTaskCreate(
-            wifiConnectTask,   // Task function
-            "wifiConnectTask", // Task Name
-            4096,              // Stack size
-            NULL,              // Task parameters
-            2,                 // Task priority (0 to 3), loopTask has priority 2.
-            NULL               // Task handle (not used)
-        );
+        wifiScheduleConnect();
     }
 #endif
     //  start a task to handle serial commands while the webui is running
@@ -574,7 +563,7 @@ void loop() {
 #if defined(ENABLE_RAM_LOGGING)
     static bool ramLoggedFirstMenu = false;
     if (!ramLoggedFirstMenu) {
-        RAM_LOG("first-mainMenu");
+        RAM_DUMP("first-mainMenu");
         ramLoggedFirstMenu = true;
     }
 #endif

@@ -42,6 +42,15 @@ public:
         bool allowSetSsid;
         bool allowGetCreds;
     };
+    struct FileShareSettings {
+        String ssid = "kvxputer";
+        String pwd = "kvxputer";
+        String user = "kvx";
+        String portalPwd = "kvxputer";
+        int readOnly = 0;
+        int channel = 6;
+        String root = "";
+    };
 
     const char *filepath = kvx::paths::CONF;
 
@@ -72,6 +81,7 @@ public:
     Credential webUI = {"admin", "bruce"};
     std::vector<String> webUISessions = {}; // FIFO queue of session tokens
     WiFiCredential wifiAp = {"kvxputer", "kvxputer"};
+    FileShareSettings fileShare;
     std::map<String, String> wifi = {};
     std::set<String> evilWifiNames = {};
     String wifiMAC = ""; //@IncursioHack
@@ -152,6 +162,12 @@ public:
     // Morse trainer WPM (PARIS). 0 = use default 20 at first launch.
     uint8_t morseWpm = 20;
 
+    // Calculators: sticky metric/imperial and Units applet last pair.
+    bool calcUseImperial = false;
+    int calcUnitDim = 0;
+    int calcUnitFrom = 0;
+    int calcUnitTo = 1;
+
     // Wireless attack detectors (Jam Detect / BLE Hunter / PineAP Hunter)
     int jamDetectAlertPerSec = 10;   // deauth/s threshold (5..250)
     int jamDetectRssiFloor = -20;    // RSSI meter floor (dBm, -100..-10)
@@ -171,6 +187,9 @@ public:
     std::map<String, String> mainscreenShortcuts = {};
     // Optional hold binding per key (same key chars as mainscreenShortcuts).
     std::map<String, String> mainscreenShortcutHolds = {};
+    // Quick-search recents (newest first, max 4). App catalog ids / "sd:path"|"lfs:path".
+    std::vector<String> searchRecentApps = {};
+    std::vector<String> searchRecentFiles = {};
 
     std::vector<QrCodeEntry> qrCodes = {
         {"kvxputer GitHub", "https://github.com/kvx17/kvxputer"},
@@ -237,6 +256,10 @@ public:
     // Wifi
     void setWebUICreds(const String &usr, const String &pwd);
     void setWifiApCreds(const String &ssid, const String &pwd);
+    void setFileShareSettings(
+        const String &ssid, const String &pwd, const String &user, const String &portalPwd, int readOnly,
+        int channel, const String &root
+    );
     void setTerminalLog(bool value);
     void addWifiCredential(const String &ssid, const String &pwd);
     void addQrCodeEntry(const String &menuName, const String &content);

@@ -140,7 +140,7 @@ void probeAttack() {
          }},
         {"Cancel", []() {}},
     };
-    int sel = loopOptions(yn, MENU_TYPE_SUBMENU, "Probe Attack");
+    int sel = loopOptions(yn, MENU_TYPE_SUBMENU, "Probe Atk");
     if (sel < 0 || sel == 2) return;
     if (useCustom && custom.empty()) {
         displayError("No probes saved", true);
@@ -170,8 +170,8 @@ void probeAttack() {
         sendProbeRequest(ssid.c_str());
         probeCount++;
         if (probeCount % 10 == 0) {
-            tft.fillRect(10, uiStatusY(0), tftWidth - 20, 2 * uiRowH(FP), kvxConfig.bgColor);
-            tft.drawString("Sent: " + String(probeCount), 10, uiStatusY(0));
+            drawKvRow(10, uiStatusY(0), "Sent:", String(probeCount));
+            tft.setTextColor(kvxConfig.secColor, kvxConfig.bgColor, true);
             tft.drawString(ssid, 10, uiStatusY(1));
         }
         delay(20);
@@ -203,6 +203,11 @@ void probeSniff() {
     drawMainBorderWithTitle("Probe Sniff");
     tft.drawString("ESC to stop", 10, uiFooterY(FP));
     EscPress = false;
+    LiveField sniffField;
+    sniffField.configure(
+        10, uiStatusY(0), tftWidth - 20, kvxConfig.secColor, kvxConfig.bgColor, uiBodyFont(), 100
+    );
+    int paintedSniff = -1;
 
     while (!check(EscPress) && !returnToMenu) {
         while (gProbeTail != gProbeHead) {
@@ -219,8 +224,12 @@ void probeSniff() {
             chIdx = (chIdx + 1) % 3;
             lastHop = millis();
         }
-        tft.fillRect(10, uiStatusY(0), tftWidth - 20, uiRowH(FP), kvxConfig.bgColor);
-        tft.drawString("Unique SSIDs: " + String((int)gSniffCount), 10, uiStatusY(0));
+        if (gSniffCount != paintedSniff) {
+            char buf[28];
+            snprintf(buf, sizeof(buf), "Unique SSIDs: %d", gSniffCount);
+            sniffField.paint(buf);
+            paintedSniff = gSniffCount;
+        }
         delay(80);
     }
 
@@ -277,7 +286,7 @@ void selectProbe() {
         opts.push_back({ssid.c_str(), [ssid]() { displayInfo("Selected:\n" + ssid, true); }});
     }
     opts.push_back({"Back", []() {}});
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Select Probe");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Sel Probe");
 }
 
 void deleteProbe() {
@@ -305,7 +314,7 @@ void deleteProbe() {
                         }});
     }
     opts.push_back({"Back", []() {}});
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Delete Probe");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Del Probe");
 }
 
 void deleteAllProbes() {
@@ -322,7 +331,7 @@ void deleteAllProbes() {
          }},
         {"Cancel", []() {}},
     };
-    loopOptions(yn, MENU_TYPE_SUBMENU, "Delete All Probes");
+    loopOptions(yn, MENU_TYPE_SUBMENU, "Del Probes");
 }
 
 #endif

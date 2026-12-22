@@ -12,9 +12,20 @@ void ramProfileLog(const char *stage);
 
 #define RAM_LOG(stage) ramProfileLog(stage)
 
+// RAM_LOG plus every task stack and each used internal heap block >= 1 KB.
+void ramProfileDump(const char *stage);
+#define RAM_DUMP(stage) ramProfileDump(stage)
+
+// Every used internal block < 1 KB: size, first word (vtable/pointer) and a
+// text preview, to find out who owns the small allocations.
+void ramProfileDumpSmall();
+#define RAM_DUMP_SMALL() ramProfileDumpSmall()
+
 #else
 
 #define RAM_LOG(stage) ((void)0)
+#define RAM_DUMP(stage) ((void)0)
+#define RAM_DUMP_SMALL() ((void)0)
 
 #endif // ENABLE_RAM_LOGGING
 

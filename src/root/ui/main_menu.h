@@ -8,6 +8,7 @@
 #include "menu/ble/ble_menu.h"
 #include "menu/rf/rf_menu.h"
 #include "menu/rfid/rfid_menu.h"
+#include "menu/nfc/nfc_menu.h"
 #include "menu/lora/lora_menu.h"
 #include "menu/infrared/infrared_menu.h"
 #include "menu/gps/gps_menu.h"
@@ -20,6 +21,7 @@
 #include "menu/modules/modules_menu.h"
 #include "menu/ethernet/ethernet_menu.h"
 #include "menu/usb/usb_menu.h"
+#include "menu/usb/pc_connect/pc_connect_menu.h"
 #include "menu/fm/fm_menu.h"
 #include "menu/nrf24/nrf24_menu.h"
 #include "menu/connect/connect_menu.h"
@@ -42,9 +44,11 @@ public:
     NetOpsMenu netOpsMenu;
     OthersMenu othersMenu;
     RFIDMenu rfidMenu;
+    NFCMenu nfcMenu;
     RFMenu rfMenu;
     ScriptsMenu scriptsMenu;
     UsbMenu usbMenu;
+    PcConnectMenu pcConnectMenu;
     WifiMenu wifiMenu;
 #if !defined(LITE_VERSION)
     LoRaMenu loraMenu;

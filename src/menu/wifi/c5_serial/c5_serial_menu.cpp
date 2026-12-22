@@ -5,6 +5,7 @@
  */
 #include "c5_serial.h"
 #if defined(EVIL_EXTENSIONS)
+#include "root/app/utils.h"
 #include "root/config/config.h"
 #include "root/input/mykeyboard.h"
 #include "root/storage/paths.h"
@@ -199,6 +200,7 @@ void rawMonitor() {
     tft.drawString("ESC to exit", 10, uiFooterY(FP));
     EscPress = false;
     uint32_t lastDraw = 0;
+    bool dirty = true;
     while (!check(EscPress) && !returnToMenu) {
         while (c5uart.available()) {
             char c = (char)c5uart.read();
@@ -209,6 +211,7 @@ void rawMonitor() {
                     strncpy(lines[head], gRxline, LINE_LEN - 1);
                     lines[head][LINE_LEN - 1] = 0;
                     head = (head + 1) % MAX_LINES;
+                    dirty = true;
                 }
                 gRxpos = 0;
             } else if (isprint((uint8_t)c) || c == '\t') {
@@ -216,8 +219,9 @@ void rawMonitor() {
                 else gRxpos = 0;
             }
         }
-        if (millis() - lastDraw > 120) {
+        if (dirty && millis() - lastDraw > 120) {
             lastDraw = millis();
+            dirty = false;
             // Dense UART monitor — FP body cannot fit ~10 lines on 135px.
             const int dense = uiDenseFont();
             tft.setTextSize(dense);
@@ -270,12 +274,18 @@ bool runListCommand(const char *cmdLine) {
     sendLine(cmdLine);
     uint32_t t0 = millis();
     EscPress = false;
+    int paintedAp = -1;
+    bool paintedHeader = false;
     while (millis() - t0 < C5_GLOBAL_TIMEOUT_MS) {
         pollUart();
         if (check(EscPress) || returnToMenu) break;
-        tft.fillRect(10, 40, tftWidth - 20, 24, kvxConfig.bgColor);
-        tft.drawString("AP:" + String(gApCount), 10, uiStatusY(0));
-        tft.drawString(gSeenHeader ? "Parsing OK" : "Parsing...", 10, 52);
+        if (gApCount != paintedAp || gSeenHeader != paintedHeader) {
+            tft.fillRect(10, 40, tftWidth - 20, 24, kvxConfig.bgColor);
+            drawKvRow(10, uiStatusY(0), "AP:", String(gApCount));
+            tft.drawString(gSeenHeader ? "Parsing OK" : "Parsing...", 10, 52);
+            paintedAp = gApCount;
+            paintedHeader = gSeenHeader;
+        }
         if (gApCount > 0 && gLastUseful > 0 && millis() - gLastUseful > C5_IDLE_DONE_MS) break;
         delay(5);
     }
@@ -308,10 +318,102 @@ void listCompanions() {
         return;
     }
     opts.push_back({"Back", []() {}});
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Companion bins");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Companions");
 }
 
 } // namespace
+
+void sniff154Menu() {
+    if (!gOn) uartBegin();
+    options = {
+        {"Help",
+         []() {
+             showAppHelp(
+                 {
+                     "UART host for the",
+                     "companion-c5-802154.bin",
+                     "(not WiFi unified C5).",
+                     "",
+                     "Wiring: same GPS UART pins",
+                     "as ESP32C5 Serial (115200).",
+                     "",
+                     "SNIFF154 ON/OFF:",
+                     "  Start/stop frame stream.",
+                     "Channel 11-26:",
+                     "  CHAN154 <n>",
+                     "Live capture:",
+                     "  Optional substring filter",
+                     "  on F154| lines (HUD+log).",
+                     "  Saves to wifi/captures/",
+                     "  ESC stops.",
+                     "",
+                     "Honest limits: raw hex only;",
+                     "no Zigbee NWK decrypt.",
+                     "Companion not a full sniffer;",
+                     "may emit heartbeat frames.",
+                 }
+             );
+         }},
+        {"SNIFF154 ON",
+         []() {
+             sendLine("SNIFF154 ON");
+             rawMonitor();
+         }},
+        {"SNIFF154 OFF", []() { sendLine("SNIFF154 OFF"); }},
+        {"Channel 11-26",
+         []() {
+             String s = num_keyboard("11", 2, "CHAN154");
+             int c = s.toInt();
+             if (c >= 11 && c <= 26) sendLine(("CHAN154 " + String(c)).c_str());
+         }},
+        {"Info", []() { sendLine("INFO"); rawMonitor(); }},
+        {"Live capture",
+         []() {
+             String filt = keyboard("", 24, "Filter (empty=all)");
+             if (filt == "\x1B") return;
+             filt.trim();
+             FS *fs = nullptr;
+             getFsStorage(fs);
+             File log;
+             if (fs) {
+                 kvx::paths::ensureDir(*fs, kvx::paths::WIFI_CAPTURES);
+                 String p = String(kvx::paths::WIFI_CAPTURES) + "/c5_154_" + String((uint32_t)millis()) + ".txt";
+                 log = fs->open(p, FILE_WRITE);
+             }
+             sendLine("SNIFF154 ON");
+             drawMainBorderWithTitle("802.15.4 sniff");
+             padprintln(filt.length() ? ("filt " + filt) : "ESC stop / save");
+             EscPress = false;
+             uint32_t n = 0;
+             String painted;
+             while (!check(EscPress) && !returnToMenu) {
+                 while (c5uart.available()) {
+                     String line = c5uart.readStringUntil('\n');
+                     line.trim();
+                     if (!line.startsWith("F154|")) continue;
+                     if (filt.length() && line.indexOf(filt) < 0) continue;
+                     n++;
+                     if (log) log.println(line);
+                     String hud = String(n) + " " + line.substring(0, 24);
+                     if (hud != painted) {
+                         tft.fillRect(10, 40, tftWidth - 20, 16, kvxConfig.bgColor);
+                         tft.drawString(hud, 10, 40);
+                         painted = hud;
+                     }
+                 }
+                 delay(5);
+             }
+             sendLine("SNIFF154 OFF");
+             if (log) {
+                 log.close();
+                 displayInfo("Saved " + String(n) + " frames", true);
+             }
+         }},
+        {"Back", []() {}},
+    };
+    loopOptions(options, MENU_TYPE_SUBMENU, "802.15.4");
+    options.clear();
+}
 
 void c5SerialMenu() {
     uartBegin();
@@ -325,6 +427,7 @@ void c5SerialMenu() {
         String ward = gWard ? "Ward ON" : "Ward OFF";
         String sniff = gSniff ? "Sniff ON" : "Sniff OFF";
         std::vector<Option> opts = {
+            {"802.15.4 Sniff", sniff154Menu},
             {"Start + monitor", []() { sendLine("START"); rawMonitor(); }},
             {"Stop", []() { sendLine("STOP"); displayInfo("Stopped", true); }},
             {"Scan ALL", []() { if (runListCommand("SCAN ALL")) viewApList(); }},
@@ -373,7 +476,7 @@ void c5SerialMenu() {
             {"Companion bins", listCompanions},
             {"Back", []() {}},
         };
-        int sel = loopOptions(opts, MENU_TYPE_SUBMENU, "ESP32C5 Serial");
+        int sel = loopOptions(opts, MENU_TYPE_SUBMENU, "C5 Serial");
         if (sel < 0 || sel == (int)opts.size() - 1) break;
         pollUart();
     }

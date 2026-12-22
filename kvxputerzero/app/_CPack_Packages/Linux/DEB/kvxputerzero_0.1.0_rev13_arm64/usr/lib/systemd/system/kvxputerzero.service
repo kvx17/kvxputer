@@ -1,0 +1,16 @@
+[Unit]
+Description=kvxputerzero
+After=multi-user.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+# DRM + keypad need these groups on Cardputer Zero; pi is normally already a member.
+SupplementaryGroups=video input render spi i2c dialout gpio
+ExecStart=/usr/bin/kvxputerzero
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

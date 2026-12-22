@@ -22,6 +22,7 @@
 #include "menu/wifi/channel_analyzer.h"
 #include "menu/wifi/jam_detect.h"
 #include "menu/wifi/pineap_hunter/pineap_hunter.h"
+#include "menu/wifi/lan_watch/lan_watch.h"
 #include "menu/wifi/wifi_recover.h"
 #endif
 
@@ -39,10 +40,15 @@
 #include "menu/wifi/socks4_proxy.h"
 #include "menu/wifi/tcp_utils.h"
 #include "menu/wifi/roku/roku.h"
+#include "menu/files/file_share.h"
+#ifndef LITE_VERSION
+#include "menu/netops/net_toolkit/net_toolkit.h"
+#endif
 
 #if defined(EVIL_EXTENSIONS)
 #include "menu/wifi/probe/probe.h"
 #include "menu/wifi/handshake_master/handshake_master.h"
+#include "menu/wifi/pmkid/pmkid.h"
 #include "menu/wifi/wall_of_flipper/wall_of_flipper.h"
 #include "menu/wifi/dead_drop/dead_drop.h"
 #include "menu/wifi/open_wifi/open_wifi.h"
@@ -69,11 +75,9 @@ void WifiMenu::optionsMenu() {
     if (WiFi.getMode() & WIFI_MODE_STA && WiFi.isConnected()) {
         options.push_back({"AP info", displayAPInfo});
     }
+    options.push_back({"File Share", fileShareMenu});
     options.push_back({"Wifi Atks", wifi_atk_menu});
-    options.push_back({"Evil Portal", [=]() {
-                           // WebUI cleanup now handled automatically inside EvilPortal constructor
-                           EvilPortal();
-                       }});
+    options.push_back({"Evil Portal", [=]() { EvilPortal(); }});
     options.push_back({"NetCut", [=]() { netcutMenu(); }});
     // options.push_back({"ReverseShell", [=]()       { ReverseShell(); }});
 #ifndef LITE_VERSION
@@ -85,7 +89,9 @@ void WifiMenu::optionsMenu() {
     options.push_back({"Sniffer", sniffer_setup});
     options.push_back({"kvx wifi analyzer", channel_analyzer_setup});
     options.push_back({"Jam Detect", jam_detect_setup});
+    options.push_back({"Deauth IDS", deauthIdsMenu});
     options.push_back({"PineAP Hunter", pineapHunterMenu});
+    options.push_back({"LAN Watch", lanWatchMenu});
     options.push_back({"Scan Hosts", [=]() {
                            bool doScan = true;
                            if (!WiFi.isConnected()) doScan = wifiConnectMenu();
@@ -102,6 +108,7 @@ void WifiMenu::optionsMenu() {
                        }});
     options.push_back({"Wireguard", wg_setup});
     options.push_back({"Responder", responder});
+    options.push_back({"Net Toolkit", netToolkitMenu});
     options.push_back({"Kvxgotchi", kvxgotchi_start});
     options.push_back({"WiFi Pass Recovery", wifi_recover_menu});
 #endif
@@ -112,6 +119,9 @@ void WifiMenu::optionsMenu() {
 #if defined(EVIL_EXTENSIONS)
     options.push_back({"Probes", probeMenu});
     options.push_back({"Handshakes", handshakeMasterMenu});
+#if !defined(LITE_VERSION)
+    options.push_back({"PMKID", pmkidMenu});
+#endif
     options.push_back({"Wall Of Flipper", wallOfFlipperMenu});
     options.push_back({"WiFi Dead Drop", deadDropMenu});
     options.push_back({"Open Wifi Checker", openWifiMenu});
@@ -150,7 +160,7 @@ void WifiMenu::configMenu() {
                                evilOptions.push_back({"Allow /ssid access", setEvilAllowSetSsid});
                                evilOptions.push_back({"Display endpoints", setEvilAllowEndpointDisplay});
                                evilOptions.push_back({"Back", [this]() { configMenu(); }});
-                               loopOptions(evilOptions, MENU_TYPE_SUBMENU, "kvx Wifi Settings");
+                               loopOptions(evilOptions, MENU_TYPE_SUBMENU, "WiFi Set");
                            }});
 
     {
@@ -167,7 +177,7 @@ void WifiMenu::configMenu() {
         wifiOptions.push_back(opt);
     }
     wifiOptions.push_back({"Back", [this]() { optionsMenu(); }});
-    loopOptions(wifiOptions, MENU_TYPE_SUBMENU, "WiFi Config");
+    loopOptions(wifiOptions, MENU_TYPE_SUBMENU, "WiFi Cfg");
 }
 
 void WifiMenu::drawIcon(float scale) {

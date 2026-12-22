@@ -13,12 +13,9 @@
 #include <globals.h>
 #include <math.h>
 #include <vector>
-#if defined(HAS_KEYBOARD)
+#if defined(HAS_KEYBOARD) && defined(ARDUINO_M5STACK_CARDPUTER)
 #include <Keyboard.h>
 extern Keyboard_Class Keyboard;
-#endif
-
-#if defined(HAS_KEYBOARD) && defined(ARDUINO_M5STACK_CARDPUTER)
 // Defined in tools/porting/boards/m5stack-cardputer/interface.cpp (file scope).
 extern bool UseTCA8418;
 extern bool fn_key_pressed;
@@ -802,9 +799,6 @@ static bool pollFnHeld(const keyStroke &key) {
     if (UseTCA8418) return fn_key_pressed;
     Keyboard.update();
     return Keyboard.keysState().fn;
-#elif defined(HAS_KEYBOARD)
-    Keyboard.update();
-    return Keyboard.keysState().fn;
 #else
     (void)key;
     return false;
@@ -838,7 +832,7 @@ static void drawFnOverlay() {
         const int y = top + row * (rowH + vgap);
         tft.fillRoundRect(x, y, colW, rowH, 2, pri);
         tft.drawRoundRect(x, y, colW, rowH, 2, sec);
-        tft.setTextSize(1);
+        tft.setTextSize(uiDenseFont());
         char keyBuf[2] = {kShortcuts[i].key, 0};
         tft.setTextColor(sec, pri);
         tft.drawCentreString(keyBuf, x + colW / 2, y + 1, 1);

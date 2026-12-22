@@ -11,6 +11,7 @@
 #include "menu/others/pda/pda_alarms.h"
 #endif
 #include <JPEGDecoder.h>
+#include <cstring>
 #include <interface.h> //for charging ischarging to print charging indicator
 #include <memory>
 
@@ -39,7 +40,13 @@ void tftReleaseFrameCanvas() {
 
 void tftSuppressCanvas(bool suppress) {
 #if defined(HAS_SCREEN)
+#if defined(ARDUINO_M5STACK_TAB5)
+    // Never re-enable the full-frame canvas on Tab5 (see uiRamLeaveHeavy).
+    (void)suppress;
+    tft.suppressCanvas(true);
+#else
     tft.suppressCanvas(suppress);
+#endif
 #else
     (void)suppress;
 #endif
@@ -545,6 +552,181 @@ void padprintln(double n, int digits, int16_t padx) {
     tft.println(n, digits);
 }
 
+void padField(const String &label, const String &value, int16_t padx) {
+    const int sz = uiBodyFont();
+    const uint16_t labelColor = kvxConfig.priColor;
+    const uint16_t valueColor = kvxConfig.secColor;
+    const uint16_t bg = kvxConfig.bgColor;
+    const int charW = uiCharW(sz);
+    const int startX = padx * BORDER_PAD_X;
+    const int maxW = tftWidth - startX - BORDER_PAD_X;
+
+    tft.setTextSize(sz);
+    const int labelPx = tft.textWidth(label);
+    int avail = maxW - labelPx - charW;
+    if (avail < charW * 2) avail = charW * 2;
+
+    String remain = value;
+    String firstVal;
+    while (remain.length()) {
+        String trial = firstVal + remain.substring(0, 1);
+        if (tft.textWidth(trial) > avail && firstVal.length()) break;
+        if (tft.textWidth(trial) > avail && !firstVal.length()) {
+            firstVal = remain.substring(0, 1);
+            remain.remove(0, 1);
+            break;
+        }
+        firstVal = trial;
+        remain.remove(0, 1);
+        if (tft.textWidth(firstVal) >= avail) break;
+    }
+
+    const int y = tft.getCursorY();
+    tft.setCursor(startX, y);
+    tft.setTextColor(labelColor, bg);
+    tft.print(label);
+    if (firstVal.length()) {
+        tft.setCursor(startX + labelPx + charW, y);
+        tft.setTextColor(valueColor, bg);
+        tft.print(firstVal);
+    }
+    tft.println();
+    tft.setTextColor(labelColor, bg);
+
+    // Overflow continuation lines in accent color.
+    while (remain.length()) {
+        String chunk;
+        while (remain.length()) {
+            String trial = chunk + remain.substring(0, 1);
+            if (tft.textWidth(trial) > maxW && chunk.length()) break;
+            if (tft.textWidth(trial) > maxW && !chunk.length()) {
+                chunk = remain.substring(0, 1);
+                remain.remove(0, 1);
+                break;
+            }
+            chunk = trial;
+            remain.remove(0, 1);
+            if (tft.textWidth(chunk) >= maxW) break;
+        }
+        tft.setCursor(startX, tft.getCursorY());
+        tft.setTextColor(valueColor, bg);
+        tft.println(chunk);
+    }
+    tft.setTextColor(labelColor, bg);
+}
+
+void LiveField::configure(
+    int16_t x_, int16_t y_, int16_t w_, uint16_t fg_, uint16_t bg_, int sz, unsigned intervalMs
+) {
+    x = x_;
+    y = y_;
+    width = w_;
+    fg = fg_;
+    bg = bg_;
+    fontSize = sz;
+    minIntervalMs = intervalMs;
+    invalidate();
+}
+
+void LiveField::invalidate() {
+    last[0] = '\0';
+    lastMs = 0;
+    primed = false;
+}
+
+bool LiveField::paint(const char *text) {
+    if (!text) text = "";
+    const unsigned long now = millis();
+    if (primed && strcmp(last, text) == 0) return false;
+    if (primed && (now - lastMs) < minIntervalMs) return false;
+
+    const int sz = fontSize ? fontSize : uiBodyFont();
+    const int rowH = uiLineH(sz);
+    const int maxW = width > 0 ? width : max(0, tftWidth - x - BORDER_PAD_X);
+
+    tft.setTextSize(sz);
+    tft.setTextColor(fg, bg, true);
+
+    char fit[sizeof(last)];
+    size_t n = 0;
+    fit[0] = '\0';
+    for (const char *p = text; *p && n + 1 < sizeof(fit); ++p) {
+        fit[n] = *p;
+        fit[n + 1] = '\0';
+        if (tft.textWidth(fit) > maxW) {
+            fit[n] = '\0';
+            break;
+        }
+        n++;
+    }
+
+    if (n) tft.drawString(fit, x, y, 1);
+    const int used = n ? tft.textWidth(fit) : 0;
+    if (used < maxW) tft.fillRect(x + used, y, maxW - used, rowH, bg);
+
+    strncpy(last, text, sizeof(last) - 1);
+    last[sizeof(last) - 1] = '\0';
+    lastMs = now;
+    primed = true;
+    return true;
+}
+
+void drawKvRow(int16_t x, int16_t y, const char *label, const char *value) {
+    if (!label) label = "";
+    if (!value) value = "";
+    const int sz = uiBodyFont();
+    const uint16_t labelColor = kvxConfig.priColor;
+    const uint16_t valueColor = kvxConfig.secColor;
+    const uint16_t bg = kvxConfig.bgColor;
+    const int charW = uiCharW(sz);
+    const int rowH = uiLineH(sz);
+    const int maxW = max(0, tftWidth - x - BORDER_PAD_X);
+
+    tft.setTextSize(sz);
+    const int labelPx = tft.textWidth(label);
+    int avail = maxW - labelPx - charW;
+    if (avail < charW * 2) avail = charW * 2;
+
+    char valBuf[64];
+    size_t n = 0;
+    valBuf[0] = '\0';
+    for (const char *p = value; *p && n + 1 < sizeof(valBuf); ++p) {
+        valBuf[n] = *p;
+        valBuf[n + 1] = '\0';
+        if (tft.textWidth(valBuf) > avail) {
+            valBuf[n] = '\0';
+            break;
+        }
+        n++;
+    }
+
+    // Opaque glyphs + trailing clear. No pre-clear of the whole row.
+    tft.setTextColor(labelColor, bg, true);
+    tft.drawString(label, x, y, 1);
+    const int valX = x + labelPx + charW;
+    if (n) {
+        tft.setTextColor(valueColor, bg, true);
+        tft.drawString(valBuf, valX, y, 1);
+    }
+    const int used = labelPx + charW + (n ? tft.textWidth(valBuf) : 0);
+    if (used < maxW) tft.fillRect(x + used, y, maxW - used, rowH, bg);
+}
+
+void drawKvRow(int16_t x, int16_t y, const String &label, const String &value) {
+    drawKvRow(x, y, label.c_str(), value.c_str());
+}
+
+void progressHandler(int progress, size_t total, const String &message) {
+    const int clearTop = KVX_TOPBAR_H + 2;
+    int barWidth = map(progress, 0, total, 0, tftWidth - 40);
+    if (barWidth < 3) {
+        tft.fillRect(6, clearTop, tftWidth - 12, tftHeight - clearTop - 6, kvxConfig.bgColor);
+        tft.drawRect(18, tftHeight - 47, tftWidth - 36, 17, kvxConfig.priColor);
+        displayRedStripe(message, TFT_WHITE, kvxConfig.priColor);
+    }
+    tft.fillRect(20, tftHeight - 45, barWidth, 13, kvxConfig.priColor);
+}
+
 /*********************************************************************
 **  Function: loopOptions
 **  Where you choose among the options in menu
@@ -604,8 +786,12 @@ int loopOptions(
     bool firstRender = true;
     unsigned long menuOpenTs =
         0; // timestamp when this menu was first rendered (per-invocation, not shared across nested menus)
-    if (menuType != MENU_TYPE_SUBMENU) drawMainBorder();
-    else kvxInvalidateSubmenuCache();
+    if (menuType != MENU_TYPE_SUBMENU) {
+        if (kvxActiveTitle.length()) drawMainBorderWithTitle(kvxActiveTitle);
+        else drawMainBorder();
+    } else {
+        kvxInvalidateSubmenuCache();
+    }
     ledSetStatus(LED_STATUS_BUSY);
     while (1) {
         // Check for shutdown before drawing menu to avoid drawing a black bar on the screen
@@ -783,6 +969,27 @@ int loopOptions(
             vTaskDelay(10 / portTICK_PERIOD_MS);
         }
 
+#if defined(ARDUINO_M5STACK_TAB5)
+        // Submenu row tap: InputHandler stores touchPoint; map Y to a visible row.
+        if (menuType == MENU_TYPE_SUBMENU && touchPoint.pressed) {
+            const int lineH = FM * LH + 4;
+            const int startY = KVX_TOPBAR_H + 4;
+            const int visible = max(1, (tftHeight - startY - 6) / lineH);
+            int scroll = 0;
+            if (index >= visible) scroll = index - visible + 1;
+            int row = ((int)touchPoint.y - startY) / lineH;
+            if (row >= 0 && row < visible) {
+                int tapped = scroll + row;
+                if (tapped >= 0 && tapped < (int)options.size() && options[tapped].enabled) {
+                    index = tapped;
+                    SelPress = true;
+                    redraw = true;
+                }
+            }
+            touchPoint.Clear();
+        }
+#endif
+
         /* Select and run function
         forceMenuOption is set by a SerialCommand to force a selection within the menu
         */
@@ -814,21 +1021,6 @@ int loopOptions(
 }
 
 /***************************************************************************************
-** Function name: progressHandler
-** Description:   Função para manipular o progresso da atualização
-** Dependencia: prog_handler =>>    0 - Flash, 1 - LittleFS
-***************************************************************************************/
-void progressHandler(int progress, size_t total, const String &message) {
-    int barWidth = map(progress, 0, total, 0, tftWidth - 40);
-    if (barWidth < 3) {
-        tft.fillRect(6, 27, tftWidth - 12, tftHeight - 33, kvxConfig.bgColor);
-        tft.drawRect(18, tftHeight - 47, tftWidth - 36, 17, kvxConfig.priColor);
-        displayRedStripe(message, TFT_WHITE, kvxConfig.priColor);
-    }
-    tft.fillRect(20, tftHeight - 45, barWidth, 13, kvxConfig.priColor);
-}
-
-/***************************************************************************************
 ** Function name: drawOptions
 ** Description:   Função para desenhar e mostrar as opçoes de contexto
 ***************************************************************************************/
@@ -845,25 +1037,23 @@ Opt_Coord drawOptions(
     // Uncomment to update the statusBar (causes flickering)
     // drawStatusBar();
 
-    int32_t optionsTopY = tftHeight / 2 - menuSize * uiRowH(FM) / 2 - 5;
+    const int menuFont = uiMenuFont();
+    const int rowH = uiRowH(menuFont);
+    const int linePx = uiLineH(menuFont);
+    const int charW = uiCharW(menuFont);
+    int32_t optionsTopY = tftHeight / 2 - menuSize * rowH / 2 - 5;
     TftFrame frame;
     tft.drawPixel(0, 0, kvxConfig.bgColor);
     if (firstRender) {
-        tft.fillRoundRect(
-            tftWidth * 0.10, optionsTopY, tftWidth * 0.8, uiRowH(FM) * menuSize + 10, 5, bgcolor
-        );
+        tft.fillRoundRect(tftWidth * 0.10, optionsTopY, tftWidth * 0.8, rowH * menuSize + 10, 5, bgcolor);
         tft.drawRoundRect(
-            tftWidth * 0.10,
-            tftHeight / 2 - menuSize * uiRowH(FM) / 2 - 5,
-            tftWidth * 0.8,
-            uiRowH(FM) * menuSize + 10,
-            5,
+            tftWidth * 0.10, tftHeight / 2 - menuSize * rowH / 2 - 5, tftWidth * 0.8, rowH * menuSize + 10, 5,
             fgcolor
         );
     }
     tft.setTextColor(fgcolor, bgcolor);
-    tft.setTextSize(FM);
-    tft.setCursor(tftWidth * 0.10 + 5, tftHeight / 2 - menuSize * uiRowH(FM) / 2);
+    tft.setTextSize(menuFont);
+    tft.setCursor(tftWidth * 0.10 + 5, tftHeight / 2 - menuSize * rowH / 2);
 
     int i = 0;
     int init = 0;
@@ -883,13 +1073,13 @@ Opt_Coord drawOptions(
             // Erase previously highlited element,
             if (i == last_index) {
                 tft.fillRoundRect(
-                    tftWidth * 0.10 + 2, cursorY + 2, tftWidth * 0.8 - 4, FM * LH + 2, 3, kvxConfig.bgColor
+                    tftWidth * 0.10 + 2, cursorY + 2, tftWidth * 0.8 - 4, linePx + 2, 3, kvxConfig.bgColor
                 );
             }
-            // Draw selection highlight bar
+            // Draw selection highlight bar (accent fill, matching scanner/submenu)
             if (i == index) {
                 tft.fillRoundRect(
-                    tftWidth * 0.10 + 2, cursorY + 2, tftWidth * 0.8 - 4, FM * LH + 2, 3, kvxConfig.priColor
+                    tftWidth * 0.10 + 2, cursorY + 2, tftWidth * 0.8 - 4, linePx + 2, 3, kvxConfig.secColor
                 );
             }
 
@@ -900,18 +1090,18 @@ Opt_Coord drawOptions(
             String text = "";
             if (i == index) {
                 text += ">";
-                coord.x = tftWidth * 0.10 + 5 + FM * LW;
+                coord.x = tftWidth * 0.10 + 5 + charW;
                 coord.y = tft.getCursorY() + 4;
-                coord.size = (tftWidth * 0.8 - 10) / (LW * FM) - 1;
+                coord.size = (tftWidth * 0.8 - 10) / charW - 1;
                 coord.fgcolor = fgcolor;
                 coord.bgcolor = bgcolor;
             } else text += " ";
             text += String(options[i].label) + "              ";
             tft.setCursor(tftWidth * 0.10 + 5, tft.getCursorY() + 4);
 
-            // Draw text with appropriate colors for selection
-            if (i == index) { tft.setTextColor(bgcolor, kvxConfig.priColor); }
-            tft.println(text.substring(0, (tftWidth * 0.8 - 10) / (LW * FM) - 1));
+            // Selected row: bg text on accent fill
+            if (i == index) { tft.setTextColor(kvxConfig.bgColor, kvxConfig.secColor); }
+            tft.println(text.substring(0, (tftWidth * 0.8 - 10) / charW - 1));
 
             // Reset text color for next item
             tft.setTextColor(fgcolor, bgcolor);
@@ -937,81 +1127,8 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title) {
 }
 
 void drawStatusBar() {
-    if (chargeModeActive) return;
-    uint8_t bat = getBattery();
-    if (bat > 0) drawBatteryStatus(bat);
-
-    // Do not draw the app frame border here — that belongs in drawMainBorder.
-    // Status-only refreshes (e.g. WiFi-at-startup) must not paint an app border
-    // over the kvx main-menu grid.
-
-    // Clock / version: compact top-strip size (half of body FP).
-    // kvx top bar already shows HH:MM next to the battery — do not print a
-    // second full clock on the left (main screen + scanner apps share that bar).
-    const int clockSize = uiDenseFont();
-    const int clockY = max(4, (25 - clockSize * LH) / 2);
-    if (clock_set) {
-        tft.fillRect(12, clockY, max(60, 8 * clockSize * LW), clockSize * LH, kvxConfig.bgColor);
-    } else {
-        setTftDisplay(12, clockY, kvxConfig.priColor, clockSize, kvxConfig.bgColor);
-        tft.print(String("kvxputer v") + KVXPUTER_VERSION);
-    }
-
-    bool showSD = sdcardMounted;
-    bool showGPS = gpsConnected;
-    bool showWifi = (WiFi.getMode() != 0);
-    bool showWeb = isWebUIActive;
-    bool showBLE = BLEConnected;
-    bool showWG = isConnectedWireguard;
-
-    const int IW = 16;
-    const int IH = 16;
-    const int GAP = 6;
-    int iconCount = 0;
-    if (showSD) iconCount++;
-    if (showGPS) iconCount++;
-    if (showWifi) iconCount++;
-    if (showWeb) iconCount++;
-    if (showBLE) iconCount++;
-    if (showWG) iconCount++;
-
-    if (iconCount > 0) {
-        // Pack from the right: SD immediately left of battery (same as kvx top bar).
-        const int batReserve = (bat > 0) ? (42 + max(42, 4 * uiDenseFont() * LW + 4)) : 6;
-        int rightEdge = tftWidth - batReserve;
-        int x = rightEdge - (iconCount * IW + (iconCount - 1) * GAP);
-        int iy = 7;
-
-        if (showWG) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawWireguardStatus(x, iy);
-            x += IW + GAP;
-        }
-        if (showBLE) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawBLESmall(x, iy);
-            x += IW + GAP;
-        }
-        if (showWeb) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawWebUISmall(x, iy);
-            x += IW + GAP;
-        }
-        if (showWifi) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawWifiSmall(x, iy);
-            x += IW + GAP;
-        }
-        if (showGPS) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawGpsSmall(x, iy);
-            x += IW + GAP;
-        }
-        if (showSD) {
-            tft.fillRect(x, iy, IW, IH, kvxConfig.bgColor);
-            drawSdSmall(x, iy);
-        }
-    }
+    // Single top-bar implementation — do not draw a second icon pack here.
+    drawKvxTopBar(kvxTopBarAppName());
 }
 
 void drawMainBorder(bool clear) {
@@ -1021,18 +1138,11 @@ void drawMainBorder(bool clear) {
         tft.drawPixel(0, 0, 0);
         tft.fillScreen(kvxConfig.bgColor);
     }
-    setTftDisplay(12, 12, kvxConfig.priColor, FP, kvxConfig.bgColor);
     tft.setTextDatum(0);
-
-    // App chrome border (theme). Kept out of drawStatusBar so background
-    // WiFi/status refreshes cannot stamp this frame onto the main menu.
-    if (kvxConfig.theme.border) {
-        tft.drawRoundRect(5, 5, tftWidth - 10, tftHeight - 10, 5, kvxConfig.priColor);
-        tft.drawLine(5, 25, tftWidth - 6, 25, kvxConfig.priColor);
-    }
-
-    drawStatusBar();
-    tft.setTextSize(FP);
+    drawKvxTopBar(kvxTopBarAppName());
+    tft.setTextSize(uiBodyFont());
+    tft.setCursor(BORDER_PAD_X, KVX_TOPBAR_H + 4);
+    tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
 
 #if defined(HAS_TOUCH)
     TouchFooter();
@@ -1042,34 +1152,38 @@ void drawMainBorder(bool clear) {
 void drawMainBorderWithTitle(const String &title, bool clear) {
     if (chargeModeActive) return;
     TftFrame frame;
-    drawMainBorder(clear);
+    if (clear) {
+        tft.drawPixel(0, 0, 0);
+        tft.fillScreen(kvxConfig.bgColor);
+    }
+    tft.setTextDatum(0);
     printTitle(title);
+    tft.setTextSize(uiBodyFont());
+    tft.setCursor(BORDER_PAD_X, KVX_TOPBAR_H + 4);
+    tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
+
+#if defined(HAS_TOUCH)
+    TouchFooter();
+#endif
 }
 
 void printTitle(const String &title) {
-    String t = title;
-    t.toUpperCase();
+    // App name lives only in the top bar — never draw a body title copy.
+    drawKvxTopBar(title.c_str());
+    tft.setTextSize(uiBodyFont());
+    tft.setCursor(BORDER_PAD_X, KVX_TOPBAR_H + 4);
     tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
-
-    // Scale down title font if it doesn't fit the screen width
-    int titleSize = FM;
-    while (titleSize > FP && (int)(t.length() * titleSize * LW) > tftWidth - 2 * BORDER_PAD_X) {
-        titleSize--;
-    }
-
-    tft.setTextSize(titleSize);
-    tft.setCursor((tftWidth - (t.length() * titleSize * LW)) / 2, BORDER_PAD_Y);
-    tft.println(t);
-
-    tft.setTextSize(FP);
 }
 
 void printSubtitle(const String &subtitle, bool withLine) {
-    int16_t cursorX = (tftWidth - (subtitle.length() * FP * LW)) / 2;
+    // Mode / section label in the body (not a second app title).
     tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
-    tft.setTextSize(FP);
+    tft.setTextSize(uiBodyFont());
+    const int charW = uiCharW(uiBodyFont());
+    int16_t cursorX = (tftWidth - (int)subtitle.length() * charW) / 2;
+    if (cursorX < BORDER_PAD_X) cursorX = BORDER_PAD_X;
 
-    tft.setCursor(cursorX, BORDER_PAD_Y + FM * LH);
+    tft.setCursor(cursorX, KVX_TOPBAR_H + 4);
     tft.println(subtitle);
 
     if (withLine) {
@@ -1082,26 +1196,27 @@ void printSubtitle(const String &subtitle, bool withLine) {
 }
 
 void printFootnote(const String &text) {
-    tft.setTextSize(FP);
-    tft.drawRightString(text, tftWidth - BORDER_PAD_X, tftHeight - BORDER_PAD_X - FP * LH, SMOOTH_FONT);
+    const int sz = uiBodyFont();
+    tft.setTextSize(sz);
+    tft.drawRightString(text, tftWidth - BORDER_PAD_X, uiFooterY(sz), 1);
 }
 
 void printCenterFootnote(const String &text) {
-    tft.fillRect(10, tftHeight - BORDER_PAD_X - FP * LH, tftWidth - 20, FP * LH, kvxConfig.bgColor);
-    tft.setTextSize(FP);
-    tft.drawCentreString(text, tftWidth / 2, tftHeight - BORDER_PAD_X - FP * LH, SMOOTH_FONT);
+    const int sz = uiBodyFont();
+    const int fy = uiFooterY(sz);
+    tft.fillRect(10, fy, tftWidth - 20, uiLineH(sz), kvxConfig.bgColor);
+    tft.setTextSize(sz);
+    tft.drawCentreString(text, tftWidth / 2, fy, 1);
 }
 
 void drawBatteryStatus(uint8_t bat) {
-    if (bat == 0) return;
-
     bool charging = isCharging();
 
     uint16_t color = kvxConfig.priColor;
     uint16_t barcolor = kvxConfig.priColor;
-    if (bat < 16) barcolor = color = TFT_RED;
+    if (bat > 0 && bat < 16) barcolor = color = TFT_RED;
 
-    // Percent / CHG: compact top-bar size (half of body FP).
+    // Percent / CHG: compact top-bar size.
     const int batSize = uiDenseFont();
     const int textY = max(4, (KVX_TOPBAR_H - batSize * LH) / 2);
     const int pctRight = tftWidth - 44;
@@ -1113,13 +1228,19 @@ void drawBatteryStatus(uint8_t bat) {
     if (charging) {
         tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
         tft.drawRightString("CHG", pctRight, textY, 1);
-    } else {
+    } else if (bat > 0) {
         tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
         tft.drawRightString((bat == 100 ? "" : " ") + String(bat) + "%", pctRight, textY, 1);
+    } else {
+        // Unknown / unavailable: outline only, no fill — keeps the slot visible.
+        tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
+        tft.drawRightString("--", pctRight, textY, 1);
     }
-    tft.fillRoundRect(tftWidth - 40, 9, 30 * bat / 100, 13, 2, barcolor);
-    tft.drawLine(tftWidth - 30, 9, tftWidth - 30, 9 + 13, kvxConfig.bgColor);
-    tft.drawLine(tftWidth - 20, 9, tftWidth - 20, 9 + 13, kvxConfig.bgColor);
+    if (bat > 0) {
+        tft.fillRoundRect(tftWidth - 40, 9, 30 * bat / 100, 13, 2, barcolor);
+        tft.drawLine(tftWidth - 30, 9, tftWidth - 30, 9 + 13, kvxConfig.bgColor);
+        tft.drawLine(tftWidth - 20, 9, tftWidth - 20, 9 + 13, kvxConfig.bgColor);
+    }
 }
 
 void drawWireguardStatus(int x, int y) {

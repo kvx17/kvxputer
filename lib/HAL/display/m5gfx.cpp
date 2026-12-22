@@ -7,6 +7,24 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <esp_heap_caps.h>
+#include "../../../src/root/ui/ui_metrics.h"
+
+static inline void tftNoteDirectPixels(bool buffering, int32_t w, int32_t h) {
+    if (buffering || w <= 0 || h <= 0) return;
+    uiMetricsNoteDirectPixels((uint32_t)w * (uint32_t)h);
+}
+
+extern "C" void kvxInvalidateTopBarCache_C(void) __attribute__((weak));
+static inline void tftMaybeInvalidateTopBar(int32_t y, int32_t h) {
+    if (!kvxInvalidateTopBarCache_C) return;
+    if (h <= 0) return;
+#if defined(ARDUINO_M5STACK_TAB5)
+    const int barH = 48;
+#else
+    const int barH = 24;
+#endif
+    if (y < barH && (y + h) > 0) kvxInvalidateTopBarCache_C();
+}
 /*
 static SemaphoreHandle_t tftMutex;
 #define RUN_ON_MUTEX(fn)                                                                                     \
@@ -88,9 +106,11 @@ void tft_display::presentDirty() {
     // One sprite blit. Per-row pushImage of the raw buffer swaps colors and
     // leaves a gap between scanlines, which reads as jitter. Clip keeps the
     // transfer to the dirty area without a second pixel buffer.
+    const uint32_t t0 = micros();
     M5.Display.setClipRect(sx, sy, sw, sh);
     _fb->pushSprite(0, 0);
     M5.Display.clearClipRect();
+    uiMetricsNotePresent((uint32_t)sw * (uint32_t)sh, micros() - t0);
 }
 
 void tft_display::releaseCanvas() {
@@ -128,6 +148,11 @@ void tft_display::syncCanvasState() {
 }
 
 bool tft_display::beginFrame() {
+#if defined(ARDUINO_M5STACK_TAB5)
+    // Force direct-to-panel: 720p canvas blit over MIPI-DSI crashes when the
+    // C6 hosted SDIO radio is active (solid cyan / freeze).
+    _canvasSuppressed = true;
+#endif
     if (_canvasSuppressed) return false;
     if (_buffering) {
         if (_frameDepth < 255) _frameDepth++;
@@ -138,10 +163,16 @@ bool tft_display::beginFrame() {
         const int16_t h = M5.Display.height();
         if (w > 0 && h > 0) {
             const size_t need = (size_t)w * (size_t)h * 2 + 16 * 1024;
-            if (heap_caps_get_largest_free_block(MALLOC_CAP_DMA) < need) return false;
+            if (heap_caps_get_largest_free_block(MALLOC_CAP_DMA) < need) {
+                uiMetricsNoteFrameFallback();
+                return false;
+            }
         }
     }
-    if (!ensureCanvas()) return false;
+    if (!ensureCanvas()) {
+        uiMetricsNoteFrameFallback();
+        return false;
+    }
     syncCanvasState();
     _buffering = true;
     _frameDepth = 1;
@@ -168,7 +199,14 @@ void tft_display::begin(uint32_t speed) { (void)speed; }
 
 void tft_display::init(uint8_t tc) {
     (void)tc;
+#if defined(ARDUINO_M5STACK_TAB5)
+    // Tab5 board HAL already called M5.begin() with the MIPI-DSI config.
+    // A second begin() is a no-op once the board is set, but skip it so we
+    // never clear/re-init the ST712x panel during splash.
+    if (M5.getBoard() == m5::board_t::board_unknown) { M5.begin(); }
+#else
     M5.begin();
+#endif
 }
 
 void tft_display::setRotation(uint8_t r) {
@@ -196,6 +234,7 @@ void tft_display::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color)
 
 void tft_display::drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) {
     markDirty(x, y, 1, h);
+    if (!_buffering && h >= (int32_t)M5.Display.height() - 2) tftNoteDirectPixels(false, 1, h);
     RUN_ON_MUTEX(drawDst().drawFastVLine(x, y, h, (uint16_t)color));
 }
 
@@ -206,6 +245,8 @@ void tft_display::drawRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t 
 
 void tft_display::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
     markDirty(x, y, w, h);
+    tftNoteDirectPixels(_buffering, w, h);
+    tftMaybeInvalidateTopBar(y, h);
     RUN_ON_MUTEX(drawDst().fillRect(x, y, w, h, (uint16_t)color));
 }
 
@@ -225,6 +266,8 @@ void tft_display::fillRectVGradient(
 
 void tft_display::fillScreen(uint32_t color) {
     markDirty(0, 0, M5.Display.width(), M5.Display.height());
+    tftNoteDirectPixels(_buffering, M5.Display.width(), M5.Display.height());
+    tftMaybeInvalidateTopBar(0, M5.Display.height());
     RUN_ON_MUTEX(drawDst().fillScreen((uint16_t)color));
 }
 
@@ -329,11 +372,13 @@ void tft_display::drawXBitmap(
 
 void tft_display::pushImage(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t *data) {
     markDirty(x, y, w, h);
+    tftNoteDirectPixels(_buffering, w, h);
     RUN_ON_MUTEX(drawDst().pushImage(x, y, w, h, data));
 }
 
 void tft_display::pushImage(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t *data) {
     markDirty(x, y, w, h);
+    tftNoteDirectPixels(_buffering, w, h);
     RUN_ON_MUTEX(drawDst().pushImage(x, y, w, h, data));
 }
 
@@ -397,6 +442,8 @@ int16_t tft_display::getCursorY() const {
 }
 
 void tft_display::setTextSize(uint8_t s) {
+    // UI_FONT_BODY (32): no GFXfont path on M5GFX — fall back to FP-scale GLCD.
+    if (s == 32) s = 2;
     _textSize = s ? s : 1;
     M5.Display.setTextSize(_textSize);
     if (_fb) _fb->setTextSize(_textSize);

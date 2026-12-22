@@ -11,19 +11,75 @@
 #include "root/hal/bus_HAL.h"
 #include "root/hal/pahub.h"
 #include "root/ui/display.h"
+#include "root/ui/kvx_ui.h"
+#include "root/ui/scrollableTextArea.h"
 #include "root/input/mykeyboard.h"
 #include "esp_task_wdt.h" //Include for Headless mode (long write trigger watchdog in JS)
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #if !defined(LITE_VERSION)
 #include "ST25R3916.h"
 #endif
 #include "PN532.h"
 #include "RFID2.h"
+#include "ndef_compose.h"
+#include "rfid_shared.h"
+#include "menu/nfc/nfc_classic.h"
+#include "menu/nfc/nfc_lab.h"
 
 #define NDEF_DATA_SIZE 100
 #define SCAN_DUMP_SIZE 5
 
 namespace {
+volatile bool s_emuRunning = false;
+volatile bool s_emuFinished = false;
+volatile int s_emuResult = RFIDInterface::FAILURE;
+TaskHandle_t s_emuTask = nullptr;
+RFIDInterface *s_emuRfid = nullptr;
+
+void emuTaskFn(void * /*arg*/) {
+    int rc = RFIDInterface::FAILURE;
+    if (s_emuRfid) {
+        returnToMenu = false;
+        rc = s_emuRfid->emulate();
+    }
+    s_emuResult = rc;
+    s_emuFinished = true;
+    s_emuRunning = false;
+    s_emuTask = nullptr;
+    vTaskDelete(nullptr);
+}
+
+bool startEmuTask(RFIDInterface *rfid) {
+    if (!rfid || s_emuRunning) return false;
+    s_emuRfid = rfid;
+    s_emuFinished = false;
+    s_emuRunning = true;
+    returnToMenu = false;
+    EscPress = false;
+    // Core 0 + higher priority so UI scrolling on the Arduino loop (core 1)
+    // cannot starve listen-mode timing and drop emulation.
+    BaseType_t ok = xTaskCreatePinnedToCore(emuTaskFn, "nfc_emu", 12288, nullptr, 5, &s_emuTask, 0);
+    if (ok != pdPASS) {
+        s_emuRunning = false;
+        s_emuTask = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void stopEmuTask() {
+    if (!s_emuRunning && !s_emuTask) return;
+    EscPress = true;
+    uint32_t t0 = millis();
+    while (s_emuRunning && (millis() - t0) < 10000) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+        yield();
+    }
+    EscPress = false;
+}
+
 void displaySmallErrorToast(const String &txt) {
     constexpr int textSize = FP;
     int boxWidth = txt.length() * LW * textSize + 18;
@@ -39,20 +95,23 @@ void displaySmallErrorToast(const String &txt) {
 }
 } // namespace
 
-TagOMatic::TagOMatic() {
+TagOMatic::TagOMatic(Domain domain) {
+    _domain = domain;
     _initial_state = READ_MODE;
     setup();
 }
 
-TagOMatic::TagOMatic(RFID_State initial_state) {
+TagOMatic::TagOMatic(RFID_State initial_state, Domain domain) {
     if (initial_state == CLONE_MODE || initial_state == WRITE_MODE || initial_state == SAVE_MODE) {
         initial_state = READ_MODE;
     }
+    _domain = domain;
     _initial_state = initial_state;
     setup();
 }
 
 TagOMatic::~TagOMatic() {
+    stopEmuTask();
     if (_scanned_set.size() > 0) {
         save_scan_result();
         _scanned_set.clear();
@@ -60,13 +119,15 @@ TagOMatic::~TagOMatic() {
     }
     delete _rfid; // Deallocate memory for _rfid object
     _rfid = nullptr;
+    s_emuRfid = nullptr;
     delete _pahub;
     _pahub = nullptr;
     releaseI2CBusHold();
 }
 
 void TagOMatic::set_rfid_module() {
-    switch (kvxConfigPins.rfidModule) {
+    int mod = (_domain == DOMAIN_NFC) ? kvxConfigPins.nfcModule : kvxConfigPins.rfidModule;
+    switch (mod) {
         case PN532_I2C_MODULE: _rfid = new PN532(PN532::CONNECTION_TYPE::I2C); break;
 #ifdef M5STICK
         case PN532_I2C_SPI_MODULE: _rfid = new PN532(PN532::CONNECTION_TYPE::I2C_SPI); break;
@@ -85,11 +146,14 @@ void TagOMatic::set_rfid_module() {
 void TagOMatic::setup() {
     returnToMenu = false;
     holdI2CBus();
-    _pahub = new PahubChannelGuard(PahubChannelGuard::forRfid());
+    _pahub = new PahubChannelGuard(
+        (_domain == DOMAIN_NFC) ? PahubChannelGuard::forNfc() : PahubChannelGuard::forRfid()
+    );
+    if (_domain == DOMAIN_NFC) resolveNfcModuleSelection();
     set_rfid_module();
 
     if (!_rfid->begin()) {
-        displayError("RFID module not found!", true);
+        displayError(_domain == DOMAIN_NFC ? "NFC module not found!" : "RFID module not found!", true);
         return;
     }
 
@@ -101,11 +165,53 @@ void TagOMatic::loop() {
     while (1) {
         if (returnToMenu) break;
         if (check(EscPress)) {
+            // During NDEF/card emulate, Esc stops emulation and returns to read —
+            // do not tear down the whole Tag-O-Matic session.
+            if (current_state == EMULATE_NDEF_MODE || current_state == EMULATE_MODE) {
+                _ndef_created = false;
+                set_state(READ_MODE);
+                continue;
+            }
             returnToMenu = true;
             break;
         }
 
-        if (check(SelPress)) { select_state(); }
+        // While armed for emulate, Sel must not open the state picker — leftover
+        // OK from the NDEF keyboard used to abort emulation immediately.
+        if (check(SelPress) && current_state != EMULATE_NDEF_MODE && current_state != EMULATE_MODE) {
+            if (current_state == SCAN_MODE && !_scanned_tags.empty()) {
+                {
+                    TftFrame frame;
+                    tft.fillScreen(kvxConfig.bgColor);
+                    drawKvxTopBar((_domain == DOMAIN_NFC) ? "NFC" : "RFID", "Scan");
+                }
+                ScrollableTextArea area(
+                    uiBodyFont(),
+                    BORDER_PAD_X,
+                    KVX_TOPBAR_H + 2,
+                    tftWidth - 2 * BORDER_PAD_X,
+                    tftHeight - KVX_TOPBAR_H - BORDER_PAD_X - 2,
+                    false,
+                    false
+                );
+                area.addLine(String(_scanned_tags.size()) + " unique tag(s)");
+                area.addLine("");
+                for (int i = (int)_scanned_tags.size(); i > 0; i--) {
+                    area.addLine(String(i) + ": " + _scanned_tags[i - 1]);
+                }
+                area.addLine("");
+                area.addLine("OK=menu  Esc=scan");
+                if (area.show()) select_state();
+                else {
+                    display_banner();
+                    padprintln("Scanning...");
+                }
+            } else if (_read_uid && (current_state == READ_MODE || current_state == LOAD_MODE)) {
+                tag_actions_menu();
+            } else {
+                select_state();
+            }
+        }
 
         switch (current_state) {
             case READ_MODE: read_card(); break;
@@ -125,17 +231,100 @@ void TagOMatic::loop() {
     }
 }
 
+void TagOMatic::tag_actions_menu() {
+    // Two-phase pick → act so we never nest loopOptions (destroys live callbacks).
+    enum : int {
+        ActSave = 0,
+        ActEmu,
+        ActEmuNdef,
+        ActWrite,
+        ActWriteNdef,
+        ActClone,
+        ActCustomUid,
+        ActCheck,
+        ActErase,
+        ActView,
+        ActReadAgain,
+        ActCompare,
+        ActMagic,
+        ActDetect,
+        ActDict,
+    };
+
+    for (;;) {
+        if (returnToMenu || forceHome) return;
+
+        int act = -1;
+        options.clear();
+        options.emplace_back("Save", [&]() { act = ActSave; });
+        if (ndefEmulationSupported()) {
+            options.emplace_back("Emulate", [&]() { act = ActEmu; });
+            options.emplace_back("Emulate NDEF", [&]() { act = ActEmuNdef; });
+        }
+        options.emplace_back("Write", [&]() { act = ActWrite; });
+        options.emplace_back("Write NDEF", [&]() { act = ActWriteNdef; });
+        options.emplace_back("Clone UID", [&]() { act = ActClone; });
+        options.emplace_back("Custom UID", [&]() { act = ActCustomUid; });
+        options.emplace_back("Check tag", [&]() { act = ActCheck; });
+        options.emplace_back("Erase tag", [&]() { act = ActErase; });
+        options.emplace_back("View dump", [&]() { act = ActView; });
+        if (_domain == DOMAIN_NFC) {
+            options.emplace_back("Compare dump", [&]() { act = ActCompare; });
+            options.emplace_back("Magic write", [&]() { act = ActMagic; });
+#ifndef LITE_VERSION
+            options.emplace_back("Detect Reader", [&]() { act = ActDetect; });
+#endif
+            options.emplace_back("Dict retry", [&]() { act = ActDict; });
+        }
+        options.emplace_back("Read again", [&]() { act = ActReadAgain; });
+
+        if (loopOptions(options, MENU_TYPE_SUBMENU, (_domain == DOMAIN_NFC) ? "Tag" : "RFID tag") < 0 ||
+            act < 0) {
+            display_banner();
+            if (_read_uid) dump_card_details();
+            else padprintln("Waiting for tag...");
+            return;
+        }
+
+        switch (act) {
+            case ActSave: set_state(SAVE_MODE); return;
+            case ActEmu: set_state(EMULATE_MODE); return;
+            case ActEmuNdef: set_state(EMULATE_NDEF_MODE); return;
+            case ActWrite: set_state(WRITE_MODE); return;
+            case ActWriteNdef: set_state(WRITE_NDEF_MODE); return;
+            case ActClone: set_state(CLONE_MODE); return;
+            case ActCustomUid: set_state(CUSTOM_UID_MODE); return;
+            case ActCheck: set_state(CHECK_MODE); return;
+            case ActErase: set_state(ERASE_MODE); return;
+            case ActReadAgain: set_state(READ_MODE); return;
+            case ActView:
+                if (show_tag_results()) continue; // re-open actions
+                display_banner();
+                padprintln("Waiting for tag...");
+                return;
+            case ActCompare:
+                nfcCompareDumps();
+                continue;
+            case ActMagic:
+                nfcMagicWizard();
+                continue;
+#ifndef LITE_VERSION
+            case ActDetect:
+                nfcDetectReader();
+                continue;
+#endif
+            case ActDict:
+                nfcDictAttack();
+                continue;
+            default: return;
+        }
+    }
+}
+
 void TagOMatic::select_state() {
     options = {};
     if (_read_uid) {
-        options.emplace_back("Clone UID", [this]() { set_state(CLONE_MODE); });
-        options.emplace_back("Custom UID", [this]() { set_state(CUSTOM_UID_MODE); });
-        options.emplace_back("Check tag", [this]() { set_state(CHECK_MODE); });
-        options.emplace_back("Write data", [this]() { set_state(WRITE_MODE); });
-        if (ndefEmulationSupported()) {
-            options.emplace_back("Emulate tag", [this]() { set_state(EMULATE_MODE); });
-        }
-        options.emplace_back("Save file", [this]() { set_state(SAVE_MODE); });
+        options.emplace_back("Tag actions", [this]() { tag_actions_menu(); });
     }
     options.emplace_back("Read tag", [this]() { set_state(READ_MODE); });
     options.emplace_back("Scan tags", [this]() { set_state(SCAN_MODE); });
@@ -146,7 +335,7 @@ void TagOMatic::select_state() {
     options.emplace_back("Write NDEF", [this]() { set_state(WRITE_NDEF_MODE); });
     options.emplace_back("Erase tag", [this]() { set_state(ERASE_MODE); });
 
-    loopOptions(options);
+    loopOptions(options, MENU_TYPE_SUBMENU, (_domain == DOMAIN_NFC) ? "NFC" : "RFID");
 }
 
 void TagOMatic::set_state(RFID_State state) {
@@ -162,20 +351,24 @@ void TagOMatic::set_state(RFID_State state) {
 
     switch (state) {
         case READ_MODE:
+            _read_uid = false;
+            padprintln("Waiting for tag...");
+            break;
         case LOAD_MODE: _read_uid = false; break;
         case SCAN_MODE:
             _scanned_set.clear();
             _scanned_tags.clear();
+            padprintln("Scanning...");
             break;
         case CHECK_MODE:
             _sourceUID = _rfid->printableUID.uid;
             _sourcePages = _rfid->strAllPages;
-            padprintln("Source UID: " + _sourceUID);
+            padField("Source UID:", _sourceUID);
             padprintln("");
             break;
         case CLONE_MODE:
-            padprintln("New UID: " + _rfid->printableUID.uid);
-            padprintln("SAK: " + _rfid->printableUID.sak);
+            padField("New UID:", _rfid->printableUID.uid);
+            padField("SAK:", _rfid->printableUID.sak);
             padprintln("");
             break;
         case WRITE_MODE:
@@ -190,25 +383,14 @@ void TagOMatic::set_state(RFID_State state) {
             // ST25R3916 needs an explicit T4T request to synthesize a UID; PN532
             // ignores emuMode and always serves NDEF over ISO-DEP regardless.
             _rfid->emuMode = "t4t";
-            padprintln("Choose NDEF content, then wait for a reader.");
-            padprintln("Press [BACK] to stop.");
-            padprintln("");
+            SelPress = false;
+            EscPress = false;
+            AnyKeyPress = false;
             break;
         case EMULATE_MODE:
-            if (_rfid->printableUID.uid.length() > 0) {
-                padprintln("UID: " + _rfid->printableUID.uid);
-                padprintln("Type: " + _rfid->printableUID.picc_type);
-            } else {
-                padprintln("Using loaded/read NDEF");
-                padprintln("(fallback: test URL)");
-            }
-            {
-                String caveat = _rfid->emulationCaveat();
-                if (caveat.length() > 0) padprintln("[!] " + caveat);
-            }
-            padprintln("Waiting for an NFC reader...");
-            padprintln("Press [BACK] to stop.");
-            padprintln("");
+            SelPress = false;
+            EscPress = false;
+            AnyKeyPress = false;
             break;
         case SAVE_MODE:
         case ERASE_MODE:
@@ -218,55 +400,305 @@ void TagOMatic::set_state(RFID_State state) {
 }
 
 void TagOMatic::display_banner() {
-    drawMainBorderWithTitle("TAG-O-MATIC");
-
+    const char *app = (_domain == DOMAIN_NFC) ? "NFC" : "RFID";
+    const char *mode = "";
     switch (current_state) {
-        case READ_MODE: printSubtitle("READ MODE"); break;
-        case SCAN_MODE: printSubtitle("SCAN MODE"); break;
-        case CHECK_MODE: printSubtitle("CHECK MODE"); break;
-        case LOAD_MODE: printSubtitle("LOAD MODE"); break;
-        case CLONE_MODE: printSubtitle("CLONE MODE"); break;
-        case CUSTOM_UID_MODE: printSubtitle("CUSTOM UID MODE"); break;
-        case ERASE_MODE: printSubtitle("ERASE MODE"); break;
-        case WRITE_MODE: printSubtitle("WRITE DATA MODE"); break;
-        case WRITE_NDEF_MODE: printSubtitle("WRITE NDEF MODE"); break;
-        case EMULATE_MODE: printSubtitle("EMULATE MODE"); break;
-        case EMULATE_NDEF_MODE: printSubtitle("EMULATE NDEF MODE"); break;
-        case SAVE_MODE: printSubtitle("SAVE MODE"); break;
+        case READ_MODE: mode = "Read"; break;
+        case SCAN_MODE: mode = "Scan"; break;
+        case CHECK_MODE: mode = "Check"; break;
+        case LOAD_MODE: mode = "Load"; break;
+        case CLONE_MODE: mode = "Clone"; break;
+        case CUSTOM_UID_MODE: mode = "UID"; break;
+        case ERASE_MODE: mode = "Erase"; break;
+        case WRITE_MODE: mode = "Write"; break;
+        case WRITE_NDEF_MODE: mode = "NDEF"; break;
+        case EMULATE_MODE: mode = "Emu"; break;
+        case EMULATE_NDEF_MODE: mode = "EmuNDEF"; break;
+        case SAVE_MODE: mode = "Save"; break;
     }
 
+    {
+        TftFrame frame;
+        tft.fillScreen(kvxConfig.bgColor);
+        drawKvxTopBar(app, mode);
+    }
+
+    // Content starts immediately under the top bar (no TAG-O-MATIC / MODE titles).
     tft.setTextSize(FP);
-    padprintln("");
-    tft.setTextColor(getColorVariation(kvxConfig.priColor), kvxConfig.bgColor);
-    padprintln("Press [OK] to change mode.");
     tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
-    padprintln("");
+    tft.setCursor(BORDER_PAD_X, KVX_TOPBAR_H + 4);
+    tft.setTextColor(getColorVariation(kvxConfig.priColor), kvxConfig.bgColor);
+    padprintln("OK=mode  Esc=back");
+    tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
+}
+
+String TagOMatic::format_card_details() const {
+    String out;
+    out += "Device type:\n" + _rfid->printableUID.picc_type + "\n";
+    if (_rfid->printableUID.picc_type != "FeliCa") {
+        out += "UID:\n" + _rfid->printableUID.uid + "\n";
+        out += "ATQA:\n" + _rfid->printableUID.atqa + "\n";
+        out += "SAK:\n" + _rfid->printableUID.sak + "\n";
+        if (_rfid->dataPages > 0 || _rfid->totalPages > 0) {
+            out += "Pages read:\n" + String(_rfid->dataPages) + "/" + String(_rfid->totalPages) + "\n";
+        }
+    } else {
+        out += "IDm:\n" + _rfid->printableUID.uid + "\n";
+        out += "PMm:\n" + _rfid->printableUID.sak + "\n";
+        out += "Sys code:\n" + _rfid->printableUID.atqa + "\n";
+    }
+    if (_rfid->pageReadStatus != RFIDInterface::SUCCESS) {
+        out += "[!] " + _rfid->statusMessage(_rfid->pageReadStatus) + "\n";
+    }
+    if (_rfid->strAllPages.length()) {
+        out += "\n";
+        out += _rfid->strAllPages;
+        if (!_rfid->strAllPages.endsWith("\n")) out += "\n";
+    }
+    return out;
 }
 
 void TagOMatic::dump_card_details() {
-    padprintln("Device type: " + _rfid->printableUID.picc_type);
+    String dump = format_card_details();
+    int start = 0;
+    while (start < dump.length()) {
+        int nl = dump.indexOf('\n', start);
+        if (nl < 0) nl = dump.length();
+        padprintln(dump.substring(start, nl));
+        start = nl + 1;
+    }
+}
+
+void TagOMatic::fill_tag_detail_area(ScrollableTextArea &area) const {
+    area.addField("Device type:", _rfid->printableUID.picc_type);
     if (_rfid->printableUID.picc_type != "FeliCa") {
-        padprintln("UID: " + _rfid->printableUID.uid);
-        padprintln("ATQA: " + _rfid->printableUID.atqa);
-        padprintln("SAK: " + _rfid->printableUID.sak);
+        area.addField("UID:", _rfid->printableUID.uid);
+        area.addField("ATQA:", _rfid->printableUID.atqa);
+        area.addField("SAK:", _rfid->printableUID.sak);
         if (_rfid->dataPages > 0 || _rfid->totalPages > 0) {
-            padprintln("Pages read: " + String(_rfid->dataPages) + "/" + String(_rfid->totalPages));
+            area.addField(
+                "Pages read:",
+                String(_rfid->dataPages) + "/" + String(_rfid->totalPages)
+            );
         }
     } else {
-        padprintln("IDm: " + _rfid->printableUID.uid);
-        padprintln("PMm: " + _rfid->printableUID.sak);
-        padprintln("Sys code: " + _rfid->printableUID.atqa);
+        area.addField("IDm:", _rfid->printableUID.uid);
+        area.addField("PMm:", _rfid->printableUID.sak);
+        area.addField("Sys code:", _rfid->printableUID.atqa);
     }
-    if (_rfid->pageReadStatus != RFIDInterface::SUCCESS)
-        padprintln("[!] " + _rfid->statusMessage(_rfid->pageReadStatus));
+    if (_rfid->pageReadStatus != RFIDInterface::SUCCESS) {
+        area.addLine("[!] " + _rfid->statusMessage(_rfid->pageReadStatus));
+    }
+    if (_rfid->strAllPages.length()) {
+        area.addLine("");
+        int start = 0;
+        const String &dump = _rfid->strAllPages;
+        while (start < dump.length()) {
+            int nl = dump.indexOf('\n', start);
+            if (nl < 0) nl = dump.length();
+            area.addLine(dump.substring(start, nl), kvxConfig.secColor);
+            start = nl + 1;
+        }
+    }
+}
+
+void TagOMatic::fill_ndef_detail_area(ScrollableTextArea &area) const {
+    if (!_rfid->rawNdefRecord.empty()) {
+        area.addField("Payload type:", "MIME / raw");
+        area.addField("Payload size:", String(_rfid->rawNdefRecord.size()) + " bytes");
+        return;
+    }
+
+    String payloadType = "Unknown";
+    String payloadText;
+    switch (_rfid->ndefMessage.payloadType) {
+        case RFIDInterface::NDEF_URI: {
+            payloadType = "URI";
+            static const char *kUriPrefix[] = {
+                "",
+                "http://www.",
+                "https://www.",
+                "http://",
+                "https://",
+                "tel:",
+                "mailto:",
+            };
+            uint8_t uic = _rfid->ndefMessage.payloadSize > 0 ? _rfid->ndefMessage.payload[0] : 0;
+            if (uic < sizeof(kUriPrefix) / sizeof(kUriPrefix[0])) payloadText = kUriPrefix[uic];
+            for (byte i = 1; i < _rfid->ndefMessage.payloadSize; i++) {
+                payloadText += (char)_rfid->ndefMessage.payload[i];
+            }
+            break;
+        }
+        case RFIDInterface::NDEF_TEXT: {
+            payloadType = "Text";
+            byte langLen =
+                (_rfid->ndefMessage.payloadSize > 0) ? (_rfid->ndefMessage.payload[0] & 0x3F) : 0;
+            for (byte i = 1 + langLen; i < _rfid->ndefMessage.payloadSize; i++) {
+                payloadText += (char)_rfid->ndefMessage.payload[i];
+            }
+            break;
+        }
+        default: break;
+    }
+
+    area.addField("Payload type:", payloadType);
+    area.addField("Payload size:", String(_rfid->ndefMessage.payloadSize) + " bytes");
+    if (payloadText.length()) area.addField("Payload:", payloadText);
+
+    // Identity when a captured/loaded tag is also being served.
+    if (_rfid->printableUID.uid.length()) {
+        area.addLine("");
+        fill_tag_detail_area(area);
+    }
+}
+
+bool TagOMatic::show_tag_results() {
+    {
+        TftFrame frame;
+        tft.fillScreen(kvxConfig.bgColor);
+        drawKvxTopBar((_domain == DOMAIN_NFC) ? "NFC" : "RFID", "Tag");
+    }
+
+    ScrollableTextArea area(
+        uiBodyFont(),
+        BORDER_PAD_X,
+        KVX_TOPBAR_H + 2,
+        tftWidth - 2 * BORDER_PAD_X,
+        tftHeight - KVX_TOPBAR_H - BORDER_PAD_X - 2,
+        false,
+        false
+    );
+
+    fill_tag_detail_area(area);
+    area.addLine("");
+    area.addLine("OK=actions  Esc=back");
+    return area.show();
+}
+
+void TagOMatic::emulate_with_details(bool ndefContent) {
+    auto paintUi = [&](ScrollableTextArea &area, const char *status) {
+        {
+            TftFrame frame;
+            tft.fillScreen(kvxConfig.bgColor);
+            drawKvxTopBar((_domain == DOMAIN_NFC) ? "NFC" : "RFID", ndefContent ? "EmuNDEF" : "Emu");
+        }
+        area.clear();
+        if (ndefContent) fill_ndef_detail_area(area);
+        else fill_tag_detail_area(area);
+
+        String caveat = _rfid->emulationCaveat();
+        if (caveat.length()) {
+            area.addLine("");
+            area.addLine("[!] " + caveat);
+        }
+        area.addLine("");
+        area.addLine(status, kvxConfig.secColor);
+        area.addLine("Esc=stop");
+        area.draw(true);
+    };
+
+    ScrollableTextArea area(
+        uiBodyFont(),
+        BORDER_PAD_X,
+        KVX_TOPBAR_H + 2,
+        tftWidth - 2 * BORDER_PAD_X,
+        tftHeight - KVX_TOPBAR_H - BORDER_PAD_X - 2,
+        false,
+        false
+    );
+    paintUi(area, "Emulating — waiting for reader...");
+
+    SelPress = false;
+    EscPress = false;
+    AnyKeyPress = false;
+    returnToMenu = false;
+
+    for (;;) {
+        if (returnToMenu || forceHome) {
+            stopEmuTask();
+            return;
+        }
+
+        const bool scrolling = PrevPress || NextPress || UpPress || DownPress;
+        // While scrolling, drop sticky Esc (ST25 sets LongPress which can keep
+        // Esc latched on some keyboards). Only backtick should stop emulate.
+        if (scrolling && EscPress && !isCardputerKeyHeld('`')) EscPress = false;
+
+        // Read EscPress without clearing so the RF task can still consume it.
+        if (EscPress && !scrolling) {
+            stopEmuTask();
+            _ndef_created = false;
+            set_state(READ_MODE);
+            return;
+        }
+
+        // Discard OK without check() debounce (same starvation risk).
+        if (SelPress) SelPress = false;
+
+        if (!s_emuRunning && !s_emuFinished) {
+            if (!startEmuTask(_rfid)) {
+                displayError("Emulate task failed.", true);
+                _ndef_created = false;
+                set_state(READ_MODE);
+                return;
+            }
+        }
+
+        if (s_emuFinished) {
+            s_emuFinished = false;
+            int rc = s_emuResult;
+            if ((EscPress && !scrolling) || returnToMenu || forceHome) {
+                stopEmuTask();
+                _ndef_created = false;
+                if (!returnToMenu && !forceHome) set_state(READ_MODE);
+                return;
+            }
+            switch (rc) {
+                case RFIDInterface::SUCCESS:
+                    displaySuccess(
+                        ndefContent ? "Reader read the NDEF." : "Reader interaction complete.", true
+                    );
+                    EscPress = false;
+                    SelPress = false;
+                    paintUi(area, "Still emulating — tap again or Esc.");
+                    break;
+                case RFIDInterface::NOT_IMPLEMENTED:
+                    displayError("Card emulation not supported.", true);
+                    _ndef_created = false;
+                    set_state(READ_MODE);
+                    return;
+                case RFIDInterface::FAILURE:
+                    displayError("Target mode start failed.", true);
+                    delayWithReturn(800);
+                    if (returnToMenu || forceHome || (EscPress && !scrolling)) {
+                        stopEmuTask();
+                        _ndef_created = false;
+                        if (!returnToMenu && !forceHome) set_state(READ_MODE);
+                        return;
+                    }
+                    EscPress = false;
+                    SelPress = false;
+                    paintUi(area, "Emulating — waiting for reader...");
+                    break;
+                case RFIDInterface::TAG_NOT_PRESENT:
+                default:
+                    // Timeout / no reader — re-arm quietly; keep scroll position.
+                    break;
+            }
+        }
+
+        area.updateSoft(false);
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
 }
 
 void TagOMatic::dump_check_details() {
-    padprintln("Source UID: " + _sourceUID);
+    padField("Source UID:", _sourceUID);
     padprintln("");
 
-    padprintln("UID: " + String(_sourceUID == _rfid->printableUID.uid ? "OK" : "NOT OK"));
-    padprintln("Data: " + String(_sourcePages == _rfid->strAllPages ? "OK" : "NOT OK"));
+    padField("UID:", String(_sourceUID == _rfid->printableUID.uid ? "OK" : "NOT OK"));
+    padField("Data:", String(_sourcePages == _rfid->strAllPages ? "OK" : "NOT OK"));
     padprintln("");
 
     if (_rfid->pageReadStatus != RFIDInterface::SUCCESS)
@@ -277,8 +709,8 @@ void TagOMatic::dump_ndef_details() {
     if (!_ndef_created) return;
 
     if (!_rfid->rawNdefRecord.empty()) {
-        padprintln("Payload type: Wi-Fi (WSC)");
-        padprintln("Payload size: " + String(_rfid->rawNdefRecord.size()) + " bytes");
+        padprintln("Payload type: MIME / raw");
+        padField("Payload size:", String(_rfid->rawNdefRecord.size()) + " bytes");
         return;
     }
 
@@ -288,8 +720,8 @@ void TagOMatic::dump_ndef_details() {
         case RFIDInterface::NDEF_TEXT: payload_type = "Text"; break;
     }
 
-    padprintln("Payload type: " + payload_type);
-    padprintln("Payload size: " + String(_rfid->ndefMessage.payloadSize) + " bytes");
+    padField("Payload type:", payload_type);
+    padField("Payload size:", String(_rfid->ndefMessage.payloadSize) + " bytes");
 }
 
 void TagOMatic::dump_scan_results() {
@@ -325,7 +757,8 @@ void TagOMatic::read_card() {
             show_not_implemented_card();
             return;
         }
-        if (kvxConfigPins.rfidModule != M5_RFID2_MODULE) { // Read felica if module is PN532
+        int mod = (_domain == DOMAIN_NFC) ? kvxConfigPins.nfcModule : kvxConfigPins.rfidModule;
+        if (mod != M5_RFID2_MODULE && mod != RC522_SPI_MODULE) { // FeliCa on PN532/ST25
             readStatus = _rfid->read(1);
             if (readStatus == RFIDInterface::NOT_IMPLEMENTED) {
                 show_not_implemented_card();
@@ -340,26 +773,29 @@ void TagOMatic::read_card() {
     // Serial.print("Tag read status: ");
     // Serial.println(_rfid->statusMessage(_rfid->pageReadStatus));
 
-    display_banner();
-    dump_card_details();
-
     _read_uid = true;
     _lastReadTime = millis();
-    delayWithReturn(500);
+
+    if (show_tag_results()) {
+        tag_actions_menu();
+    } else if (!returnToMenu && !forceHome) {
+        display_banner();
+        padprintln("Waiting for tag...");
+    }
 }
 
 void TagOMatic::scan_cards() {
     if (_rfid->read() != RFIDInterface::SUCCESS) return;
 
-    if (_scanned_set.find(_rfid->printableUID.uid) == _scanned_set.end()) {
-        // Serial.println("New tag found: " + _rfid->printableUID.uid);
+    const bool isNew = _scanned_set.find(_rfid->printableUID.uid) == _scanned_set.end();
+    if (isNew) {
         _scanned_set.insert(_rfid->printableUID.uid);
         _scanned_tags.push_back(_rfid->printableUID.uid);
+        display_banner();
+        padprintln(String(_scanned_tags.size()) + " unique — OK to scroll");
+        padprintln("");
+        dump_scan_results();
     }
-
-    display_banner();
-    dump_scan_results();
-
     delayWithReturn(200);
 }
 
@@ -390,33 +826,7 @@ void TagOMatic::clone_card() {
     set_state(READ_MODE);
 }
 
-void TagOMatic::emulate_card() {
-    int result = _rfid->emulate();
-    if (returnToMenu) return;
-
-    switch (result) {
-        case RFIDInterface::SUCCESS:
-            displaySuccess("Reader interaction complete.");
-            delay(400);
-            break;
-        case RFIDInterface::TAG_NOT_PRESENT:
-            displayError("No NFC reader detected.", true);
-            set_state(EMULATE_MODE);
-            break;
-        case RFIDInterface::NOT_IMPLEMENTED:
-            displayError("Card emulation not supported.", true);
-            set_state(READ_MODE);
-            break;
-        case RFIDInterface::FAILURE:
-            displayError("Target mode start failed.", true);
-            set_state(EMULATE_MODE);
-            break;
-        default:
-            displayError("Emulation failed. Re-try.", true);
-            set_state(EMULATE_MODE);
-            break;
-    }
-}
+void TagOMatic::emulate_card() { emulate_with_details(false); }
 
 void TagOMatic::emulate_ndef_data() {
     if (!_ndef_created) {
@@ -425,40 +835,16 @@ void TagOMatic::emulate_ndef_data() {
             set_state(READ_MODE);
             return; // user backed out of the content picker
         }
-        display_banner();
-        dump_ndef_details();
-        String caveat = _rfid->emulationCaveat();
-        if (caveat.length() > 0) padprintln("[!] " + caveat);
-        padprintln("Waiting for an NFC reader...");
-        padprintln("Press [BACK] to stop.");
-        padprintln("");
+        // Drop leftover OK/Esc from the content picker so we actually arm target mode.
+        SelPress = false;
+        EscPress = false;
+        AnyKeyPress = false;
+        NextPress = false;
+        PrevPress = false;
+        returnToMenu = false;
     }
 
-    int result = _rfid->emulate();
-    if (returnToMenu) return;
-
-    switch (result) {
-        case RFIDInterface::SUCCESS:
-            displaySuccess("Reader interaction complete.");
-            delay(400);
-            _ndef_created = false;
-            set_state(READ_MODE);
-            break;
-        case RFIDInterface::TAG_NOT_PRESENT: return; // keep waiting, same content
-        case RFIDInterface::NOT_IMPLEMENTED:
-            displayError("Card emulation not supported.", true);
-            _ndef_created = false;
-            set_state(READ_MODE);
-            break;
-        case RFIDInterface::FAILURE:
-            displayError("Target mode start failed.", true);
-            delayWithReturn(800);
-            break; // retry with the same content
-        default:
-            displayError("Emulation failed. Re-try.", true);
-            delayWithReturn(800);
-            break; // retry with the same content
-    }
+    emulate_with_details(true);
 }
 
 void TagOMatic::write_custom_uid() {
@@ -522,6 +908,10 @@ void TagOMatic::write_data() {
 void TagOMatic::write_ndef_data() {
     if (!_ndef_created) {
         create_ndef_message();
+        if (!_ndef_created) {
+            set_state(READ_MODE);
+            return;
+        }
         display_banner();
         dump_ndef_details();
     }
@@ -540,14 +930,10 @@ void TagOMatic::write_ndef_data() {
 }
 
 void TagOMatic::create_ndef_message() {
-    options = {
-        {"Text",         [this]() { create_ndef_text(); }},
-        {"URL",          [this]() { create_ndef_url(); } },
-        {"Wifi Network", [this]() { create_ndef_wifi(); }},
-        {"Saved links",  [this]() { create_ndef_link(); }},
-    };
-
-    loopOptions(options);
+    // Expanded content picker shared with NFC Write / Emulate.
+    if (ndefComposeInteractive(_rfid)) {
+        _ndef_created = true;
+    }
 }
 
 void TagOMatic::build_ndef_text_payload(const String &text) {
@@ -680,19 +1066,10 @@ void TagOMatic::load_file() {
 
     if (result == RFIDInterface::SUCCESS) {
         displaySuccess("File loaded.");
-        delay(500);
+        delay(400);
         _read_uid = true;
-
-        options = {
-            {"Clone UID",  [this]() { set_state(CLONE_MODE); }},
-            {"Write data", [this]() { set_state(WRITE_MODE); }},
-            {"Check tag",  [this]() { set_state(CHECK_MODE); }},
-        };
-        if (ndefEmulationSupported()) {
-            options.emplace_back("Emulate tag", [this]() { set_state(EMULATE_MODE); });
-        }
-
-        loopOptions(options);
+        if (show_tag_results()) tag_actions_menu();
+        else set_state(READ_MODE);
     } else {
         displayError("Error loading file.", true);
         set_state(READ_MODE);
@@ -748,7 +1125,17 @@ void TagOMatic::save_scan_result() {
 TagOMatic::TagOMatic(bool headless_mode) {
     // Constructor for headless mode (without UI)
     // Does NOT call setup() and does NOT launch loop()
+    // Prefer NFC module (PN532/ST25); fall back to RFID2/RC522 if NFC init fails.
+    (void)headless_mode;
     holdI2CBus();
+    _domain = DOMAIN_NFC;
+    _pahub = new PahubChannelGuard(PahubChannelGuard::forNfc());
+    set_rfid_module();
+    if (_rfid && _rfid->begin()) return;
+    delete _rfid;
+    _rfid = nullptr;
+    delete _pahub;
+    _domain = DOMAIN_RFID;
     _pahub = new PahubChannelGuard(PahubChannelGuard::forRfid());
     set_rfid_module();
     if (_rfid) { _rfid->begin(); }
@@ -960,7 +1347,8 @@ int TagOMatic::load_file_headless(const String &filename) {
 #endif
 
 bool TagOMatic::ndefEmulationSupported() {
-    switch (kvxConfigPins.rfidModule) {
+    if (_domain != DOMAIN_NFC) return false;
+    switch (kvxConfigPins.nfcModule) {
         case PN532_I2C_MODULE:
         case PN532_SPI_MODULE:
 #ifdef M5STICK

@@ -29,7 +29,7 @@ void cliErrorCallback(cmd_error *e) {
     }
 }
 
-SerialCli::SerialCli() { setup(); }
+SerialCli::SerialCli() {}
 
 void SerialCli::setup() {
     _cli.setOnError(cliErrorCallback);

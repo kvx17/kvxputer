@@ -1,4 +1,5 @@
 #include "modules_menu.h"
+#include "bus_scan.h"
 #include "root/ui/display.h"
 #include "root/hal/pahub.h"
 #include "root/input/unit_scroll.h"
@@ -10,11 +11,8 @@
 #include <cstring>
 
 static void pahubMaybeSetRfid(PahubDevice dev) {
-    RFIDModules cur = (RFIDModules)kvxConfigPins.rfidModule;
-    bool i2cReader = (cur == M5_RFID2_MODULE || cur == PN532_I2C_MODULE);
-    if (!i2cReader) return;
     if (dev == PahubDevRFID2) kvxConfigPins.setRfidModule(M5_RFID2_MODULE);
-    else if (dev == PahubDevNFC) kvxConfigPins.setRfidModule(PN532_I2C_MODULE);
+    else if (dev == PahubDevNFC) kvxConfigPins.setNfcModule(PN532_I2C_MODULE);
 }
 
 static void pahubMaybeSetRf(PahubDevice dev) {
@@ -50,6 +48,7 @@ void ModulesMenu::optionsMenu() {
             {"Unit Joystick", [this]() { unitJoystick2Menu(); }},
 #endif
             {"PaHub", [this]() { pahubMenu(); }},
+            {"Bus Scanner", busScanMenu},
             {"Companion bins", [this]() { companionBinsMenu(); }},
             {"Main Menu", []() {}},
         };
@@ -89,7 +88,7 @@ void ModulesMenu::companionBinsMenu() {
         return;
     }
     opts.push_back({"Back", []() {}});
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Companion bins");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Companions");
 }
 
 static void waitGroveKeysIdle() {
@@ -217,7 +216,7 @@ void ModulesMenu::unitScrollMenu() {
             {"Back", []() {}},
         };
 
-        int selected = loopOptions(localOptions, MENU_TYPE_SUBMENU, "Unit Scroll");
+        int selected = loopOptions(localOptions, MENU_TYPE_SUBMENU, "Scroll");
         if (selected == -1 || selected == (int)localOptions.size() - 1) return;
     }
 }
@@ -241,7 +240,7 @@ void ModulesMenu::unitJoystick2Menu() {
             {"Back", []() {}},
         };
 
-        int selected = loopOptions(localOptions, MENU_TYPE_SUBMENU, "Unit Joystick");
+        int selected = loopOptions(localOptions, MENU_TYPE_SUBMENU, "Joystick");
         if (selected == -1 || selected == (int)localOptions.size() - 1) return;
     }
 }
@@ -367,7 +366,7 @@ void ModulesMenu::pahubMenu() {
                      );
                  }
                  addrs.push_back({"Back", []() {}});
-                 loopOptions(addrs, MENU_TYPE_SUBMENU, "PaHub Address", idx);
+                 loopOptions(addrs, MENU_TYPE_SUBMENU, "PaHub Addr", idx);
              }},
         };
         for (uint8_t ch = 0; ch < PAHUB_CH_COUNT; ch++) {

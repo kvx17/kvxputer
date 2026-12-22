@@ -200,6 +200,44 @@ conflicts = [
         r'#define RFAL_NFCA_N_RETRANS         2U',
         '#define RFAL_NFCA_N_RETRANS         4U'
     ),
+    # No-PSRAM BLE start: the controller takes the big free hole, then HCI init
+    # needs another contiguous block. kvxBeforeNimbleHci (ble_common.cpp) frees
+    # the 16 KiB DMA reserve right before esp_nimble_hci_init().
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'static const char\* LOG_TAG = "NimBLEDevice";\n',
+        'static const char* LOG_TAG = "NimBLEDevice";\n\n'
+        'extern "C" void kvxBeforeNimbleHci(void) __attribute__((weak));\n'
+    ),
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'(?m)^(?<!kvxBeforeNimbleHci\(\);\n)( *)err = esp_nimble_hci_init\(\);',
+        r'\1if (kvxBeforeNimbleHci) kvxBeforeNimbleHci();\n\1err = esp_nimble_hci_init();'
+    ),
+    # Teardown race: nimble_port_stop() returns while host_task is still in
+    # nimble_port_run(); deinit then freed the NPL tables under it -> PC=0 on
+    # core 0 (Esc in BLE Scan). Wait until host_task is past its last NPL call.
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        re.escape('void NimBLEDevice::host_task(void* param) {\n'),
+        'static volatile bool kvxHostDone = false;\n\nvoid NimBLEDevice::host_task(void* param) {\n'
+    ),
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'(?m)^( *)nimble_port_run\(\);(.*)\n( *)nimble_port_freertos_deinit\(\);',
+        r'\1nimble_port_run();\2\n\1kvxHostDone = true;\n\3nimble_port_freertos_deinit();'
+    ),
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'(?m)^(?<!kvxHostDone = false;\n)( *)nimble_port_freertos_init\(NimBLEDevice::host_task\);',
+        r'\1kvxHostDone = false;\n\1nimble_port_freertos_init(NimBLEDevice::host_task);'
+    ),
+    (
+        ".pio/libdeps/*/NimBLE-Arduino/src/NimBLEDevice.cpp",
+        r'(?m)^( *)rc = nimble_port_stop\(\);\n( *)if \(rc == 0\) \{\n(?! *for \(int i = 0; i < 200 && !kvxHostDone)',
+        r'\1rc = nimble_port_stop();\n\2if (rc == 0) {\n'
+        r'\2    for (int i = 0; i < 200 && !kvxHostDone; i++) vTaskDelay(1);\n'
+    ),
     # Boot GIF (and other animations) can exceed the library's 480px default canvas.
     (
         ".pio/libdeps/*/AnimatedGIF/src/AnimatedGIF.h",

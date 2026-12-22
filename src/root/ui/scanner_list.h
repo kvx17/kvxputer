@@ -42,7 +42,8 @@ void scannerListEnd();
 void scannerListRefresh(ScannerListState &st);
 void scannerListSetStatus(ScannerListState &st, const char *status);
 // Replace list rows; dirty-redraws only what changed. Clamps cursor/scroll.
-void scannerListSetRows(ScannerListState &st, const std::vector<String> &rows);
+// By value: a temporary list is moved in, not copied (two copies ran no-PSRAM BLE out of RAM).
+void scannerListSetRows(ScannerListState &st, std::vector<String> rows);
 // Poll Up/Down/OK/Esc. Call once per loop after updating rows.
 ScannerListResult scannerListPoll(ScannerListState &st);
 // Full-screen Label: value detail. Esc/Back returns. Optional tick while waiting (e.g. keep scan alive).

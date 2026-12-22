@@ -1,9 +1,13 @@
 #include "gps_menu.h"
+#include "menu/gps/gps_hw.h"
 #include "root/ui/display.h"
 #include "root/ui/settings.h"
 #include "root/app/utils.h"
 #include "menu/gps/gps_tracker.h"
 #include "menu/gps/wardriving.h"
+#if !defined(LITE_VERSION)
+#include "menu/gps/site_survey.h"
+#endif
 #if defined(EVIL_EXTENSIONS)
 #include "menu/gps/wardriving_master/wardriving_master.h"
 #endif
@@ -16,6 +20,7 @@ void GpsMenu::optionsMenu() {
     options = {
         {"Wardriving",  [this]() { wardrivingMenu(); }},
 #if !defined(LITE_VERSION)
+        {"Site Survey", siteSurveyMenu               },
         {"GPS Tracker", [=]() { GPSTracker(); }       },
 #endif
         {"Config",      [this]() { configMenu(); }    },
@@ -31,6 +36,8 @@ void GpsMenu::wardrivingMenu() {
         {"Scan WiFi Networks", []() { Wardriving(true, false); }},
         {"Scan BLE Devices",   []() { Wardriving(false, true); }},
         {"Scan Both",          []() { Wardriving(true, true); } },
+        {"View Captures",      wardrivingViewCaptures           },
+        {"WD Config",          wardrivingConfigMenu             },
 #if defined(EVIL_EXTENSIONS)
         {"Wardriving Master",  wardrivingMasterMenu             },
 #endif
@@ -41,6 +48,28 @@ void GpsMenu::wardrivingMenu() {
 }
 void GpsMenu::configMenu() {
     options = {
+        {"GPS Source",
+         []() {
+             options = {
+                 {"Auto (Cap then Grove)",
+                  []() {
+                      gpsHwSetPreferredSource(GpsHwSource::Auto);
+                      displaySuccess("GPS: Auto\nCap RX15/TX13\nGrove RX1/TX2\n115200 AT6668", true);
+                  }},
+                 {"Cap LoRa-1262",
+                  []() {
+                      gpsHwSetPreferredSource(GpsHwSource::CapLora);
+                      displaySuccess("Cap LoRa-1262\nRX15 TX13\n115200 bps", true);
+                  }},
+                 {"Unit GPS (Grove)",
+                  []() {
+                      gpsHwSetPreferredSource(GpsHwSource::GroveUnit);
+                      displaySuccess("Unit GPS v1.1\nGrove RX1 TX2\n115200 bps", true);
+                  }},
+                 {"Back", []() {}},
+             };
+             loopOptions(options, MENU_TYPE_SUBMENU, "GPS Source");
+         }},
         {"Baudrate", setGpsBaudrateMenu                                 },
         {"GPS Pins", [=]() { setUARTPinsMenu(kvxConfigPins.gps_bus); }},
 #if !defined(LITE_VERSION) && defined(HAS_LORA_CAP)

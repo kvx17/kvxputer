@@ -1,0 +1,12 @@
+{
+  "id": "buenos_aires",
+  "name": "Capital Federal",
+  "west": -58.531,
+  "south": -34.705,
+  "east": -58.335,
+  "north": -34.526,
+  "min_zoom": 0,
+  "max_zoom": 12,
+  "bytes": 0,
+  "archive_date": "20261215"
+}

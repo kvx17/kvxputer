@@ -12,6 +12,7 @@
 
 #if !defined(LITE_VERSION)
 #include "BLE_Suite.h"
+#include "root/hal/ble/ble_backend.h"
 #include "root/storage/paths.h"
 #include "HFP_Exploit.h"
 #include "ble_common.h"
@@ -28,6 +29,8 @@
 #include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <globals.h>
+
+#if !defined(KVX_NO_NIMBLE)
 
 int showSubMenu(const char *title, const char *options[], int optionCount);
 
@@ -290,25 +293,17 @@ const FastPairModelInfo fastpair_models[] = {
 //=============================================================================
 
 bool BLEStateManager::initBLE(const String &name, int powerLevel) {
-    if (FORCE_RADIO_TEARDOWN_ON_SWITCH) {
-        if (WiFi.getMode() != WIFI_MODE_NULL || wifiConnected) {
-            if (wifiConnected) {
-                displayWarning("Board with no PSRAM, closing WiFi Stack");
-                vTaskDelay(700 / portTICK_PERIOD_MS);
-            }
-            wifiDisconnect();
-            vTaskDelay(300 / portTICK_PERIOD_MS);
-        }
-    }
-
     if (!radioHasMemForBle()) {
-        displayError("Low RAM: free WiFi/SD first", true);
+        displayError("BLE failed\nLow RAM", true);
         return false;
     }
-    uiRamEnterHeavy();
 
     std::string nameStr = name.c_str();
-    NimBLEDevice::init(nameStr);
+    if (!NimBLEDevice::isInitialized()) {
+        NimBLEDevice::init(nameStr);
+    } else {
+        NimBLEDevice::setDeviceName(nameStr);
+    }
     NimBLEDevice::setPower((esp_power_level_t)powerLevel);
 
     currentDeviceName = name;
@@ -317,9 +312,23 @@ bool BLEStateManager::initBLE(const String &name, int powerLevel) {
 }
 
 void BLEStateManager::deinitBLE(bool immediate) {
-    if (!bleInitialized) return;
+    // Not just bleInitialized: several attacks call NimBLEDevice::init directly.
+    if (!bleInitialized && !NimBLEDevice::isInitialized()) return;
     if (immediate) cleanupAllClients();
-    NimBLEDevice::deinit(true);
+    if (NimBLEDevice::isInitialized()) {
+        NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+        if (adv) adv->stop();
+        NimBLEScan *scan = NimBLEDevice::getScan();
+        if (scan) {
+            scan->stop();
+            scan->clearResults();
+        }
+    }
+    // Wi-Fi is paused for BLE; tear the controller down so radioBleSessionEnd
+    // can restore Wi-Fi safely.
+    if (NimBLEDevice::isInitialized()) {
+        NimBLEDevice::deinit(true);
+    }
     bleInitialized = false;
     currentDeviceName = "";
     g_pBLEScan = nullptr;
@@ -3950,7 +3959,7 @@ void BLE_Sniffer() {
             drawMainBorderWithTitle("BLE SNIFFER");
             padprintln("");
             padprintln("Status: DONE");
-            padprintln("Captured: " + String(snifferPacketCount) + " packets");
+            padField("Captured:", String(snifferPacketCount) + " packets");
             padprintln("");
             padprintln("[SEL]  - view packets");
             padprintln("[NEXT] - save to SD/LittleFS");
@@ -3976,10 +3985,7 @@ void BLE_Sniffer() {
                     tft.fillScreen(kvxConfig.bgColor);
                     drawMainBorderWithTitle("CAPTURED PACKETS");
 
-                    tft.setTextSize(FP);
-                    tft.setTextColor(TFT_CYAN, kvxConfig.bgColor);
-                    tft.setCursor(10, y);
-                    tft.println("Packets: " + String(snifferPacketCount));
+                    drawKvRow(10, y, "Packets:", String(snifferPacketCount));
                     y += lineH;
 
                     for (int i = 0; i < visibleItems && (scrollOffset + i) < snifferPacketCount && i < 5;
@@ -4039,43 +4045,20 @@ void BLE_Sniffer() {
                 if (check(SelPress)) {
                     SnifferPacket &pkt = snifferPackets[selected];
 
-                    drawMainBorderWithTitle("PACKET DETAILS");
-                    int dy = BORDER_PAD_Y + FM * LH + 4;
-                    int dlh = max(12, tftHeight / 14);
-                    tft.setTextSize(FP);
-                    tft.setTextColor(TFT_WHITE, kvxConfig.bgColor);
-
-                    tft.setCursor(10, dy);
-                    tft.println("Device: " + pkt.name);
-                    dy += dlh;
-                    tft.println("Address: " + pkt.address);
-                    dy += dlh;
-                    tft.println("RSSI: " + String(pkt.rssi) + " dBm");
-                    dy += dlh;
-                    tft.println("Channel: " + String(pkt.channel));
-                    dy += dlh;
-                    tft.println("Timestamp: " + pkt.timestamp + "s");
-                    dy += dlh;
-                    tft.println("Payload (" + String(pkt.payload.size()) + " bytes):");
-                    dy += dlh;
-
-                    String parsed = parseManufacturerData(pkt.payload);
-                    tft.setTextColor(TFT_CYAN, kvxConfig.bgColor);
-                    tft.println(parsed);
-                    dy += dlh;
-
-                    tft.setTextColor(TFT_GREEN, kvxConfig.bgColor);
+                    ScrollableTextArea detail("PACKET DETAILS");
+                    detail.addField("Device:", pkt.name);
+                    detail.addField("Address:", pkt.address);
+                    detail.addField("RSSI:", String(pkt.rssi) + " dBm");
+                    detail.addField("Channel:", String(pkt.channel));
+                    detail.addField("Timestamp:", pkt.timestamp + "s");
+                    detail.addField("Payload:", String(pkt.payload.size()) + " bytes");
+                    detail.addLine(parseManufacturerData(pkt.payload));
                     String hexDump = pkt.payloadHex;
-                    if (hexDump.length() > 400) hexDump = hexDump.substring(0, 400) + "...\n(truncated)";
-                    tft.println(hexDump);
-
-                    tft.setTextColor(TFT_DARKGREY, kvxConfig.bgColor);
-                    tft.setCursor(10, tftHeight - 20);
-                    tft.drawString("Press any key to continue", 10, tftHeight - 20, 1);
-
-                    while (!check(EscPress) && !check(SelPress) && !check(PrevPress) && !check(NextPress)) {
-                        delay(50);
-                    }
+                    if (hexDump.length() > 400) hexDump = hexDump.substring(0, 400) + "...";
+                    detail.addLine(hexDump);
+                    detail.addLine("");
+                    detail.addLine("OK/Esc back");
+                    detail.show();
                     redraw = true; // view screen
                 }
                 delay(100);
@@ -4897,22 +4880,10 @@ static bool welcomeShown = false;
 void showWelcomeScreen() {
     if (welcomeShown) return;
 
-    tft.fillScreen(kvxConfig.bgColor);
-    TouchFooter();
-    tft.setTextSize(4);
-    tft.setTextColor(TFT_PURPLE, kvxConfig.bgColor);
-    tft.setCursor((tftWidth - tft.textWidth("BRUCE")) / 2, 35);
-    tft.print("BRUCE");
-
-    tft.setTextColor(TFT_BLUE, kvxConfig.bgColor);
-    tft.setTextSize(2);
-    tft.setCursor((tftWidth - tft.textWidth("BLE SUITE")) / 2, 80);
-    tft.print("BLE SUITE");
-
-    tft.setTextColor(TFT_LIGHTGREY, kvxConfig.bgColor);
-    tft.setTextSize(1.5);
-    tft.setCursor((tftWidth - tft.textWidth("v3.1")) / 2, 100);
-    tft.print("v3.1");
+    drawMainBorderWithTitle("BLE Suite");
+    tft.setTextSize(uiBodyFont());
+    tft.setTextColor(kvxConfig.priColor, kvxConfig.bgColor);
+    tft.drawCentreString("v3.1", tftWidth / 2, uiStatusY(1), 1);
     delay(2000);
 
     welcomeShown = true;
@@ -4923,6 +4894,7 @@ void showWelcomeScreen() {
 //=============================================================================
 
 void BleSuiteMenu() {
+    if (!bleNimbleProfileOrExplain("BLE Suite")) return;
     // FIX: Init BLE stack ONCE when entering the suite
     BLEStateManager::initBLE("Bruce-BLESuite", ESP_PWR_LVL_P9);
 
@@ -6448,4 +6420,7 @@ void showDeviceInfoScreen(
     for (const auto &line : lines) area.addLine(line);
     area.show();
 }
+#else
+void BleSuiteMenu() { bleNimbleProfileOrExplain("BLE Suite"); }
+#endif
 #endif

@@ -6,6 +6,7 @@
  * @date 2024-10-09
  */
 
+#if !defined(KVX_NO_NIMBLE)
 #include "root/storage/paths.h"
 #include "chameleon.h"
 #include "root/ui/display.h"
@@ -159,21 +160,21 @@ void Chameleon::setMode(AppMode mode) {
             _hf_read_uid = false;
             break;
         case LF_CLONE_MODE:
-            padprintln("New UID: " + printableLFUID);
+            padField("New UID:", printableLFUID);
             padprintln("");
             break;
         case HF_CLONE_MODE:
-            padprintln("Device type: " + printableHFUID.piccType);
-            padprintln("New UID: " + printableHFUID.uid);
+            padField("Device type:", printableHFUID.piccType);
+            padField("New UID:", printableHFUID.uid);
             padprintln("");
             break;
         case LF_EMULATION_MODE:
-            padprintln("UID: " + printableLFUID);
+            padField("UID:", printableLFUID);
             padprintln("");
             break;
         case HF_EMULATION_MODE:
-            padprintln("Device type: " + printableHFUID.piccType);
-            padprintln("UID: " + printableHFUID.uid);
+            padField("Device type:", printableHFUID.piccType);
+            padField("UID:", printableHFUID.uid);
             padprintln("");
             break;
 
@@ -219,10 +220,10 @@ void Chameleon::displayBanner() {
 }
 
 void Chameleon::dumpHFCardDetails() {
-    padprintln("Device type: " + printableHFUID.piccType);
-    padprintln("UID: " + printableHFUID.uid);
-    padprintln("ATQA: " + printableHFUID.atqa);
-    padprintln("SAK: " + printableHFUID.sak);
+    padField("Device type:", printableHFUID.piccType);
+    padField("UID:", printableHFUID.uid);
+    padField("ATQA:", printableHFUID.atqa);
+    padField("SAK:", printableHFUID.sak);
     if (!pageReadSuccess) padprintln("[!] Failed to read data blocks");
 }
 
@@ -246,7 +247,7 @@ uint8_t Chameleon::selectSlot() {
         {"7", [&]() { slot = 7; }},
         {"8", [&]() { slot = 8; }},
     };
-    loopOptions(options, MENU_TYPE_SUBMENU, "Set Emulation Slot");
+    loopOptions(options, MENU_TYPE_SUBMENU, "Emu Slot");
 
     return slot;
 }
@@ -278,7 +279,7 @@ void Chameleon::factoryReset() {
         {"No",  [&]() { proceed = false; }},
         {"Yes", [&]() { proceed = true; } },
     };
-    loopOptions(options, MENU_TYPE_SUBMENU, "Proceed with Factory Reset?");
+    loopOptions(options, MENU_TYPE_SUBMENU, "Factory?");
 
     displayBanner();
 
@@ -307,7 +308,7 @@ void Chameleon::readLFTag() {
     lfTagData = chmUltra.lfTagData;
 
     displayBanner();
-    padprintln("UID: " + printableLFUID);
+    padField("UID:", printableLFUID);
 
     _lf_read_uid = true;
     _lastReadTime = millis();
@@ -996,3 +997,5 @@ void Chameleon::delayWithReturn(uint32_t ms) {
     auto tm = millis();
     while (millis() - tm < ms && !returnToMenu) { vTaskDelay(pdMS_TO_TICKS(50)); }
 }
+
+#endif // !KVX_NO_NIMBLE

@@ -52,6 +52,17 @@ constexpr const char *NETOPS_CRAWLER         = "/support_files/netops/crawler";
 constexpr const char *NETOPS_PRINTER         = "/support_files/netops/printer";
 constexpr const char *NETOPS_CCTV            = "/support_files/netops/cctv";
 constexpr const char *NETOPS_CIW             = "/support_files/netops/ciw";
+constexpr const char *NETOPS_TOOLKIT         = "/support_files/netops/toolkit";
+constexpr const char *NETOPS_TOOLKIT_SCANS   = "/support_files/netops/toolkit/scans";
+constexpr const char *NETOPS_TOOLKIT_TOP20   = "/support_files/netops/toolkit/ports_top20.txt";
+constexpr const char *NETOPS_TOOLKIT_TOP100  = "/support_files/netops/toolkit/ports_top100.txt";
+constexpr const char *NETOPS_MDNS_NAMES      = "/support_files/netops/mdns/names.txt";
+constexpr const char *NETOPS_SMB_CSV         = "/support_files/netops/smb/enum.csv";
+constexpr const char *NETOPS_LOOT            = "/support_files/netops/loot";
+constexpr const char *WIFI_BLUE_WATCH        = "/support_files/wifi/blue_watch";
+constexpr const char *TOTP_DIR               = "/kvxputer/totp";
+constexpr const char *MQTT_TOPICS            = "/support_files/mqtt/topics.txt";
+constexpr const char *MQTT_DIR               = "/support_files/mqtt";
 
 // RFID
 constexpr const char *RFID                 = "/support_files/rfid";
@@ -61,6 +72,9 @@ constexpr const char *RFID_LF              = "/support_files/rfid/lf";
 constexpr const char *RFID_SCANS           = "/support_files/rfid/scans";
 constexpr const char *RFID_SRIX            = "/support_files/rfid/srix";
 constexpr const char *RFID_AMIIBO          = "/support_files/rfid/amiibo";
+constexpr const char *RFID_NONCES          = "/support_files/rfid/nonces";
+constexpr const char *RFID_APDU            = "/support_files/rfid/apdu";
+constexpr const char *RFID_ULC_KEYS        = "/support_files/rfid/ulc_keys.txt";
 constexpr const char *RFID_LEGACY          = "/BruceRFID";
 constexpr const char *RFID2                = "/support_files/rfid2";
 
@@ -80,6 +94,7 @@ constexpr const char *KREMOTE_USER_SETTINGS = "/kvxputer/kvxuniversalremote/user
 constexpr const char *RF_PRESETS           = "/kvxputer/rf/presets";
 constexpr const char *RF_PRESETS_LEGACY    = "/BruceRF";
 constexpr const char *RF_PRESETS_LEGACY2   = "/support_files/rf/presets";
+constexpr const char *RF_LIBRARY           = "/support_files/rf/library";
 
 // LoRa
 constexpr const char *LORA_SETTINGS        = "/support_files/lora/lora_settings.json";

@@ -5,70 +5,126 @@
 #include "root/net/wg.h"
 #include <WiFi.h>
 #include <interface.h>
+#include <cstring>
+
+static String kvxTopBarTitle = "Menu";
+static String kvxTopBarStatus;
+
+static char s_barTitle[16] = "";
+static char s_barStatus[24] = "";
+static char s_barHhmm[6] = "";
+static uint8_t s_barBat = 255;
+static uint8_t s_barIcons = 0;
+static unsigned long s_barSlowMs = 0;
+
+const char *kvxTopBarAppName() { return kvxTopBarTitle.c_str(); }
+
+void kvxInvalidateTopBarCache() {
+    s_barTitle[0] = '\0';
+    s_barStatus[0] = '\0';
+    s_barHhmm[0] = '\0';
+    s_barBat = 255;
+    s_barIcons = 0;
+    s_barSlowMs = 0;
+}
+
+// C linkage so the display HAL can invalidate after fillScreen without including kvx_ui.h.
+extern "C" void kvxInvalidateTopBarCache_C(void) { kvxInvalidateTopBarCache(); }
 
 void drawKvxTopBar(const char *leftLabel) { drawKvxTopBar(leftLabel, nullptr); }
 
 void drawKvxTopBar(const char *leftLabel, const char *statusLabel) {
     if (chargeModeActive) return;
-    // Only open a present-frame when the caller is not already buffering.
-    // Nested top-bar frames used to blit the strip alone mid-redraw and flash.
-    const bool ownFrame = !tft.isFraming();
-    if (ownFrame) tft.beginFrame();
 
     const uint16_t bg = kvxConfig.bgColor;
     const uint16_t purple = kvxConfig.priColor;
     const uint16_t green = kvxConfig.secColor;
 
-    tft.fillRect(0, 0, tftWidth, KVX_TOPBAR_H, bg);
-    tft.drawLine(0, KVX_TOPBAR_H, tftWidth, KVX_TOPBAR_H, purple);
+    if (leftLabel && leftLabel[0] != '\0') kvxTopBarTitle = leftLabel;
+    kvxTopBarStatus = (statusLabel && statusLabel[0]) ? String(statusLabel) : String();
 
     uint8_t bat = getBattery();
-    const bool showSD = sdcardMounted;
-    const bool showGPS = gpsConnected;
     const bool showWifi = (WiFi.getMode() != WIFI_MODE_NULL);
-    const bool showWeb = isWebUIActive;
+    const bool showGPS = gpsConnected;
     const bool showBLE = BLEConnected;
+    const bool showWeb = isWebUIActive;
     const bool showWG = isConnectedWireguard;
+    const bool showSD = sdcardMounted;
 
-    // Top-bar labels stay compact (half of body FP after the FP bump).
-    const int barSize = uiDenseFont();
-    const int barTextY = max(4, (KVX_TOPBAR_H - barSize * LH) / 2);
+    uint8_t iconMask = 0;
+    if (showWifi) iconMask |= 1;
+    if (showGPS) iconMask |= 2;
+    if (showBLE) iconMask |= 4;
+    if (showWeb) iconMask |= 8;
+    if (showWG) iconMask |= 16;
+    if (showSD) iconMask |= 32;
 
-    const int IW = 16;
-    const int GAP = 4;
-    const int batReserve = (bat > 0) ? (42 + max(42, 4 * barSize * LW + 4)) : 6;
-    int rightEdge = tftWidth - batReserve;
-
-    int iconCount = 0;
-    if (showSD) iconCount++;
-    if (showGPS) iconCount++;
-    if (showWifi) iconCount++;
-    if (showWeb) iconCount++;
-    if (showBLE) iconCount++;
-    if (showWG) iconCount++;
-
-    int iconsWidth = 0;
-    if (iconCount > 0) iconsWidth = iconCount * IW + (iconCount - 1) * GAP;
-    int iconsLeft = rightEdge - iconsWidth;
-
-    // Compact HH:MM immediately left of the icon pack / battery (right cluster).
-    // Do not draw a second clock on the left next to the app name.
-    int statusRight = iconsLeft - 4;
+    char hhmm[6] = "";
     if (clock_set) {
 #if defined(HAS_RTC)
         updateTimeStr(_rtc.getTimeStruct());
 #else
         updateTimeStr(rtc.getTimeStruct());
 #endif
-        char hhmm[6];
         snprintf(hhmm, sizeof(hhmm), "%.5s", timeStr);
+    }
+
+    const char *titleC = kvxTopBarTitle.c_str();
+    const char *statusC = kvxTopBarStatus.c_str();
+    const bool titleChanged = strcmp(s_barTitle, titleC) != 0;
+    const bool statusChanged = strcmp(s_barStatus, statusC) != 0;
+    const bool iconsChanged = iconMask != s_barIcons;
+    const bool clockChanged = strcmp(s_barHhmm, hhmm) != 0;
+    const bool batChanged = bat != s_barBat;
+    const unsigned long now = millis();
+    const bool slowOk = !s_barSlowMs || (now - s_barSlowMs) >= 1000;
+
+    // Status text updates immediately. Battery/clock alone wait 1 s.
+    if (!titleChanged && !statusChanged && !iconsChanged && !(clockChanged && slowOk) &&
+        !(batChanged && slowOk) && s_barTitle[0] != '\0') {
+        return;
+    }
+
+    // Only open a present-frame when the caller is not already buffering.
+    // Nested top-bar frames used to blit the strip alone mid-redraw and flash.
+    const bool ownFrame = !tft.isFraming();
+    if (ownFrame) tft.beginFrame();
+
+    tft.fillRect(0, 0, tftWidth, KVX_TOPBAR_H, bg);
+    tft.drawLine(0, KVX_TOPBAR_H, tftWidth, KVX_TOPBAR_H, purple);
+
+    // Top-bar labels stay compact (GLCD dense).
+    const int barSize = uiDenseFont();
+    const int barTextY = max(4, (KVX_TOPBAR_H - barSize * LH) / 2);
+
+    const int IW = 16;
+    const int GAP = 4;
+    // Battery slot is always reserved so the layout does not jump when percent is 0.
+    const int batReserve = 42 + max(42, 4 * barSize * LW + 4);
+    int rightEdge = tftWidth - batReserve;
+
+    int iconCount = 0;
+    if (showWifi) iconCount++;
+    if (showGPS) iconCount++;
+    if (showBLE) iconCount++;
+    if (showWeb) iconCount++;
+    if (showWG) iconCount++;
+    if (showSD) iconCount++;
+
+    int iconsWidth = 0;
+    if (iconCount > 0) iconsWidth = iconCount * IW + (iconCount - 1) * GAP;
+    int iconsLeft = rightEdge - iconsWidth;
+
+    // Compact HH:MM immediately left of the icon pack / battery (right cluster).
+    int statusRight = iconsLeft - 4;
+    if (hhmm[0]) {
         tft.setTextSize(barSize);
         tft.setTextColor(purple, bg);
         tft.drawRightString(hhmm, statusRight, barTextY, 1);
         statusRight -= (int)strlen(hhmm) * barSize * LW + 6;
     }
 
-    String status = (statusLabel && statusLabel[0]) ? String(statusLabel) : String();
+    String status = kvxTopBarStatus;
     if (status.length()) {
         int maxStatusChars = max(4, (statusRight - 70) / (barSize * LW));
         if ((int)status.length() > maxStatusChars) {
@@ -85,18 +141,25 @@ void drawKvxTopBar(const char *leftLabel, const char *statusLabel) {
 
     tft.setTextSize(barSize);
     tft.setTextColor(green, bg);
-    String label = (leftLabel && leftLabel[0] != '\0') ? String(leftLabel) : String("Menu");
-    int maxChars = max(1, (titleMaxX - 8) / (barSize * LW));
+    String label = kvxTopBarTitle;
+    // Hard cap 10 characters, then clip further if icons leave less room.
+    if ((int)label.length() > 10) label = label.substring(0, 9) + ".";
+    int maxChars = max(1, min(10, (titleMaxX - 8) / (barSize * LW)));
     if ((int)label.length() > maxChars) {
         if (maxChars > 1) label = label.substring(0, maxChars - 1) + ".";
         else label = label.substring(0, maxChars);
     }
     tft.drawString(label, 8, barTextY, 1);
 
+    // Active modules packed against the battery. Order: Wi-Fi, GPS, BLE, Web, WG, SD.
     int x = iconsLeft;
     int iy = max(4, (KVX_TOPBAR_H - IW) / 2);
-    if (showWG) {
-        drawWireguardStatus(x, iy);
+    if (showWifi) {
+        drawWifiSmall(x, iy);
+        x += IW + GAP;
+    }
+    if (showGPS) {
+        drawGpsSmall(x, iy);
         x += IW + GAP;
     }
     if (showBLE) {
@@ -107,19 +170,25 @@ void drawKvxTopBar(const char *leftLabel, const char *statusLabel) {
         drawWebUISmall(x, iy);
         x += IW + GAP;
     }
-    if (showWifi) {
-        drawWifiSmall(x, iy);
-        x += IW + GAP;
-    }
-    if (showGPS) {
-        drawGpsSmall(x, iy);
+    if (showWG) {
+        drawWireguardStatus(x, iy);
         x += IW + GAP;
     }
     if (showSD) {
         drawSdSmall(x, iy);
     }
 
-    if (bat > 0) drawBatteryStatus(bat);
+    drawBatteryStatus(bat);
+
+    strncpy(s_barTitle, titleC, sizeof(s_barTitle) - 1);
+    s_barTitle[sizeof(s_barTitle) - 1] = '\0';
+    strncpy(s_barStatus, statusC, sizeof(s_barStatus) - 1);
+    s_barStatus[sizeof(s_barStatus) - 1] = '\0';
+    strncpy(s_barHhmm, hhmm, sizeof(s_barHhmm) - 1);
+    s_barHhmm[sizeof(s_barHhmm) - 1] = '\0';
+    s_barBat = bat;
+    s_barIcons = iconMask;
+    if (clockChanged || batChanged) s_barSlowMs = now;
 
     if (ownFrame) tft.endFrame();
 }
@@ -144,47 +213,49 @@ static void drawKvxSubmenuRow(
     int marqueeOffset = 0
 ) {
     const uint16_t bg = kvxConfig.bgColor;
-    const uint16_t purple = kvxConfig.priColor;
-    const uint16_t green = kvxConfig.secColor;
+    const uint16_t pri = kvxConfig.priColor;
+    const uint16_t accent = kvxConfig.secColor;
+    const int menuFont = uiMenuFont();
 
     int y = startY + (i - scroll) * lineH;
-    tft.fillRect(0, y, tftWidth, lineH, bg);
-
     bool sel = (i == index);
-    String prefix = sel ? String("> ") : String("  ");
+    const uint16_t rowBg = sel ? accent : bg;
+    tft.fillRect(0, y, tftWidth, lineH, rowBg);
+
     String label = options[i].label;
-    String line = prefix + label;
+    String line = label;
     if ((int)line.length() > nchars) {
         if (sel && marqueeOffset > 0) {
             // Slow horizontal scroll of the selected label.
-            int avail = nchars - (int)prefix.length();
+            int avail = nchars;
             if (avail < 1) avail = 1;
             int maxOff = max(0, (int)label.length() - avail);
             int off = marqueeOffset % (maxOff + 8); // pause at ends via extra slack
             if (off > maxOff) off = maxOff;
-            line = prefix + label.substring(off, off + avail);
+            line = label.substring(off, off + avail);
         } else {
             line = line.substring(0, nchars);
         }
     }
 
-    tft.setTextSize(FM);
-    if (!options[i].enabled) tft.setTextColor(TFT_DARKGREY, bg);
-    else if (sel) tft.setTextColor(purple, bg);
-    else tft.setTextColor(green, bg);
+    tft.setTextSize(menuFont);
+    if (!options[i].enabled) tft.setTextColor(TFT_DARKGREY, rowBg);
+    else if (sel) tft.setTextColor(bg, accent);
+    else tft.setTextColor(pri, bg);
     tft.drawString(line, 6, y, 1);
 }
 
 void drawKvxSubmenu(int index, std::vector<Option> &options, const char *title) {
     if (chargeModeActive) return;
     const uint16_t bg = kvxConfig.bgColor;
+    const int menuFont = uiMenuFont();
 
-    const int lineH = FM * LH + 4;
+    const int lineH = uiRowH(menuFont);
     const int startY = KVX_TOPBAR_H + 4;
     const int visible = max(1, (tftHeight - startY - 6) / lineH);
     int scroll = 0;
     if (index >= visible) scroll = index - visible + 1;
-    int nchars = max(1, (tftWidth - 12) / (FM * LW));
+    int nchars = max(1, (tftWidth - 12) / uiCharW(menuFont));
 
     String titleStr = (title && title[0] != '\0') ? String(title) : String("Menu");
     String first = options.empty() ? String() : options.front().label;
@@ -201,7 +272,7 @@ void drawKvxSubmenu(int index, std::vector<Option> &options, const char *title) 
     bool needsMarquee = false;
     bool marqueeAdvance = false;
     if (index >= 0 && index < (int)options.size()) {
-        needsMarquee = ((int)options[index].label.length() + 2) > nchars;
+        needsMarquee = (int)options[index].label.length() > nchars;
     }
     if (marqueeIndex != index || fullRedraw) {
         marqueeIndex = index;

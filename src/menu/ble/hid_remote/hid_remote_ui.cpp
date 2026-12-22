@@ -630,7 +630,11 @@ void hidRemoteLedEnd() {
     hidLedHeld = false;
     ledSuppressStatus(false);
     ledSetStatus(LED_STATUS_IDLE);
-    uiRamLeaveHeavy();
+    // The BLE session end already dropped the heavy hold; leaving again here
+    // stole another tool's hold. Restart LED effects it skipped while suppressed.
+#ifdef HAS_RGB_LED
+    if (uiRamHeavyDepth() == 0) ledSetup();
+#endif
 }
 
 void hidRemoteLedSet(HidRemoteLedMode mode) {

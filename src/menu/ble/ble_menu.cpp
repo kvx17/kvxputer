@@ -1,6 +1,9 @@
 #include "ble_menu.h"
+#include "root/hal/radio_mem.h"
 #include "root/ui/display.h"
 #include "root/app/utils.h"
+#include <globals.h>
+
 #include "menu/others/badusb_ble/ducky_typer.h"
 #include "menu/ble/ble_common.h"
 #include "menu/ble/ble_ninebot.h"
@@ -18,18 +21,12 @@
 #include "menu/ble/skimmer/skimmer.h"
 #endif
 #include "menu/ble/hid_remote/hid_remote.h"
-#include <globals.h>
 
 void BleMenu::optionsMenu() {
     options.clear();
 #if !defined(LITE_VERSION)
     if (BLEConnected) {
-        options.push_back({"Disconnect", [=]() {
-                               BLEDevice::deinit();
-                               BLEConnected = false;
-                               delete hid_ble;
-                               hid_ble = nullptr;
-                           }});
+        options.push_back({"Disconnect", stopBLEStack});
     }
 #endif
 #if !defined(LITE_VERSION)
@@ -46,7 +43,11 @@ void BleMenu::optionsMenu() {
     options.push_back({"BLE Spam", [=]() { spamMenu(); }});
 
 #if !defined(LITE_VERSION)
-    options.push_back({"BLE Suite", [=]() { BleSuiteMenu(); }});
+    // stopBLEStack: free the controller and restore paused Wi-Fi when the Suite exits.
+    options.push_back({"BLE Suite", [=]() {
+                           BleSuiteMenu();
+                           stopBLEStack();
+                       }});
     options.push_back({"Ninebot", [=]() { BLENinebot(); }});
     options.push_back({"Presenter (legacy)", [=]() { PresenterMode(hid_ble, true); }});
 #else
@@ -123,14 +124,7 @@ void BleMenu::drawIcon(float scale) {
     );
 
     tft.drawArc(
-        iconCenterX,
-        iconCenterY,
-        2.5 * radius,
-        2 * radius,
-        210,
-        330,
-        kvxConfig.priColor,
-        kvxConfig.bgColor
+        iconCenterX, iconCenterY, 2.5 * radius, 2 * radius, 210, 330, kvxConfig.priColor, kvxConfig.bgColor
     );
     tft.drawArc(
         iconCenterX,

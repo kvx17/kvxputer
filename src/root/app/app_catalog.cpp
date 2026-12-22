@@ -32,6 +32,7 @@
 #if defined(SOC_USB_OTG_SUPPORTED)
 #include "menu/usb/badusb_hunter/badusb_hunter.h"
 #endif
+#include "menu/usb/pc_connect/pc_connect.h"
 #endif
 #include "menu/gps/wardriving.h"
 #include "menu/nrf24/nrf_common.h"
@@ -45,11 +46,18 @@
 #include "menu/infrared/custom_ir.h"
 #include "menu/infrared/ir_read.h"
 #include "menu/infrared/kremote/kremote.h"
+#include "menu/nfc/nfc_tools.h"
+#include "menu/nfc/nfc_classic.h"
+#include "menu/nfc/nfc_lab.h"
+#include "menu/nfc/nfc_niche.h"
+#include "menu/nfc/nfc_protocols.h"
 #include "menu/rfid/chameleon.h"
 #include "menu/rfid/tag_o_matic.h"
 #include "menu/others/badusb_ble/ducky_typer.h"
 #include "menu/others/calculator.h"
+#include "menu/others/calc/calc_menu.h"
 #include "menu/others/qrcode_menu.h"
+#include "menu/files/file_share.h"
 #if defined(HAS_KEYBOARD)
 #include "menu/others/passgen/passgen.h"
 #include "menu/others/barcode/barcode.h"
@@ -57,6 +65,9 @@
 #if !defined(LITE_VERSION) && (defined(HAS_NS4168_SPKR) || defined(BUZZ_PIN))
 #include "menu/others/dtmf/dtmf.h"
 #include "menu/others/morse/morse.h"
+#endif
+#if defined(HAS_KEYBOARD) && !defined(LITE_VERSION)
+#include "menu/others/totp/totp.h"
 #endif
 #endif
 #include "menu/others/timer.h"
@@ -69,13 +80,18 @@
 #ifndef LITE_VERSION
 #include "menu/others/pda/pda_menu.h"
 #include "menu/others/drone/drone.h"
+#include "menu/others/codec/codec.h"
+#include "menu/others/mqtt/mqtt.h"
+#include "menu/gps/site_survey.h"
 #endif
+#include "menu/modules/bus_scan.h"
 #include "menu/charge/charge_screen.h"
 
 #ifndef LITE_VERSION
 #include "menu/ethernet/ARPScanner.h"
 #include "menu/wifi/channel_analyzer.h"
 #include "menu/wifi/jam_detect.h"
+#include "menu/wifi/lan_watch/lan_watch.h"
 #include "menu/wifi/sniffer.h"
 #include "menu/wifi/pwnagotchi/pwnagotchi.h"
 #include "menu/wifi/wifi_recover.h"
@@ -94,6 +110,8 @@
 #include "menu/rfid/rfid125.h"
 #include "menu/gps/gps_tracker.h"
 #include "menu/netops/reverseShell/reverseShell.h"
+#include "menu/netops/net_toolkit/net_toolkit.h"
+#include "menu/netops/loot_console/loot_console.h"
 #include "menu/others/ibutton.h"
 #include "menu/others/mic.h"
 #include "root/serial/connect/file_sharing.h"
@@ -131,12 +149,18 @@
 #include "menu/netops/upnp/upnp.h"
 #include "menu/netops/web_crawler/web_crawler.h"
 #include "menu/netops/wpad/wpad.h"
+#include "menu/netops/mdns/mdns.h"
+#include "menu/netops/smb_enum/smb_enum.h"
+#include "menu/netops/ipv6_ra/ipv6_ra.h"
 #include "menu/others/llm_chat/llm_chat.h"
 #include "menu/wifi/aircrack/aircrack.h"
 #include "menu/wifi/c5_serial/c5_serial.h"
 #include "menu/wifi/csi_radar/csi_radar.h"
 #include "menu/wifi/dead_drop/dead_drop.h"
 #include "menu/wifi/handshake_master/handshake_master.h"
+#if !defined(LITE_VERSION)
+#include "menu/wifi/pmkid/pmkid.h"
+#endif
 #include "menu/wifi/open_wifi/open_wifi.h"
 #include "menu/wifi/probe/probe.h"
 #include "menu/wifi/wall_of_flipper/wall_of_flipper.h"
@@ -153,6 +177,14 @@ static bool evilOn() { return true; }
 #else
 static bool evilOn() { return false; }
 #endif
+// Tab5 and Cardputer share alwaysOn / notLite / evilOn. Attack and BLE rows stay
+// listed; unsupported radios fail closed inside the app with a named reason.
+static bool wifiCatalogOn() { return alwaysOn(); }
+static bool wifiCatalogNotLite() { return notLite(); }
+static bool wifiCatalogAtk() { return alwaysOn(); }
+static bool wifiCatalogAtkNotLite() { return notLite(); }
+static bool bleCatalogOn() { return alwaysOn(); }
+static bool bleCatalogNotLite() { return notLite(); }
 static bool devModeOn() { return kvxConfig.devMode; }
 
 // --- WiFi ---
@@ -177,7 +209,9 @@ static void launchSsh() { ssh_setup(""); }
 static void launchSniffer() { sniffer_setup(); }
 static void launchChannelAnalyzer() { channel_analyzer_setup(); }
 static void launchJamDetect() { jam_detect_setup(); }
+static void launchDeauthIds() { deauthIdsMenu(); }
 static void launchPineapHunter() { pineapHunterMenu(); }
+static void launchLanWatch() { lanWatchMenu(); }
 static void launchScanHosts() {
     bool doScan = true;
     if (!WiFi.isConnected()) doScan = wifiConnectMenu();
@@ -195,6 +229,9 @@ static void launchKarma() { karma_setup(); }
 #if defined(EVIL_EXTENSIONS)
 static void launchProbe() { probeMenu(); }
 static void launchHandshakes() { handshakeMasterMenu(); }
+#if !defined(LITE_VERSION)
+static void launchPmkid() { pmkidMenu(); }
+#endif
 static void launchWallFlipper() { wallOfFlipperMenu(); }
 static void launchDeadDrop() { deadDropMenu(); }
 static void launchOpenWifi() { openWifiMenu(); }
@@ -233,6 +270,9 @@ static void launchRfConfig() { mainMenu.rfMenu.configMenu(); }
 #ifndef LITE_VERSION
 static void launchRfRawRecord() { rf_raw_record(); }
 static void launchCustomSubghz() { sendCustomRF(); }
+#if !defined(LITE_VERSION)
+static void launchRfLibrary() { rfProtocolLibrary(); }
+#endif
 static void launchRssiSpectrum() { rf_CC1101_rssi(); }
 static void launchSpectogram() { rf_waterfall(); }
 static void launchSquareWave() { rf_SquareWave(); }
@@ -258,15 +298,20 @@ static void launchTagTinker() { tagTinkerMenu(); }
 
 // --- RFID ---
 #if !defined(REMOVE_RFID_HW_INTERFACE)
-static void launchTagRead() { TagOMatic(); }
-static void launchTagScan() { TagOMatic(TagOMatic::SCAN_MODE); }
-static void launchTagLoad() { TagOMatic(TagOMatic::LOAD_MODE); }
-static void launchTagErase() { TagOMatic(TagOMatic::ERASE_MODE); }
-static void launchTagWriteNdef() { TagOMatic(TagOMatic::WRITE_NDEF_MODE); }
-static void launchTagEmulateNdef() { TagOMatic(TagOMatic::EMULATE_NDEF_MODE); }
+static void launchTagRead() { TagOMatic(TagOMatic::DOMAIN_NFC); }
+static void launchTagScan() { TagOMatic(TagOMatic::SCAN_MODE, TagOMatic::DOMAIN_NFC); }
+static void launchTagLoad() { TagOMatic(TagOMatic::LOAD_MODE, TagOMatic::DOMAIN_NFC); }
+static void launchTagErase() { TagOMatic(TagOMatic::ERASE_MODE, TagOMatic::DOMAIN_NFC); }
+static void launchTagWriteNdef() { TagOMatic(TagOMatic::WRITE_NDEF_MODE, TagOMatic::DOMAIN_NFC); }
+static void launchTagEmulateNdef() { TagOMatic(TagOMatic::EMULATE_NDEF_MODE, TagOMatic::DOMAIN_NFC); }
+static void launchRfidTagRead() { TagOMatic(TagOMatic::DOMAIN_RFID); }
+static void launchRfidTagScan() { TagOMatic(TagOMatic::SCAN_MODE, TagOMatic::DOMAIN_RFID); }
+static void launchRfidTagLoad() { TagOMatic(TagOMatic::LOAD_MODE, TagOMatic::DOMAIN_RFID); }
+static void launchRfidTagErase() { TagOMatic(TagOMatic::ERASE_MODE, TagOMatic::DOMAIN_RFID); }
 #endif
 static void launchChameleon() { Chameleon(); }
 static void launchRfidConfig() { mainMenu.rfidMenu.configMenu(); }
+static void launchNfcConfig() { mainMenu.nfcMenu.configMenu(); }
 #ifndef LITE_VERSION
 static void launchEmv() { EMVReader(); }
 static void launchRfid125() { RFID125(); }
@@ -275,6 +320,38 @@ static void launchPn532Ble() { Pn532ble(); }
 #if !defined(REMOVE_RFID_HW_INTERFACE)
 static void launchPn532Killer() { PN532KillerTools(); }
 #endif
+#endif
+#if !defined(REMOVE_RFID_HW_INTERFACE)
+static void launchNfcReadRecords() { nfcReadRecords(); }
+static void launchNfcMemoryDump() { nfcMemoryDump(); }
+static void launchNfcChipInfo() { nfcChipInfo(); }
+static void launchNfcLock() { nfcLockTag(); }
+static void launchNfcPassword() { nfcPasswordMenu(); }
+static void launchNfcFormat() { nfcFormatMemory(); }
+static void launchNfcApdu() { nfcSendApdu(); }
+static void launchNfcSaveDump() { nfcSaveAsFile(); }
+static void launchNfcClassic() { nfcClassicMenu(); }
+static void launchNfcTags() { nfcTagsMenu(); }
+static void launchNfcLab() { nfcLabMenu(); }
+static void launchNfcParsers() { nfcParsersMenu(); }
+static void launchNfcDetectReader() { nfcDetectReader(); }
+static void launchNfcMfkey() { nfcMfkey(); }
+static void launchNfcDict() { nfcDictAttack(); }
+static void launchNfcMagic() { nfcMagicWizard(); }
+static void launchNfcDumpEdit() { nfcDumpEditor(); }
+static void launchNfcIso15693() { nfcIso15693Tool(); }
+static void launchNfcDesfire() { nfcDesfireBrowser(); }
+static void launchNfcUlc() { nfcUlcAuth(); }
+static void launchNfcFelica() { nfcFelicaServices(); }
+static void launchNfcForcedType() { nfcForcedTypeRead(); }
+static void launchNfcApduScript() { nfcApduScript(); }
+static void launchNfcCompare() { nfcCompareDumps(); }
+static void launchNfcFieldPoll() { nfcFieldPoll(); }
+static void launchNfcAmiiboToolkit() { nfcAmiiboToolkit(); }
+static void launchNfcTransit() { nfcTransitParsers(); }
+static void launchNfcPicopass() { nfcPicopassStub(); }
+static void launchNfcEpassport() { nfcEpassport(); }
+static void launchNfcEink() { nfcEinkStub(); }
 #endif
 
 // --- GPS ---
@@ -303,6 +380,8 @@ static void launchNrfMousejack() { nrf_mousejack(); }
 #ifndef LITE_VERSION
 static void launchReverseShell() { ReverseShell(); }
 static void launchNetopsScanHosts() { launchScanHosts(); }
+static void launchNetToolkit() { netToolkitMenu(); }
+static void launchLootConsole() { lootConsoleMenu(); }
 #endif
 #if defined(EVIL_EXTENSIONS)
 static void launchWebCrawler() { webCrawlerMenu(); }
@@ -324,18 +403,41 @@ static void launchLdap() { ldapMenu(); }
 static void launchAutodiscover() { autodiscoverMenu(); }
 static void launchCiw() { ciwMenu(); }
 static void launchImsiEap() { imsiEapMenu(); }
+static void launchMdnsPoison() { mdnsPoisonMenu(); }
+static void launchSmbEnum() { smbEnumMenu(); }
+static void launchIpv6Ra() { ipv6RaMenu(); }
 static void launchUpnp() { upnpMenu(); }
 static void launchCctv() { cctvMenu(); }
 #endif
 
 // --- Files / USB / Others / Clock / Charge ---
 static void launchWebUi() { loopOptionsWebUi(); }
+static void launchFileShare() { fileShareMenu(); }
 static void launchLittleFs() { loopSD(LittleFS); }
 static void launchSdCard() {
     if (setupSdCard()) loopSD(SD);
 }
 static void launchQrcode() { qrcode_menu(); }
 static void launchCalculator() { calculatorApp(); }
+static void launchCalculators() { calcMenu(); }
+static void launchCalcSubnet() { calcSubnet(); }
+static void launchCalcBase() { calcBase(); }
+static void launchCalcBytes() { calcBytes(); }
+static void launchCalcResistor() { calcResistor(); }
+static void launchCalcLed() { calcLed(); }
+static void launchCalcDivider() { calcDivider(); }
+static void launchCalcBaud() { calcBaud(); }
+static void launchCalcDbm() { calcDbm(); }
+static void launchCalcEpoch() { calcEpoch(); }
+static void launchCalcMeasure() { calcMeasure(); }
+static void launchCalcBitmask() { calcBitmask(); }
+static void launchCalcCrc() { calcCrc(); }
+static void launchCalcUnits() { calcUnits(); }
+static void launchCalcOhm() { calcOhm(); }
+static void launchCalcVdrop() { calcVdrop(); }
+static void launchCalcMotor() { calcMotor(); }
+static void launchCalcGas() { calcGas(); }
+static void launchCalcFlow() { calcFlow(); }
 #if defined(HAS_KEYBOARD)
 static void launchPassgen() { passgenMenu(); }
 static void launchBarcode() { barcodeMenu(); }
@@ -344,6 +446,9 @@ static void launchCombo() { comboMenu(); }
 static void launchDtmf() { dtmfMenu(); }
 static void launchMorse() { morseMenu(); }
 #endif
+#if defined(HAS_KEYBOARD) && !defined(LITE_VERSION)
+static void launchTotp() { totpMenu(); }
+#endif
 #endif
 #if defined(HAS_NS4168_SPKR)
 static void launchMediaPlayer() { mediaPlayerApp(); }
@@ -351,7 +456,11 @@ static void launchMediaPlayer() { mediaPlayerApp(); }
 #ifndef LITE_VERSION
 static void launchPda() { pdaMenu(); }
 static void launchDroneId() { droneIdMenu(); }
+static void launchCodecHash() { codecHashMenu(); }
+static void launchMqtt() { mqttMenu(); }
+static void launchSiteSurvey() { siteSurveyMenu(); }
 #endif
+static void launchBusScan() { busScanMenu(); }
 static void launchTimer() { Timer(); }
 static void launchClock() { runClockLoop(true); }
 static void launchCharge() { runChargeLoop(); }
@@ -360,6 +469,7 @@ static void launchFileSend() { FileSharing().sendFile(); }
 static void launchFileRecv() { FileSharing().receiveFile(); }
 static void launchHidUsb() { hidRemoteMenu(HID_REMOTE_LAUNCH_USB); }
 static void launchBadUsb() { ducky_setup(hid_usb, false); }
+static void launchPcConnect() { pcConnectMenu(); }
 static void launchIbutton() { setup_ibutton(); }
 #if defined(MIC_SPM1423) || defined(MIC_INMP441)
 static void launchMicTest() { mic_test(); }
@@ -422,38 +532,43 @@ static bool launchMenuById(const String &id) {
 const std::vector<AppCatalogItem> &appCatalogItems() {
     static const std::vector<AppCatalogItem> items = {
         // WiFi
-        {"wifi_sta", "Connect STA", "WiFi", false, alwaysOn, launchWifiSta},
-        {"wifi_ap", "Start AP", "WiFi", false, alwaysOn, launchWifiAp},
-        {"wifi_off", "Turn Off WiFi", "WiFi", false, alwaysOn, launchWifiOff},
-        {"wifi_ap_info", "AP info", "WiFi", false, alwaysOn, launchApInfo},
-        {"wifi_atks", "Wifi Atks", "WiFi", false, alwaysOn, launchWifiAtk},
-        {"evil_portal", "Evil Portal", "WiFi", false, alwaysOn, launchEvilPortal},
-        {"netcut", "NetCut", "WiFi", false, alwaysOn, launchNetcut},
-        {"wifi_config", "WiFi Config", "WiFi", false, alwaysOn, launchWifiConfig},
-        {"roku", "Roku Remote", "WiFi", true, alwaysOn, launchRoku},
-        {"beacon_spam", "Beacon SPAM", "WiFi", false, alwaysOn, launchBeacon},
-        {"deauth_flood", "Deauth Flood", "WiFi", false, alwaysOn, launchDeauthFlood},
-        {"enhanced_deauth", "Enhanced Deauth", "WiFi", false, alwaysOn, launchEnhancedDeauth},
+        {"wifi_sta", "Connect STA", "WiFi", false, wifiCatalogOn, launchWifiSta},
+        {"wifi_ap", "Start AP", "WiFi", false, wifiCatalogOn, launchWifiAp},
+        {"wifi_off", "Turn Off WiFi", "WiFi", false, wifiCatalogOn, launchWifiOff},
+        {"wifi_ap_info", "AP info", "WiFi", false, wifiCatalogOn, launchApInfo},
+        {"wifi_atks", "Wifi Atks", "WiFi", false, wifiCatalogAtk, launchWifiAtk},
+        {"evil_portal", "Evil Portal", "WiFi", false, wifiCatalogAtk, launchEvilPortal},
+        {"netcut", "NetCut", "WiFi", false, wifiCatalogOn, launchNetcut},
+        {"wifi_config", "WiFi Config", "WiFi", false, wifiCatalogOn, launchWifiConfig},
+        {"roku", "Roku Remote", "WiFi", true, wifiCatalogOn, launchRoku},
+        {"beacon_spam", "Beacon SPAM", "WiFi", false, wifiCatalogAtk, launchBeacon},
+        {"deauth_flood", "Deauth Flood", "WiFi", false, wifiCatalogAtk, launchDeauthFlood},
+        {"enhanced_deauth", "Enhanced Deauth", "WiFi", false, wifiCatalogAtk, launchEnhancedDeauth},
 #ifndef LITE_VERSION
-        {"listen_tcp", "Listen TCP", "WiFi", false, notLite, launchListenTcp},
-        {"client_tcp", "Client TCP", "WiFi", false, notLite, launchClientTcp},
-        {"socks4", "SOCKS4 Proxy", "WiFi", false, notLite, launchSocks4},
-        {"telnet", "TelNET", "WiFi", false, notLite, launchTelnet},
-        {"ssh", "SSH", "WiFi", false, notLite, launchSsh},
-        {"sniffer", "Sniffer", "WiFi", true, notLite, launchSniffer},
-        {"channel_analyzer", "kvx wifi analyzer", "WiFi", true, notLite, launchChannelAnalyzer},
-        {"jam_detect", "Jam Detect", "WiFi", true, notLite, launchJamDetect},
-        {"pineap_hunter", "PineAP Hunter", "WiFi", true, notLite, launchPineapHunter},
-        {"scan_hosts", "Scan Hosts", "WiFi", true, notLite, launchScanHosts},
-        {"wireguard", "Wireguard", "WiFi", false, notLite, launchWireguard},
-        {"responder", "Responder", "WiFi", false, notLite, launchResponder},
-        {"kvxgotchi", "Kvxgotchi", "WiFi", false, notLite, launchKvxgotchi},
-        {"wifi_recover", "WiFi Pass Recovery", "WiFi", false, notLite, launchWifiRecover},
-        {"karma", "Karma Attack", "WiFi", false, notLite, launchKarma},
+        {"listen_tcp", "Listen TCP", "WiFi", false, wifiCatalogNotLite, launchListenTcp},
+        {"client_tcp", "Client TCP", "WiFi", false, wifiCatalogNotLite, launchClientTcp},
+        {"socks4", "SOCKS4 Proxy", "WiFi", false, wifiCatalogNotLite, launchSocks4},
+        {"telnet", "TelNET", "WiFi", false, wifiCatalogNotLite, launchTelnet},
+        {"ssh", "SSH", "WiFi", false, wifiCatalogNotLite, launchSsh},
+        {"sniffer", "Sniffer", "WiFi", true, wifiCatalogAtkNotLite, launchSniffer},
+        {"channel_analyzer", "kvx wifi analyzer", "WiFi", true, wifiCatalogNotLite, launchChannelAnalyzer},
+        {"jam_detect", "Jam Detect", "WiFi", true, wifiCatalogAtkNotLite, launchJamDetect},
+        {"deauth_ids", "Deauth IDS", "WiFi", true, wifiCatalogAtkNotLite, launchDeauthIds},
+        {"pineap_hunter", "Rogue AP Hunter", "WiFi", true, wifiCatalogNotLite, launchPineapHunter},
+        {"lan_watch", "LAN Watch", "WiFi", true, wifiCatalogNotLite, launchLanWatch},
+        {"scan_hosts", "Scan Hosts", "WiFi", true, wifiCatalogNotLite, launchScanHosts},
+        {"wireguard", "Wireguard", "WiFi", false, wifiCatalogNotLite, launchWireguard},
+        {"responder", "Responder", "WiFi", false, wifiCatalogNotLite, launchResponder},
+        {"kvxgotchi", "Kvxgotchi", "WiFi", false, wifiCatalogAtkNotLite, launchKvxgotchi},
+        {"wifi_recover", "WiFi Pass Recovery", "WiFi", false, wifiCatalogNotLite, launchWifiRecover},
+        {"karma", "Karma Attack", "WiFi", false, wifiCatalogAtkNotLite, launchKarma},
 #endif
 #if defined(EVIL_EXTENSIONS)
         {"probes", "Probes", "WiFi", false, evilOn, launchProbe},
         {"handshakes", "Handshakes", "WiFi", false, evilOn, launchHandshakes},
+#if !defined(LITE_VERSION)
+        {"pmkid", "PMKID", "WiFi", true, evilOn, launchPmkid},
+#endif
         {"wall_of_flipper", "Wall Of Flipper", "WiFi", true, evilOn, launchWallFlipper},
         {"dead_drop", "WiFi Dead Drop", "WiFi", false, evilOn, launchDeadDrop},
         {"open_wifi", "Open Wifi Checker", "WiFi", true, evilOn, launchOpenWifi},
@@ -464,20 +579,20 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
 
         // BLE
 #ifndef LITE_VERSION
-        {"hid_ble", "kvxkeyboard HID", "BLE", false, notLite, launchHidBle},
-        {"media_cmds", "Media Cmds", "BLE", false, notLite, launchMediaCmds},
-        {"ble_scan", "BLE Scan", "BLE", true, alwaysOn, launchBleScan},
-        {"ble_hunter", "BLE Hunter", "BLE", true, notLite, launchBleHunter},
-        {"ibeacon", "iBeacon", "BLE", false, notLite, launchIbeacon},
-        {"bad_ble", "Bad BLE", "BLE", false, notLite, launchBadBle},
-        {"ble_keyboard", "BLE Keyboard", "BLE", false, notLite, launchBleKeyboard},
-        {"ble_suite", "BLE Suite", "BLE", false, notLite, launchBleSuite},
-        {"ninebot", "Ninebot", "BLE", false, notLite, launchNinebot},
-        {"presenter", "Presenter", "BLE", false, notLite, launchPresenter},
+        {"hid_ble", "kvxkeyboard HID", "BLE", false, bleCatalogNotLite, launchHidBle},
+        {"media_cmds", "Media Cmds", "BLE", false, bleCatalogNotLite, launchMediaCmds},
+        {"ble_scan", "BLE Scan", "BLE", true, bleCatalogOn, launchBleScan},
+        {"ble_hunter", "BLE Hunter", "BLE", true, bleCatalogNotLite, launchBleHunter},
+        {"ibeacon", "iBeacon", "BLE", false, bleCatalogNotLite, launchIbeacon},
+        {"bad_ble", "Bad BLE", "BLE", false, bleCatalogNotLite, launchBadBle},
+        {"ble_keyboard", "BLE Keyboard", "BLE", false, bleCatalogNotLite, launchBleKeyboard},
+        {"ble_suite", "BLE Suite", "BLE", false, bleCatalogNotLite, launchBleSuite},
+        {"ninebot", "Ninebot", "BLE", false, bleCatalogNotLite, launchNinebot},
+        {"presenter", "Presenter", "BLE", false, bleCatalogNotLite, launchPresenter},
 #else
-        {"ble_sniffer", "BLE Sniffer", "BLE", false, alwaysOn, launchBleSniffer},
+        {"ble_sniffer", "BLE Sniffer", "BLE", false, bleCatalogOn, launchBleSniffer},
 #endif
-        {"ble_spam", "BLE Spam", "BLE", false, alwaysOn, launchBleSpam},
+        {"ble_spam", "BLE Spam", "BLE", false, bleCatalogOn, launchBleSpam},
 #if defined(EVIL_EXTENSIONS)
         {"name_flood", "BLE Name Flood", "BLE", false, evilOn, launchNameFlood},
         {"wall_of_airtag", "Wall Of Airtag", "BLE", true, evilOn, launchWallAirtag},
@@ -492,6 +607,9 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
 #ifndef LITE_VERSION
         {"rf_raw_record", "Record RAW", "RF", false, notLite, launchRfRawRecord},
         {"custom_subghz", "Custom SubGhz", "RF", false, notLite, launchCustomSubghz},
+#if !defined(LITE_VERSION)
+        {"rf_library", "Protocol Library", "RF", false, notLite, launchRfLibrary},
+#endif
         {"rssi_spectrum", "RSSI Spectrum", "RF", true, notLite, launchRssiSpectrum},
         {"spectogram", "Spectogram", "RF", true, notLite, launchSpectogram},
         {"squarewave_spec", "SquareWave Spec", "RF", false, notLite, launchSquareWave},
@@ -515,24 +633,71 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
         {"tagtinker", "TagTinker ESL", "IR", false, evilOn, launchTagTinker},
 #endif
 
-        // RFID
+        // RFID (RFID2 / RC522 / 125 kHz) — separate from NFC
 #if !defined(REMOVE_RFID_HW_INTERFACE)
-        {"rfid_read", "Read tag", "RFID", false, alwaysOn, launchTagRead},
-        {"rfid_scan", "Scan tags", "RFID", false, alwaysOn, launchTagScan},
-        {"rfid_load", "Load file", "RFID", false, alwaysOn, launchTagLoad},
-        {"rfid_erase", "Erase data", "RFID", false, alwaysOn, launchTagErase},
-        {"rfid_write_ndef", "Write NDEF", "RFID", false, alwaysOn, launchTagWriteNdef},
-        {"rfid_emulate_ndef", "Emulate NDEF", "RFID", false, alwaysOn, launchTagEmulateNdef},
+        {"rfid_tag_read", "Read tag", "RFID", false, alwaysOn, launchRfidTagRead},
+        {"rfid_tag_scan", "Scan tags", "RFID", false, alwaysOn, launchRfidTagScan},
+        {"rfid_tag_load", "Load file", "RFID", false, alwaysOn, launchRfidTagLoad},
+        {"rfid_tag_erase", "Erase data", "RFID", false, alwaysOn, launchRfidTagErase},
 #endif
-        {"chameleon", "Chameleon", "RFID", false, alwaysOn, launchChameleon},
-        {"rfid_config", "RFID Config", "RFID", false, alwaysOn, launchRfidConfig},
 #ifndef LITE_VERSION
-        {"emv_reader", "Read EMV", "RFID", false, notLite, launchEmv},
         {"rfid125", "Read 125kHz", "RFID", false, notLite, launchRfid125},
-        {"amiibo", "Amiibolink", "RFID", false, notLite, launchAmiibo},
-        {"pn532_ble", "PN532 BLE", "RFID", false, notLite, launchPn532Ble},
+#endif
+        {"rfid_config", "RFID Config", "RFID", false, alwaysOn, launchRfidConfig},
+
+        // NFC (PN532 / ST25) — legacy rfid_* ids keep NFC shortcuts
 #if !defined(REMOVE_RFID_HW_INTERFACE)
-        {"pn532_uart", "PN532 UART", "RFID", false, notLite, launchPn532Killer},
+        {"rfid_read", "Read tag", "NFC", false, alwaysOn, launchTagRead},
+        {"nfc_read", "Read tag", "NFC", false, alwaysOn, launchTagRead},
+        {"rfid_scan", "Scan tags", "NFC", false, alwaysOn, launchTagScan},
+        {"nfc_scan", "Scan tags", "NFC", false, alwaysOn, launchTagScan},
+        {"rfid_load", "Load file", "NFC", false, alwaysOn, launchTagLoad},
+        {"nfc_load", "Load file", "NFC", false, alwaysOn, launchTagLoad},
+        {"rfid_erase", "Erase data", "NFC", false, alwaysOn, launchTagErase},
+        {"nfc_erase", "Erase data", "NFC", false, alwaysOn, launchTagErase},
+        {"rfid_write_ndef", "Write NDEF", "NFC", false, alwaysOn, launchTagWriteNdef},
+        {"nfc_write_ndef", "Write NDEF", "NFC", false, alwaysOn, launchTagWriteNdef},
+        {"rfid_emulate_ndef", "Emulate NDEF", "NFC", false, alwaysOn, launchTagEmulateNdef},
+        {"nfc_emulate_ndef", "Emulate NDEF", "NFC", false, alwaysOn, launchTagEmulateNdef},
+        {"nfc_records", "Read records", "NFC", false, alwaysOn, launchNfcReadRecords},
+        {"nfc_dump", "Memory dump", "NFC", false, alwaysOn, launchNfcMemoryDump},
+        {"nfc_chip_info", "Chip info", "NFC", false, alwaysOn, launchNfcChipInfo},
+        {"nfc_lock", "Lock tag", "NFC", false, alwaysOn, launchNfcLock},
+        {"nfc_password", "NTAG password", "NFC", false, alwaysOn, launchNfcPassword},
+        {"nfc_format", "Format memory", "NFC", false, alwaysOn, launchNfcFormat},
+        {"nfc_apdu", "NFC command", "NFC", false, alwaysOn, launchNfcApdu},
+        {"nfc_save_dump", "Save as file", "NFC", false, alwaysOn, launchNfcSaveDump},
+        {"nfc_classic", "Classic tools", "NFC", false, alwaysOn, launchNfcClassic},
+        {"nfc_tags", "Tag protocols", "NFC", false, alwaysOn, launchNfcTags},
+        {"nfc_lab", "NFC Lab", "NFC", false, alwaysOn, launchNfcLab},
+        {"nfc_parsers", "Parsers", "NFC", false, alwaysOn, launchNfcParsers},
+        {"nfc_dict", "Dict attack", "NFC", false, alwaysOn, launchNfcDict},
+        {"nfc_magic", "NFC Magic", "NFC", false, alwaysOn, launchNfcMagic},
+        {"nfc_dump_edit", "Dump editor", "NFC", false, alwaysOn, launchNfcDumpEdit},
+        {"nfc_iso15693", "ISO15693", "NFC", false, alwaysOn, launchNfcIso15693},
+        {"nfc_desfire", "DESFire browser", "NFC", false, alwaysOn, launchNfcDesfire},
+        {"nfc_ulc", "Ultralight-C", "NFC", false, alwaysOn, launchNfcUlc},
+        {"nfc_felica", "FeliCa services", "NFC", false, alwaysOn, launchNfcFelica},
+        {"nfc_forced_type", "Forced type read", "NFC", false, alwaysOn, launchNfcForcedType},
+        {"nfc_apdu_script", "APDU script", "NFC", false, alwaysOn, launchNfcApduScript},
+        {"nfc_compare", "Compare dump", "NFC", false, alwaysOn, launchNfcCompare},
+        {"nfc_field_poll", "Field poll", "NFC", false, alwaysOn, launchNfcFieldPoll},
+        {"nfc_picopass", "Picopass / iCLASS", "NFC", false, alwaysOn, launchNfcPicopass},
+        {"nfc_eink", "NFC e-ink", "NFC", false, alwaysOn, launchNfcEink},
+#endif
+        {"chameleon", "Chameleon", "NFC", false, alwaysOn, launchChameleon},
+        {"nfc_config", "NFC Config", "NFC", false, alwaysOn, launchNfcConfig},
+#ifndef LITE_VERSION
+        {"emv_reader", "Read EMV", "NFC", false, notLite, launchEmv},
+        {"amiibo", "Amiibolink", "NFC", false, notLite, launchAmiibo},
+        {"pn532_ble", "PN532 BLE", "NFC", false, notLite, launchPn532Ble},
+#if !defined(REMOVE_RFID_HW_INTERFACE)
+        {"nfc_amiibo_toolkit", "Amiibo toolkit", "NFC", false, notLite, launchNfcAmiiboToolkit},
+        {"nfc_detect_reader", "Detect Reader", "NFC", false, notLite, launchNfcDetectReader},
+        {"nfc_mfkey", "MFKey", "NFC", false, notLite, launchNfcMfkey},
+        {"nfc_transit", "Transit parse", "NFC", false, notLite, launchNfcTransit},
+        {"nfc_epassport", "ePassport", "NFC", false, notLite, launchNfcEpassport},
+        {"pn532_uart", "PN532 UART", "NFC", false, notLite, launchPn532Killer},
 #endif
 #endif
 
@@ -544,6 +709,7 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
         {"gps_config", "GPS Config", "GPS", false, alwaysOn, launchGpsConfig},
 #ifndef LITE_VERSION
         {"gps_tracker", "GPS Tracker", "GPS", false, notLite, launchGpsTracker},
+        {"site_survey", "Site Survey", "GPS", true, notLite, launchSiteSurvey},
 #endif
 #if defined(EVIL_EXTENSIONS)
         {"wardriving_master", "Wardriving Master", "GPS", true, evilOn, launchWardrivingMaster},
@@ -562,6 +728,8 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
 #ifndef LITE_VERSION
         {"reverse_shell", "Reverse Shell", "NetOps", false, notLite, launchReverseShell},
         {"netops_scan_hosts", "Scan Hosts", "NetOps", false, notLite, launchNetopsScanHosts},
+        {"net_toolkit", "Net Toolkit", "NetOps", false, notLite, launchNetToolkit},
+        {"loot_console", "Loot Console", "NetOps", false, notLite, launchLootConsole},
 #endif
 #if defined(EVIL_EXTENSIONS)
         {"web_crawler", "Web Crawler", "NetOps", false, evilOn, launchWebCrawler},
@@ -583,12 +751,16 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
         {"autodiscover", "Autodiscover Abuse", "NetOps", false, evilOn, launchAutodiscover},
         {"ciw", "CIW Zeroclick", "NetOps", false, evilOn, launchCiw},
         {"imsi_eap", "EAP Identity Sniff", "NetOps", false, evilOn, launchImsiEap},
+        {"mdns_poison", "mDNS Poison", "NetOps", false, evilOn, launchMdnsPoison},
+        {"smb_enum", "SMB Enum", "NetOps", false, evilOn, launchSmbEnum},
+        {"ipv6_ra", "IPv6 RA", "NetOps", false, evilOn, launchIpv6Ra},
         {"upnp", "UPnP Tools", "NetOps", true, evilOn, launchUpnp},
         {"cctv", "CCTV Toolkit", "NetOps", true, evilOn, launchCctv},
 #endif
 
         // Files
         {"webui", "WebUI", "Files", false, alwaysOn, launchWebUi},
+        {"file_share", "File Share", "Files", false, alwaysOn, launchFileShare},
         {"littlefs", "LittleFS", "Files", false, alwaysOn, launchLittleFs},
         {"sd_card", "SD Card", "Files", false, alwaysOn, launchSdCard},
 #ifndef LITE_VERSION
@@ -601,6 +773,7 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
 
         // USB
 #ifndef LITE_VERSION
+        {"pc_connect", "PC Connect", "USB", false, notLite, launchPcConnect},
         {"hid_usb", "kvxkeyboard HID", "USB", false, notLite, launchHidUsb},
         {"bad_usb", "BadUSB", "USB", false, notLite, launchBadUsb},
 #if defined(SOC_USB_OTG_SUPPORTED)
@@ -614,13 +787,40 @@ const std::vector<AppCatalogItem> &appCatalogItems() {
 #if defined(HAS_KEYBOARD)
         {"barcode", "Barcode", "Tools", false, alwaysOn, launchBarcode},
         {"passgen", "Passgen", "Tools", false, alwaysOn, launchPassgen},
+#if defined(HAS_KEYBOARD) && !defined(LITE_VERSION)
+        {"totp", "TOTP", "Tools", false, notLite, launchTotp},
+#endif
         {"combo", "Combo Cracker", "Tools", false, alwaysOn, launchCombo},
 #if !defined(LITE_VERSION) && (defined(HAS_NS4168_SPKR) || defined(BUZZ_PIN))
         {"dtmf", "DTMF", "Tools", false, notLite, launchDtmf},
         {"morse", "Morse", "Tools", false, notLite, launchMorse},
 #endif
 #endif
+#ifndef LITE_VERSION
+        {"codec_hash", "Codec / Hash", "Tools", false, notLite, launchCodecHash},
+        {"mqtt", "MQTT", "Tools", false, notLite, launchMqtt},
+#endif
+        {"bus_scan", "Bus Scanner", "Modules", false, alwaysOn, launchBusScan},
         {"tools_calc", "Calculator", "Tools", false, alwaysOn, launchCalculator},
+        {"calculators", "Calculators", "Tools", false, alwaysOn, launchCalculators},
+        {"calc_subnet", "Subnet", "Tools", false, alwaysOn, launchCalcSubnet},
+        {"calc_base", "Base converter", "Tools", false, alwaysOn, launchCalcBase},
+        {"calc_bytes", "Byte units", "Tools", false, alwaysOn, launchCalcBytes},
+        {"calc_resistor", "Resistor color", "Tools", false, alwaysOn, launchCalcResistor},
+        {"calc_led", "LED resistor", "Tools", false, alwaysOn, launchCalcLed},
+        {"calc_divider", "Voltage divider", "Tools", false, alwaysOn, launchCalcDivider},
+        {"calc_baud", "Baud bit-time", "Tools", false, alwaysOn, launchCalcBaud},
+        {"calc_dbm", "dBm and power", "Tools", false, alwaysOn, launchCalcDbm},
+        {"calc_epoch", "Epoch", "Tools", false, alwaysOn, launchCalcEpoch},
+        {"calc_measure", "Temp/Length/AWG", "Tools", false, alwaysOn, launchCalcMeasure},
+        {"calc_bitmask", "Bitmask", "Tools", false, alwaysOn, launchCalcBitmask},
+        {"calc_crc", "CRC", "Tools", false, alwaysOn, launchCalcCrc},
+        {"calc_units", "Units", "Tools", false, alwaysOn, launchCalcUnits},
+        {"calc_ohm", "Ohm's law", "Tools", false, alwaysOn, launchCalcOhm},
+        {"calc_vdrop", "Voltage drop", "Tools", false, alwaysOn, launchCalcVdrop},
+        {"calc_motor", "Motor", "Tools", false, alwaysOn, launchCalcMotor},
+        {"calc_gas", "Gas law", "Tools", false, alwaysOn, launchCalcGas},
+        {"calc_flow", "Flow and pipe", "Tools", false, alwaysOn, launchCalcFlow},
 #if defined(HAS_NS4168_SPKR)
         {"media_player", "Media Player", "Tools", false, notLite, launchMediaPlayer},
 #endif
@@ -740,6 +940,7 @@ std::vector<AppShortcutTarget> appCatalogShortcutTargets() {
 bool appCatalogKeyReserved(char c) {
     const uint8_t u = (uint8_t)c;
     switch (u) {
+        case ' ': // main-grid quick search
         case ';':
         case ',':
         case '.':
@@ -975,22 +1176,25 @@ bool appCatalogHandleMainscreenKeys() {
     if (!hit) return false;
 
     String appId;
+    bool wasHoldLaunch = false;
     if (holdId.length() == 0) {
         // Tap-only: launch immediately (legacy behavior).
         appId = tapId;
     } else {
-        // Wait for hold threshold or release.
+        // Wait for hold threshold or release. Launch as soon as hold is met
+        // (do not require the user to release first).
         const unsigned long t0 = millis();
         bool launchedHold = false;
         while (isCardputerKeyHeld(keyChar) && !returnToMenu && !forceHome) {
             if (millis() - t0 >= kHoldMs) {
                 appId = holdId;
                 launchedHold = true;
+                wasHoldLaunch = true;
                 break;
             }
             delay(10);
         }
-        // Consume residual key events from the hold.
+        // Consume residual key events from the hold/tap.
         KeyStroke.Clear();
         EscPress = false;
         SelPress = false;
@@ -998,15 +1202,18 @@ bool appCatalogHandleMainscreenKeys() {
             if (tapId.length() == 0) return false; // hold-only, short press: ignore
             appId = tapId;
         }
-        // Wait for key release so we do not re-trigger.
-        while (isCardputerKeyHeld(keyChar) && !returnToMenu && !forceHome) delay(10);
-        KeyStroke.Clear();
     }
 
     if (appId.length() == 0) return false;
     ledSetStatus(LED_STATUS_BUSY);
     appCatalogLaunch(appId);
     ledSetStatus(LED_STATUS_IDLE);
+    // After a hold launch the key may still be down — wait for release so
+    // returning to the home grid does not immediately re-fire the shortcut.
+    if (wasHoldLaunch) {
+        while (isCardputerKeyHeld(keyChar) && !returnToMenu && !forceHome) delay(10);
+        KeyStroke.Clear();
+    }
     return true;
 #else
     return false;
@@ -1086,6 +1293,7 @@ static void pickShortcutApp() {
         "RF",
         "IR",
         "RFID",
+        "NFC",
         "GPS",
         "NRF24",
         "NetOps",
@@ -1134,7 +1342,7 @@ static void pickShortcutApp() {
         opts.push_back({g, [group]() { pickShortcutInGroup(group); }});
     }
     opts.push_back({"Back", []() {}});
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Bind Target");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Bind Tgt");
 }
 
 static void addShortcutBinding() {
@@ -1151,7 +1359,7 @@ static void addShortcutBinding() {
          }},
         {"Back", []() {}},
     };
-    loopOptions(opts, MENU_TYPE_SUBMENU, "Binding type");
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Bind Type");
 }
 
 void setMainscreenShortcutsMenu() {
@@ -1181,7 +1389,7 @@ void setMainscreenShortcutsMenu() {
                             kvxConfig.saveFile();
                         }});
         opts.push_back({"Back", []() {}});
-        int sel = loopOptions(opts, MENU_TYPE_SUBMENU, "Mainscreen Shortcuts");
+        int sel = loopOptions(opts, MENU_TYPE_SUBMENU, "Shortcuts");
         if (sel == -1 || sel == (int)opts.size() - 1 || forceHome) return;
     }
 }
