@@ -1,5 +1,6 @@
 #include "about_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "device_status.h"
 #include "kvx_style.h"
@@ -75,7 +76,7 @@ std::string cpu_line() {
     }
     if (model.empty() && cores <= 0) return {};
     if (cores > 0) {
-        model += model.empty() ? std::to_string(cores) + " cores" : " (" + std::to_string(cores) + ")";
+        model += model.empty() ? sfmt(trn("%d core", "%d cores", cores), cores) : " (" + std::to_string(cores) + ")";
     }
     return model;
 }
@@ -129,9 +130,9 @@ std::string uptime_line() {
     const int hours = (total % 86400) / 3600;
     const int mins = (total % 3600) / 60;
     char buf[32];
-    if (days > 0) std::snprintf(buf, sizeof(buf), "%dd %dh %dm", days, hours, mins);
-    else if (hours > 0) std::snprintf(buf, sizeof(buf), "%dh %dm", hours, mins);
-    else std::snprintf(buf, sizeof(buf), "%dm", mins);
+    if (days > 0) std::snprintf(buf, sizeof(buf), tr("%dd %dh %dm"), days, hours, mins);
+    else if (hours > 0) std::snprintf(buf, sizeof(buf), tr("%dh %dm"), hours, mins);
+    else std::snprintf(buf, sizeof(buf), tr("%dm"), mins);
     return buf;
 }
 
@@ -161,7 +162,7 @@ std::string dns_line() {
 
 lv_obj_t* add_text(lv_obj_t* parent, const char* text, const lv_font_t* font, lv_color_t color) {
     auto* label = lv_label_create(parent);
-    lv_label_set_text(label, text ? text : "");
+    view::set_label_text(label, text ? text : "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(label, view::kScreenWidth - 24);
     lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
@@ -252,7 +253,7 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
             }
         }
     } else {
-        add_text(row, "QR unavailable", small, tok.ink_dim);
+        add_text(row, tr("QR unavailable"), small, tok.ink_dim);
     }
 
     auto* col = lv_obj_create(row);
@@ -270,7 +271,7 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
 }
 
 void AboutScreen::build() {
-    make_header(content(), "About");
+    make_header(content(), tr("About"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     const lv_font_t* small = assets().load_standard_font(10);
@@ -284,78 +285,78 @@ void AboutScreen::build() {
 
     add_text(panel_, "kvxputerzero " KVX_APP_VERSION " " KVX_APP_REVISION, font, tok.accent);
     add_text(panel_,
-             "kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
+             tr("kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
              "channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, files, and "
              "everyday tools, running on the Zero's Linux image.\n"
              "\n"
              "Use it only on networks and devices you own or have permission to test.\n"
              "\n"
              "This is a one-person project, made in my own time for education. I do not profit "
-             "from it. If you want to contribute, you can buy me a coffee.",
+             "from it. If you want to contribute, you can buy me a coffee."),
              font, tok.ink);
 
-    add_link("Repository", "github.com/kvx17/kvxputer", tools::links::kRepoUrl, repo_qr_);
+    add_link(tr("Repository"), "github.com/kvx17/kvxputer", tools::links::kRepoUrl, repo_qr_);
     add_link("GitHub", "github.com/kvx17", tools::links::kGithubUrl, github_qr_);
-    add_link("Buy me a coffee", "buymeacoffee.com/kvx17", tools::links::kCoffeeUrl, coffee_qr_);
+    add_link(tr("Buy me a coffee"), "buymeacoffee.com/kvx17", tools::links::kCoffeeUrl, coffee_qr_);
 
-    auto* device = add_text(panel_, "This device", font, tok.accent);
+    auto* device = add_text(panel_, tr("This device"), font, tok.accent);
     lv_obj_set_style_margin_top(device, 8, 0);
 
     auto add_fact = [&](const char* label, const std::string& value) {
         if (value.empty()) return;
-        view::make_kv_row(panel_, label, value.c_str(), small, tok);
+        view::make_kv_row(panel_, tr(label), value.c_str(), small, tok);
     };
 
     char host[256] = {};
-    if (gethostname(host, sizeof(host) - 1) == 0) add_fact("host", host);
-    if (const passwd* pw = getpwuid(geteuid())) add_fact("user", pw->pw_name);
-    add_fact("os", pretty_os());
+    if (gethostname(host, sizeof(host) - 1) == 0) add_fact(N_("host"), host);
+    if (const passwd* pw = getpwuid(geteuid())) add_fact(N_("user"), pw->pw_name);
+    add_fact(N_("os"), pretty_os());
     struct utsname uts {};
     if (uname(&uts) == 0) {
-        add_fact("kernel", uts.release);
-        add_fact("arch", uts.machine);
+        add_fact(N_("kernel"), uts.release);
+        add_fact(N_("arch"), uts.machine);
     }
-    add_fact("board", read_line_file("/proc/device-tree/model"));
-    add_fact("cpu", cpu_line());
-    add_fact("mem", mem_line());
-    add_fact("disk", disk_line());
-    add_fact("uptime", uptime_line());
-    add_fact("load", load_line());
+    add_fact(N_("board"), read_line_file("/proc/device-tree/model"));
+    add_fact(N_("cpu"), cpu_line());
+    add_fact(N_("mem"), mem_line());
+    add_fact(N_("disk"), disk_line());
+    add_fact(N_("uptime"), uptime_line());
+    add_fact(N_("load"), load_line());
 
     const auto st = platform::read_device_status();
     if (st.battery_present && st.battery_percent >= 0) {
         char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d%%%s", static_cast<int>(st.battery_percent),
-                      st.battery_charging ? " charging" : "");
-        add_fact("battery", buf);
+        std::snprintf(buf, sizeof(buf), st.battery_charging ? tr("%d%% charging") : "%d%%",
+                      static_cast<int>(st.battery_percent));
+        add_fact(N_("battery"), buf);
     }
     if (st.wifi_present) {
         if (st.wifi_connected && st.wifi_strength_percent >= 0) {
-            add_fact("wifi", std::to_string(st.wifi_strength_percent) + "%");
+            add_fact(N_("wifi"), std::to_string(st.wifi_strength_percent) + "%");
         } else {
-            add_fact("wifi", st.wifi_connected ? "up" : "down");
+            add_fact(N_("wifi"), st.wifi_connected ? tr("up") : tr("down"));
         }
     } else if (st.ethernet_present) {
-        add_fact("ethernet", st.ethernet_connected ? "up" : "down");
+        add_fact(N_("ethernet"), st.ethernet_connected ? tr("up") : tr("down"));
     }
 
     std::string err;
     const auto iface = platform::default_route_iface(err);
-    add_fact("iface", iface.name);
+    add_fact(N_("iface"), iface.name);
     if (!iface.ipv4.empty()) {
         std::string ip = iface.ipv4;
         if (iface.prefix >= 0) ip += "/" + std::to_string(iface.prefix);
-        add_fact("ipv4", ip);
+        add_fact(N_("ipv4"), ip);
     }
-    add_fact("mac", iface.hw_address);
-    add_fact("gateway", iface.gateway);
-    add_fact("dns", dns_line());
+    add_fact(N_("mac"), iface.hw_address);
+    add_fact(N_("gateway"), iface.gateway);
+    add_fact(N_("dns"), dns_line());
 
     scroll_hint_ = lv_label_create(content());
     lv_label_set_text(scroll_hint_, "");
     lv_obj_set_style_text_font(scroll_hint_, small, 0);
     lv_obj_set_style_text_color(scroll_hint_, tok.ink_dim, 0);
-    lv_obj_align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
     update_scroll_hint();
 }
 

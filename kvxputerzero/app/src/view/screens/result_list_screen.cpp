@@ -1,5 +1,6 @@
 #include "result_list_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -23,7 +24,7 @@ void ResultListScreen::build() {
 
     const auto tok = tokens();
     auto* font = assets().load_standard_font(12);
-    if (lines_.empty()) lines_.push_back("(empty)");
+    if (lines_.empty()) lines_.push_back(tr("(empty)"));
     for (const auto& line : lines_) {
         auto* row = view::make_list_row(list_, line.c_str(), nullptr,
                                         font ? font : &lv_font_montserrat_12, nullptr, tok);

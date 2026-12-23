@@ -1,0 +1,3108 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: kvxputerzero\n"
+"Report-Msgid-Bugs-To: \n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# needs-native-review
+#: src/app/app.cpp:195
+msgid "ALARM"
+msgstr "SVEGLIA"
+
+# needs-native-review
+#: src/app/app.cpp:209
+msgid "Any key dismisses"
+msgstr "Un tasto per chiudere"
+
+# needs-native-review
+#: src/app/app.cpp:345
+msgid "Hold Enter to unlock"
+msgstr "Tieni premuto Enter per sbloccare"
+
+# needs-native-review
+#: src/app/app.cpp:498
+#, c-format
+msgid "Saved to %s"
+msgstr "Salvato: %s"
+
+# needs-native-review
+#: src/app/app.cpp:509
+#, c-format
+msgid "Screenshot failed: %s"
+msgstr "Screenshot non riuscito: %s"
+
+# needs-native-review
+#: src/app/app.cpp:538 src/app/screen_manager.cpp:681
+#: src/view/widgets/calc_help_modal.cpp:81
+msgid "Help"
+msgstr "Aiuto"
+
+# needs-native-review
+#: src/app/app.cpp:682 src/app/app.cpp:842
+msgid "Customize"
+msgstr "Personalizza"
+
+# needs-native-review
+#: src/app/app.cpp:729
+#, c-format
+msgid "Brightness %d%%"
+msgstr "Luminosità %d%%"
+
+# needs-native-review
+#: src/app/app.cpp:740
+msgid "Volume"
+msgstr "Volume"
+
+# needs-native-review
+#: src/app/app.cpp:742
+#, c-format
+msgid "Volume %d%% muted"
+msgstr "Volume %d%% muto"
+
+# needs-native-review
+#: src/app/app.cpp:743 src/app/app.cpp:752 src/app/screen_manager.cpp:1230
+#, c-format
+msgid "Volume %d%%"
+msgstr "Volume %d%%"
+
+# needs-native-review
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Muted"
+msgstr "Muto"
+
+# needs-native-review
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Sound on"
+msgstr "Audio attivo"
+
+# needs-native-review
+#: src/app/app.cpp:776
+msgid "Play / Pause"
+msgstr "Play / Pausa"
+
+# needs-native-review
+#: src/app/app.cpp:779
+msgid "Next track"
+msgstr "Brano successivo"
+
+# needs-native-review
+#: src/app/app.cpp:782
+msgid "Previous track"
+msgstr "Brano precedente"
+
+# needs-native-review
+#: src/app/app.cpp:788
+msgid "No media player"
+msgstr "Nessun lettore"
+
+# needs-native-review
+#: src/app/app.cpp:836 src/app/screen_manager.cpp:628
+msgid "Exit"
+msgstr "Esci"
+
+# needs-native-review
+#: src/app/app.cpp:838
+msgid "Lock"
+msgstr "Blocca"
+
+# needs-native-review
+#: src/app/app.cpp:840
+msgid "Unlock"
+msgstr "Sblocca"
+
+# needs-native-review
+#: src/app/app.cpp:845 src/view/screens/channel_grid_screen.cpp:692
+#: src/view/screens/options_list_screen.cpp:172
+#: src/view/screens/search_screen.cpp:176
+msgid "Open"
+msgstr "Apri"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:235 src/model/tool_registry.h:560
+msgid "Calculator"
+msgstr "Calcolatrice"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:237 src/model/launch_catalog.cpp:74
+msgid "Calculators"
+msgstr "Calcolatrici"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:238 src/app/screen_manager.cpp:1149
+#: src/model/tool_registry.h:563 src/viewmodel/base_viewmodel.cpp:1257
+msgid "Dictionary"
+msgstr "Dizionario"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:240 src/model/launch_catalog.cpp:77
+msgid "Vendor MAC Search"
+msgstr "Produttore da MAC"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:245 src/model/tool_registry.h:561
+msgid "Elements"
+msgstr "Elementi"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:247 src/model/tool_registry.h:562
+msgid "Pocket CVSS"
+msgstr "CVSS tascabile"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:249 src/model/launch_catalog.cpp:73
+msgid "Codec / Hash"
+msgstr "Codec / Hash"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:250 src/model/launch_catalog.cpp:78
+msgid "Passgen"
+msgstr "Genera password"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:251 src/app/screen_manager.cpp:703
+#: src/model/launch_catalog.cpp:79
+msgid "TOTP"
+msgstr "TOTP"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:252 src/app/screen_manager.cpp:755
+#: src/app/screen_manager.cpp:760 src/model/launch_catalog.cpp:80
+msgid "Combo"
+msgstr "Combinazione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:253 src/app/screen_manager.cpp:797
+#: src/model/launch_catalog.cpp:81
+msgid "QRCodes"
+msgstr "Codici QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:254 src/app/screen_manager.cpp:892
+#: src/model/launch_catalog.cpp:82
+msgid "Barcode"
+msgstr "Codice a barre"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:255 src/model/channel_registry.h:60
+#: src/model/launch_catalog.cpp:83
+msgid "PDA"
+msgstr "PDA"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:256 src/app/screen_manager.cpp:625
+#: src/model/launch_catalog.cpp:84
+msgid "Timer"
+msgstr "Timer"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:257 src/app/screen_manager.cpp:626
+#: src/model/launch_catalog.cpp:85
+msgid "Chronometer"
+msgstr "Cronometro"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:259 src/model/launch_catalog.cpp:86
+msgid "Matrix"
+msgstr "Matrix"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:260 src/model/launch_catalog.cpp:88
+msgid "Flashlight"
+msgstr "Torcia"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:261 src/model/launch_catalog.cpp:89
+msgid "Keys"
+msgstr "Tasti"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:262 src/model/launch_catalog.cpp:87
+msgid "Counter"
+msgstr "Contatore"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:263 src/model/launch_catalog.cpp:90
+msgid "QR Scan"
+msgstr "Scansione QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:264 src/model/channel_registry.h:58
+#: src/model/launch_catalog.cpp:91
+msgid "Level"
+msgstr "Livella"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:265 src/model/launch_catalog.cpp:92
+msgid "Motion"
+msgstr "Movimento"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:266 src/model/launch_catalog.cpp:93
+msgid "System"
+msgstr "Sistema"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:267 src/model/tool_registry.h:553
+msgid "Tone Dialer"
+msgstr "Toni DTMF"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:269 src/model/tool_registry.h:554
+msgid "Morse"
+msgstr "Morse"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:271 src/model/tool_registry.h:559
+msgid "Text to SAM"
+msgstr "Testo a SAM"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:273 src/model/tool_registry.h:556
+msgid "MQTT"
+msgstr "MQTT"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:275 src/model/tool_registry.h:558
+msgid "Drone ID"
+msgstr "ID drone"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:277 src/model/tool_registry.h:566
+msgid "iButton"
+msgstr "iButton"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:279 src/app/tool_screens.cpp:7781
+#: src/model/channel_registry.h:63
+msgid "Tools"
+msgstr "Strumenti"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:291 src/model/tool_registry.h:564
+msgid "Media Player"
+msgstr "Lettore multimediale"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:293 src/model/tool_registry.h:455
+#: src/model/tool_registry.h:565
+msgid "World Radios"
+msgstr "Radio dal mondo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:295 src/model/launch_catalog.cpp:96
+msgid "Guitar Chords"
+msgstr "Accordi di chitarra"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:297 src/model/launch_catalog.cpp:98
+msgid "Metronome"
+msgstr "Metronomo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:298
+msgid "Audio"
+msgstr "Audio"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:299 src/model/tool_registry.h:555
+msgid "Microphone"
+msgstr "Microfono"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:301 src/model/channel_registry.h:53
+msgid "Gallery"
+msgstr "Galleria"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:303 src/model/channel_registry.h:52
+msgid "Camera"
+msgstr "Fotocamera"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:305 src/model/channel_registry.h:61
+msgid "Multimedia"
+msgstr "Multimedia"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:312 src/model/launch_catalog.cpp:103
+msgid "Code"
+msgstr "Codice"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:314 src/model/launch_catalog.cpp:104
+#: src/model/tool_registry.h:448
+msgid "Chat"
+msgstr "Chat"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:316 src/model/launch_catalog.cpp:105
+msgid "Vision"
+msgstr "Visione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:318 src/model/launch_catalog.cpp:106
+msgid "Models"
+msgstr "Modelli"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:320 src/model/tool_registry.h:473
+#: src/view/widgets/home_control_panel.cpp:260
+msgid "Settings"
+msgstr "Impostazioni"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:322 src/model/tool_registry.h:557
+msgid "LLM Chat"
+msgstr "Chat LLM"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:324 src/model/channel_registry.h:62
+msgid "AI"
+msgstr "IA"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:347
+msgid "Models folder (SD)"
+msgstr "Cartella modelli (SD)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:348
+msgid "Active model"
+msgstr "Modello attivo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:349
+msgid "(none)"
+msgstr "(nessuno)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:350
+msgid "RAM note"
+msgstr "Nota sulla RAM"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: OFF"
+msgstr "Modalità potenza: OFF"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: ON"
+msgstr "Modalità potenza: ON"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: OFF"
+msgstr "Capovolgi immagine: OFF"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: ON"
+msgstr "Capovolgi immagine: ON"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:363 src/model/launch_catalog.cpp:107
+msgid "AI Settings"
+msgstr "Impostazioni IA"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:370
+msgid "Enable (camera off)…"
+msgstr "Attiva (fotocamera spenta)…"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:376
+msgid "Disable Power mode…"
+msgstr "Disattiva modalità potenza…"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:389
+msgid "RAM"
+msgstr "RAM"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:390
+msgid ""
+"Stock Cardputer Zero shows ~352 MB with gpu_mem=128; only ~90 MB models stay "
+"resident with this app loaded.\n"
+"\n"
+"Power mode sets gpu_mem=16 (~462 MB visible) so a ~350 MB model can fit. The "
+"camera stays off until you turn Power mode off. Needs admin password and a "
+"reboot.\n"
+"\n"
+"Larger models (~470 MB) can run from storage at ~1 token/s."
+msgstr ""
+"Il Cardputer Zero di serie mostra ~352 MB con gpu_mem=128; con questa app "
+"restano in memoria solo modelli da ~90 MB.\n"
+"\n"
+"La modalità potenza imposta gpu_mem=16 (~462 MB visibili), così entra un "
+"modello da ~350 MB. La fotocamera resta spenta finché non disattivi la "
+"modalità potenza. Servono la password di amministratore e un riavvio.\n"
+"\n"
+"I modelli più grandi (~470 MB) possono girare dalla memoria di archiviazione "
+"a ~1 token/s."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:399
+msgid "Disable Power mode"
+msgstr "Disattiva modalità potenza"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:399
+msgid "Enable Power mode"
+msgstr "Attiva modalità potenza"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:401
+msgid ""
+"Admin password. Sets gpu_mem=16; camera off until disabled. Reboot after."
+msgstr ""
+"Password di amministratore. Imposta gpu_mem=16; fotocamera spenta fino alla "
+"disattivazione. Poi riavvia."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:402
+msgid "Admin password. Restores previous gpu_mem. Reboot after."
+msgstr ""
+"Password di amministratore. Ripristina il gpu_mem precedente. Poi riavvia."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:446
+msgid "Add tap shortcut"
+msgstr "Aggiungi scorciatoia (tocco)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:448
+msgid "Add hold shortcut"
+msgstr "Aggiungi scorciatoia (pressione)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:451
+#, c-format
+msgid "Existing Shortcuts (%d)"
+msgstr "Scorciatoie esistenti (%d)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:453
+msgid "Clear shortcuts"
+msgstr "Cancella scorciatoie"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:457 src/app/screen_manager.cpp:975
+#: src/model/launch_catalog.cpp:118
+msgid "Shortcuts"
+msgstr "Scorciatoie"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:464
+msgid "Clear ALL shortcuts"
+msgstr "Cancella TUTTE le scorciatoie"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:467
+msgid "Yes, delete them all"
+msgstr "Sì, eliminale tutte"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:469 src/app/screen_manager.cpp:474
+#: src/app/screen_manager.cpp:508 src/app/screen_manager.cpp:1119
+#: src/app/screen_manager.cpp:1134
+msgid "Cancel"
+msgstr "Annulla"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:470
+msgid "Really clear ALL? Cannot be undone"
+msgstr "Cancellare TUTTO? Non è reversibile"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Hold %s  %s"
+msgstr "Tieni %s  %s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Tap %s  %s"
+msgstr "Tocca %s  %s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:497
+msgid "(no shortcuts yet)"
+msgstr "(nessuna scorciatoia)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:498
+msgid "Existing Shortcuts"
+msgstr "Scorciatoie esistenti"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:506
+msgid "Delete shortcut"
+msgstr "Elimina scorciatoia"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:509
+#, c-format
+msgid "Delete \"%s\"?"
+msgstr "Eliminare \"%s\"?"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:518
+msgid "Edit (rebind)"
+msgstr "Modifica (riassegna)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:523
+msgid "Delete"
+msgstr "Elimina"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:542 src/view/screens/channel_grid_screen.cpp:30
+msgid "Coming soon"
+msgstr "In arrivo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:552
+msgid "Codec"
+msgstr "Codec"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:558
+msgid "Typed text · Enter runs"
+msgstr "Testo digitato · Enter esegue"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:569 src/app/screen_manager.cpp:591
+msgid "Calcs"
+msgstr "Calcoli"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:624
+msgid "World Clock"
+msgstr "Orologio mondiale"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:629 src/model/channel_registry.h:56
+msgid "Clock"
+msgstr "Orologio"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:682
+msgid "Show codes"
+msgstr "Mostra codici"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:683
+msgid "Add account"
+msgstr "Aggiungi account"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:690
+#, c-format
+msgid "Del %s"
+msgstr "Elimina %s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:711
+msgid "Add TOTP"
+msgstr "Aggiungi TOTP"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:711
+msgid "name base32secret"
+msgstr "nome segreto_base32"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:717
+msgid "need: name secret"
+msgstr "servono: nome segreto"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:722
+msgid "bad base32 secret"
+msgstr "segreto base32 non valido"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:737
+msgid "saved to encrypted vault"
+msgstr "salvato nella cassaforte cifrata"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:742
+msgid "RFC 6238 · 6 digits · 30s"
+msgstr "RFC 6238 · 6 cifre · 30 s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:743
+msgid "Storage: encrypted vault (PDA Tab)"
+msgstr "Archivio: cassaforte cifrata (PDA Tab)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:744
+msgid "Unlock vault before adding accounts"
+msgstr "Sblocca la cassaforte prima di aggiungere account"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:745
+msgid "Needs correct system time"
+msgstr "Richiede l'ora di sistema corretta"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:746 src/app/screen_manager.cpp:768
+#: src/app/screen_manager.cpp:809 src/app/screen_manager.cpp:881
+#: src/app/screen_manager.cpp:1183 src/app/screen_manager.cpp:1215
+#: src/app/screen_manager.cpp:1236 src/app/screen_manager.cpp:1280
+#: src/view/widgets/help_popup.cpp:47 src/view/widgets/navbar.cpp:32
+msgid "Back"
+msgstr "Indietro"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:747
+msgid "TOTP Help"
+msgstr "Aiuto TOTP"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:752
+msgid "Solve"
+msgstr "Risolvi"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:753 src/model/tool_registry.h:414
+msgid "How to use"
+msgstr "Come si usa"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:754 src/app/screen_manager.cpp:977
+#: src/model/launch_catalog.cpp:117 src/view/screens/about_screen.cpp:274
+msgid "About"
+msgstr "Informazioni"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:765
+msgid "Master-style lock helper"
+msgstr "Aiuto per lucchetti tipo Master"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:766
+msgid "Enter two stuck points 0-39"
+msgstr "Inserisci due punti di blocco 0-39"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:767
+msgid "and resistance 0.0-39.5"
+msgstr "e la resistenza 0.0-39.5"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:769
+msgid "Combo Help"
+msgstr "Aiuto combinazione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:792
+msgid "Useful Links..."
+msgstr "Link utili..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:793
+msgid "PIX"
+msgstr "PIX"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:794
+msgid "Custom"
+msgstr "Personalizzato"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:795
+msgid "Save&Display"
+msgstr "Salva e mostra"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:796
+#: src/view/screens/home_layout_table_screen.cpp:315
+msgid "Remove"
+msgstr "Rimuovi"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:810
+msgid "Useful Links"
+msgstr "Link utili"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:816
+msgid "QR Custom"
+msgstr "QR personalizzato"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:816
+msgid "text · Enter shows QR"
+msgstr "testo · Enter mostra il QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:826
+msgid "Save QR"
+msgstr "Salva QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:826
+msgid "name content"
+msgstr "nome contenuto"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:832
+msgid "need: name content"
+msgstr "servono: nome contenuto"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:840
+msgid "saved"
+msgstr "salvato"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:845
+msgid "PIX QR"
+msgstr "QR PIX"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:845
+msgid "key amount"
+msgstr "chiave importo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:851
+msgid "need: key amount"
+msgstr "servono: chiave importo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:860
+msgid "ok"
+msgstr "ok"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:880
+msgid "Nothing to remove"
+msgstr "Niente da rimuovere"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:882
+msgid "Remove QR"
+msgstr "Rimuovi QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:898
+msgid "data · Enter draws"
+msgstr "dati · Enter disegna"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:926 src/app/screen_manager.cpp:927
+#: src/app/screen_manager.cpp:934 src/model/launch_catalog.cpp:116
+msgid "Language"
+msgstr "Language"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:939 src/app/screen_manager.cpp:996
+#: src/model/launch_catalog.cpp:109
+msgid "Main color"
+msgstr "Colore principale"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:943 src/app/screen_manager.cpp:998
+#: src/model/launch_catalog.cpp:110
+msgid "Accent color"
+msgstr "Colore d'accento"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:947 src/app/screen_manager.cpp:1011
+#: src/model/launch_catalog.cpp:111
+msgid "Background"
+msgstr "Sfondo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:951
+msgid "Reset colors"
+msgstr "Ripristina colori"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:955 src/app/screen_manager.cpp:1184
+#: src/model/launch_catalog.cpp:112
+msgid "Brightness"
+msgstr "Luminosità"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:959
+#, c-format
+msgid "Dim time: %ds"
+msgstr "Attenua dopo: %d s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:959
+msgid "Dim time: Off"
+msgstr "Attenuazione: no"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:962 src/app/screen_manager.cpp:1237
+#: src/model/launch_catalog.cpp:114
+msgid "Sound"
+msgstr "Audio"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: Off"
+msgstr "Indicatori di stato: no"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: On"
+msgstr "Indicatori di stato: sì"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:974 src/app/screen_manager.cpp:1284
+#: src/model/launch_catalog.cpp:115
+msgid "Power"
+msgstr "Alimentazione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:976 src/model/launch_catalog.cpp:119
+#: src/view/screens/home_layout_screen.cpp:40
+msgid "Home layout"
+msgstr "Layout della Home"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:978 src/model/channel_registry.h:65
+#: src/model/tool_registry.h:395 src/model/tool_registry.h:512
+#: src/model/tool_registry.h:576
+msgid "Config"
+msgstr "Config"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1000
+msgid "Green (default)"
+msgstr "Verde (predefinito)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1001 src/app/screen_manager.cpp:1023
+msgid "Purple"
+msgstr "Viola"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1002 src/app/screen_manager.cpp:1027
+msgid "Cyan"
+msgstr "Ciano"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1003 src/app/screen_manager.cpp:1026
+msgid "Orange"
+msgstr "Arancione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1004
+msgid "White"
+msgstr "Bianco"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1005 src/app/screen_manager.cpp:1028
+msgid "Red"
+msgstr "Rosso"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1006 src/app/screen_manager.cpp:1025
+msgid "Blue"
+msgstr "Blu"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1013
+msgid "Black (default)"
+msgstr "Nero (predefinito)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1014
+msgid "Near black"
+msgstr "Quasi nero"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1015
+msgid "Purple tint"
+msgstr "Tinta viola"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1016
+msgid "Light gray"
+msgstr "Grigio chiaro"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1022
+msgid "White (default)"
+msgstr "Bianco (predefinito)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1024
+msgid "Green"
+msgstr "Verde"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1050
+msgid "Custom hex..."
+msgstr "Hex personalizzato..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1057
+msgid "Main hex"
+msgstr "Hex principale"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1058
+msgid "Accent hex"
+msgstr "Hex d'accento"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1059
+msgid "Background hex"
+msgstr "Hex di sfondo"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1061
+msgid "RRGGBB or #RRGGBB · Enter applies"
+msgstr "RRGGBB o #RRGGBB · Enter applica"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1066
+msgid "Invalid hex"
+msgstr "Hex non valido"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1078
+msgid "Applied"
+msgstr "Applicato"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1123
+#, c-format
+msgid "Key %d opens"
+msgstr "Il tasto %d apre"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1128
+#, c-format
+msgid "Key %d"
+msgstr "Tasto %d"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1135
+msgid "Rebind"
+msgstr "Riassegna"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1143
+msgid "Search Word"
+msgstr "Cerca parola"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1145
+msgid "Flash Cards"
+msgstr "Flashcard"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1147
+msgid "Manage Languages"
+msgstr "Gestisci lingue"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1176
+#, c-format
+msgid "Now %d%%"
+msgstr "Ora %d%%"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1192
+msgid "Off"
+msgstr "Disattivato"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1193
+#, c-format
+msgid "%ds"
+msgstr "%d s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1202 src/app/screen_manager.cpp:1216
+#: src/model/launch_catalog.cpp:113
+msgid "Dim time"
+msgstr "Tempo di attenuazione"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: OFF"
+msgstr "Audio: OFF"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: ON"
+msgstr "Audio: ON"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1243
+msgid "Yes, reboot"
+msgstr "Sì, riavvia"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1246
+msgid "rebooting..."
+msgstr "riavvio..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1249 src/app/screen_manager.cpp:1262
+msgid "No"
+msgstr "No"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1253
+msgid "Reboot?"
+msgstr "Riavviare?"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1256
+msgid "Yes, power off"
+msgstr "Sì, spegni"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1259
+msgid "powering off..."
+msgstr "spegnimento..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1266
+msgid "Power off?"
+msgstr "Spegnere?"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1272
+msgid "Restart"
+msgstr "Riavvia"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1276
+msgid "Power Off"
+msgstr "Spegni"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7713
+msgid "Link status"
+msgstr "Stato collegamento"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7740
+msgid "Unit Joystick"
+msgstr "Unit Joystick"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7741
+msgid "PaHub presence"
+msgstr "Presenza PaHub"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7770 src/app/tool_screens.cpp:8325
+#: src/model/tool_registry.h:394
+msgid "Recon"
+msgstr "Ricognizione"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:8340
+msgid "(no discovery tools)"
+msgstr "(nessuno strumento di rilevamento)"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:8341 src/model/channel_registry.h:37
+msgid "Discovery"
+msgstr "Rilevamento"
+
+# needs-native-review
+#: src/model/channel_registry.h:36
+msgid "WiFi"
+msgstr "WiFi"
+
+# needs-native-review
+#: src/model/channel_registry.h:38
+msgid "NetOps"
+msgstr "NetOps"
+
+# needs-native-review
+#: src/model/channel_registry.h:39
+msgid "BLE"
+msgstr "BLE"
+
+# needs-native-review
+#: src/model/channel_registry.h:40
+msgid "RF"
+msgstr "RF"
+
+# needs-native-review
+#: src/model/channel_registry.h:41
+msgid "NRF24"
+msgstr "NRF24"
+
+# needs-native-review
+#: src/model/channel_registry.h:42
+msgid "LoRa"
+msgstr "LoRa"
+
+# needs-native-review
+#: src/model/channel_registry.h:43
+msgid "FM"
+msgstr "FM"
+
+# needs-native-review
+#: src/model/channel_registry.h:44
+msgid "Infrared"
+msgstr "Infrarossi"
+
+# needs-native-review
+#: src/model/channel_registry.h:45
+msgid "Ethernet"
+msgstr "Ethernet"
+
+# needs-native-review
+#: src/model/channel_registry.h:46
+msgid "USB"
+msgstr "USB"
+
+# needs-native-review
+#: src/model/channel_registry.h:47
+msgid "GPS"
+msgstr "GPS"
+
+# needs-native-review
+#: src/model/channel_registry.h:47
+msgid "Live wardrive needs the GPS cap."
+msgstr "Il wardrive dal vivo richiede il modulo GPS."
+
+# needs-native-review
+#: src/model/channel_registry.h:48
+msgid "RFID"
+msgstr "RFID"
+
+# needs-native-review
+#: src/model/channel_registry.h:49
+msgid "UHF-RFID"
+msgstr "UHF-RFID"
+
+# needs-native-review
+#: src/model/channel_registry.h:50
+msgid "NFC"
+msgstr "NFC"
+
+# needs-native-review
+#: src/model/channel_registry.h:51
+msgid "Files"
+msgstr "File"
+
+# needs-native-review
+#: src/model/channel_registry.h:54
+msgid "Scripts"
+msgstr "Script"
+
+# needs-native-review
+#: src/model/channel_registry.h:55
+msgid "PC Connect"
+msgstr "PC Connect"
+
+# needs-native-review
+#: src/model/channel_registry.h:57
+msgid "Charge"
+msgstr "Carica"
+
+# needs-native-review
+#: src/model/channel_registry.h:59
+msgid "Weather"
+msgstr "Meteo"
+
+# needs-native-review
+#: src/model/channel_registry.h:64
+msgid "Modules"
+msgstr "Moduli"
+
+# needs-native-review
+#: src/model/home_layout.cpp:379
+msgid "both"
+msgstr "entrambi"
+
+# needs-native-review
+#: src/model/home_layout.cpp:380
+msgid "icon"
+msgstr "icona"
+
+# needs-native-review
+#: src/model/home_layout.cpp:381
+msgid "label"
+msgstr "etichetta"
+
+# needs-native-review
+#: src/model/home_layout.cpp:383
+msgid "auto"
+msgstr "auto"
+
+# needs-native-review
+#: src/model/home_layout.cpp:395
+msgid "favorites"
+msgstr "preferiti"
+
+# needs-native-review
+#: src/model/home_layout.cpp:395
+msgid "last"
+msgstr "ultima"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:61
+msgid "Menu"
+msgstr "Menu"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:97
+msgid "Audio Bypass"
+msgstr "Audio Bypass"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:99
+msgid "Audio Analyzer"
+msgstr "Analizzatore audio"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:202
+msgid "Wardriver"
+msgstr "Wardriver"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:203 src/model/tool_registry.h:582
+msgid "My Networks"
+msgstr "Le mie reti"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:204 src/model/tool_registry.h:583
+msgid "Discovered Networks"
+msgstr "Reti rilevate"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:205 src/model/tool_registry.h:584
+msgid "Discovered Devices"
+msgstr "Dispositivi rilevati"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:206 src/model/tool_registry.h:363
+msgid "BLE Scan"
+msgstr "Scansione BLE"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:207 src/model/tool_registry.h:364
+msgid "BLE Hunter"
+msgstr "BLE Hunter"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:208 src/model/tool_registry.h:329
+#: src/model/tool_registry.h:366
+msgid "Wall Of Flipper"
+msgstr "Wall Of Flipper"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:209 src/model/tool_registry.h:367
+msgid "Wall Of Airtag"
+msgstr "Wall Of Airtag"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:210 src/model/tool_registry.h:368
+msgid "Skimmer Detector"
+msgstr "Skimmer Detector"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:211 src/model/tool_registry.h:296
+msgid "WiFi Analyzer"
+msgstr "Analizzatore WiFi"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:212 src/model/tool_registry.h:302
+msgid "Jam Detect"
+msgstr "Jam Detect"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:213 src/model/tool_registry.h:303
+msgid "Deauth IDS"
+msgstr "Deauth IDS"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:214 src/model/tool_registry.h:318
+msgid "PineAP Hunter"
+msgstr "PineAP Hunter"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:215 src/model/tool_registry.h:317
+msgid "LAN Watch"
+msgstr "LAN Watch"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:216 src/model/tool_registry.h:312
+#: src/model/tool_registry.h:333 src/model/tool_registry.h:379
+msgid "Scan Hosts"
+msgstr "Scan Hosts"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:217 src/model/tool_registry.h:319
+msgid "Open networks"
+msgstr "Reti aperte"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:218 src/model/tool_registry.h:323
+#: src/model/tool_registry.h:577
+msgid "Roku Remote"
+msgstr "Telecomando Roku"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:219 src/model/tool_registry.h:388
+msgid "BadUSB Hunter"
+msgstr "BadUSB Hunter"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:220
+msgid "RF Spectrum"
+msgstr "Spettro RF"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:221
+msgid "NRF Spectrum"
+msgstr "Spettro NRF"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:222 src/model/tool_registry.h:392
+msgid "Site Survey"
+msgstr "Analisi del sito"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:223 src/model/tool_registry.h:401
+msgid "Wardriving Master"
+msgstr "Wardriving Master"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:224
+msgid "UPnP Tools"
+msgstr "Strumenti UPnP"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:225 src/model/tool_registry.h:352
+msgid "Responder"
+msgstr "Responder"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:226 src/model/tool_registry.h:353
+msgid "Reverse Shell"
+msgstr "Reverse Shell"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:227 src/model/tool_registry.h:354
+msgid "EAP Identity Sniff"
+msgstr "EAP Identity Sniff"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:228 src/model/tool_registry.h:355
+msgid "SSDP Poisoner"
+msgstr "SSDP Poisoner"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:229 src/model/tool_registry.h:356
+msgid "SMB Enum"
+msgstr "SMB Enum"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:230 src/model/tool_registry.h:357
+msgid "Switch DNS"
+msgstr "Switch DNS"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:231 src/model/tool_registry.h:358
+msgid "Network Hijack"
+msgstr "Network Hijack"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:232 src/model/tool_registry.h:359
+msgid "Reverse Tunnel"
+msgstr "Reverse Tunnel"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:233 src/model/tool_registry.h:360
+msgid "Rogue DHCP"
+msgstr "Rogue DHCP"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:234 src/model/tool_registry.h:361
+msgid "IPv6-RA MITM"
+msgstr "IPv6-RA MITM"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:235 src/model/tool_registry.h:304
+msgid "Change MAC"
+msgstr "Change MAC"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:236 src/model/tool_registry.h:305
+msgid "Sniffer"
+msgstr "Sniffer"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:237 src/model/tool_registry.h:306
+msgid "Handshake / PMKID"
+msgstr "Handshake / PMKID"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:238 src/model/tool_registry.h:307
+msgid "Evil Portal"
+msgstr "Evil Portal"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:239 src/model/tool_registry.h:308
+msgid "Pass Recovery"
+msgstr "Pass Recovery"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:240 src/model/tool_registry.h:309
+msgid "Probes"
+msgstr "Probes"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:241 src/model/tool_registry.h:310
+msgid "Kvxgotchi"
+msgstr "Kvxgotchi"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:242 src/model/tool_registry.h:376
+msgid "iBeacon"
+msgstr "iBeacon"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:243 src/model/tool_registry.h:384
+msgid "BadUSB"
+msgstr "BadUSB"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:244 src/model/tool_registry.h:377
+msgid "BadUSB BLE"
+msgstr "BadUSB BLE"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:245 src/model/tool_registry.h:419
+msgid "Install Tools"
+msgstr "Installa strumenti"
+
+# needs-native-review
+#: src/model/tool_registry.h:295
+msgid "Monitor adapter"
+msgstr "Adattatore monitor"
+
+# needs-native-review
+#: src/model/tool_registry.h:297
+msgid "Radio"
+msgstr "Radio"
+
+# needs-native-review
+#: src/model/tool_registry.h:298
+msgid "Connect"
+msgstr "Connetti"
+
+# needs-native-review
+#: src/model/tool_registry.h:299 src/model/tool_registry.h:369
+msgid "Disconnect"
+msgstr "Disconnetti"
+
+# needs-native-review
+#: src/model/tool_registry.h:300
+msgid "Start WiFi AP"
+msgstr "Avvia AP WiFi"
+
+# needs-native-review
+#: src/model/tool_registry.h:301
+msgid "AP info"
+msgstr "Info AP"
+
+# needs-native-review
+#: src/model/tool_registry.h:311 src/model/tool_registry.h:332
+msgid "Net Toolkit"
+msgstr "Strumenti di rete"
+
+# needs-native-review
+#: src/model/tool_registry.h:313 src/model/tool_registry.h:334
+msgid "Listen TCP"
+msgstr "Ascolto TCP"
+
+# needs-native-review
+#: src/model/tool_registry.h:314 src/model/tool_registry.h:335
+msgid "Client TCP"
+msgstr "Client TCP"
+
+# needs-native-review
+#: src/model/tool_registry.h:315 src/model/tool_registry.h:336
+msgid "SOCKS4 Proxy"
+msgstr "Proxy SOCKS4"
+
+# needs-native-review
+#: src/model/tool_registry.h:316 src/model/tool_registry.h:337
+msgid "TelNET"
+msgstr "TelNET"
+
+# needs-native-review
+#: src/model/tool_registry.h:320
+msgid "AP detail"
+msgstr "Dettagli AP"
+
+# needs-native-review
+#: src/model/tool_registry.h:321 src/model/tool_registry.h:338
+msgid "File Share"
+msgstr "Condivisione file"
+
+# needs-native-review
+#: src/model/tool_registry.h:322
+msgid "WiFi Dead Drop"
+msgstr "WiFi Dead Drop"
+
+# needs-native-review
+#: src/model/tool_registry.h:324
+msgid "WireGuard"
+msgstr "WireGuard"
+
+# needs-native-review
+#: src/model/tool_registry.h:325 src/model/tool_registry.h:339
+msgid "Printer Tools"
+msgstr "Strumenti stampante"
+
+# needs-native-review
+#: src/model/tool_registry.h:326 src/model/tool_registry.h:340
+msgid "UPnP list"
+msgstr "Elenco UPnP"
+
+# needs-native-review
+#: src/model/tool_registry.h:327 src/model/tool_registry.h:341
+msgid "HoneyPot"
+msgstr "HoneyPot"
+
+# needs-native-review
+#: src/model/tool_registry.h:328 src/model/tool_registry.h:342
+msgid "SSH (launcher)"
+msgstr "SSH (launcher)"
+
+# needs-native-review
+#: src/model/tool_registry.h:330 src/model/tool_registry.h:345
+msgid "Check Handshakes"
+msgstr "Check Handshakes"
+
+# needs-native-review
+#: src/model/tool_registry.h:343 src/model/tool_registry.h:422
+msgid "UART Shell"
+msgstr "UART Shell"
+
+# needs-native-review
+#: src/model/tool_registry.h:344
+msgid "Loot Console"
+msgstr "Loot Console"
+
+# needs-native-review
+#: src/model/tool_registry.h:346
+msgid "NTLM Clean"
+msgstr "NTLM Clean"
+
+# needs-native-review
+#: src/model/tool_registry.h:347
+msgid "SMB Status"
+msgstr "Stato SMB"
+
+# needs-native-review
+#: src/model/tool_registry.h:348
+msgid "SIP OPTIONS"
+msgstr "SIP OPTIONS"
+
+# needs-native-review
+#: src/model/tool_registry.h:349
+msgid "LDAP Read"
+msgstr "Lettura LDAP"
+
+# needs-native-review
+#: src/model/tool_registry.h:350
+msgid "Web Crawler"
+msgstr "Web Crawler"
+
+# needs-native-review
+#: src/model/tool_registry.h:351
+msgid "CCTV Scan"
+msgstr "CCTV Scan"
+
+# needs-native-review
+#: src/model/tool_registry.h:365
+msgid "BLE Sniffer"
+msgstr "BLE Sniffer"
+
+# needs-native-review
+#: src/model/tool_registry.h:370 src/model/tool_registry.h:383
+msgid "kvxkeyboard HID"
+msgstr "kvxkeyboard HID"
+
+# needs-native-review
+#: src/model/tool_registry.h:371
+msgid "Drone ID (BLE)"
+msgstr "Drone ID (BLE)"
+
+# needs-native-review
+#: src/model/tool_registry.h:372
+msgid "Ninebot Status"
+msgstr "Stato Ninebot"
+
+# needs-native-review
+#: src/model/tool_registry.h:373
+msgid "Amiibolink Status"
+msgstr "Stato Amiibolink"
+
+# needs-native-review
+#: src/model/tool_registry.h:374
+msgid "PN532-BLE Status"
+msgstr "Stato PN532-BLE"
+
+# needs-native-review
+#: src/model/tool_registry.h:375
+msgid "Chameleon Status"
+msgstr "Stato Chameleon"
+
+# needs-native-review
+#: src/model/tool_registry.h:381
+msgid "Network Analyzer"
+msgstr "Analizzatore di rete"
+
+# needs-native-review
+#: src/model/tool_registry.h:385
+msgid "USB Mass Storage"
+msgstr "Memoria di massa USB"
+
+# needs-native-review
+#: src/model/tool_registry.h:386
+msgid "Floppy Emulator"
+msgstr "Emulatore floppy"
+
+# needs-native-review
+#: src/model/tool_registry.h:387
+msgid "CD-ROM Emulator"
+msgstr "Emulatore CD-ROM"
+
+# needs-native-review
+#: src/model/tool_registry.h:390
+msgid "Map"
+msgstr "Mappa"
+
+# needs-native-review
+#: src/model/tool_registry.h:391
+msgid "Wardriving"
+msgstr "Wardriving"
+
+# needs-native-review
+#: src/model/tool_registry.h:393
+msgid "GPS Tracker"
+msgstr "Tracciatore GPS"
+
+# needs-native-review
+#: src/model/tool_registry.h:396
+msgid "Scan WiFi Networks"
+msgstr "Scansiona reti WiFi"
+
+# needs-native-review
+#: src/model/tool_registry.h:397
+msgid "Scan BLE Devices"
+msgstr "Scansiona dispositivi BLE"
+
+# needs-native-review
+#: src/model/tool_registry.h:398
+msgid "Scan Both"
+msgstr "Scansiona entrambi"
+
+# needs-native-review
+#: src/model/tool_registry.h:399
+msgid "View Captures"
+msgstr "Vedi catture"
+
+# needs-native-review
+#: src/model/tool_registry.h:400
+msgid "WD Config"
+msgstr "Config. WD"
+
+# needs-native-review
+#: src/model/tool_registry.h:402
+msgid "Live Wardrive"
+msgstr "Wardrive dal vivo"
+
+# needs-native-review
+#: src/model/tool_registry.h:403
+msgid "GPS Status"
+msgstr "Stato GPS"
+
+# needs-native-review
+#: src/model/tool_registry.h:404
+msgid "GPS Source"
+msgstr "Sorgente GPS"
+
+# needs-native-review
+#: src/model/tool_registry.h:405
+msgid "GPS Hardware"
+msgstr "Hardware GPS"
+
+# needs-native-review
+#: src/model/tool_registry.h:406
+msgid "NMEA device path"
+msgstr "Percorso dispositivo NMEA"
+
+# needs-native-review
+#: src/model/tool_registry.h:407
+msgid "Baudrate"
+msgstr "Baud rate"
+
+# needs-native-review
+#: src/model/tool_registry.h:408
+msgid "Captures folder"
+msgstr "Cartella catture"
+
+# needs-native-review
+#: src/model/tool_registry.h:410
+msgid "Local scripts"
+msgstr "Script locali"
+
+# needs-native-review
+#: src/model/tool_registry.h:411
+msgid "PC Connect scripts"
+msgstr "Script PC Connect"
+
+# needs-native-review
+#: src/model/tool_registry.h:412
+msgid "PC Connect how to"
+msgstr "Come usare PC Connect"
+
+# needs-native-review
+#: src/model/tool_registry.h:415
+msgid "What you need"
+msgstr "Cosa serve"
+
+# needs-native-review
+#: src/model/tool_registry.h:416
+msgid "Browse scripts"
+msgstr "Sfoglia script"
+
+# needs-native-review
+#: src/model/tool_registry.h:417
+msgid "Export to config"
+msgstr "Esporta in config"
+
+# needs-native-review
+#: src/model/tool_registry.h:420
+msgid "Bus Scanner"
+msgstr "Scanner bus"
+
+# needs-native-review
+#: src/model/tool_registry.h:421
+msgid "Unit Scroll"
+msgstr "Unit Scroll"
+
+# needs-native-review
+#: src/model/tool_registry.h:423
+msgid "Cap Probe"
+msgstr "Rileva cap"
+
+# needs-native-review
+#: src/model/tool_registry.h:424
+msgid "PaHub Scan"
+msgstr "Scansione PaHub"
+
+# needs-native-review
+#: src/model/tool_registry.h:425
+msgid "Companion bins"
+msgstr "Firmware complementari"
+
+# needs-native-review
+#: src/model/tool_registry.h:426
+msgid "iButton Read"
+msgstr "Lettura iButton"
+
+# needs-native-review
+#: src/model/tool_registry.h:427
+msgid "PN532Killer UART"
+msgstr "PN532Killer UART"
+
+# needs-native-review
+#: src/model/tool_registry.h:428
+msgid "UART LLM"
+msgstr "UART LLM"
+
+# needs-native-review
+#: src/model/tool_registry.h:430 src/model/tool_registry.h:447
+msgid "Cap Status"
+msgstr "Stato cap"
+
+# needs-native-review
+#: src/model/tool_registry.h:431 src/model/tool_registry.h:443
+#: src/model/tool_registry.h:460
+msgid "Spectrum"
+msgstr "Spettro"
+
+# needs-native-review
+#: src/model/tool_registry.h:432 src/model/tool_registry.h:444
+msgid "Listen"
+msgstr "Ascolta"
+
+# needs-native-review
+#: src/model/tool_registry.h:433
+msgid "Record RAW"
+msgstr "Registra RAW"
+
+# needs-native-review
+#: src/model/tool_registry.h:434
+msgid "Replay / Custom"
+msgstr "Riproduci / Personalizzato"
+
+# needs-native-review
+#: src/model/tool_registry.h:435
+msgid "Protocol Library"
+msgstr "Libreria protocolli"
+
+# needs-native-review
+#: src/model/tool_registry.h:436
+msgid "Send Test"
+msgstr "Test di invio"
+
+# needs-native-review
+#: src/model/tool_registry.h:437
+msgid "RF Settings"
+msgstr "Impostazioni RF"
+
+# needs-native-review
+#: src/model/tool_registry.h:438
+msgid "Send Code"
+msgstr "Invia codice"
+
+# needs-native-review
+#: src/model/tool_registry.h:439
+msgid "Carrier Test"
+msgstr "Test portante"
+
+# needs-native-review
+#: src/model/tool_registry.h:441 src/model/tool_registry.h:456
+msgid "Information"
+msgstr "Informazioni"
+
+# needs-native-review
+#: src/model/tool_registry.h:442 src/model/tool_registry.h:457
+#: src/model/tool_registry.h:462 src/model/tool_registry.h:499
+msgid "Module Status"
+msgstr "Stato modulo"
+
+# needs-native-review
+#: src/model/tool_registry.h:445
+msgid "Send Payload"
+msgstr "Invia dati"
+
+# needs-native-review
+#: src/model/tool_registry.h:449
+msgid "Antenna Check"
+msgstr "Controllo antenna"
+
+# needs-native-review
+#: src/model/tool_registry.h:450
+msgid "Frequency"
+msgstr "Frequenza"
+
+# needs-native-review
+#: src/model/tool_registry.h:451
+msgid "Username"
+msgstr "Nome utente"
+
+# needs-native-review
+#: src/model/tool_registry.h:452
+msgid "Meshtastic"
+msgstr "Meshtastic"
+
+# needs-native-review
+#: src/model/tool_registry.h:458
+msgid "Broadcast"
+msgstr "Trasmissione"
+
+# needs-native-review
+#: src/model/tool_registry.h:459
+msgid "Stop"
+msgstr "Ferma"
+
+# needs-native-review
+#: src/model/tool_registry.h:463 src/model/tool_registry.h:468
+#: src/model/tool_registry.h:574
+msgid "Read"
+msgstr "Leggi"
+
+# needs-native-review
+#: src/model/tool_registry.h:464 src/model/tool_registry.h:467
+msgid "Scan"
+msgstr "Scansiona"
+
+# needs-native-review
+#: src/model/tool_registry.h:465
+msgid "Load"
+msgstr "Carica"
+
+# needs-native-review
+#: src/model/tool_registry.h:466
+msgid "Save"
+msgstr "Salva"
+
+# needs-native-review
+#: src/model/tool_registry.h:469
+msgid "Write"
+msgstr "Scrivi"
+
+# needs-native-review
+#: src/model/tool_registry.h:470
+msgid "Locate"
+msgstr "Localizza"
+
+# needs-native-review
+#: src/model/tool_registry.h:471
+msgid "Library"
+msgstr "Libreria"
+
+# needs-native-review
+#: src/model/tool_registry.h:472
+msgid "Lock / Kill"
+msgstr "Blocca / Kill"
+
+# needs-native-review
+#: src/model/tool_registry.h:474
+msgid "Tag details"
+msgstr "Dettagli tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:475
+msgid "Paste EPC"
+msgstr "Incolla EPC"
+
+# needs-native-review
+#: src/model/tool_registry.h:476
+msgid "Read run"
+msgstr "Lettura"
+
+# needs-native-review
+#: src/model/tool_registry.h:477
+msgid "Write EPC"
+msgstr "Scrivi EPC"
+
+# needs-native-review
+#: src/model/tool_registry.h:478
+msgid "Write User"
+msgstr "Scrivi User"
+
+# needs-native-review
+#: src/model/tool_registry.h:479
+msgid "Access password"
+msgstr "Password di accesso"
+
+# needs-native-review
+#: src/model/tool_registry.h:480
+msgid "Write run"
+msgstr "Scrittura"
+
+# needs-native-review
+#: src/model/tool_registry.h:481
+msgid "Clone"
+msgstr "Clona"
+
+# needs-native-review
+#: src/model/tool_registry.h:482
+msgid "Import JSON"
+msgstr "Importa JSON"
+
+# needs-native-review
+#: src/model/tool_registry.h:483
+msgid "Lock run"
+msgstr "Blocco"
+
+# needs-native-review
+#: src/model/tool_registry.h:484
+msgid "Kill"
+msgstr "Kill"
+
+# needs-native-review
+#: src/model/tool_registry.h:485
+msgid "Kill confirm"
+msgstr "Conferma Kill"
+
+# needs-native-review
+#: src/model/tool_registry.h:486
+msgid "Region"
+msgstr "Regione"
+
+# needs-native-review
+#: src/model/tool_registry.h:487
+msgid "About regions"
+msgstr "Informazioni sulle regioni"
+
+# needs-native-review
+#: src/model/tool_registry.h:488
+msgid "TX power"
+msgstr "Potenza TX"
+
+# needs-native-review
+#: src/model/tool_registry.h:489
+msgid "Session"
+msgstr "Sessione"
+
+# needs-native-review
+#: src/model/tool_registry.h:490
+msgid "Q value"
+msgstr "Valore Q"
+
+# needs-native-review
+#: src/model/tool_registry.h:491
+msgid "Scan timeout"
+msgstr "Timeout scansione"
+
+# needs-native-review
+#: src/model/tool_registry.h:492
+msgid "Low battery"
+msgstr "Batteria scarica"
+
+# needs-native-review
+#: src/model/tool_registry.h:493
+msgid "UART path"
+msgstr "Percorso UART"
+
+# needs-native-review
+#: src/model/tool_registry.h:494
+msgid "Set name"
+msgstr "Imposta nome"
+
+# needs-native-review
+#: src/model/tool_registry.h:495
+msgid "Set notes"
+msgstr "Imposta note"
+
+# needs-native-review
+#: src/model/tool_registry.h:496
+msgid "Module info"
+msgstr "Info modulo"
+
+# needs-native-review
+#: src/model/tool_registry.h:497
+msgid "Debug frames"
+msgstr "Frame di debug"
+
+# needs-native-review
+#: src/model/tool_registry.h:500
+msgid "Read Tag"
+msgstr "Leggi tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:501
+msgid "Emulate Tag"
+msgstr "Emula tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:502
+msgid "Write Tag"
+msgstr "Scrivi tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:503
+msgid "Scan tags"
+msgstr "Scansiona tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:504
+msgid "Load file"
+msgstr "Carica file"
+
+# needs-native-review
+#: src/model/tool_registry.h:505
+msgid "Erase data"
+msgstr "Cancella dati"
+
+# needs-native-review
+#: src/model/tool_registry.h:506
+msgid "Classic..."
+msgstr "Classic..."
+
+# needs-native-review
+#: src/model/tool_registry.h:507
+msgid "Tags..."
+msgstr "Tag..."
+
+# needs-native-review
+#: src/model/tool_registry.h:508
+msgid "NDEF tools..."
+msgstr "Strumenti NDEF..."
+
+# needs-native-review
+#: src/model/tool_registry.h:509
+msgid "Lab..."
+msgstr "Laboratorio..."
+
+# needs-native-review
+#: src/model/tool_registry.h:510
+msgid "Parsers..."
+msgstr "Parser..."
+
+# needs-native-review
+#: src/model/tool_registry.h:511
+msgid "Companions..."
+msgstr "Dispositivi..."
+
+# needs-native-review
+#: src/model/tool_registry.h:514
+msgid "Detect Reader"
+msgstr "Rileva lettore"
+
+# needs-native-review
+#: src/model/tool_registry.h:515
+msgid "MFKey"
+msgstr "MFKey"
+
+# needs-native-review
+#: src/model/tool_registry.h:516
+msgid "Dict attack"
+msgstr "Dict attack"
+
+# needs-native-review
+#: src/model/tool_registry.h:517
+msgid "NFC Magic"
+msgstr "NFC Magic"
+
+# needs-native-review
+#: src/model/tool_registry.h:518
+msgid "Dump editor"
+msgstr "Editor dump"
+
+# needs-native-review
+#: src/model/tool_registry.h:519
+msgid "ISO15693 tool"
+msgstr "Strumento ISO15693"
+
+# needs-native-review
+#: src/model/tool_registry.h:520
+msgid "DESFire browser"
+msgstr "Browser DESFire"
+
+# needs-native-review
+#: src/model/tool_registry.h:521
+msgid "Ultralight-C"
+msgstr "Ultralight-C"
+
+# needs-native-review
+#: src/model/tool_registry.h:522
+msgid "FeliCa services"
+msgstr "Servizi FeliCa"
+
+# needs-native-review
+#: src/model/tool_registry.h:523
+msgid "Forced type read"
+msgstr "Lettura tipo forzato"
+
+# needs-native-review
+#: src/model/tool_registry.h:525
+msgid "Read records"
+msgstr "Leggi record"
+
+# needs-native-review
+#: src/model/tool_registry.h:526
+msgid "Save as file"
+msgstr "Salva come file"
+
+# needs-native-review
+#: src/model/tool_registry.h:527
+msgid "Memory dump"
+msgstr "Dump memoria"
+
+# needs-native-review
+#: src/model/tool_registry.h:528
+msgid "Chip info"
+msgstr "Info chip"
+
+# needs-native-review
+#: src/model/tool_registry.h:529
+msgid "Lock tag"
+msgstr "Blocca tag"
+
+# needs-native-review
+#: src/model/tool_registry.h:530
+msgid "Password"
+msgstr "Password"
+
+# needs-native-review
+#: src/model/tool_registry.h:531
+msgid "Format memory"
+msgstr "Formatta memoria"
+
+# needs-native-review
+#: src/model/tool_registry.h:532
+msgid "NFC command"
+msgstr "Comando NFC"
+
+# needs-native-review
+#: src/model/tool_registry.h:533
+msgid "APDU script"
+msgstr "Script APDU"
+
+# needs-native-review
+#: src/model/tool_registry.h:534
+msgid "Compare dump"
+msgstr "Confronta dump"
+
+# needs-native-review
+#: src/model/tool_registry.h:535
+msgid "Field poll"
+msgstr "Rilevamento campo"
+
+# needs-native-review
+#: src/model/tool_registry.h:536
+msgid "Amiibo toolkit"
+msgstr "Strumenti Amiibo"
+
+# needs-native-review
+#: src/model/tool_registry.h:537
+msgid "Transit parse"
+msgstr "Tessera trasporti"
+
+# needs-native-review
+#: src/model/tool_registry.h:538
+msgid "ePassport"
+msgstr "Passaporto elettronico"
+
+# needs-native-review
+#: src/model/tool_registry.h:539
+msgid "Picopass / iCLASS"
+msgstr "Picopass / iCLASS"
+
+# needs-native-review
+#: src/model/tool_registry.h:540
+msgid "NFC e-ink"
+msgstr "E-ink NFC"
+
+# needs-native-review
+#: src/model/tool_registry.h:541
+msgid "Read EMV"
+msgstr "Leggi EMV"
+
+# needs-native-review
+#: src/model/tool_registry.h:542
+msgid "SRIX Tool"
+msgstr "Strumento SRIX"
+
+# needs-native-review
+#: src/model/tool_registry.h:543
+msgid "Amiibolink"
+msgstr "Amiibolink"
+
+# needs-native-review
+#: src/model/tool_registry.h:544
+msgid "PN532 BLE"
+msgstr "PN532 BLE"
+
+# needs-native-review
+#: src/model/tool_registry.h:545
+msgid "PN532 UART"
+msgstr "PN532 UART"
+
+# needs-native-review
+#: src/model/tool_registry.h:546
+msgid "Chameleon"
+msgstr "Chameleon"
+
+# needs-native-review
+#: src/model/tool_registry.h:547
+msgid "NFC Module"
+msgstr "Modulo NFC"
+
+# needs-native-review
+#: src/model/tool_registry.h:548
+msgid "Wiring help"
+msgstr "Aiuto cablaggio"
+
+# needs-native-review
+#: src/model/tool_registry.h:549
+msgid "Add MIF Key"
+msgstr "Aggiungi chiave MIF"
+
+# needs-native-review
+#: src/model/tool_registry.h:551
+msgid "Save dump help"
+msgstr "Aiuto: salvare un dump"
+
+# needs-native-review
+#: src/model/tool_registry.h:568 src/model/tool_registry.h:573
+msgid "Browse"
+msgstr "Sfoglia"
+
+# needs-native-review
+#: src/model/tool_registry.h:569
+msgid "File Share (Wi-Fi)"
+msgstr "Condivisione file (Wi-Fi)"
+
+# needs-native-review
+#: src/model/tool_registry.h:571
+msgid "Use"
+msgstr "Usa"
+
+# needs-native-review
+#: src/model/tool_registry.h:572
+msgid "Learn"
+msgstr "Apprendi"
+
+# needs-native-review
+#: src/model/tool_registry.h:575 src/view/screens/channel_grid_screen.cpp:379
+msgid "Favorites"
+msgstr "Preferiti"
+
+# needs-native-review
+#: src/model/tool_registry.h:578
+msgid "TV-B-Gone"
+msgstr "TV-B-Gone"
+
+# needs-native-review
+#: src/model/tool_registry.h:579
+msgid "TagTinker ESL"
+msgstr "TagTinker ESL"
+
+# needs-native-review
+#: src/model/tool_registry.h:580
+msgid "IR Carrier"
+msgstr "Portante IR"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:22 src/view/favorites_actions.cpp:46
+#: src/view/screens/home_layout_table_screen.cpp:288
+msgid "Add to Favorites"
+msgstr "Aggiungi ai preferiti"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:29
+#: src/view/screens/home_layout_table_screen.cpp:280
+msgid "Remove from Favorites"
+msgstr "Rimuovi dai preferiti"
+
+# needs-native-review
+#. i18n: max 195 px at 14 (174 on screen: digits are narrower than the placeholders)
+#: src/view/favorites_actions.cpp:41
+#, c-format
+msgid "Add to Favorites (full %dx%d)"
+msgstr "Preferiti pieni (%dx%d)"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:79
+#, c-format
+msgid "%d core"
+msgid_plural "%d cores"
+msgstr[0] "%d core"
+msgstr[1] "%d core"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:133
+#, c-format
+msgid "%dd %dh %dm"
+msgstr "%d g %d h %d min"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:134
+#, c-format
+msgid "%dh %dm"
+msgstr "%d h %d min"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:135
+#, c-format
+msgid "%dm"
+msgstr "%d min"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:256
+msgid "QR unavailable"
+msgstr "QR non disponibile"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:288
+msgid ""
+"kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-"
+"style channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, "
+"files, and everyday tools, running on the Zero's Linux image.\n"
+"\n"
+"Use it only on networks and devices you own or have permission to test.\n"
+"\n"
+"This is a one-person project, made in my own time for education. I do not "
+"profit from it. If you want to contribute, you can buy me a coffee."
+msgstr ""
+"kvxputerzero è il toolkit kvxputer come app per Cardputer Zero. È una Home a "
+"canali in stile Wii con Wi-Fi, NetOps, BLE, radio, infrarossi, GPS, RFID, "
+"NFC, file e strumenti quotidiani, sull'immagine Linux dello Zero.\n"
+"\n"
+"Usalo solo su reti e dispositivi tuoi o che hai il permesso di testare.\n"
+"\n"
+"È il progetto di una sola persona, realizzato nel tempo libero a scopo "
+"educativo. Non ne ricavo alcun profitto. Se vuoi contribuire, puoi offrirmi "
+"un caffè."
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:298
+msgid "Repository"
+msgstr "Repository"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:300
+msgid "Buy me a coffee"
+msgstr "Offrimi un caffè"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:302
+msgid "This device"
+msgstr "Questo dispositivo"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:311
+msgid "host"
+msgstr "host"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:312
+msgid "user"
+msgstr "utente"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:313
+msgid "os"
+msgstr "sistema"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:316
+msgid "kernel"
+msgstr "kernel"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:317
+msgid "arch"
+msgstr "arch."
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:319
+msgid "board"
+msgstr "scheda"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:320
+msgid "cpu"
+msgstr "cpu"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:321
+msgid "mem"
+msgstr "mem."
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:322
+msgid "disk"
+msgstr "disco"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:323
+msgid "uptime"
+msgstr "attivo da"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:324
+msgid "load"
+msgstr "carico"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:329
+#, c-format
+msgid "%d%% charging"
+msgstr "%d%% in carica"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:331
+msgid "battery"
+msgstr "batteria"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:335 src/view/screens/about_screen.cpp:337
+msgid "wifi"
+msgstr "wifi"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "down"
+msgstr "inattivo"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "up"
+msgstr "attivo"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:340
+msgid "ethernet"
+msgstr "ethernet"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:345
+msgid "iface"
+msgstr "interf."
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:349
+msgid "ipv4"
+msgstr "ipv4"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:351
+msgid "mac"
+msgstr "mac"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:352
+msgid "gateway"
+msgstr "gateway"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:353
+msgid "dns"
+msgstr "dns"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:31
+msgid "Stock app"
+msgstr "App originale"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:86
+#: src/view/screens/channel_grid_screen.cpp:680
+msgid "Save layout"
+msgstr "Salva layout"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:90
+msgid "Press OK on app to relocate and TAB to save changes"
+msgstr "OK su un'app per spostarla, TAB per salvare"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:149
+msgid "Pin items with Backspace or Tab menus"
+msgstr "Fissa elementi con Backspace o dal menu Tab"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:374
+msgid "Home"
+msgstr "Home"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:682
+#: src/view/screens/channel_grid_screen.cpp:856
+msgid "Customize Main Menu"
+msgstr "Personalizza menu"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Hide"
+msgstr "Nascondi"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Unhide"
+msgstr "Mostra"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:713
+msgid "Move"
+msgstr "Sposta"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:714
+msgid "Bind shortcut"
+msgstr "Assegna scorciatoia"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:719
+msgid "Tile"
+msgstr "Riquadro"
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied (paste in this app only)"
+msgstr "Copiato (incolla solo in questa app)"
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied. Paste in Terminal."
+msgstr "Copiato. Incolla nel terminale."
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:115
+msgid "Administrator"
+msgstr "Amministratore"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/screens/doc_screen.cpp:117
+msgid "Copy to clipboard"
+msgstr "Copia negli appunti"
+
+# needs-native-review
+#. i18n: max 44 px at 10
+#: src/view/screens/doc_screen.cpp:144
+msgctxt "action bar"
+msgid "Copy"
+msgstr "Copia"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:62
+msgid "Columns"
+msgstr "Colonne"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:63
+msgid "Rows"
+msgstr "Righe"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:64
+msgid "Density"
+msgstr "Densità"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:65
+msgid "Boot page"
+msgstr "Pagina di avvio"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:74
+msgid "Edit order / labels…"
+msgstr "Modifica ordine / etichette…"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:85
+msgid "Confirm"
+msgstr "Conferma"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:96
+msgid "Reset layout"
+msgstr "Ripristina layout"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:37
+msgid "Channels"
+msgstr "Canali"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:59
+msgid "Name"
+msgstr "Nome"
+
+# needs-native-review
+#. i18n: max 36 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:61
+msgctxt "column"
+msgid "Page"
+msgstr "Pag."
+
+# needs-native-review
+#. i18n: max 40 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:63
+msgctxt "column"
+msgid "Hide"
+msgstr "Nasc."
+
+# needs-native-review
+#. i18n: max 48 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:65
+msgctxt "column"
+msgid "Fav"
+msgstr "Pref."
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:196
+msgid "pin"
+msgstr "fissa"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:253
+msgid "Edit label"
+msgstr "Modifica etichetta"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:254
+#: src/view/screens/home_layout_table_screen.cpp:301
+msgid "Move up"
+msgstr "Sposta su"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:262
+#: src/view/screens/home_layout_table_screen.cpp:308
+msgid "Move down"
+msgstr "Sposta giù"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/screens/home_layout_table_screen.cpp:286
+msgid "Add to Favorites (full)"
+msgstr "Preferiti pieni"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:322
+msgid "Row"
+msgstr "Riga"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:36 src/view/screens/info_screen.cpp:117
+msgid "probing..."
+msgstr "rilevamento..."
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:48 src/view/screens/info_screen.cpp:117
+msgid "live..."
+msgstr "dal vivo..."
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:92
+msgid "no data"
+msgstr "nessun dato"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:130 src/view/screens/info_screen.cpp:146
+#: src/view/screens/work_screen.cpp:67
+msgid "error"
+msgstr "errore"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:152
+#: src/view/screens/run_screen.cpp:161
+msgid "cancelled"
+msgstr "annullato"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:141
+#: src/view/screens/info_screen.cpp:152 src/view/screens/run_screen.cpp:161
+msgid "done"
+msgstr "fatto"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:38
+msgid "type password"
+msgstr "digita la password"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:55
+msgid "Password · Enter confirm · Esc back"
+msgstr "Password · Enter conferma · Esc indietro"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:55 src/view/screens/work_screen.cpp:73
+msgid "Type · Enter confirm · Esc back"
+msgstr "Digita · Enter conferma · Esc indietro"
+
+# needs-native-review
+#: src/view/screens/result_list_screen.cpp:27
+msgid "(empty)"
+msgstr "(vuoto)"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:28
+msgid "FAILED"
+msgstr "ERRORE"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:31
+msgid "STOP"
+msgstr "STOP"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:34
+msgid "DONE"
+msgstr "FATTO"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:37 src/view/screens/run_screen.cpp:108
+#: src/view/screens/run_screen.cpp:178
+msgid "LIVE"
+msgstr "LIVE"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:111
+msgid "starting..."
+msgstr "avvio..."
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:38
+msgid "Search menus and tools"
+msgstr "Cerca menu e strumenti"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:95
+#: src/view/screens/shortcut_pick_screen.cpp:89
+msgid "No matches"
+msgstr "Nessun risultato"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:95
+msgid "No recent searches"
+msgstr "Nessuna ricerca recente"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:199
+msgid "Type · 6 open · Esc back"
+msgstr "Digita · 6 apri · Esc indietro"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Hold shortcut"
+msgstr "Scorciatoia (pressione)"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Tap shortcut"
+msgstr "Scorciatoia (tocco)"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:33
+msgid "Pick an app"
+msgstr "Scegli un'app"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Hold 3s opens %s"
+msgstr "Pressione di 3 s apre %s"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Tap opens %s"
+msgstr "Un tocco apre %s"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:43
+msgid "Press a letter. 4-8, F X Z C, Ok, Esc, Space and Tab stay reserved."
+msgstr "Premi una lettera. 4-8, F X Z C, Ok, Esc, Space e Tab sono riservati."
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:51
+msgid "Waiting for a key"
+msgstr "In attesa di un tasto"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:61
+msgid "No app selected"
+msgstr "Nessuna app scelta"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:65
+msgid "That key is reserved"
+msgstr "Quel tasto è riservato"
+
+# needs-native-review
+#: src/view/screens/shortcut_pick_screen.cpp:44
+msgid "Type to filter"
+msgstr "Digita per filtrare"
+
+# needs-native-review
+#: src/view/screens/shortcut_pick_screen.cpp:185
+msgid "Type · 6 choose · Esc back"
+msgstr "Digita · 6 scegli · Esc indietro"
+
+# needs-native-review
+#: src/view/screens/work_screen.cpp:38
+msgid "input"
+msgstr "input"
+
+# needs-native-review
+#: src/view/screens/work_screen.cpp:52
+msgid "(result)"
+msgstr "(risultato)"
+
+# needs-native-review
+#: src/view/widgets/action_bar.cpp:47
+msgid "Fn + key types"
+msgstr "Fn + tasto scrive"
+
+# needs-native-review
+#: src/view/widgets/calc_help_modal.cpp:82
+msgid "Tab/Esc close · F/X scroll"
+msgstr "Tab/Esc chiudi · F/X scorri"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:28
+msgid "Hold to keep moving"
+msgstr "Tieni per continuare"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:29
+msgid "SPACE"
+msgstr "SPAZIO"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:29
+msgid "Search menus"
+msgstr "Cerca nei menu"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:30
+msgid "Previous / next page"
+msgstr "Pagina prec. / succ."
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:31
+msgid "Exit (3s)"
+msgstr "Esci (3 s)"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:31
+msgid "HOLD ESC"
+msgstr "TIENI ESC"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:32
+msgid "HOLD TAB"
+msgstr "TIENI TAB"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:32
+msgid "Screen off"
+msgstr "Spegni schermo"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:36
+msgid "Up / down"
+msgstr "Su / giù"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:37
+msgid "Select"
+msgstr "Seleziona"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:38
+msgid "Back / home"
+msgstr "Indietro / Home"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:39 src/view/widgets/help_popup.cpp:45
+msgid "SYM + KEY"
+msgstr "SYM + TASTO"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:39
+msgid "Type that letter"
+msgstr "Scrive quella lettera"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:40
+msgid "Back · hold exits"
+msgstr "Indietro · pressione esce"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:44
+msgid ". , / - bare"
+msgstr ". , / - da soli"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:45
+msgid "Type the letter"
+msgstr "Scrive la lettera"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:46
+msgid "ENTER"
+msgstr "ENTER"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:46
+msgid "Run"
+msgstr "Esegui"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:48
+msgid "Move cursor"
+msgstr "Muovi il cursore"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:155
+msgid "Keyboard help"
+msgstr "Aiuto tastiera"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:156
+msgid "HELP / ESC  Close   PRSC  Screenshot"
+msgstr "HELP / ESC  Chiudi   PRSC  Screenshot"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "HOME"
+msgstr "HOME"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "MENU"
+msgstr "MENU"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "TYPE"
+msgstr "DIGITA"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi OFF"
+msgstr "Wi-Fi OFF"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi ON"
+msgstr "Wi-Fi ON"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT OFF"
+msgstr "BT OFF"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT ON"
+msgstr "BT ON"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:223
+msgid "Wi-Fi Settings"
+msgstr "Impostazioni Wi-Fi"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:237
+msgid "BLE Settings"
+msgstr "Impostazioni BLE"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:285
+msgid "OK toggle/open/mute  Z/C slide  Esc close"
+msgstr "OK attiva/apri/muto  Z/C regola  Esc chiudi"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:304
+msgid "Mute"
+msgstr "Muto"
+
+# needs-native-review
+#: src/view/widgets/navbar.cpp:33
+msgid "Less"
+msgstr "Meno"
+
+# needs-native-review
+#: src/view/widgets/navbar.cpp:34
+msgid "More"
+msgstr "Più"

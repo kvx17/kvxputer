@@ -6,6 +6,9 @@
 
 #include "help_popup.h"
 
+#include "kvx_style.h"
+
+#include "i18n.h"
 #include "asset_manager.h"
 #include "base_viewmodel.h"
 #include "theme.h"
@@ -22,27 +25,27 @@ struct HelpRow {
 };
 
 constexpr std::array<HelpRow, 5> kGridRows = {{
-    {"F X Z C", "Hold to keep moving"},
-    {"SPACE", "Search menus"},
-    {"4 / 8", "Previous / next page"},
-    {"HOLD ESC", "Exit (3s)"},
-    {"HOLD TAB", "Screen off"},
+    {"F X Z C", N_("Hold to keep moving")},
+    {N_("SPACE"), N_("Search menus")},
+    {"4 / 8", N_("Previous / next page")},
+    {N_("HOLD ESC"), N_("Exit (3s)")},
+    {N_("HOLD TAB"), N_("Screen off")},
 }};
 
 constexpr std::array<HelpRow, 5> kMenuRows = {{
-    {"F / X", "Up / down"},
-    {"6", "Select"},
-    {"4 / 8", "Back / home"},
-    {"SYM + KEY", "Type that letter"},
-    {"ESC", "Back · hold exits"},
+    {"F / X", N_("Up / down")},
+    {"6", N_("Select")},
+    {"4 / 8", N_("Back / home")},
+    {N_("SYM + KEY"), N_("Type that letter")},
+    {"ESC", N_("Back · hold exits")},
 }};
 
 constexpr std::array<HelpRow, 5> kTypeRows = {{
-    {"B V N R", ". , / - bare"},
-    {"SYM + KEY", "Type the letter"},
-    {"ENTER", "Run"},
-    {"ESC", "Back"},
-    {"F X Z C", "Move cursor"},
+    {"B V N R", N_(". , / - bare")},
+    {N_("SYM + KEY"), N_("Type the letter")},
+    {N_("ENTER"), N_("Run")},
+    {"ESC", N_("Back")},
+    {"F X Z C", N_("Move cursor")},
 }};
 
 } // namespace
@@ -80,7 +83,6 @@ void HelpPopup::build() {
     lv_obj_add_flag(panel_, LV_OBJ_FLAG_CLICKABLE);
 
     title_ = lv_label_create(panel_);
-    lv_label_set_text(title_, "Keyboard help");
     auto* title_font = assets_.load_standard_font(15);
     lv_obj_set_style_text_font(title_, title_font ? title_font : &lv_font_montserrat_14, 0);
     lv_obj_align(title_, LV_ALIGN_TOP_LEFT, 12, 9);
@@ -91,7 +93,6 @@ void HelpPopup::build() {
     lv_obj_set_style_radius(page_badge_, 3, 0);
     lv_obj_set_style_pad_hor(page_badge_, 6, 0);
     lv_obj_set_style_pad_ver(page_badge_, 2, 0);
-    lv_obj_align(page_badge_, LV_ALIGN_TOP_RIGHT, -10, 7);
 
     auto* rows = lv_obj_create(panel_);
     lv_obj_remove_style_all(rows);
@@ -113,7 +114,8 @@ void HelpPopup::build() {
         widgets.key = lv_label_create(widgets.row);
         lv_obj_set_width(widgets.key, 96);
         lv_obj_set_style_text_font(widgets.key, key_font ? key_font : &lv_font_montserrat_12, 0);
-        lv_obj_set_style_text_align(widgets.key, LV_TEXT_ALIGN_LEFT, 0);
+        lv_label_set_long_mode(widgets.key, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(widgets.key, lv_font_get_line_height(lv_obj_get_style_text_font(widgets.key, LV_PART_MAIN)));
         lv_obj_align(widgets.key, LV_ALIGN_LEFT_MID, 0, 0);
 
         widgets.action = lv_label_create(widgets.row);
@@ -121,17 +123,18 @@ void HelpPopup::build() {
         lv_obj_set_style_text_font(widgets.action,
                                    action_font ? action_font : &lv_font_montserrat_12,
                                    0);
+        lv_label_set_long_mode(widgets.action, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(widgets.action,
+                          lv_font_get_line_height(lv_obj_get_style_text_font(widgets.action, LV_PART_MAIN)));
         lv_obj_align(widgets.action, LV_ALIGN_RIGHT_MID, 0, 0);
     }
 
     footer_ = lv_label_create(panel_);
-    lv_label_set_text(footer_, "HELP / ESC  Close   PRSC  Screenshot");
     lv_label_set_long_mode(footer_, LV_LABEL_LONG_CLIP);
     auto* footer_font = assets_.load_standard_font(10);
     lv_obj_set_style_text_font(footer_, footer_font ? footer_font : &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_align(footer_, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_size(footer_, LV_SIZE_CONTENT, 12);
-    lv_obj_align(footer_, LV_ALIGN_BOTTOM_LEFT, 12, -7);
+    lv_obj_set_size(footer_, LV_SIZE_CONTENT, 16);
+    lv_obj_align(footer_, LV_ALIGN_BOTTOM_LEFT, 12, -3);
 
     lv_subject_add_observer_obj(view_model_.dark_mode_subject(),
                                 theme_observer_cb,
@@ -148,6 +151,9 @@ void HelpPopup::show(model::AppPage page) {
     if (!core_obj_) {
         return;
     }
+    // Set on every show: the popup outlives a language switch.
+    lv_label_set_text(title_, tr("Keyboard help"));
+    lv_label_set_text(footer_, tr("HELP / ESC  Close   PRSC  Screenshot"));
     update_rows(page);
     apply_theme();
     lv_obj_move_foreground(core_obj_);
@@ -172,7 +178,8 @@ void HelpPopup::update_rows(model::AppPage page) {
                         page == model::AppPage::ColorHex || page == model::AppPage::PdaEdit ||
                         page == model::AppPage::ToolPrompt || page == model::AppPage::QrCustom ||
                         page == model::AppPage::BarcodeWork;
-    lv_label_set_text(page_badge_, home ? "HOME" : (typing ? "TYPE" : "MENU"));
+    view::align(page_badge_, LV_ALIGN_TOP_RIGHT, -10, 7); // here: the popup outlives a language switch
+    lv_label_set_text(page_badge_, home ? tr("HOME") : (typing ? tr("TYPE") : tr("MENU")));
     const auto row_count = home ? kGridRows.size() : (typing ? kTypeRows.size() : kMenuRows.size());
     for (std::size_t i = 0; i < rows_.size(); ++i) {
         const bool row_visible = i < row_count;
@@ -182,8 +189,8 @@ void HelpPopup::update_rows(model::AppPage page) {
         }
         lv_obj_remove_flag(rows_[i].row, LV_OBJ_FLAG_HIDDEN);
         const auto& row = home ? kGridRows[i] : (typing ? kTypeRows[i] : kMenuRows[i]);
-        lv_label_set_text(rows_[i].key, row.key);
-        lv_label_set_text(rows_[i].action, row.action);
+        lv_label_set_text(rows_[i].key, tr(row.key));
+        lv_label_set_text(rows_[i].action, tr(row.action));
     }
 }
 

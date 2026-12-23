@@ -1,5 +1,6 @@
 #include "home_layout_table_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "favorites_actions.h"
 #include "launch_catalog.h"
@@ -15,7 +16,7 @@ namespace {
 
 void set_label(lv_obj_t* lbl, const char* text, lv_color_t color) {
     if (!lbl) return;
-    lv_label_set_text(lbl, text ? text : "");
+    view::set_label_text(lbl, text ? text : "");
     lv_obj_set_style_text_color(lbl, color, 0);
 }
 
@@ -33,7 +34,7 @@ void HomeLayoutTableScreen::build() {
     auto* font = assets().load_standard_font(11);
     const lv_font_t* f = font ? font : &lv_font_montserrat_12;
 
-    make_header(root, "Channels");
+    make_header(root, tr("Channels"));
 
     header_ = lv_obj_create(root);
     lv_obj_remove_style_all(header_);
@@ -42,7 +43,7 @@ void HomeLayoutTableScreen::build() {
     lv_obj_set_flex_flow(header_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(header_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(header_, 2, 0);
-    lv_obj_set_style_pad_left(header_, 4, 0);
+    view::set_pad_start(header_, 4);
     lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(header_, 1, 0);
     lv_obj_set_style_border_color(header_, tok.rule, 0);
@@ -55,10 +56,13 @@ void HomeLayoutTableScreen::build() {
         lv_obj_set_style_text_color(l, tok.ink_dim, 0);
         lv_label_set_text(l, text);
     };
-    add_h(120, "Name");
-    add_h(36, "Page");
-    add_h(40, "Hide");
-    add_h(48, "Fav");
+    add_h(120, tr("Name"));
+    // i18n: max 36 px at 11
+    add_h(36, trc("column", "Page"));
+    // i18n: max 40 px at 11
+    add_h(40, trc("column", "Hide"));
+    // i18n: max 48 px at 11
+    add_h(48, trc("column", "Fav"));
 
     list_ = lv_obj_create(root);
     lv_obj_remove_style_all(list_);
@@ -77,7 +81,7 @@ void HomeLayoutTableScreen::build() {
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(row, 2, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        view::set_pad_start(row, 4);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
         auto add = [&](int w) {
@@ -99,6 +103,7 @@ void HomeLayoutTableScreen::build() {
     lv_obj_set_size(edit_field_, view::kScreenWidth - 16, 22);
     lv_obj_align(edit_field_, LV_ALIGN_BOTTOM_MID, 0, -4);
     lv_textarea_set_one_line(edit_field_, true);
+    lv_obj_set_style_base_dir(edit_field_, LV_BASE_DIR_LTR, 0);
     lv_textarea_set_max_length(edit_field_, 24);
     lv_obj_add_flag(edit_field_, LV_OBJ_FLAG_HIDDEN);
 
@@ -173,7 +178,7 @@ void HomeLayoutTableScreen::refresh_table() {
         if (ref.section == Section::Channels) {
             const auto& cid = d.order[static_cast<size_t>(ref.index)];
             const int cat = model::HomeLayout::catalog_index(cid);
-            const char* full = cat >= 0 ? model::kChannels[static_cast<size_t>(cat)].label : cid.c_str();
+            const char* full = cat >= 0 ? tr(model::kChannels[static_cast<size_t>(cat)].label) : cid.c_str();
             const std::string short_l = d.short_label(cid, full);
             const int pg = visible_page(cid);
             char pbuf[8];
@@ -187,8 +192,8 @@ void HomeLayoutTableScreen::refresh_table() {
         } else {
             const auto& id = extras[static_cast<size_t>(ref.index)];
             const auto* t = model::find_launch_target(id);
-            set_label(name, t ? t->label.c_str() : id.c_str(), tok.ink);
-            set_label(page, "pin", tok.ink_dim);
+            set_label(name, t ? tr(t->label.c_str()) : id.c_str(), tok.ink);
+            set_label(page, tr("pin"), tok.ink_dim);
             set_label(hide, "", tok.ink_dim);
             set_label(fav, "*", tok.accent);
         }
@@ -210,7 +215,7 @@ void HomeLayoutTableScreen::begin_edit_label() {
     auto& d = view_model().home_draft();
     const auto& cid = d.order[static_cast<size_t>(ref.index)];
     const int cat = model::HomeLayout::catalog_index(cid);
-    const char* full = cat >= 0 ? model::kChannels[static_cast<size_t>(cat)].label : cid.c_str();
+    const char* full = cat >= 0 ? tr(model::kChannels[static_cast<size_t>(cat)].label) : cid.c_str();
     edit_buf_ = d.short_label(cid, full);
     editing_ = true;
     lv_textarea_set_text(edit_field_, edit_buf_.c_str());
@@ -230,7 +235,7 @@ void HomeLayoutTableScreen::end_edit_label(bool apply) {
     const auto& cid = d.order[static_cast<size_t>(ref.index)];
     edit_buf_ = lv_textarea_get_text(edit_field_);
     const int cat = model::HomeLayout::catalog_index(cid);
-    const char* full = cat >= 0 ? model::kChannels[static_cast<size_t>(cat)].label : cid.c_str();
+    const char* full = cat >= 0 ? tr(model::kChannels[static_cast<size_t>(cat)].label) : cid.c_str();
     if (edit_buf_.empty() || edit_buf_ == full) d.labels.erase(cid);
     else d.labels[cid] = edit_buf_;
     refresh_table();
@@ -245,8 +250,8 @@ void HomeLayoutTableScreen::open_row_menu() {
     if (ref.section == Section::Channels) {
         const auto cid = d.order[static_cast<size_t>(ref.index)];
         const auto launch = model::HomeLayout::channel_launch_id(cid);
-        acts.push_back({"Edit label", view::ICON_INFO, [this]() { begin_edit_label(); }});
-        acts.push_back({"Move up", view::ICON_CARET_UP, [this, cid]() {
+        acts.push_back({tr("Edit label"), view::ICON_INFO, [this]() { begin_edit_label(); }});
+        acts.push_back({tr("Move up"), view::ICON_CARET_UP, [this, cid]() {
                             auto& L = view_model().home_draft();
                             auto it = std::find(L.order.begin(), L.order.end(), cid);
                             if (it == L.order.begin() || it == L.order.end()) return;
@@ -254,7 +259,7 @@ void HomeLayoutTableScreen::open_row_menu() {
                             --selected_;
                             refresh_table();
                         }});
-        acts.push_back({"Move down", view::ICON_CARET_DOWN, [this, cid]() {
+        acts.push_back({tr("Move down"), view::ICON_CARET_DOWN, [this, cid]() {
                             auto& L = view_model().home_draft();
                             auto it = std::find(L.order.begin(), L.order.end(), cid);
                             if (it == L.order.end() || std::next(it) == L.order.end()) return;
@@ -262,7 +267,7 @@ void HomeLayoutTableScreen::open_row_menu() {
                             ++selected_;
                             refresh_table();
                         }});
-        acts.push_back({d.is_hidden(cid) ? "Unhide" : "Hide", view::ICON_INFO, [this, cid]() {
+        acts.push_back({d.is_hidden(cid) ? tr("Unhide") : tr("Hide"), view::ICON_INFO, [this, cid]() {
                             auto& L = view_model().home_draft();
                             L.set_hidden(cid, !L.is_hidden(cid));
                             refresh_table();
@@ -272,14 +277,15 @@ void HomeLayoutTableScreen::open_row_menu() {
         // Replace the last action with draft-aware version.
         acts.pop_back();
         if (d.is_favorite(launch)) {
-            acts.push_back({"Remove from Favorites", view::ICON_BADGE_STAR, [this, launch]() {
+            acts.push_back({tr("Remove from Favorites"), view::ICON_BADGE_STAR, [this, launch]() {
                                 view_model().home_draft().remove_favorite(launch);
                                 refresh_table();
                             }});
         } else if (d.favorites_full()) {
-            acts.push_back({"Add to Favorites (full)", view::ICON_BADGE_STAR, {}, false, false});
+            // i18n: max 174 px at 14
+            acts.push_back({tr("Add to Favorites (full)"), view::ICON_BADGE_STAR, {}, false, false});
         } else {
-            acts.push_back({"Add to Favorites", view::ICON_BADGE_STAR, [this, launch]() {
+            acts.push_back({tr("Add to Favorites"), view::ICON_BADGE_STAR, [this, launch]() {
                                 view_model().home_draft().add_favorite(launch);
                                 refresh_table();
                             }});
@@ -292,28 +298,28 @@ void HomeLayoutTableScreen::open_row_menu() {
         }
         if (ref.index < 0 || ref.index >= static_cast<int>(extras.size())) return;
         const auto launch = extras[static_cast<size_t>(ref.index)];
-        acts.push_back({"Move up", view::ICON_CARET_UP, [this, launch]() {
+        acts.push_back({tr("Move up"), view::ICON_CARET_UP, [this, launch]() {
                             auto& L = view_model().home_draft();
                             auto it = std::find(L.favorites.begin(), L.favorites.end(), launch);
                             if (it == L.favorites.begin() || it == L.favorites.end()) return;
                             std::iter_swap(it, std::prev(it));
                             refresh_table();
                         }});
-        acts.push_back({"Move down", view::ICON_CARET_DOWN, [this, launch]() {
+        acts.push_back({tr("Move down"), view::ICON_CARET_DOWN, [this, launch]() {
                             auto& L = view_model().home_draft();
                             auto it = std::find(L.favorites.begin(), L.favorites.end(), launch);
                             if (it == L.favorites.end() || std::next(it) == L.favorites.end()) return;
                             std::iter_swap(it, std::next(it));
                             refresh_table();
                         }});
-        acts.push_back({"Remove", view::ICON_BADGE_STAR, [this, launch]() {
+        acts.push_back({tr("Remove"), view::ICON_BADGE_STAR, [this, launch]() {
                             view_model().home_draft().remove_favorite(launch);
                             refresh_table();
                         },
                         true});
     }
 
-    open_context_menu("Row", std::move(acts));
+    open_context_menu(tr("Row"), std::move(acts));
 }
 
 void HomeLayoutTableScreen::activate_row() {

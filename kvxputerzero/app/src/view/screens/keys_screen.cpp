@@ -1,5 +1,6 @@
 #include "keys_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "instrument.h"
 #include "theme.h"
@@ -92,8 +93,7 @@ bool KeysScreen::handle_key(uint32_t key) {
     last_key_ = key;
     last_name_ = key_name(key);
     have_key_ = true;
-    recent_text_ = last_name_ + "   " + recent_text_;
-    if (recent_text_.size() > 120) recent_text_.resize(120);
+    recent_text_ = i18n::clip(last_name_ + "   " + recent_text_, 120);
     refresh();
     return true;
 }

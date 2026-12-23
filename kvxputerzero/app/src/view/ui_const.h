@@ -33,6 +33,7 @@ constexpr const char* ICON_CARET_DOWN         = "\uE136";
 constexpr const char* ICON_CARET_LEFT         = "\uE138";
 constexpr const char* ICON_CARET_RIGHT        = "\uE13A";
 constexpr const char* ICON_PLAY               = "\uE3D0";
+constexpr const char* ICON_GLOBE              = "\uE288";
 constexpr const char* ICON_CHECK              = "\uE182";
 constexpr const char* ICON_SKIP_BACK          = "\uE5A4";
 constexpr const char* ICON_SKIP_FORWARD       = "\uE5A6";

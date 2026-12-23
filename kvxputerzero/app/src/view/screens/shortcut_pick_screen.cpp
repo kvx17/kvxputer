@@ -1,5 +1,6 @@
 #include "shortcut_pick_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -40,7 +41,7 @@ void ShortcutPickScreen::build() {
     if (!font) font = &lv_font_montserrat_12;
 
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_, "Type to filter");
+    view::set_placeholder(input_, tr("Type to filter"));
     lv_textarea_set_text(input_, "");
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
     lv_obj_update_layout(input_);
@@ -85,10 +86,10 @@ void ShortcutPickScreen::rebuild() {
 
     if (shown_.empty()) {
         auto* note = lv_label_create(list_);
-        lv_label_set_text(note, "No matches");
+        lv_label_set_text(note, tr("No matches"));
         lv_obj_set_style_text_font(note, font, 0);
         lv_obj_set_style_text_color(note, tok.ink_dim, 0);
-        lv_obj_set_style_pad_left(note, 8, 0);
+        view::set_pad_start(note, 8);
         return;
     }
 
@@ -118,7 +119,7 @@ void ShortcutPickScreen::rebuild() {
         view::add_target_icon(row, icon_font, tok, *t);
 
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, t->label.c_str());
+        lv_label_set_text(label, tr(t->label.c_str()));
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -126,7 +127,7 @@ void ShortcutPickScreen::rebuild() {
 
         if (!t->group.empty()) {
             auto* group = lv_label_create(row);
-            lv_label_set_text(group, t->group.c_str());
+            lv_label_set_text(group, tr(t->group.c_str()));
             lv_obj_set_style_text_font(group, small, 0);
             lv_obj_set_style_text_color(group, tok.ink_dim, 0);
         }
@@ -181,7 +182,7 @@ bool ShortcutPickScreen::handle_key(uint32_t key) {
 }
 
 const char* ShortcutPickScreen::typing_hint() const {
-    return "Type · 6 choose · Esc back";
+    return tr("Type · 6 choose · Esc back");
 }
 
 std::array<view::widgets::ActionSlot, 5> ShortcutPickScreen::nav_actions() {

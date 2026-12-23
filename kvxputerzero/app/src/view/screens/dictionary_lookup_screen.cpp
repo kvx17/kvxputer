@@ -1,5 +1,6 @@
 #include "dictionary_lookup_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "audio.h"
 #include "dictionary.h"
@@ -270,7 +271,7 @@ void DictionaryLookupScreen::open_row_menu() {
         acts.push_back({tools::dictionary::using_pack() ? "Pack credit" : "WordNet credit",
                         view::ICON_INFO, [this]() {
                             show_toast(tools::dictionary::credit_title() + " · " +
-                                           tools::dictionary::credit_body().substr(0, 80),
+                                           i18n::clip(tools::dictionary::credit_body(), 80),
                                        2800);
                         }});
         open_context_menu(lemma, std::move(acts));

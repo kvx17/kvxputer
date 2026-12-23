@@ -1,5 +1,6 @@
 #include "action_bar.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -43,7 +44,7 @@ ActionBar::ActionBar(lv_obj_t* parent,
 
     if (!any_action) {
         auto* label = lv_label_create(root_);
-        lv_label_set_text(label, hint && hint[0] ? hint : "Fn + key types");
+        lv_label_set_text(label, hint && hint[0] ? hint : tr("Fn + key types"));
         auto* font = assets.load_standard_font(11);
         lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(label, tokens.ink, 0);
@@ -76,6 +77,7 @@ ActionBar::ActionBar(lv_obj_t* parent,
 
     auto* row = lv_obj_create(root_);
     lv_obj_remove_style_all(row);
+    lv_obj_set_style_base_dir(row, LV_BASE_DIR_LTR, 0); // the order of the physical keys 4-8
     lv_obj_set_size(row, view::kScreenWidth, view::kActionBarHeight - 1);
     lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);

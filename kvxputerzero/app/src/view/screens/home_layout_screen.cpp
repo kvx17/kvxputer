@@ -1,5 +1,6 @@
 #include "home_layout_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -36,7 +37,7 @@ void HomeLayoutScreen::build() {
     auto* font = assets().load_standard_font(11);
     const lv_font_t* f = font ? font : &lv_font_montserrat_12;
 
-    make_header(root, "Home layout");
+    make_header(root, tr("Home layout"));
 
     auto make_line = [&](int y, const char* title, lv_obj_t** value_out) {
         auto* row = lv_obj_create(root);
@@ -52,16 +53,16 @@ void HomeLayoutScreen::build() {
         auto* v = lv_label_create(row);
         lv_obj_set_style_text_font(v, f, 0);
         lv_obj_set_style_text_color(v, tok.ink, 0);
-        lv_obj_align(v, LV_ALIGN_RIGHT_MID, -4, 0);
+        view::align(v, LV_ALIGN_RIGHT_MID, -4, 0);
         *value_out = v;
         focus_objs_.push_back(row);
         return row;
     };
 
-    make_line(20, "Columns", &cols_lbl_);
-    make_line(38, "Rows", &rows_lbl_);
-    make_line(56, "Density", &dens_lbl_);
-    make_line(74, "Boot page", &boot_lbl_);
+    make_line(20, tr("Columns"), &cols_lbl_);
+    make_line(38, tr("Rows"), &rows_lbl_);
+    make_line(56, tr("Density"), &dens_lbl_);
+    make_line(74, tr("Boot page"), &boot_lbl_);
 
     table_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(table_btn_);
@@ -70,7 +71,7 @@ void HomeLayoutScreen::build() {
     auto* tl = lv_label_create(table_btn_);
     lv_obj_set_style_text_font(tl, f, 0);
     lv_obj_set_style_text_color(tl, tok.ink, 0);
-    lv_label_set_text(tl, "Edit order / labels…");
+    lv_label_set_text(tl, tr("Edit order / labels…"));
     lv_obj_align(tl, LV_ALIGN_LEFT_MID, 4, 0);
     focus_objs_.push_back(table_btn_);
 
@@ -81,7 +82,7 @@ void HomeLayoutScreen::build() {
     auto* cl = lv_label_create(confirm_btn_);
     lv_obj_set_style_text_font(cl, f, 0);
     lv_obj_set_style_text_color(cl, tok.ink, 0);
-    lv_label_set_text(cl, "Confirm");
+    lv_label_set_text(cl, tr("Confirm"));
     lv_obj_center(cl);
     focus_objs_.push_back(confirm_btn_);
 
@@ -92,7 +93,7 @@ void HomeLayoutScreen::build() {
     auto* rl = lv_label_create(reset_btn_);
     lv_obj_set_style_text_font(rl, f, 0);
     lv_obj_set_style_text_color(rl, tok.ink, 0);
-    lv_label_set_text(rl, "Reset layout");
+    lv_label_set_text(rl, tr("Reset layout"));
     lv_obj_center(rl);
     focus_objs_.push_back(reset_btn_);
 
@@ -127,8 +128,8 @@ void HomeLayoutScreen::rebuild_preview() {
 
     if (cols_lbl_) lv_label_set_text(cols_lbl_, std::to_string(d.cols).c_str());
     if (rows_lbl_) lv_label_set_text(rows_lbl_, std::to_string(d.rows).c_str());
-    if (dens_lbl_) lv_label_set_text(dens_lbl_, model::density_name(d.density));
-    if (boot_lbl_) lv_label_set_text(boot_lbl_, model::boot_name(d.boot));
+    if (dens_lbl_) lv_label_set_text(dens_lbl_, tr(model::density_name(d.density)));
+    if (boot_lbl_) lv_label_set_text(boot_lbl_, tr(model::boot_name(d.boot)));
 
     for (auto* c : preview_cells_) {
         if (c) lv_obj_delete(c);

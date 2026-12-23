@@ -1,7 +1,7 @@
 {
   "app_name": "kvxputerzero",
   "package_name": "kvxputerzero",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "kvxputer toolkit shell for Cardputer Zero — Wii-style channels and portable tools",
 
   "store": {

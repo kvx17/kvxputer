@@ -1,5 +1,6 @@
 #include "pda_calendar_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -247,7 +248,7 @@ void PdaDayScreen::reload() {
         std::string line = e.time + "  " + e.title;
         if (!e.duration.empty()) line += " (" + e.duration + ")";
         if (!e.location.empty()) line += " @" + e.location;
-        if (line.size() > 36) line = line.substr(0, 36) + "...";
+        if (i18n::clip(line, 36) != line) line = i18n::clip(line, 36) + "...";
         add_row(line.c_str());
     }
     selected_ = 0;

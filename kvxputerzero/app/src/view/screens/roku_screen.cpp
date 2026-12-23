@@ -1,5 +1,6 @@
 #include "roku_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -430,7 +431,7 @@ void RokuScreen::rebuild_picker_tiles() {
             } else {
                 const auto& d = devices_[static_cast<size_t>(item.device_index)];
                 text = d.name.empty() ? d.ip : d.name;
-                if (text.size() > 12) text = text.substr(0, 12);
+                text = i18n::clip(text, 12);
             }
             lv_label_set_text(label, text.c_str());
             lv_obj_set_style_text_font(label, font10, 0);
@@ -614,7 +615,7 @@ void RokuScreen::destroy_remote_ui() {
 void RokuScreen::refresh_remote_labels() {
     if (name_lbl_) {
         std::string n = device_.name.empty() ? device_.ip : device_.name;
-        if (n.size() > 18) n = n.substr(0, 18);
+        n = i18n::clip(n, 18);
         lv_label_set_text(name_lbl_, n.c_str());
     }
     if (status_lbl_) lv_label_set_text(status_lbl_, status_text_.c_str());
@@ -644,8 +645,7 @@ void RokuScreen::refresh_mode_pill() {
 }
 
 void RokuScreen::set_status(const std::string& s) {
-    status_text_ = s;
-    if (status_text_.size() > 36) status_text_ = status_text_.substr(0, 36);
+    status_text_ = i18n::clip(s, 36);
     if (status_lbl_) lv_label_set_text(status_lbl_, status_text_.c_str());
 }
 

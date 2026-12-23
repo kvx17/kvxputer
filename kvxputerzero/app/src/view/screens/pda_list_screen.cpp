@@ -1,5 +1,6 @@
 #include "pda_list_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -97,7 +98,7 @@ void PdaListScreen::reload() {
         tools::pda::load_memos(memos_, error);
         for (const auto& m : memos_) {
             std::string s = m;
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
             labels_.push_back(s.empty() ? "(empty)" : s);
         }
         break;
@@ -108,7 +109,7 @@ void PdaListScreen::reload() {
             std::string s = t.done ? "[x] " : "[ ] ";
             s += t.text;
             if (!t.due.empty()) s += " (" + t.due + ")";
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
             labels_.push_back(s);
         }
         break;
@@ -125,7 +126,7 @@ void PdaListScreen::reload() {
             }
             std::string s = c.name;
             if (!c.phone.empty()) s += " " + c.phone;
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
             labels_.push_back(s);
         }
         break;

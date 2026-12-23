@@ -1,0 +1,3105 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: kvxputerzero\n"
+"Report-Msgid-Bugs-To: \n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+# needs-native-review
+#: src/app/app.cpp:195
+msgid "ALARM"
+msgstr "अलार्म"
+
+# needs-native-review
+#: src/app/app.cpp:209
+msgid "Any key dismisses"
+msgstr "कोई भी कुंजी दबाकर बंद करें"
+
+# needs-native-review
+#: src/app/app.cpp:345
+msgid "Hold Enter to unlock"
+msgstr "अनलॉक के लिए Enter दबाए रखें"
+
+# needs-native-review
+#: src/app/app.cpp:498
+#, c-format
+msgid "Saved to %s"
+msgstr "यहाँ सहेजा गया: %s"
+
+# needs-native-review
+#: src/app/app.cpp:509
+#, c-format
+msgid "Screenshot failed: %s"
+msgstr "स्क्रीनशॉट विफल: %s"
+
+# needs-native-review
+#: src/app/app.cpp:538 src/app/screen_manager.cpp:681
+#: src/view/widgets/calc_help_modal.cpp:81
+msgid "Help"
+msgstr "सहायता"
+
+# needs-native-review
+#: src/app/app.cpp:682 src/app/app.cpp:842
+msgid "Customize"
+msgstr "अनुकूलित करें"
+
+# needs-native-review
+#: src/app/app.cpp:729
+#, c-format
+msgid "Brightness %d%%"
+msgstr "चमक %d%%"
+
+# needs-native-review
+#: src/app/app.cpp:740
+msgid "Volume"
+msgstr "वॉल्यूम"
+
+# needs-native-review
+#: src/app/app.cpp:742
+#, c-format
+msgid "Volume %d%% muted"
+msgstr "वॉल्यूम %d%% (म्यूट)"
+
+# needs-native-review
+#: src/app/app.cpp:743 src/app/app.cpp:752 src/app/screen_manager.cpp:1230
+#, c-format
+msgid "Volume %d%%"
+msgstr "वॉल्यूम %d%%"
+
+# needs-native-review
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Muted"
+msgstr "म्यूट किया गया"
+
+# needs-native-review
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Sound on"
+msgstr "आवाज़ चालू"
+
+# needs-native-review
+#: src/app/app.cpp:776
+msgid "Play / Pause"
+msgstr "चलाएँ / रोकें"
+
+# needs-native-review
+#: src/app/app.cpp:779
+msgid "Next track"
+msgstr "अगला ट्रैक"
+
+# needs-native-review
+#: src/app/app.cpp:782
+msgid "Previous track"
+msgstr "पिछला ट्रैक"
+
+# needs-native-review
+#: src/app/app.cpp:788
+msgid "No media player"
+msgstr "कोई मीडिया प्लेयर नहीं"
+
+# needs-native-review
+#: src/app/app.cpp:836 src/app/screen_manager.cpp:628
+msgid "Exit"
+msgstr "बाहर निकलें"
+
+# needs-native-review
+#: src/app/app.cpp:838
+msgid "Lock"
+msgstr "लॉक करें"
+
+# needs-native-review
+#: src/app/app.cpp:840
+msgid "Unlock"
+msgstr "अनलॉक करें"
+
+# needs-native-review
+#: src/app/app.cpp:845 src/view/screens/channel_grid_screen.cpp:692
+#: src/view/screens/options_list_screen.cpp:172
+#: src/view/screens/search_screen.cpp:176
+msgid "Open"
+msgstr "खोलें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:235 src/model/tool_registry.h:560
+msgid "Calculator"
+msgstr "कैलकुलेटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:237 src/model/launch_catalog.cpp:74
+msgid "Calculators"
+msgstr "विशेष कैलकुलेटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:238 src/app/screen_manager.cpp:1149
+#: src/model/tool_registry.h:563 src/viewmodel/base_viewmodel.cpp:1257
+msgid "Dictionary"
+msgstr "शब्दकोश"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:240 src/model/launch_catalog.cpp:77
+msgid "Vendor MAC Search"
+msgstr "MAC निर्माता खोज"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:245 src/model/tool_registry.h:561
+msgid "Elements"
+msgstr "रासायनिक तत्व"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:247 src/model/tool_registry.h:562
+msgid "Pocket CVSS"
+msgstr "Pocket CVSS"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:249 src/model/launch_catalog.cpp:73
+msgid "Codec / Hash"
+msgstr "कोडेक / हैश"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:250 src/model/launch_catalog.cpp:78
+msgid "Passgen"
+msgstr "पासवर्ड जनरेटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:251 src/app/screen_manager.cpp:703
+#: src/model/launch_catalog.cpp:79
+msgid "TOTP"
+msgstr "TOTP"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:252 src/app/screen_manager.cpp:755
+#: src/app/screen_manager.cpp:760 src/model/launch_catalog.cpp:80
+msgid "Combo"
+msgstr "नंबर ताला"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:253 src/app/screen_manager.cpp:797
+#: src/model/launch_catalog.cpp:81
+msgid "QRCodes"
+msgstr "QR कोड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:254 src/app/screen_manager.cpp:892
+#: src/model/launch_catalog.cpp:82
+msgid "Barcode"
+msgstr "बारकोड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:255 src/model/channel_registry.h:60
+#: src/model/launch_catalog.cpp:83
+msgid "PDA"
+msgstr "PDA"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:256 src/app/screen_manager.cpp:625
+#: src/model/launch_catalog.cpp:84
+msgid "Timer"
+msgstr "टाइमर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:257 src/app/screen_manager.cpp:626
+#: src/model/launch_catalog.cpp:85
+msgid "Chronometer"
+msgstr "स्टॉपवॉच"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:259 src/model/launch_catalog.cpp:86
+msgid "Matrix"
+msgstr "Matrix"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:260 src/model/launch_catalog.cpp:88
+msgid "Flashlight"
+msgstr "टॉर्च"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:261 src/model/launch_catalog.cpp:89
+msgid "Keys"
+msgstr "कुंजी जाँच"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:262 src/model/launch_catalog.cpp:87
+msgid "Counter"
+msgstr "काउंटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:263 src/model/launch_catalog.cpp:90
+msgid "QR Scan"
+msgstr "QR स्कैन"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:264 src/model/channel_registry.h:58
+#: src/model/launch_catalog.cpp:91
+msgid "Level"
+msgstr "लेवल मीटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:265 src/model/launch_catalog.cpp:92
+msgid "Motion"
+msgstr "गति"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:266 src/model/launch_catalog.cpp:93
+msgid "System"
+msgstr "सिस्टम"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:267 src/model/tool_registry.h:553
+msgid "Tone Dialer"
+msgstr "टोन डायलर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:269 src/model/tool_registry.h:554
+msgid "Morse"
+msgstr "मोर्स"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:271 src/model/tool_registry.h:559
+msgid "Text to SAM"
+msgstr "टेक्स्ट से SAM आवाज़"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:273 src/model/tool_registry.h:556
+msgid "MQTT"
+msgstr "MQTT"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:275 src/model/tool_registry.h:558
+msgid "Drone ID"
+msgstr "ड्रोन ID"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:277 src/model/tool_registry.h:566
+msgid "iButton"
+msgstr "iButton"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:279 src/app/tool_screens.cpp:7781
+#: src/model/channel_registry.h:63
+msgid "Tools"
+msgstr "टूल"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:291 src/model/tool_registry.h:564
+msgid "Media Player"
+msgstr "मीडिया प्लेयर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:293 src/model/tool_registry.h:455
+#: src/model/tool_registry.h:565
+msgid "World Radios"
+msgstr "विश्व रेडियो"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:295 src/model/launch_catalog.cpp:96
+msgid "Guitar Chords"
+msgstr "गिटार कॉर्ड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:297 src/model/launch_catalog.cpp:98
+msgid "Metronome"
+msgstr "मेट्रोनोम"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:298
+msgid "Audio"
+msgstr "ऑडियो"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:299 src/model/tool_registry.h:555
+msgid "Microphone"
+msgstr "माइक्रोफ़ोन"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:301 src/model/channel_registry.h:53
+msgid "Gallery"
+msgstr "गैलरी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:303 src/model/channel_registry.h:52
+msgid "Camera"
+msgstr "कैमरा"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:305 src/model/channel_registry.h:61
+msgid "Multimedia"
+msgstr "मल्टीमीडिया"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:312 src/model/launch_catalog.cpp:103
+msgid "Code"
+msgstr "कोड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:314 src/model/launch_catalog.cpp:104
+#: src/model/tool_registry.h:448
+msgid "Chat"
+msgstr "चैट"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:316 src/model/launch_catalog.cpp:105
+msgid "Vision"
+msgstr "छवि पहचान"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:318 src/model/launch_catalog.cpp:106
+msgid "Models"
+msgstr "मॉडल"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:320 src/model/tool_registry.h:473
+#: src/view/widgets/home_control_panel.cpp:260
+msgid "Settings"
+msgstr "सेटिंग"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:322 src/model/tool_registry.h:557
+msgid "LLM Chat"
+msgstr "LLM चैट"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:324 src/model/channel_registry.h:62
+msgid "AI"
+msgstr "AI"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:347
+msgid "Models folder (SD)"
+msgstr "मॉडल फ़ोल्डर (SD)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:348
+msgid "Active model"
+msgstr "सक्रिय मॉडल"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:349
+msgid "(none)"
+msgstr "(कोई नहीं)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:350
+msgid "RAM note"
+msgstr "RAM की जानकारी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: OFF"
+msgstr "पावर मोड: बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: ON"
+msgstr "पावर मोड: चालू"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: OFF"
+msgstr "कैमरा फ़्लिप: बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: ON"
+msgstr "कैमरा फ़्लिप: चालू"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:363 src/model/launch_catalog.cpp:107
+msgid "AI Settings"
+msgstr "AI सेटिंग"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:370
+msgid "Enable (camera off)…"
+msgstr "चालू करें (कैमरा बंद)…"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:376
+msgid "Disable Power mode…"
+msgstr "पावर मोड बंद करें…"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:389
+msgid "RAM"
+msgstr "RAM"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:390
+msgid ""
+"Stock Cardputer Zero shows ~352 MB with gpu_mem=128; only ~90 MB models stay "
+"resident with this app loaded.\n"
+"\n"
+"Power mode sets gpu_mem=16 (~462 MB visible) so a ~350 MB model can fit. The "
+"camera stays off until you turn Power mode off. Needs admin password and a "
+"reboot.\n"
+"\n"
+"Larger models (~470 MB) can run from storage at ~1 token/s."
+msgstr ""
+"मूल सेटिंग वाला Cardputer Zero gpu_mem=128 के साथ ~352 MB दिखाता है; इस ऐप के चलते "
+"केवल ~90 MB तक के मॉडल मेमोरी में रह पाते हैं।\n"
+"\n"
+"पावर मोड gpu_mem=16 कर देता है (~462 MB उपलब्ध), जिससे ~350 MB का मॉडल समा सकता "
+"है। पावर मोड बंद करने तक कैमरा बंद रहता है। एडमिन पासवर्ड और रीबूट ज़रूरी है।\n"
+"\n"
+"बड़े मॉडल (~470 MB) स्टोरेज से ~1 token/s की गति से चल सकते हैं।"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:399
+msgid "Disable Power mode"
+msgstr "पावर मोड बंद करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:399
+msgid "Enable Power mode"
+msgstr "पावर मोड चालू करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:401
+msgid ""
+"Admin password. Sets gpu_mem=16; camera off until disabled. Reboot after."
+msgstr ""
+"एडमिन पासवर्ड। gpu_mem=16 सेट होगा; मोड बंद करने तक कैमरा बंद रहेगा। इसके बाद रीबूट "
+"करें।"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:402
+msgid "Admin password. Restores previous gpu_mem. Reboot after."
+msgstr "एडमिन पासवर्ड। gpu_mem का पिछला मान वापस आएगा। इसके बाद रीबूट करें।"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:446
+msgid "Add tap shortcut"
+msgstr "टैप शॉर्टकट जोड़ें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:448
+msgid "Add hold shortcut"
+msgstr "होल्ड शॉर्टकट जोड़ें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:451
+#, c-format
+msgid "Existing Shortcuts (%d)"
+msgstr "मौजूदा शॉर्टकट (%d)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:453
+msgid "Clear shortcuts"
+msgstr "शॉर्टकट मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:457 src/app/screen_manager.cpp:975
+#: src/model/launch_catalog.cpp:118
+msgid "Shortcuts"
+msgstr "शॉर्टकट"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:464
+msgid "Clear ALL shortcuts"
+msgstr "सभी शॉर्टकट मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:467
+msgid "Yes, delete them all"
+msgstr "हाँ, सभी मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:469 src/app/screen_manager.cpp:474
+#: src/app/screen_manager.cpp:508 src/app/screen_manager.cpp:1119
+#: src/app/screen_manager.cpp:1134
+msgid "Cancel"
+msgstr "रद्द करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:470
+msgid "Really clear ALL? Cannot be undone"
+msgstr "सच में सभी मिटाएँ? वापस नहीं आएँगे"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Hold %s  %s"
+msgstr "होल्ड %s  %s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Tap %s  %s"
+msgstr "टैप %s  %s"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:497
+msgid "(no shortcuts yet)"
+msgstr "(अभी कोई शॉर्टकट नहीं)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:498
+msgid "Existing Shortcuts"
+msgstr "मौजूदा शॉर्टकट"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:506
+msgid "Delete shortcut"
+msgstr "शॉर्टकट मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:509
+#, c-format
+msgid "Delete \"%s\"?"
+msgstr "\"%s\" को मिटाएँ?"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:518
+msgid "Edit (rebind)"
+msgstr "बदलें (नई कुंजी)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:523
+msgid "Delete"
+msgstr "मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:542 src/view/screens/channel_grid_screen.cpp:30
+msgid "Coming soon"
+msgstr "जल्द आ रहा है"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:552
+msgid "Codec"
+msgstr "कोडेक"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:558
+msgid "Typed text · Enter runs"
+msgstr "टेक्स्ट लिखें · Enter से चलाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:569 src/app/screen_manager.cpp:591
+msgid "Calcs"
+msgstr "विशेष कैलकुलेटर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:624
+msgid "World Clock"
+msgstr "विश्व घड़ी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:629 src/model/channel_registry.h:56
+msgid "Clock"
+msgstr "घड़ी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:682
+msgid "Show codes"
+msgstr "कोड दिखाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:683
+msgid "Add account"
+msgstr "खाता जोड़ें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:690
+#, c-format
+msgid "Del %s"
+msgstr "%s मिटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:711
+msgid "Add TOTP"
+msgstr "TOTP जोड़ें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:711
+msgid "name base32secret"
+msgstr "नाम और Base32 कुंजी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:717
+msgid "need: name secret"
+msgstr "चाहिए: नाम और कुंजी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:722
+msgid "bad base32 secret"
+msgstr "Base32 कुंजी अमान्य है"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:737
+msgid "saved to encrypted vault"
+msgstr "एन्क्रिप्टेड वॉल्ट में सहेजा गया"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:742
+msgid "RFC 6238 · 6 digits · 30s"
+msgstr "RFC 6238 · 6 अंक · 30 सेकंड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:743
+msgid "Storage: encrypted vault (PDA Tab)"
+msgstr "स्टोरेज: एन्क्रिप्टेड वॉल्ट (PDA में Tab)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:744
+msgid "Unlock vault before adding accounts"
+msgstr "खाते जोड़ने से पहले वॉल्ट अनलॉक करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:745
+msgid "Needs correct system time"
+msgstr "सिस्टम का समय सही होना चाहिए"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:746 src/app/screen_manager.cpp:768
+#: src/app/screen_manager.cpp:809 src/app/screen_manager.cpp:881
+#: src/app/screen_manager.cpp:1183 src/app/screen_manager.cpp:1215
+#: src/app/screen_manager.cpp:1236 src/app/screen_manager.cpp:1280
+#: src/view/widgets/help_popup.cpp:47 src/view/widgets/navbar.cpp:32
+msgid "Back"
+msgstr "वापस"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:747
+msgid "TOTP Help"
+msgstr "TOTP सहायता"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:752
+msgid "Solve"
+msgstr "हल करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:753 src/model/tool_registry.h:414
+msgid "How to use"
+msgstr "उपयोग का तरीका"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:754 src/app/screen_manager.cpp:977
+#: src/model/launch_catalog.cpp:117 src/view/screens/about_screen.cpp:274
+msgid "About"
+msgstr "परिचय"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:765
+msgid "Master-style lock helper"
+msgstr "Master जैसे तालों के लिए सहायक"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:766
+msgid "Enter two stuck points 0-39"
+msgstr "अटकने के दो अंक डालें 0-39"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:767
+msgid "and resistance 0.0-39.5"
+msgstr "और प्रतिरोध अंक 0.0-39.5"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:769
+msgid "Combo Help"
+msgstr "नंबर ताला सहायता"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:792
+msgid "Useful Links..."
+msgstr "उपयोगी लिंक..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:793
+msgid "PIX"
+msgstr "PIX"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:794
+msgid "Custom"
+msgstr "कस्टम"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:795
+msgid "Save&Display"
+msgstr "सहेजें और दिखाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:796
+#: src/view/screens/home_layout_table_screen.cpp:315
+msgid "Remove"
+msgstr "हटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:810
+msgid "Useful Links"
+msgstr "उपयोगी लिंक"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:816
+msgid "QR Custom"
+msgstr "कस्टम QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:816
+msgid "text · Enter shows QR"
+msgstr "टेक्स्ट · Enter से QR दिखाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:826
+msgid "Save QR"
+msgstr "QR सहेजें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:826
+msgid "name content"
+msgstr "नाम और सामग्री"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:832
+msgid "need: name content"
+msgstr "चाहिए: नाम और सामग्री"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:840
+msgid "saved"
+msgstr "सहेजा गया"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:845
+msgid "PIX QR"
+msgstr "PIX QR"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:845
+msgid "key amount"
+msgstr "कुंजी और राशि"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:851
+msgid "need: key amount"
+msgstr "चाहिए: कुंजी और राशि"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:860
+msgid "ok"
+msgstr "ठीक है"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:880
+msgid "Nothing to remove"
+msgstr "हटाने के लिए कुछ नहीं"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:882
+msgid "Remove QR"
+msgstr "QR हटाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:898
+msgid "data · Enter draws"
+msgstr "डेटा · Enter से बनाएँ"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:926 src/app/screen_manager.cpp:927
+#: src/app/screen_manager.cpp:934 src/model/launch_catalog.cpp:116
+msgid "Language"
+msgstr "भाषा"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:939 src/app/screen_manager.cpp:996
+#: src/model/launch_catalog.cpp:109
+msgid "Main color"
+msgstr "मुख्य रंग"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:943 src/app/screen_manager.cpp:998
+#: src/model/launch_catalog.cpp:110
+msgid "Accent color"
+msgstr "हाइलाइट रंग"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:947 src/app/screen_manager.cpp:1011
+#: src/model/launch_catalog.cpp:111
+msgid "Background"
+msgstr "पृष्ठभूमि"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:951
+msgid "Reset colors"
+msgstr "रंग रीसेट करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:955 src/app/screen_manager.cpp:1184
+#: src/model/launch_catalog.cpp:112
+msgid "Brightness"
+msgstr "चमक"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:959
+#, c-format
+msgid "Dim time: %ds"
+msgstr "मंद होने का समय: %d सेकंड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:959
+msgid "Dim time: Off"
+msgstr "मंद होने का समय: बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:962 src/app/screen_manager.cpp:1237
+#: src/model/launch_catalog.cpp:114
+msgid "Sound"
+msgstr "आवाज़"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: Off"
+msgstr "स्थिति मीटर: बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: On"
+msgstr "स्थिति मीटर: चालू"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:974 src/app/screen_manager.cpp:1284
+#: src/model/launch_catalog.cpp:115
+msgid "Power"
+msgstr "पावर"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:976 src/model/launch_catalog.cpp:119
+#: src/view/screens/home_layout_screen.cpp:40
+msgid "Home layout"
+msgstr "होम लेआउट"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:978 src/model/channel_registry.h:65
+#: src/model/tool_registry.h:395 src/model/tool_registry.h:512
+#: src/model/tool_registry.h:576
+msgid "Config"
+msgstr "सेटिंग"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1000
+msgid "Green (default)"
+msgstr "हरा (डिफ़ॉल्ट)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1001 src/app/screen_manager.cpp:1023
+msgid "Purple"
+msgstr "बैंगनी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1002 src/app/screen_manager.cpp:1027
+msgid "Cyan"
+msgstr "सियान"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1003 src/app/screen_manager.cpp:1026
+msgid "Orange"
+msgstr "नारंगी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1004
+msgid "White"
+msgstr "सफ़ेद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1005 src/app/screen_manager.cpp:1028
+msgid "Red"
+msgstr "लाल"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1006 src/app/screen_manager.cpp:1025
+msgid "Blue"
+msgstr "नीला"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1013
+msgid "Black (default)"
+msgstr "काला (डिफ़ॉल्ट)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1014
+msgid "Near black"
+msgstr "लगभग काला"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1015
+msgid "Purple tint"
+msgstr "हल्की बैंगनी झलक"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1016
+msgid "Light gray"
+msgstr "हल्का स्लेटी"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1022
+msgid "White (default)"
+msgstr "सफ़ेद (डिफ़ॉल्ट)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1024
+msgid "Green"
+msgstr "हरा"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1050
+msgid "Custom hex..."
+msgstr "कस्टम हेक्स..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1057
+msgid "Main hex"
+msgstr "मुख्य रंग (हेक्स)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1058
+msgid "Accent hex"
+msgstr "हाइलाइट रंग (हेक्स)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1059
+msgid "Background hex"
+msgstr "पृष्ठभूमि (हेक्स)"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1061
+msgid "RRGGBB or #RRGGBB · Enter applies"
+msgstr "RRGGBB या #RRGGBB · Enter से लागू"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1066
+msgid "Invalid hex"
+msgstr "अमान्य हेक्स मान"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1078
+msgid "Applied"
+msgstr "लागू किया गया"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1123
+#, c-format
+msgid "Key %d opens"
+msgstr "कुंजी %d खोलती है"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1128
+#, c-format
+msgid "Key %d"
+msgstr "कुंजी %d"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1135
+msgid "Rebind"
+msgstr "कुंजियाँ बदलें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1143
+msgid "Search Word"
+msgstr "शब्द खोजें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1145
+msgid "Flash Cards"
+msgstr "फ़्लैश कार्ड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1147
+msgid "Manage Languages"
+msgstr "भाषाएँ प्रबंधित करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1176
+#, c-format
+msgid "Now %d%%"
+msgstr "अभी %d%%"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1192
+msgid "Off"
+msgstr "बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1193
+#, c-format
+msgid "%ds"
+msgstr "%d सेकंड"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1202 src/app/screen_manager.cpp:1216
+#: src/model/launch_catalog.cpp:113
+msgid "Dim time"
+msgstr "मंद होने का समय"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: OFF"
+msgstr "आवाज़: बंद"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: ON"
+msgstr "आवाज़: चालू"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1243
+msgid "Yes, reboot"
+msgstr "हाँ, रीबूट करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1246
+msgid "rebooting..."
+msgstr "रीबूट हो रहा है..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1249 src/app/screen_manager.cpp:1262
+msgid "No"
+msgstr "नहीं"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1253
+msgid "Reboot?"
+msgstr "रीबूट करें?"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1256
+msgid "Yes, power off"
+msgstr "हाँ, बंद करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1259
+msgid "powering off..."
+msgstr "बंद हो रहा है..."
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1266
+msgid "Power off?"
+msgstr "डिवाइस बंद करें?"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1272
+msgid "Restart"
+msgstr "रीस्टार्ट करें"
+
+# needs-native-review
+#: src/app/screen_manager.cpp:1276
+msgid "Power Off"
+msgstr "डिवाइस बंद करें"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7713
+msgid "Link status"
+msgstr "लिंक की स्थिति"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7740
+msgid "Unit Joystick"
+msgstr "Unit जॉयस्टिक"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7741
+msgid "PaHub presence"
+msgstr "PaHub की मौजूदगी"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:7770 src/app/tool_screens.cpp:8325
+#: src/model/tool_registry.h:394
+msgid "Recon"
+msgstr "टोही सर्वेक्षण"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:8340
+msgid "(no discovery tools)"
+msgstr "(कोई खोज टूल नहीं)"
+
+# needs-native-review
+#: src/app/tool_screens.cpp:8341 src/model/channel_registry.h:37
+msgid "Discovery"
+msgstr "खोज"
+
+# needs-native-review
+#: src/model/channel_registry.h:36
+msgid "WiFi"
+msgstr "WiFi"
+
+# needs-native-review
+#: src/model/channel_registry.h:38
+msgid "NetOps"
+msgstr "नेटवर्क टूल"
+
+# needs-native-review
+#: src/model/channel_registry.h:39
+msgid "BLE"
+msgstr "BLE"
+
+# needs-native-review
+#: src/model/channel_registry.h:40
+msgid "RF"
+msgstr "RF"
+
+# needs-native-review
+#: src/model/channel_registry.h:41
+msgid "NRF24"
+msgstr "NRF24"
+
+# needs-native-review
+#: src/model/channel_registry.h:42
+msgid "LoRa"
+msgstr "LoRa"
+
+# needs-native-review
+#: src/model/channel_registry.h:43
+msgid "FM"
+msgstr "FM"
+
+# needs-native-review
+#: src/model/channel_registry.h:44
+msgid "Infrared"
+msgstr "इन्फ़्रारेड"
+
+# needs-native-review
+#: src/model/channel_registry.h:45
+msgid "Ethernet"
+msgstr "ईथरनेट"
+
+# needs-native-review
+#: src/model/channel_registry.h:46
+msgid "USB"
+msgstr "USB"
+
+# needs-native-review
+#: src/model/channel_registry.h:47
+msgid "GPS"
+msgstr "GPS"
+
+# needs-native-review
+#: src/model/channel_registry.h:47
+msgid "Live wardrive needs the GPS cap."
+msgstr "लाइव Wardriving के लिए GPS मॉड्यूल चाहिए।"
+
+# needs-native-review
+#: src/model/channel_registry.h:48
+msgid "RFID"
+msgstr "RFID"
+
+# needs-native-review
+#: src/model/channel_registry.h:49
+msgid "UHF-RFID"
+msgstr "UHF-RFID"
+
+# needs-native-review
+#: src/model/channel_registry.h:50
+msgid "NFC"
+msgstr "NFC"
+
+# needs-native-review
+#: src/model/channel_registry.h:51
+msgid "Files"
+msgstr "फ़ाइलें"
+
+# needs-native-review
+#: src/model/channel_registry.h:54
+msgid "Scripts"
+msgstr "स्क्रिप्ट"
+
+# needs-native-review
+#: src/model/channel_registry.h:55
+msgid "PC Connect"
+msgstr "PC कनेक्ट"
+
+# needs-native-review
+#: src/model/channel_registry.h:57
+msgid "Charge"
+msgstr "चार्जिंग"
+
+# needs-native-review
+#: src/model/channel_registry.h:59
+msgid "Weather"
+msgstr "मौसम"
+
+# needs-native-review
+#: src/model/channel_registry.h:64
+msgid "Modules"
+msgstr "मॉड्यूल"
+
+# needs-native-review
+#: src/model/home_layout.cpp:379
+msgid "both"
+msgstr "दोनों"
+
+# needs-native-review
+#: src/model/home_layout.cpp:380
+msgid "icon"
+msgstr "आइकन"
+
+# needs-native-review
+#: src/model/home_layout.cpp:381
+msgid "label"
+msgstr "नाम"
+
+# needs-native-review
+#: src/model/home_layout.cpp:383
+msgid "auto"
+msgstr "स्वचालित"
+
+# needs-native-review
+#: src/model/home_layout.cpp:395
+msgid "favorites"
+msgstr "पसंदीदा"
+
+# needs-native-review
+#: src/model/home_layout.cpp:395
+msgid "last"
+msgstr "पिछला"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:61
+msgid "Menu"
+msgstr "मेनू"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:97
+msgid "Audio Bypass"
+msgstr "ऑडियो बाईपास"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:99
+msgid "Audio Analyzer"
+msgstr "ऑडियो विश्लेषक"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:202
+msgid "Wardriver"
+msgstr "Wardriver"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:203 src/model/tool_registry.h:582
+msgid "My Networks"
+msgstr "मेरे नेटवर्क"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:204 src/model/tool_registry.h:583
+msgid "Discovered Networks"
+msgstr "खोजे गए नेटवर्क"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:205 src/model/tool_registry.h:584
+msgid "Discovered Devices"
+msgstr "खोजे गए डिवाइस"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:206 src/model/tool_registry.h:363
+msgid "BLE Scan"
+msgstr "BLE स्कैन"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:207 src/model/tool_registry.h:364
+msgid "BLE Hunter"
+msgstr "BLE खोजी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:208 src/model/tool_registry.h:329
+#: src/model/tool_registry.h:366
+msgid "Wall Of Flipper"
+msgstr "Flipper डिवाइस सूची"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:209 src/model/tool_registry.h:367
+msgid "Wall Of Airtag"
+msgstr "AirTag डिवाइस सूची"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:210 src/model/tool_registry.h:368
+msgid "Skimmer Detector"
+msgstr "कार्ड स्किमर खोजी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:211 src/model/tool_registry.h:296
+msgid "WiFi Analyzer"
+msgstr "WiFi विश्लेषक"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:212 src/model/tool_registry.h:302
+msgid "Jam Detect"
+msgstr "जैमिंग पहचान"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:213 src/model/tool_registry.h:303
+msgid "Deauth IDS"
+msgstr "Deauth हमला पहचान"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:214 src/model/tool_registry.h:318
+msgid "PineAP Hunter"
+msgstr "PineAP खोजी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:215 src/model/tool_registry.h:317
+msgid "LAN Watch"
+msgstr "LAN निगरानी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:216 src/model/tool_registry.h:312
+#: src/model/tool_registry.h:333 src/model/tool_registry.h:379
+msgid "Scan Hosts"
+msgstr "होस्ट स्कैन"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:217 src/model/tool_registry.h:319
+msgid "Open networks"
+msgstr "खुले नेटवर्क"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:218 src/model/tool_registry.h:323
+#: src/model/tool_registry.h:577
+msgid "Roku Remote"
+msgstr "Roku रिमोट"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:219 src/model/tool_registry.h:388
+msgid "BadUSB Hunter"
+msgstr "BadUSB खोजी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:220
+msgid "RF Spectrum"
+msgstr "RF स्पेक्ट्रम"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:221
+msgid "NRF Spectrum"
+msgstr "NRF स्पेक्ट्रम"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:222 src/model/tool_registry.h:392
+msgid "Site Survey"
+msgstr "साइट सर्वेक्षण"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:223 src/model/tool_registry.h:401
+msgid "Wardriving Master"
+msgstr "Wardriving मास्टर"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:224
+msgid "UPnP Tools"
+msgstr "UPnP टूल"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:225 src/model/tool_registry.h:352
+msgid "Responder"
+msgstr "Responder"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:226 src/model/tool_registry.h:353
+msgid "Reverse Shell"
+msgstr "रिवर्स शेल"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:227 src/model/tool_registry.h:354
+msgid "EAP Identity Sniff"
+msgstr "EAP पहचान कैप्चर"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:228 src/model/tool_registry.h:355
+msgid "SSDP Poisoner"
+msgstr "SSDP पॉइज़नर"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:229 src/model/tool_registry.h:356
+msgid "SMB Enum"
+msgstr "SMB गणना"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:230 src/model/tool_registry.h:357
+msgid "Switch DNS"
+msgstr "DNS बदलें"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:231 src/model/tool_registry.h:358
+msgid "Network Hijack"
+msgstr "नेटवर्क हाइजैक"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:232 src/model/tool_registry.h:359
+msgid "Reverse Tunnel"
+msgstr "रिवर्स टनल"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:233 src/model/tool_registry.h:360
+msgid "Rogue DHCP"
+msgstr "नकली DHCP"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:234 src/model/tool_registry.h:361
+msgid "IPv6-RA MITM"
+msgstr "IPv6-RA MITM हमला"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:235 src/model/tool_registry.h:304
+msgid "Change MAC"
+msgstr "MAC बदलें"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:236 src/model/tool_registry.h:305
+msgid "Sniffer"
+msgstr "स्निफ़र"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:237 src/model/tool_registry.h:306
+msgid "Handshake / PMKID"
+msgstr "हैंडशेक / PMKID"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:238 src/model/tool_registry.h:307
+msgid "Evil Portal"
+msgstr "Evil Portal"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:239 src/model/tool_registry.h:308
+msgid "Pass Recovery"
+msgstr "पासवर्ड रिकवरी"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:240 src/model/tool_registry.h:309
+msgid "Probes"
+msgstr "प्रोब अनुरोध"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:241 src/model/tool_registry.h:310
+msgid "Kvxgotchi"
+msgstr "Kvxgotchi"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:242 src/model/tool_registry.h:376
+msgid "iBeacon"
+msgstr "iBeacon"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:243 src/model/tool_registry.h:384
+msgid "BadUSB"
+msgstr "BadUSB"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:244 src/model/tool_registry.h:377
+msgid "BadUSB BLE"
+msgstr "BadUSB BLE"
+
+# needs-native-review
+#: src/model/launch_catalog.cpp:245 src/model/tool_registry.h:419
+msgid "Install Tools"
+msgstr "टूल इंस्टॉल करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:295
+msgid "Monitor adapter"
+msgstr "मॉनिटर अडैप्टर"
+
+# needs-native-review
+#: src/model/tool_registry.h:297
+msgid "Radio"
+msgstr "रेडियो"
+
+# needs-native-review
+#: src/model/tool_registry.h:298
+msgid "Connect"
+msgstr "कनेक्ट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:299 src/model/tool_registry.h:369
+msgid "Disconnect"
+msgstr "डिस्कनेक्ट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:300
+msgid "Start WiFi AP"
+msgstr "WiFi AP शुरू करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:301
+msgid "AP info"
+msgstr "AP की जानकारी"
+
+# needs-native-review
+#: src/model/tool_registry.h:311 src/model/tool_registry.h:332
+msgid "Net Toolkit"
+msgstr "नेटवर्क टूलकिट"
+
+# needs-native-review
+#: src/model/tool_registry.h:313 src/model/tool_registry.h:334
+msgid "Listen TCP"
+msgstr "TCP सुनें"
+
+# needs-native-review
+#: src/model/tool_registry.h:314 src/model/tool_registry.h:335
+msgid "Client TCP"
+msgstr "TCP क्लाइंट"
+
+# needs-native-review
+#: src/model/tool_registry.h:315 src/model/tool_registry.h:336
+msgid "SOCKS4 Proxy"
+msgstr "SOCKS4 प्रॉक्सी"
+
+# needs-native-review
+#: src/model/tool_registry.h:316 src/model/tool_registry.h:337
+msgid "TelNET"
+msgstr "TelNET"
+
+# needs-native-review
+#: src/model/tool_registry.h:320
+msgid "AP detail"
+msgstr "AP का विवरण"
+
+# needs-native-review
+#: src/model/tool_registry.h:321 src/model/tool_registry.h:338
+msgid "File Share"
+msgstr "फ़ाइल साझाकरण"
+
+# needs-native-review
+#: src/model/tool_registry.h:322
+msgid "WiFi Dead Drop"
+msgstr "WiFi डेड ड्रॉप"
+
+# needs-native-review
+#: src/model/tool_registry.h:324
+msgid "WireGuard"
+msgstr "WireGuard"
+
+# needs-native-review
+#: src/model/tool_registry.h:325 src/model/tool_registry.h:339
+msgid "Printer Tools"
+msgstr "प्रिंटर टूल"
+
+# needs-native-review
+#: src/model/tool_registry.h:326 src/model/tool_registry.h:340
+msgid "UPnP list"
+msgstr "UPnP सूची"
+
+# needs-native-review
+#: src/model/tool_registry.h:327 src/model/tool_registry.h:341
+msgid "HoneyPot"
+msgstr "हनीपॉट"
+
+# needs-native-review
+#: src/model/tool_registry.h:328 src/model/tool_registry.h:342
+msgid "SSH (launcher)"
+msgstr "SSH (लॉन्चर)"
+
+# needs-native-review
+#: src/model/tool_registry.h:330 src/model/tool_registry.h:345
+msgid "Check Handshakes"
+msgstr "हैंडशेक जाँचें"
+
+# needs-native-review
+#: src/model/tool_registry.h:343 src/model/tool_registry.h:422
+msgid "UART Shell"
+msgstr "UART Shell"
+
+# needs-native-review
+#: src/model/tool_registry.h:344
+msgid "Loot Console"
+msgstr "लूट कंसोल"
+
+# needs-native-review
+#: src/model/tool_registry.h:346
+msgid "NTLM Clean"
+msgstr "NTLM सफ़ाई"
+
+# needs-native-review
+#: src/model/tool_registry.h:347
+msgid "SMB Status"
+msgstr "SMB की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:348
+msgid "SIP OPTIONS"
+msgstr "SIP OPTIONS"
+
+# needs-native-review
+#: src/model/tool_registry.h:349
+msgid "LDAP Read"
+msgstr "LDAP पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:350
+msgid "Web Crawler"
+msgstr "वेब क्रॉलर"
+
+# needs-native-review
+#: src/model/tool_registry.h:351
+msgid "CCTV Scan"
+msgstr "CCTV स्कैन"
+
+# needs-native-review
+#: src/model/tool_registry.h:365
+msgid "BLE Sniffer"
+msgstr "BLE स्निफ़र"
+
+# needs-native-review
+#: src/model/tool_registry.h:370 src/model/tool_registry.h:383
+msgid "kvxkeyboard HID"
+msgstr "kvxkeyboard HID"
+
+# needs-native-review
+#: src/model/tool_registry.h:371
+msgid "Drone ID (BLE)"
+msgstr "ड्रोन ID (BLE)"
+
+# needs-native-review
+#: src/model/tool_registry.h:372
+msgid "Ninebot Status"
+msgstr "Ninebot की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:373
+msgid "Amiibolink Status"
+msgstr "Amiibolink की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:374
+msgid "PN532-BLE Status"
+msgstr "PN532-BLE की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:375
+msgid "Chameleon Status"
+msgstr "Chameleon की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:381
+msgid "Network Analyzer"
+msgstr "नेटवर्क विश्लेषक"
+
+# needs-native-review
+#: src/model/tool_registry.h:385
+msgid "USB Mass Storage"
+msgstr "USB स्टोरेज"
+
+# needs-native-review
+#: src/model/tool_registry.h:386
+msgid "Floppy Emulator"
+msgstr "फ़्लॉपी एमुलेटर"
+
+# needs-native-review
+#: src/model/tool_registry.h:387
+msgid "CD-ROM Emulator"
+msgstr "CD-ROM एमुलेटर"
+
+# needs-native-review
+#: src/model/tool_registry.h:390
+msgid "Map"
+msgstr "नक्शा"
+
+# needs-native-review
+#: src/model/tool_registry.h:391
+msgid "Wardriving"
+msgstr "Wardriving"
+
+# needs-native-review
+#: src/model/tool_registry.h:393
+msgid "GPS Tracker"
+msgstr "GPS ट्रैकर"
+
+# needs-native-review
+#: src/model/tool_registry.h:396
+msgid "Scan WiFi Networks"
+msgstr "WiFi नेटवर्क स्कैन करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:397
+msgid "Scan BLE Devices"
+msgstr "BLE डिवाइस स्कैन करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:398
+msgid "Scan Both"
+msgstr "दोनों स्कैन करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:399
+msgid "View Captures"
+msgstr "कैप्चर देखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:400
+msgid "WD Config"
+msgstr "WD सेटिंग"
+
+# needs-native-review
+#: src/model/tool_registry.h:402
+msgid "Live Wardrive"
+msgstr "लाइव Wardriving"
+
+# needs-native-review
+#: src/model/tool_registry.h:403
+msgid "GPS Status"
+msgstr "GPS की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:404
+msgid "GPS Source"
+msgstr "GPS स्रोत"
+
+# needs-native-review
+#: src/model/tool_registry.h:405
+msgid "GPS Hardware"
+msgstr "GPS हार्डवेयर"
+
+# needs-native-review
+#: src/model/tool_registry.h:406
+msgid "NMEA device path"
+msgstr "NMEA डिवाइस पथ"
+
+# needs-native-review
+#: src/model/tool_registry.h:407
+msgid "Baudrate"
+msgstr "बॉड दर"
+
+# needs-native-review
+#: src/model/tool_registry.h:408
+msgid "Captures folder"
+msgstr "कैप्चर फ़ोल्डर"
+
+# needs-native-review
+#: src/model/tool_registry.h:410
+msgid "Local scripts"
+msgstr "स्थानीय स्क्रिप्ट"
+
+# needs-native-review
+#: src/model/tool_registry.h:411
+msgid "PC Connect scripts"
+msgstr "PC कनेक्ट स्क्रिप्ट"
+
+# needs-native-review
+#: src/model/tool_registry.h:412
+msgid "PC Connect how to"
+msgstr "PC कनेक्ट का तरीका"
+
+# needs-native-review
+#: src/model/tool_registry.h:415
+msgid "What you need"
+msgstr "क्या चाहिए"
+
+# needs-native-review
+#: src/model/tool_registry.h:416
+msgid "Browse scripts"
+msgstr "स्क्रिप्ट ब्राउज़ करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:417
+msgid "Export to config"
+msgstr "सेटिंग में एक्सपोर्ट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:420
+msgid "Bus Scanner"
+msgstr "बस स्कैनर"
+
+# needs-native-review
+#: src/model/tool_registry.h:421
+msgid "Unit Scroll"
+msgstr "Unit Scroll"
+
+# needs-native-review
+#: src/model/tool_registry.h:423
+msgid "Cap Probe"
+msgstr "Cap मॉड्यूल जाँच"
+
+# needs-native-review
+#: src/model/tool_registry.h:424
+msgid "PaHub Scan"
+msgstr "PaHub स्कैन"
+
+# needs-native-review
+#: src/model/tool_registry.h:425
+msgid "Companion bins"
+msgstr "सहायक प्रोग्राम"
+
+# needs-native-review
+#: src/model/tool_registry.h:426
+msgid "iButton Read"
+msgstr "iButton पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:427
+msgid "PN532Killer UART"
+msgstr "PN532Killer UART"
+
+# needs-native-review
+#: src/model/tool_registry.h:428
+msgid "UART LLM"
+msgstr "UART LLM"
+
+# needs-native-review
+#: src/model/tool_registry.h:430 src/model/tool_registry.h:447
+msgid "Cap Status"
+msgstr "Cap मॉड्यूल की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:431 src/model/tool_registry.h:443
+#: src/model/tool_registry.h:460
+msgid "Spectrum"
+msgstr "स्पेक्ट्रम"
+
+# needs-native-review
+#: src/model/tool_registry.h:432 src/model/tool_registry.h:444
+msgid "Listen"
+msgstr "सुनें"
+
+# needs-native-review
+#: src/model/tool_registry.h:433
+msgid "Record RAW"
+msgstr "RAW रिकॉर्ड करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:434
+msgid "Replay / Custom"
+msgstr "दोबारा भेजें / कस्टम"
+
+# needs-native-review
+#: src/model/tool_registry.h:435
+msgid "Protocol Library"
+msgstr "प्रोटोकॉल लाइब्रेरी"
+
+# needs-native-review
+#: src/model/tool_registry.h:436
+msgid "Send Test"
+msgstr "परीक्षण भेजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:437
+msgid "RF Settings"
+msgstr "RF सेटिंग"
+
+# needs-native-review
+#: src/model/tool_registry.h:438
+msgid "Send Code"
+msgstr "कोड भेजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:439
+msgid "Carrier Test"
+msgstr "कैरियर परीक्षण"
+
+# needs-native-review
+#: src/model/tool_registry.h:441 src/model/tool_registry.h:456
+msgid "Information"
+msgstr "जानकारी"
+
+# needs-native-review
+#: src/model/tool_registry.h:442 src/model/tool_registry.h:457
+#: src/model/tool_registry.h:462 src/model/tool_registry.h:499
+msgid "Module Status"
+msgstr "मॉड्यूल की स्थिति"
+
+# needs-native-review
+#: src/model/tool_registry.h:445
+msgid "Send Payload"
+msgstr "पेलोड भेजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:449
+msgid "Antenna Check"
+msgstr "एंटीना जाँच"
+
+# needs-native-review
+#: src/model/tool_registry.h:450
+msgid "Frequency"
+msgstr "फ़्रीक्वेंसी"
+
+# needs-native-review
+#: src/model/tool_registry.h:451
+msgid "Username"
+msgstr "उपयोगकर्ता नाम"
+
+# needs-native-review
+#: src/model/tool_registry.h:452
+msgid "Meshtastic"
+msgstr "Meshtastic"
+
+# needs-native-review
+#: src/model/tool_registry.h:458
+msgid "Broadcast"
+msgstr "प्रसारण"
+
+# needs-native-review
+#: src/model/tool_registry.h:459
+msgid "Stop"
+msgstr "रोकें"
+
+# needs-native-review
+#: src/model/tool_registry.h:463 src/model/tool_registry.h:468
+#: src/model/tool_registry.h:574
+msgid "Read"
+msgstr "पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:464 src/model/tool_registry.h:467
+msgid "Scan"
+msgstr "स्कैन"
+
+# needs-native-review
+#: src/model/tool_registry.h:465
+msgid "Load"
+msgstr "लोड करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:466
+msgid "Save"
+msgstr "सहेजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:469
+msgid "Write"
+msgstr "लिखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:470
+msgid "Locate"
+msgstr "स्थान खोजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:471
+msgid "Library"
+msgstr "लाइब्रेरी"
+
+# needs-native-review
+#: src/model/tool_registry.h:472
+msgid "Lock / Kill"
+msgstr "लॉक / स्थायी निष्क्रिय"
+
+# needs-native-review
+#: src/model/tool_registry.h:474
+msgid "Tag details"
+msgstr "टैग का विवरण"
+
+# needs-native-review
+#: src/model/tool_registry.h:475
+msgid "Paste EPC"
+msgstr "EPC पेस्ट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:476
+msgid "Read run"
+msgstr "पढ़ना शुरू करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:477
+msgid "Write EPC"
+msgstr "EPC लिखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:478
+msgid "Write User"
+msgstr "User क्षेत्र लिखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:479
+msgid "Access password"
+msgstr "एक्सेस पासवर्ड"
+
+# needs-native-review
+#: src/model/tool_registry.h:480
+msgid "Write run"
+msgstr "लिखना शुरू करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:481
+msgid "Clone"
+msgstr "क्लोन करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:482
+msgid "Import JSON"
+msgstr "JSON इंपोर्ट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:483
+msgid "Lock run"
+msgstr "लॉक करना शुरू करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:484
+msgid "Kill"
+msgstr "स्थायी रूप से निष्क्रिय करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:485
+msgid "Kill confirm"
+msgstr "स्थायी निष्क्रियता की पुष्टि"
+
+# needs-native-review
+#: src/model/tool_registry.h:486
+msgid "Region"
+msgstr "क्षेत्र"
+
+# needs-native-review
+#: src/model/tool_registry.h:487
+msgid "About regions"
+msgstr "क्षेत्रों के बारे में"
+
+# needs-native-review
+#: src/model/tool_registry.h:488
+msgid "TX power"
+msgstr "TX पावर"
+
+# needs-native-review
+#: src/model/tool_registry.h:489
+msgid "Session"
+msgstr "सत्र"
+
+# needs-native-review
+#: src/model/tool_registry.h:490
+msgid "Q value"
+msgstr "Q मान"
+
+# needs-native-review
+#: src/model/tool_registry.h:491
+msgid "Scan timeout"
+msgstr "स्कैन की समय सीमा"
+
+# needs-native-review
+#: src/model/tool_registry.h:492
+msgid "Low battery"
+msgstr "बैटरी कम है"
+
+# needs-native-review
+#: src/model/tool_registry.h:493
+msgid "UART path"
+msgstr "UART पथ"
+
+# needs-native-review
+#: src/model/tool_registry.h:494
+msgid "Set name"
+msgstr "नाम सेट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:495
+msgid "Set notes"
+msgstr "नोट सेट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:496
+msgid "Module info"
+msgstr "मॉड्यूल की जानकारी"
+
+# needs-native-review
+#: src/model/tool_registry.h:497
+msgid "Debug frames"
+msgstr "डीबग फ़्रेम"
+
+# needs-native-review
+#: src/model/tool_registry.h:500
+msgid "Read Tag"
+msgstr "टैग पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:501
+msgid "Emulate Tag"
+msgstr "टैग का अनुकरण करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:502
+msgid "Write Tag"
+msgstr "टैग लिखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:503
+msgid "Scan tags"
+msgstr "टैग स्कैन करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:504
+msgid "Load file"
+msgstr "फ़ाइल लोड करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:505
+msgid "Erase data"
+msgstr "डेटा मिटाएँ"
+
+# needs-native-review
+#: src/model/tool_registry.h:506
+msgid "Classic..."
+msgstr "Classic..."
+
+# needs-native-review
+#: src/model/tool_registry.h:507
+msgid "Tags..."
+msgstr "टैग..."
+
+# needs-native-review
+#: src/model/tool_registry.h:508
+msgid "NDEF tools..."
+msgstr "NDEF टूल..."
+
+# needs-native-review
+#: src/model/tool_registry.h:509
+msgid "Lab..."
+msgstr "प्रयोगशाला..."
+
+# needs-native-review
+#: src/model/tool_registry.h:510
+msgid "Parsers..."
+msgstr "पार्सर..."
+
+# needs-native-review
+#: src/model/tool_registry.h:511
+msgid "Companions..."
+msgstr "सहायक डिवाइस..."
+
+# needs-native-review
+#: src/model/tool_registry.h:514
+msgid "Detect Reader"
+msgstr "रीडर पहचानें"
+
+# needs-native-review
+#: src/model/tool_registry.h:515
+msgid "MFKey"
+msgstr "MFKey"
+
+# needs-native-review
+#: src/model/tool_registry.h:516
+msgid "Dict attack"
+msgstr "डिक्शनरी हमला"
+
+# needs-native-review
+#: src/model/tool_registry.h:517
+msgid "NFC Magic"
+msgstr "NFC Magic"
+
+# needs-native-review
+#: src/model/tool_registry.h:518
+msgid "Dump editor"
+msgstr "डंप एडिटर"
+
+# needs-native-review
+#: src/model/tool_registry.h:519
+msgid "ISO15693 tool"
+msgstr "ISO15693 टूल"
+
+# needs-native-review
+#: src/model/tool_registry.h:520
+msgid "DESFire browser"
+msgstr "DESFire ब्राउज़र"
+
+# needs-native-review
+#: src/model/tool_registry.h:521
+msgid "Ultralight-C"
+msgstr "Ultralight-C"
+
+# needs-native-review
+#: src/model/tool_registry.h:522
+msgid "FeliCa services"
+msgstr "FeliCa सेवाएँ"
+
+# needs-native-review
+#: src/model/tool_registry.h:523
+msgid "Forced type read"
+msgstr "चुने हुए प्रकार से पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:525
+msgid "Read records"
+msgstr "रिकॉर्ड पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:526
+msgid "Save as file"
+msgstr "फ़ाइल के रूप में सहेजें"
+
+# needs-native-review
+#: src/model/tool_registry.h:527
+msgid "Memory dump"
+msgstr "मेमोरी डंप"
+
+# needs-native-review
+#: src/model/tool_registry.h:528
+msgid "Chip info"
+msgstr "चिप की जानकारी"
+
+# needs-native-review
+#: src/model/tool_registry.h:529
+msgid "Lock tag"
+msgstr "टैग लॉक करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:530
+msgid "Password"
+msgstr "पासवर्ड"
+
+# needs-native-review
+#: src/model/tool_registry.h:531
+msgid "Format memory"
+msgstr "मेमोरी फ़ॉर्मैट करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:532
+msgid "NFC command"
+msgstr "NFC कमांड"
+
+# needs-native-review
+#: src/model/tool_registry.h:533
+msgid "APDU script"
+msgstr "APDU स्क्रिप्ट"
+
+# needs-native-review
+#: src/model/tool_registry.h:534
+msgid "Compare dump"
+msgstr "डंप की तुलना करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:535
+msgid "Field poll"
+msgstr "फ़ील्ड पोल"
+
+# needs-native-review
+#: src/model/tool_registry.h:536
+msgid "Amiibo toolkit"
+msgstr "Amiibo टूलकिट"
+
+# needs-native-review
+#: src/model/tool_registry.h:537
+msgid "Transit parse"
+msgstr "यात्रा कार्ड विश्लेषण"
+
+# needs-native-review
+#: src/model/tool_registry.h:538
+msgid "ePassport"
+msgstr "ई-पासपोर्ट"
+
+# needs-native-review
+#: src/model/tool_registry.h:539
+msgid "Picopass / iCLASS"
+msgstr "Picopass / iCLASS"
+
+# needs-native-review
+#: src/model/tool_registry.h:540
+msgid "NFC e-ink"
+msgstr "NFC ई-इंक"
+
+# needs-native-review
+#: src/model/tool_registry.h:541
+msgid "Read EMV"
+msgstr "EMV पढ़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:542
+msgid "SRIX Tool"
+msgstr "SRIX टूल"
+
+# needs-native-review
+#: src/model/tool_registry.h:543
+msgid "Amiibolink"
+msgstr "Amiibolink"
+
+# needs-native-review
+#: src/model/tool_registry.h:544
+msgid "PN532 BLE"
+msgstr "PN532 BLE"
+
+# needs-native-review
+#: src/model/tool_registry.h:545
+msgid "PN532 UART"
+msgstr "PN532 UART"
+
+# needs-native-review
+#: src/model/tool_registry.h:546
+msgid "Chameleon"
+msgstr "Chameleon"
+
+# needs-native-review
+#: src/model/tool_registry.h:547
+msgid "NFC Module"
+msgstr "NFC मॉड्यूल"
+
+# needs-native-review
+#: src/model/tool_registry.h:548
+msgid "Wiring help"
+msgstr "वायरिंग सहायता"
+
+# needs-native-review
+#: src/model/tool_registry.h:549
+msgid "Add MIF Key"
+msgstr "MIF कुंजी जोड़ें"
+
+# needs-native-review
+#: src/model/tool_registry.h:551
+msgid "Save dump help"
+msgstr "डंप सहेजने की सहायता"
+
+# needs-native-review
+#: src/model/tool_registry.h:568 src/model/tool_registry.h:573
+msgid "Browse"
+msgstr "ब्राउज़ करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:569
+msgid "File Share (Wi-Fi)"
+msgstr "फ़ाइल साझाकरण (Wi-Fi)"
+
+# needs-native-review
+#: src/model/tool_registry.h:571
+msgid "Use"
+msgstr "उपयोग करें"
+
+# needs-native-review
+#: src/model/tool_registry.h:572
+msgid "Learn"
+msgstr "सीखें"
+
+# needs-native-review
+#: src/model/tool_registry.h:575 src/view/screens/channel_grid_screen.cpp:379
+msgid "Favorites"
+msgstr "पसंदीदा"
+
+# needs-native-review
+#: src/model/tool_registry.h:578
+msgid "TV-B-Gone"
+msgstr "TV-B-Gone"
+
+# needs-native-review
+#: src/model/tool_registry.h:579
+msgid "TagTinker ESL"
+msgstr "TagTinker ESL"
+
+# needs-native-review
+#: src/model/tool_registry.h:580
+msgid "IR Carrier"
+msgstr "IR कैरियर"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:22 src/view/favorites_actions.cpp:46
+#: src/view/screens/home_layout_table_screen.cpp:288
+msgid "Add to Favorites"
+msgstr "पसंदीदा में जोड़ें"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:29
+#: src/view/screens/home_layout_table_screen.cpp:280
+msgid "Remove from Favorites"
+msgstr "पसंदीदा से हटाएँ"
+
+# needs-native-review
+#. i18n: max 195 px at 14 (174 on screen: digits are narrower than the placeholders)
+#: src/view/favorites_actions.cpp:41
+#, c-format
+msgid "Add to Favorites (full %dx%d)"
+msgstr "पसंदीदा में जोड़ें (भरा हुआ %dx%d)"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:79
+#, c-format
+msgid "%d core"
+msgid_plural "%d cores"
+msgstr[0] "%d कोर"
+msgstr[1] "%d कोर"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:133
+#, c-format
+msgid "%dd %dh %dm"
+msgstr "%d दिन %d घंटे %d मिनट"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:134
+#, c-format
+msgid "%dh %dm"
+msgstr "%d घंटे %d मिनट"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:135
+#, c-format
+msgid "%dm"
+msgstr "%d मिनट"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:256
+msgid "QR unavailable"
+msgstr "QR उपलब्ध नहीं"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:288
+msgid ""
+"kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-"
+"style channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, "
+"files, and everyday tools, running on the Zero's Linux image.\n"
+"\n"
+"Use it only on networks and devices you own or have permission to test.\n"
+"\n"
+"This is a one-person project, made in my own time for education. I do not "
+"profit from it. If you want to contribute, you can buy me a coffee."
+msgstr ""
+"kvxputerzero, Cardputer Zero के लिए kvxputer टूलकिट का ऐप है। इसमें Wii जैसी चैनल "
+"वाली होम स्क्रीन है, जिसमें Wi-Fi, नेटवर्क टूल, BLE, रेडियो, इन्फ़्रारेड, GPS, RFID, NFC, "
+"फ़ाइलें और रोज़मर्रा के टूल हैं। यह Zero के Linux सिस्टम पर चलता है।\n"
+"\n"
+"इसका उपयोग केवल उन नेटवर्क और डिवाइस पर करें जो आपके अपने हैं या जिनकी जाँच की आपको "
+"अनुमति है।\n"
+"\n"
+"यह एक अकेले व्यक्ति का प्रोजेक्ट है, जो शिक्षा के लिए अपने खाली समय में बनाया गया है। इससे "
+"मुझे कोई मुनाफ़ा नहीं होता। यदि आप योगदान देना चाहें, तो मुझे एक कॉफ़ी पिला सकते हैं।"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:298
+msgid "Repository"
+msgstr "रिपॉज़िटरी"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:300
+msgid "Buy me a coffee"
+msgstr "मुझे कॉफ़ी पिलाएँ"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:302
+msgid "This device"
+msgstr "यह डिवाइस"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:311
+msgid "host"
+msgstr "होस्ट"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:312
+msgid "user"
+msgstr "उपयोगकर्ता"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:313
+msgid "os"
+msgstr "OS"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:316
+msgid "kernel"
+msgstr "कर्नेल"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:317
+msgid "arch"
+msgstr "आर्किटेक्चर"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:319
+msgid "board"
+msgstr "बोर्ड"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:320
+msgid "cpu"
+msgstr "CPU"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:321
+msgid "mem"
+msgstr "मेमोरी"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:322
+msgid "disk"
+msgstr "डिस्क"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:323
+msgid "uptime"
+msgstr "चालू समय"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:324
+msgid "load"
+msgstr "लोड"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:329
+#, c-format
+msgid "%d%% charging"
+msgstr "%d%% चार्ज हो रहा है"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:331
+msgid "battery"
+msgstr "बैटरी"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:335 src/view/screens/about_screen.cpp:337
+msgid "wifi"
+msgstr "WiFi"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "down"
+msgstr "बंद"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "up"
+msgstr "चालू"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:340
+msgid "ethernet"
+msgstr "ईथरनेट"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:345
+msgid "iface"
+msgstr "इंटरफ़ेस"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:349
+msgid "ipv4"
+msgstr "IPv4"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:351
+msgid "mac"
+msgstr "MAC"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:352
+msgid "gateway"
+msgstr "गेटवे"
+
+# needs-native-review
+#: src/view/screens/about_screen.cpp:353
+msgid "dns"
+msgstr "DNS"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:31
+msgid "Stock app"
+msgstr "मूल ऐप"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:86
+#: src/view/screens/channel_grid_screen.cpp:680
+msgid "Save layout"
+msgstr "लेआउट सहेजें"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:90
+msgid "Press OK on app to relocate and TAB to save changes"
+msgstr "ऐप की जगह बदलने के लिए OK और सहेजने के लिए TAB दबाएँ"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:149
+msgid "Pin items with Backspace or Tab menus"
+msgstr "Backspace या Tab मेनू से आइटम पिन करें"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:374
+msgid "Home"
+msgstr "होम"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:682
+#: src/view/screens/channel_grid_screen.cpp:856
+msgid "Customize Main Menu"
+msgstr "मुख्य मेनू बदलें"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Hide"
+msgstr "छिपाएँ"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Unhide"
+msgstr "दिखाएँ"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:713
+msgid "Move"
+msgstr "जगह बदलें"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:714
+msgid "Bind shortcut"
+msgstr "शॉर्टकट जोड़ें"
+
+# needs-native-review
+#: src/view/screens/channel_grid_screen.cpp:719
+msgid "Tile"
+msgstr "टाइल"
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied (paste in this app only)"
+msgstr "कॉपी किया गया (केवल इस ऐप में पेस्ट करें)"
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied. Paste in Terminal."
+msgstr "कॉपी किया गया। टर्मिनल में पेस्ट करें।"
+
+# needs-native-review
+#: src/view/screens/doc_screen.cpp:115
+msgid "Administrator"
+msgstr "एडमिनिस्ट्रेटर"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/screens/doc_screen.cpp:117
+msgid "Copy to clipboard"
+msgstr "क्लिपबोर्ड पर कॉपी करें"
+
+# needs-native-review
+#. i18n: max 44 px at 10
+#: src/view/screens/doc_screen.cpp:144
+msgctxt "action bar"
+msgid "Copy"
+msgstr "कॉपी"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:62
+msgid "Columns"
+msgstr "कॉलम"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:63
+msgid "Rows"
+msgstr "पंक्तियाँ"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:64
+msgid "Density"
+msgstr "दिखावट"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:65
+msgid "Boot page"
+msgstr "शुरुआती पेज"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:74
+msgid "Edit order / labels…"
+msgstr "क्रम / नाम बदलें…"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:85
+msgid "Confirm"
+msgstr "पुष्टि करें"
+
+# needs-native-review
+#: src/view/screens/home_layout_screen.cpp:96
+msgid "Reset layout"
+msgstr "लेआउट रीसेट करें"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:37
+msgid "Channels"
+msgstr "चैनल"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:59
+msgid "Name"
+msgstr "नाम"
+
+# needs-native-review
+#. i18n: max 36 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:61
+msgctxt "column"
+msgid "Page"
+msgstr "पेज"
+
+# needs-native-review
+#. i18n: max 40 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:63
+msgctxt "column"
+msgid "Hide"
+msgstr "छिपा"
+
+# needs-native-review
+#. i18n: max 48 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:65
+msgctxt "column"
+msgid "Fav"
+msgstr "पसंद"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:196
+msgid "pin"
+msgstr "पिन"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:253
+msgid "Edit label"
+msgstr "नाम बदलें"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:254
+#: src/view/screens/home_layout_table_screen.cpp:301
+msgid "Move up"
+msgstr "ऊपर ले जाएँ"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:262
+#: src/view/screens/home_layout_table_screen.cpp:308
+msgid "Move down"
+msgstr "नीचे ले जाएँ"
+
+# needs-native-review
+#. i18n: max 174 px at 14
+#: src/view/screens/home_layout_table_screen.cpp:286
+msgid "Add to Favorites (full)"
+msgstr "पसंदीदा में जोड़ें (भरा हुआ)"
+
+# needs-native-review
+#: src/view/screens/home_layout_table_screen.cpp:322
+msgid "Row"
+msgstr "पंक्ति"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:36 src/view/screens/info_screen.cpp:117
+msgid "probing..."
+msgstr "जाँच हो रही है..."
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:48 src/view/screens/info_screen.cpp:117
+msgid "live..."
+msgstr "लाइव..."
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:92
+msgid "no data"
+msgstr "कोई डेटा नहीं"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:130 src/view/screens/info_screen.cpp:146
+#: src/view/screens/work_screen.cpp:67
+msgid "error"
+msgstr "त्रुटि"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:152
+#: src/view/screens/run_screen.cpp:161
+msgid "cancelled"
+msgstr "रद्द किया गया"
+
+# needs-native-review
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:141
+#: src/view/screens/info_screen.cpp:152 src/view/screens/run_screen.cpp:161
+msgid "done"
+msgstr "पूरा हुआ"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:38
+msgid "type password"
+msgstr "पासवर्ड लिखें"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:55
+msgid "Password · Enter confirm · Esc back"
+msgstr "पासवर्ड · Enter पुष्टि · Esc वापस"
+
+# needs-native-review
+#: src/view/screens/prompt_screen.cpp:55 src/view/screens/work_screen.cpp:73
+msgid "Type · Enter confirm · Esc back"
+msgstr "लिखें · Enter पुष्टि · Esc वापस"
+
+# needs-native-review
+#: src/view/screens/result_list_screen.cpp:27
+msgid "(empty)"
+msgstr "(खाली)"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:28
+msgid "FAILED"
+msgstr "विफल"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:31
+msgid "STOP"
+msgstr "रुका"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:34
+msgid "DONE"
+msgstr "पूरा"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:37 src/view/screens/run_screen.cpp:108
+#: src/view/screens/run_screen.cpp:178
+msgid "LIVE"
+msgstr "लाइव"
+
+# needs-native-review
+#: src/view/screens/run_screen.cpp:111
+msgid "starting..."
+msgstr "शुरू हो रहा है..."
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:38
+msgid "Search menus and tools"
+msgstr "मेनू और टूल खोजें"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:95
+#: src/view/screens/shortcut_pick_screen.cpp:89
+msgid "No matches"
+msgstr "कुछ नहीं मिला"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:95
+msgid "No recent searches"
+msgstr "हाल की कोई खोज नहीं"
+
+# needs-native-review
+#: src/view/screens/search_screen.cpp:199
+msgid "Type · 6 open · Esc back"
+msgstr "लिखें · 6 खोलें · Esc वापस"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Hold shortcut"
+msgstr "होल्ड शॉर्टकट"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Tap shortcut"
+msgstr "टैप शॉर्टकट"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:33
+msgid "Pick an app"
+msgstr "ऐप चुनें"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Hold 3s opens %s"
+msgstr "3 सेकंड दबाए रखने पर %s खुलेगा"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Tap opens %s"
+msgstr "टैप करने पर %s खुलेगा"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:43
+msgid "Press a letter. 4-8, F X Z C, Ok, Esc, Space and Tab stay reserved."
+msgstr "कोई अक्षर दबाएँ। 4-8, F X Z C, Ok, Esc, Space और Tab आरक्षित हैं।"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:51
+msgid "Waiting for a key"
+msgstr "कुंजी का इंतज़ार है"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:61
+msgid "No app selected"
+msgstr "कोई ऐप नहीं चुना गया"
+
+# needs-native-review
+#: src/view/screens/shortcut_capture_screen.cpp:65
+msgid "That key is reserved"
+msgstr "यह कुंजी आरक्षित है"
+
+# needs-native-review
+#: src/view/screens/shortcut_pick_screen.cpp:44
+msgid "Type to filter"
+msgstr "फ़िल्टर के लिए लिखें"
+
+# needs-native-review
+#: src/view/screens/shortcut_pick_screen.cpp:185
+msgid "Type · 6 choose · Esc back"
+msgstr "लिखें · 6 चुनें · Esc वापस"
+
+# needs-native-review
+#: src/view/screens/work_screen.cpp:38
+msgid "input"
+msgstr "इनपुट"
+
+# needs-native-review
+#: src/view/screens/work_screen.cpp:52
+msgid "(result)"
+msgstr "(परिणाम)"
+
+# needs-native-review
+#: src/view/widgets/action_bar.cpp:47
+msgid "Fn + key types"
+msgstr "Fn + कुंजी से लिखें"
+
+# needs-native-review
+#: src/view/widgets/calc_help_modal.cpp:82
+msgid "Tab/Esc close · F/X scroll"
+msgstr "Tab/Esc बंद करें · F/X स्क्रॉल"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:28
+msgid "Hold to keep moving"
+msgstr "चलते रहने के लिए दबाए रखें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:29
+msgid "SPACE"
+msgstr "SPACE"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:29
+msgid "Search menus"
+msgstr "मेनू खोजें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:30
+msgid "Previous / next page"
+msgstr "पिछला / अगला पेज"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:31
+msgid "Exit (3s)"
+msgstr "बाहर निकलें (3 सेकंड)"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:31
+msgid "HOLD ESC"
+msgstr "ESC दबाए रखें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:32
+msgid "HOLD TAB"
+msgstr "TAB दबाए रखें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:32
+msgid "Screen off"
+msgstr "स्क्रीन बंद"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:36
+msgid "Up / down"
+msgstr "ऊपर / नीचे"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:37
+msgid "Select"
+msgstr "चुनें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:38
+msgid "Back / home"
+msgstr "वापस / होम"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:39 src/view/widgets/help_popup.cpp:45
+msgid "SYM + KEY"
+msgstr "SYM + कुंजी"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:39
+msgid "Type that letter"
+msgstr "वह अक्षर लिखें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:40
+msgid "Back · hold exits"
+msgstr "वापस · दबाए रखने पर बाहर"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:44
+msgid ". , / - bare"
+msgstr ". , / - सीधे"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:45
+msgid "Type the letter"
+msgstr "अक्षर लिखें"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:46
+msgid "ENTER"
+msgstr "ENTER"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:46
+msgid "Run"
+msgstr "चलाएँ"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:48
+msgid "Move cursor"
+msgstr "कर्सर ले जाएँ"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:155
+msgid "Keyboard help"
+msgstr "कीबोर्ड सहायता"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:156
+msgid "HELP / ESC  Close   PRSC  Screenshot"
+msgstr "HELP / ESC  बंद करें   PRSC  स्क्रीनशॉट"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "HOME"
+msgstr "होम"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "MENU"
+msgstr "मेनू"
+
+# needs-native-review
+#: src/view/widgets/help_popup.cpp:182
+msgid "TYPE"
+msgstr "लेखन"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi OFF"
+msgstr "Wi-Fi बंद"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi ON"
+msgstr "Wi-Fi चालू"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT OFF"
+msgstr "BT बंद"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT ON"
+msgstr "BT चालू"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:223
+msgid "Wi-Fi Settings"
+msgstr "Wi-Fi सेटिंग"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:237
+msgid "BLE Settings"
+msgstr "BLE सेटिंग"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:285
+msgid "OK toggle/open/mute  Z/C slide  Esc close"
+msgstr "OK बदलें/खोलें/म्यूट  Z/C घटाएँ/बढ़ाएँ  Esc बंद"
+
+# needs-native-review
+#: src/view/widgets/home_control_panel.cpp:304
+msgid "Mute"
+msgstr "म्यूट"
+
+# needs-native-review
+#: src/view/widgets/navbar.cpp:33
+msgid "Less"
+msgstr "कम"
+
+# needs-native-review
+#: src/view/widgets/navbar.cpp:34
+msgid "More"
+msgstr "ज़्यादा"

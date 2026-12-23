@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(kvxputerzero VERSION 0.1.1 LANGUAGES C CXX)
+project(kvxputerzero VERSION 0.1.2 LANGUAGES C CXX)
 
 # C++20: the app uses std::span. The device libcamera is 0.7 and uses libcamera::Span.
 set(CMAKE_CXX_STANDARD 20)
@@ -531,6 +531,12 @@ target_compile_definitions(${PROJECT_NAME}_platform
 )
 
 # ====================================================
+# UI translation (catalogs: i18n/*.po, scripts/i18n.py)
+# ====================================================
+add_library(i18n STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/i18n/i18n.cpp")
+target_include_directories(i18n PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/i18n")
+
+# ====================================================
 # Model sources
 # ====================================================
 file(GLOB_RECURSE MODEL_SOURCES CONFIGURE_DEPENDS
@@ -547,6 +553,7 @@ target_include_directories(${PROJECT_NAME}_model
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/model"
 )
+target_link_libraries(${PROJECT_NAME}_model PUBLIC i18n)
 
 # ====================================================
 # View sources
@@ -630,6 +637,7 @@ set_source_files_properties(
     "SQLITE_OMIT_LOAD_EXTENSION;SQLITE_DEFAULT_MEMSTATUS=0;SQLITE_ENABLE_FTS5"
 )
 
+target_link_libraries(${PROJECT_NAME}_tools PUBLIC i18n)
 target_include_directories(${PROJECT_NAME}_tools
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
@@ -670,7 +678,7 @@ set(MAP_WORLD_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/fetch_world_tiles.py")
 set(MAP_WORLD_CACHE "${CMAKE_CURRENT_SOURCE_DIR}/.cache/map_world")
 set(MAP_WORLD_MANIFEST_OUT "${MAP_PACK_OUT_DIR}/world.json")
 set(MAP_PMTILES_DATE "20261215")
-set(MAP_PMTILES_URL "https://build.protomaps.com/${MAP_PMTILES_DATE}.pmtiles")
+set(MAP_PMTILES_URL "https://build.protomaps.com/20260811.pmtiles") # kPmtilesUrl in map_limits.h
 if(EXISTS "${MAP_PACK_PLACES}")
     set(_map_pack_outputs "${MAP_PACK_PLACES_OUT}" "${MAP_WORLD_MANIFEST_OUT}")
     set(_map_pack_cmds
@@ -1163,6 +1171,16 @@ if(USE_DESKTOP)
             ${JPEG_TARGET}
             pthread
     )
+
+    add_executable(i18n_test
+        src/helpers/i18n_test.cpp
+    )
+    target_link_libraries(i18n_test PRIVATE i18n)
+
+    add_executable(bidi_test
+        src/helpers/bidi_test.cpp
+    )
+    target_link_libraries(bidi_test PRIVATE i18n lvgl)
 
     add_executable(audio_route_test
         src/helpers/audio_route_test.cpp

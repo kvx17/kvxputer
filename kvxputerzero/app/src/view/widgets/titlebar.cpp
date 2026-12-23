@@ -124,6 +124,7 @@ void TitleBar::build() {
 
     core_obj_ = lv_obj_create(parent_);
     lv_obj_remove_style_all(core_obj_);
+    lv_obj_set_style_base_dir(core_obj_, LV_BASE_DIR_LTR, 0); // app name, icons and clock
     lv_obj_set_size(core_obj_, LV_PCT(100), kTitleBarHeight);
     lv_obj_align(core_obj_, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_SCROLLABLE);

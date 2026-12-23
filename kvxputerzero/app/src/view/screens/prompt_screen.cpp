@@ -1,5 +1,6 @@
 #include "prompt_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -34,7 +35,7 @@ void PromptScreen::build() {
     if (secret_) {
         lv_textarea_set_password_mode(input_ta_, true);
         lv_textarea_set_password_show_time(input_ta_, 0);
-        lv_textarea_set_placeholder_text(input_ta_, "type password");
+        view::set_placeholder(input_ta_, tr("type password"));
         lv_obj_set_style_border_color(input_ta_, tok.accent, LV_PART_MAIN);
         lv_obj_set_style_border_width(input_ta_, 2, LV_PART_MAIN);
     }
@@ -51,7 +52,7 @@ void PromptScreen::confirm() {
 }
 
 const char* PromptScreen::typing_hint() const {
-    return secret_ ? "Password · Enter confirm · Esc back" : "Type · Enter confirm · Esc back";
+    return secret_ ? tr("Password · Enter confirm · Esc back") : tr("Type · Enter confirm · Esc back");
 }
 
 bool PromptScreen::handle_key(uint32_t key) {

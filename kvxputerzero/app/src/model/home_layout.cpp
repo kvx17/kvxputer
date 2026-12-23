@@ -1,5 +1,6 @@
 #include "home_layout.h"
 
+#include "i18n.h"
 #include "launch_catalog.h"
 #include "../tools/user_paths.h"
 
@@ -375,11 +376,11 @@ bool HomeLayout::save() const {
 
 const char* density_name(HomeDensity d) {
     switch (d) {
-    case HomeDensity::Both: return "both";
-    case HomeDensity::Icon: return "icon";
-    case HomeDensity::Label: return "label";
+    case HomeDensity::Both: return N_("both");
+    case HomeDensity::Icon: return N_("icon");
+    case HomeDensity::Label: return N_("label");
     case HomeDensity::Auto:
-    default: return "auto";
+    default: return N_("auto");
     }
 }
 
@@ -391,7 +392,7 @@ HomeDensity density_from_name(const std::string& s) {
 }
 
 const char* boot_name(HomeBoot b) {
-    return b == HomeBoot::Favorites ? "favorites" : "last";
+    return b == HomeBoot::Favorites ? N_("favorites") : N_("last");
 }
 
 HomeBoot boot_from_name(const std::string& s) {

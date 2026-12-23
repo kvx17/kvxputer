@@ -16,6 +16,7 @@
 // All blocking work runs in RunScreen workers (cancel = Esc). Platform helpers report errors as
 // strings, so nothing here hangs on desktop builds that lack BlueZ, nmcli, ALSA, etc.
 
+#include "i18n.h"
 #include "tool_screens.h"
 
 #include "cap_networks.h"
@@ -143,16 +144,6 @@ using Worker = screen::RunScreen::WorkerFn;
 // Small string / file helpers
 // ---------------------------------------------------------------------------------------------
 
-std::string sfmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
-std::string sfmt(const char* f, ...) {
-    char buf[512];
-    va_list ap;
-    va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), f, ap);
-    va_end(ap);
-    return buf;
-}
-
 std::string trim(const std::string& s) {
     size_t b = 0;
     size_t e = s.size();
@@ -198,8 +189,8 @@ std::string printable(const std::string& in) {
 }
 
 std::string shorten(const std::string& s, size_t n) {
-    if (s.size() <= n) return s;
-    return s.substr(0, n > 1 ? n - 1 : n) + "~";
+    if (i18n::clip(s, n).size() == s.size()) return s;
+    return i18n::clip(s, n > 1 ? n - 1 : n) + "~";
 }
 
 std::string read_text_file(const std::string& path) {
@@ -6245,7 +6236,7 @@ Screen make_loot_console(VM& vm, AssetManager& assets, const Stage& st) {
             std::string first;
             if (in) std::getline(in, first);
             if (!first.empty() && first.back() == '\r') first.pop_back();
-            const std::string prev = redact_line(first.substr(0, 48));
+            const std::string prev = redact_line(i18n::clip(first, 48));
             out << '"' << n << "\",\"" << prev << "\"\n";
         }
         return make_info(vm, assets, "Loot", "Exported " + out_path);
@@ -6273,7 +6264,7 @@ Screen make_loot_console(VM& vm, AssetManager& assets, const Stage& st) {
         std::string first;
         if (in) std::getline(in, first);
         if (!first.empty() && first.back() == '\r') first.pop_back();
-        const std::string label = n + ": " + redact_line(first).substr(0, 16);
+        const std::string label = n + ": " + i18n::clip(redact_line(first), 16);
         e.push_back(stage_entry(vm, id, label, "entry", n));
     }
     if (names.empty()) e.push_back({"No .txt/.csv in " + dir, [&vm]() { vm.go_back(); }});
@@ -7705,7 +7696,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
 
     auto add_tool = [&](const model::ToolDesc* d) {
         const ToolId tid = d->id;
-        MenuEntry entry{d->label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
+        MenuEntry entry{tr(d->label), [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
         if (d->key) entry.launch_id = std::string("tool:") + d->key;
         e.push_back(std::move(entry));
     };
@@ -7719,7 +7710,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
     };
 
     if (cid == "ethernet") {
-        e.push_back({"Link status", [&vm]() { nav(vm, ToolId::None, "ethlink"); }});
+        e.push_back({tr("Link status"), [&vm]() { nav(vm, ToolId::None, "ethlink"); }});
         for (const auto* d : tools) add_tool(d);
     } else if (cid == "uhf") {
         add_by_id(ToolId::UhfScan);
@@ -7746,8 +7737,8 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::IButtonRead);
         add_by_id(ToolId::Pn532KillerUart);
         add_by_id(ToolId::UartLlm);
-        e.push_back({"Unit Joystick", [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
-        e.push_back({"PaHub presence", [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
+        e.push_back({tr("Unit Joystick"), [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
+        e.push_back({tr("PaHub presence"), [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
     } else if (cid == "scripts") {
         add_by_id(ToolId::ScriptsRunner);
         add_by_id(ToolId::PcConnectScripts);
@@ -7776,7 +7767,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
     } else if (cid == "wifi" || cid == "ble") {
         // Recon (combined Wi-Fi + BLE + GPS tagged scan) leads both radio menus.
         {
-            MenuEntry entry{"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
+            MenuEntry entry{tr("Recon"), [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
             entry.launch_id = "tool:recon";
             e.push_back(std::move(entry));
         }
@@ -7787,7 +7778,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
     } else {
         for (const auto* d : tools) add_tool(d);
     }
-    return make_options(vm, assets, ch.label ? ch.label : "Tools", std::move(e));
+    return make_options(vm, assets, tr(ch.label ? ch.label : N_("Tools")), std::move(e));
 }
 
 Screen make_library_detail(VM& vm, AssetManager& assets, const std::string& title,
@@ -8158,7 +8149,7 @@ Screen make_discovered_networks(VM& vm, AssetManager& assets, const Stage& st) {
     if (st.name == "detail" || st.name == "mapdetail") {
         auto fields = netlib::network_detail_fields(st.arg);
         const std::string title = st.arg.empty() ? "Network" : st.arg;
-        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+        return make_library_detail(vm, assets, i18n::clip(title, 28),
                                    std::move(fields));
     }
     if (st.name == "search" && st.arg.empty()) {
@@ -8210,7 +8201,7 @@ Screen make_discovered_devices(VM& vm, AssetManager& assets, const Stage& st) {
     if (st.name == "detail" || st.name == "mapdetail") {
         auto fields = netlib::device_detail_fields(st.arg);
         const std::string title = st.arg.empty() ? "Device" : st.arg;
-        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+        return make_library_detail(vm, assets, i18n::clip(title, 28),
                                    std::move(fields));
     }
     auto built = netlib::build_discovered_devices_sheet();
@@ -8247,7 +8238,7 @@ Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
     if (st.name == "detail") {
         auto fields = netlib::my_network_detail_fields(st.arg);
         const std::string title = st.arg.empty() ? "Network" : st.arg;
-        return make_library_detail(vm, assets, title.size() > 28 ? title.substr(0, 28) : title,
+        return make_library_detail(vm, assets, i18n::clip(title, 28),
                                    std::move(fields));
     }
     if (st.name == "scans") {
@@ -8331,13 +8322,13 @@ Screen make_my_networks(VM& vm, AssetManager& assets, const Stage& st) {
 std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     std::vector<MenuEntry> e;
     {
-        MenuEntry entry{"Recon", [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
+        MenuEntry entry{tr("Recon"), [&vm]() { vm.open_tool(ToolId::Recon); }, view::tool_icon(ToolId::Recon)};
         entry.launch_id = "tool:recon";
         e.push_back(std::move(entry));
     }
     for (const auto& item : model::discovery_entries()) {
         const ToolId tid = item.id;
-        MenuEntry entry{item.label, [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
+        MenuEntry entry{tr(item.label), [&vm, tid]() { vm.open_tool(tid); }, view::tool_icon(tid)};
         if (const auto* d = model::find_tool(tid); d && d->key) {
             entry.launch_id = std::string("tool:") + d->key;
         }
@@ -8346,8 +8337,8 @@ std::unique_ptr<screen::KvxScreen> make_discovery_screen(viewmodel::BaseViewMode
         }
         e.push_back(std::move(entry));
     }
-    if (e.empty()) e.push_back({"(no discovery tools)", [&vm]() { vm.go_back(); }});
-    return make_options(vm, assets, "Discovery", std::move(e));
+    if (e.empty()) e.push_back({tr("(no discovery tools)"), [&vm]() { vm.go_back(); }});
+    return make_options(vm, assets, tr("Discovery"), std::move(e));
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,0 +1,2503 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the kvxputerzero package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: kvxputerzero\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/app/app.cpp:195
+msgid "ALARM"
+msgstr ""
+
+#: src/app/app.cpp:209
+msgid "Any key dismisses"
+msgstr ""
+
+#: src/app/app.cpp:345
+msgid "Hold Enter to unlock"
+msgstr ""
+
+#: src/app/app.cpp:498
+#, c-format
+msgid "Saved to %s"
+msgstr ""
+
+#: src/app/app.cpp:509
+#, c-format
+msgid "Screenshot failed: %s"
+msgstr ""
+
+#: src/app/app.cpp:538 src/app/screen_manager.cpp:681
+#: src/view/widgets/calc_help_modal.cpp:81
+msgid "Help"
+msgstr ""
+
+#: src/app/app.cpp:682 src/app/app.cpp:842
+msgid "Customize"
+msgstr ""
+
+#: src/app/app.cpp:729
+#, c-format
+msgid "Brightness %d%%"
+msgstr ""
+
+#: src/app/app.cpp:740
+msgid "Volume"
+msgstr ""
+
+#: src/app/app.cpp:742
+#, c-format
+msgid "Volume %d%% muted"
+msgstr ""
+
+#: src/app/app.cpp:743 src/app/app.cpp:752 src/app/screen_manager.cpp:1230
+#, c-format
+msgid "Volume %d%%"
+msgstr ""
+
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Muted"
+msgstr ""
+
+#: src/app/app.cpp:761 src/app/app.cpp:770
+msgid "Sound on"
+msgstr ""
+
+#: src/app/app.cpp:776
+msgid "Play / Pause"
+msgstr ""
+
+#: src/app/app.cpp:779
+msgid "Next track"
+msgstr ""
+
+#: src/app/app.cpp:782
+msgid "Previous track"
+msgstr ""
+
+#: src/app/app.cpp:788
+msgid "No media player"
+msgstr ""
+
+#: src/app/app.cpp:836 src/app/screen_manager.cpp:628
+msgid "Exit"
+msgstr ""
+
+#: src/app/app.cpp:838
+msgid "Lock"
+msgstr ""
+
+#: src/app/app.cpp:840
+msgid "Unlock"
+msgstr ""
+
+#: src/app/app.cpp:845 src/view/screens/channel_grid_screen.cpp:692
+#: src/view/screens/options_list_screen.cpp:172
+#: src/view/screens/search_screen.cpp:176
+msgid "Open"
+msgstr ""
+
+#: src/app/screen_manager.cpp:235 src/model/tool_registry.h:560
+msgid "Calculator"
+msgstr ""
+
+#: src/app/screen_manager.cpp:237 src/model/launch_catalog.cpp:74
+msgid "Calculators"
+msgstr ""
+
+#: src/app/screen_manager.cpp:238 src/app/screen_manager.cpp:1149
+#: src/model/tool_registry.h:563 src/viewmodel/base_viewmodel.cpp:1257
+msgid "Dictionary"
+msgstr ""
+
+#: src/app/screen_manager.cpp:240 src/model/launch_catalog.cpp:77
+msgid "Vendor MAC Search"
+msgstr ""
+
+#: src/app/screen_manager.cpp:245 src/model/tool_registry.h:561
+msgid "Elements"
+msgstr ""
+
+#: src/app/screen_manager.cpp:247 src/model/tool_registry.h:562
+msgid "Pocket CVSS"
+msgstr ""
+
+#: src/app/screen_manager.cpp:249 src/model/launch_catalog.cpp:73
+msgid "Codec / Hash"
+msgstr ""
+
+#: src/app/screen_manager.cpp:250 src/model/launch_catalog.cpp:78
+msgid "Passgen"
+msgstr ""
+
+#: src/app/screen_manager.cpp:251 src/app/screen_manager.cpp:703
+#: src/model/launch_catalog.cpp:79
+msgid "TOTP"
+msgstr ""
+
+#: src/app/screen_manager.cpp:252 src/app/screen_manager.cpp:755
+#: src/app/screen_manager.cpp:760 src/model/launch_catalog.cpp:80
+msgid "Combo"
+msgstr ""
+
+#: src/app/screen_manager.cpp:253 src/app/screen_manager.cpp:797
+#: src/model/launch_catalog.cpp:81
+msgid "QRCodes"
+msgstr ""
+
+#: src/app/screen_manager.cpp:254 src/app/screen_manager.cpp:892
+#: src/model/launch_catalog.cpp:82
+msgid "Barcode"
+msgstr ""
+
+#: src/app/screen_manager.cpp:255 src/model/channel_registry.h:60
+#: src/model/launch_catalog.cpp:83
+msgid "PDA"
+msgstr ""
+
+#: src/app/screen_manager.cpp:256 src/app/screen_manager.cpp:625
+#: src/model/launch_catalog.cpp:84
+msgid "Timer"
+msgstr ""
+
+#: src/app/screen_manager.cpp:257 src/app/screen_manager.cpp:626
+#: src/model/launch_catalog.cpp:85
+msgid "Chronometer"
+msgstr ""
+
+#: src/app/screen_manager.cpp:259 src/model/launch_catalog.cpp:86
+msgid "Matrix"
+msgstr ""
+
+#: src/app/screen_manager.cpp:260 src/model/launch_catalog.cpp:88
+msgid "Flashlight"
+msgstr ""
+
+#: src/app/screen_manager.cpp:261 src/model/launch_catalog.cpp:89
+msgid "Keys"
+msgstr ""
+
+#: src/app/screen_manager.cpp:262 src/model/launch_catalog.cpp:87
+msgid "Counter"
+msgstr ""
+
+#: src/app/screen_manager.cpp:263 src/model/launch_catalog.cpp:90
+msgid "QR Scan"
+msgstr ""
+
+#: src/app/screen_manager.cpp:264 src/model/channel_registry.h:58
+#: src/model/launch_catalog.cpp:91
+msgid "Level"
+msgstr ""
+
+#: src/app/screen_manager.cpp:265 src/model/launch_catalog.cpp:92
+msgid "Motion"
+msgstr ""
+
+#: src/app/screen_manager.cpp:266 src/model/launch_catalog.cpp:93
+msgid "System"
+msgstr ""
+
+#: src/app/screen_manager.cpp:267 src/model/tool_registry.h:553
+msgid "Tone Dialer"
+msgstr ""
+
+#: src/app/screen_manager.cpp:269 src/model/tool_registry.h:554
+msgid "Morse"
+msgstr ""
+
+#: src/app/screen_manager.cpp:271 src/model/tool_registry.h:559
+msgid "Text to SAM"
+msgstr ""
+
+#: src/app/screen_manager.cpp:273 src/model/tool_registry.h:556
+msgid "MQTT"
+msgstr ""
+
+#: src/app/screen_manager.cpp:275 src/model/tool_registry.h:558
+msgid "Drone ID"
+msgstr ""
+
+#: src/app/screen_manager.cpp:277 src/model/tool_registry.h:566
+msgid "iButton"
+msgstr ""
+
+#: src/app/screen_manager.cpp:279 src/app/tool_screens.cpp:7781
+#: src/model/channel_registry.h:63
+msgid "Tools"
+msgstr ""
+
+#: src/app/screen_manager.cpp:291 src/model/tool_registry.h:564
+msgid "Media Player"
+msgstr ""
+
+#: src/app/screen_manager.cpp:293 src/model/tool_registry.h:455
+#: src/model/tool_registry.h:565
+msgid "World Radios"
+msgstr ""
+
+#: src/app/screen_manager.cpp:295 src/model/launch_catalog.cpp:96
+msgid "Guitar Chords"
+msgstr ""
+
+#: src/app/screen_manager.cpp:297 src/model/launch_catalog.cpp:98
+msgid "Metronome"
+msgstr ""
+
+#: src/app/screen_manager.cpp:298
+msgid "Audio"
+msgstr ""
+
+#: src/app/screen_manager.cpp:299 src/model/tool_registry.h:555
+msgid "Microphone"
+msgstr ""
+
+#: src/app/screen_manager.cpp:301 src/model/channel_registry.h:53
+msgid "Gallery"
+msgstr ""
+
+#: src/app/screen_manager.cpp:303 src/model/channel_registry.h:52
+msgid "Camera"
+msgstr ""
+
+#: src/app/screen_manager.cpp:305 src/model/channel_registry.h:61
+msgid "Multimedia"
+msgstr ""
+
+#: src/app/screen_manager.cpp:312 src/model/launch_catalog.cpp:103
+msgid "Code"
+msgstr ""
+
+#: src/app/screen_manager.cpp:314 src/model/launch_catalog.cpp:104
+#: src/model/tool_registry.h:448
+msgid "Chat"
+msgstr ""
+
+#: src/app/screen_manager.cpp:316 src/model/launch_catalog.cpp:105
+msgid "Vision"
+msgstr ""
+
+#: src/app/screen_manager.cpp:318 src/model/launch_catalog.cpp:106
+msgid "Models"
+msgstr ""
+
+#: src/app/screen_manager.cpp:320 src/model/tool_registry.h:473
+#: src/view/widgets/home_control_panel.cpp:260
+msgid "Settings"
+msgstr ""
+
+#: src/app/screen_manager.cpp:322 src/model/tool_registry.h:557
+msgid "LLM Chat"
+msgstr ""
+
+#: src/app/screen_manager.cpp:324 src/model/channel_registry.h:62
+msgid "AI"
+msgstr ""
+
+#: src/app/screen_manager.cpp:347
+msgid "Models folder (SD)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:348
+msgid "Active model"
+msgstr ""
+
+#: src/app/screen_manager.cpp:349
+msgid "(none)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:350
+msgid "RAM note"
+msgstr ""
+
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: OFF"
+msgstr ""
+
+#: src/app/screen_manager.cpp:353
+msgid "Power mode: ON"
+msgstr ""
+
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: OFF"
+msgstr ""
+
+#: src/app/screen_manager.cpp:356
+msgid "Camera flip: ON"
+msgstr ""
+
+#: src/app/screen_manager.cpp:363 src/model/launch_catalog.cpp:107
+msgid "AI Settings"
+msgstr ""
+
+#: src/app/screen_manager.cpp:370
+msgid "Enable (camera off)…"
+msgstr ""
+
+#: src/app/screen_manager.cpp:376
+msgid "Disable Power mode…"
+msgstr ""
+
+#: src/app/screen_manager.cpp:389
+msgid "RAM"
+msgstr ""
+
+#: src/app/screen_manager.cpp:390
+msgid ""
+"Stock Cardputer Zero shows ~352 MB with gpu_mem=128; only ~90 MB models stay "
+"resident with this app loaded.\n"
+"\n"
+"Power mode sets gpu_mem=16 (~462 MB visible) so a ~350 MB model can fit. The "
+"camera stays off until you turn Power mode off. Needs admin password and a "
+"reboot.\n"
+"\n"
+"Larger models (~470 MB) can run from storage at ~1 token/s."
+msgstr ""
+
+#: src/app/screen_manager.cpp:399
+msgid "Disable Power mode"
+msgstr ""
+
+#: src/app/screen_manager.cpp:399
+msgid "Enable Power mode"
+msgstr ""
+
+#: src/app/screen_manager.cpp:401
+msgid ""
+"Admin password. Sets gpu_mem=16; camera off until disabled. Reboot after."
+msgstr ""
+
+#: src/app/screen_manager.cpp:402
+msgid "Admin password. Restores previous gpu_mem. Reboot after."
+msgstr ""
+
+#: src/app/screen_manager.cpp:446
+msgid "Add tap shortcut"
+msgstr ""
+
+#: src/app/screen_manager.cpp:448
+msgid "Add hold shortcut"
+msgstr ""
+
+#: src/app/screen_manager.cpp:451
+#, c-format
+msgid "Existing Shortcuts (%d)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:453
+msgid "Clear shortcuts"
+msgstr ""
+
+#: src/app/screen_manager.cpp:457 src/app/screen_manager.cpp:975
+#: src/model/launch_catalog.cpp:118
+msgid "Shortcuts"
+msgstr ""
+
+#: src/app/screen_manager.cpp:464
+msgid "Clear ALL shortcuts"
+msgstr ""
+
+#: src/app/screen_manager.cpp:467
+msgid "Yes, delete them all"
+msgstr ""
+
+#: src/app/screen_manager.cpp:469 src/app/screen_manager.cpp:474
+#: src/app/screen_manager.cpp:508 src/app/screen_manager.cpp:1119
+#: src/app/screen_manager.cpp:1134
+msgid "Cancel"
+msgstr ""
+
+#: src/app/screen_manager.cpp:470
+msgid "Really clear ALL? Cannot be undone"
+msgstr ""
+
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Hold %s  %s"
+msgstr ""
+
+#: src/app/screen_manager.cpp:492
+#, c-format
+msgid "Tap %s  %s"
+msgstr ""
+
+#: src/app/screen_manager.cpp:497
+msgid "(no shortcuts yet)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:498
+msgid "Existing Shortcuts"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:506
+msgid "Delete shortcut"
+msgstr ""
+
+#: src/app/screen_manager.cpp:509
+#, c-format
+msgid "Delete \"%s\"?"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/app/screen_manager.cpp:518
+msgid "Edit (rebind)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:523
+msgid "Delete"
+msgstr ""
+
+#: src/app/screen_manager.cpp:542 src/view/screens/channel_grid_screen.cpp:30
+msgid "Coming soon"
+msgstr ""
+
+#: src/app/screen_manager.cpp:552
+msgid "Codec"
+msgstr ""
+
+#: src/app/screen_manager.cpp:558
+msgid "Typed text · Enter runs"
+msgstr ""
+
+#: src/app/screen_manager.cpp:569 src/app/screen_manager.cpp:591
+msgid "Calcs"
+msgstr ""
+
+#: src/app/screen_manager.cpp:624
+msgid "World Clock"
+msgstr ""
+
+#: src/app/screen_manager.cpp:629 src/model/channel_registry.h:56
+msgid "Clock"
+msgstr ""
+
+#: src/app/screen_manager.cpp:682
+msgid "Show codes"
+msgstr ""
+
+#: src/app/screen_manager.cpp:683
+msgid "Add account"
+msgstr ""
+
+#: src/app/screen_manager.cpp:690
+#, c-format
+msgid "Del %s"
+msgstr ""
+
+#: src/app/screen_manager.cpp:711
+msgid "Add TOTP"
+msgstr ""
+
+#: src/app/screen_manager.cpp:711
+msgid "name base32secret"
+msgstr ""
+
+#: src/app/screen_manager.cpp:717
+msgid "need: name secret"
+msgstr ""
+
+#: src/app/screen_manager.cpp:722
+msgid "bad base32 secret"
+msgstr ""
+
+#: src/app/screen_manager.cpp:737
+msgid "saved to encrypted vault"
+msgstr ""
+
+#: src/app/screen_manager.cpp:742
+msgid "RFC 6238 · 6 digits · 30s"
+msgstr ""
+
+#: src/app/screen_manager.cpp:743
+msgid "Storage: encrypted vault (PDA Tab)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:744
+msgid "Unlock vault before adding accounts"
+msgstr ""
+
+#: src/app/screen_manager.cpp:745
+msgid "Needs correct system time"
+msgstr ""
+
+#: src/app/screen_manager.cpp:746 src/app/screen_manager.cpp:768
+#: src/app/screen_manager.cpp:809 src/app/screen_manager.cpp:881
+#: src/app/screen_manager.cpp:1183 src/app/screen_manager.cpp:1215
+#: src/app/screen_manager.cpp:1236 src/app/screen_manager.cpp:1280
+#: src/view/widgets/help_popup.cpp:47 src/view/widgets/navbar.cpp:32
+msgid "Back"
+msgstr ""
+
+#: src/app/screen_manager.cpp:747
+msgid "TOTP Help"
+msgstr ""
+
+#: src/app/screen_manager.cpp:752
+msgid "Solve"
+msgstr ""
+
+#: src/app/screen_manager.cpp:753 src/model/tool_registry.h:414
+msgid "How to use"
+msgstr ""
+
+#: src/app/screen_manager.cpp:754 src/app/screen_manager.cpp:977
+#: src/model/launch_catalog.cpp:117 src/view/screens/about_screen.cpp:274
+msgid "About"
+msgstr ""
+
+#: src/app/screen_manager.cpp:765
+msgid "Master-style lock helper"
+msgstr ""
+
+#: src/app/screen_manager.cpp:766
+msgid "Enter two stuck points 0-39"
+msgstr ""
+
+#: src/app/screen_manager.cpp:767
+msgid "and resistance 0.0-39.5"
+msgstr ""
+
+#: src/app/screen_manager.cpp:769
+msgid "Combo Help"
+msgstr ""
+
+#: src/app/screen_manager.cpp:792
+msgid "Useful Links..."
+msgstr ""
+
+#: src/app/screen_manager.cpp:793
+msgid "PIX"
+msgstr ""
+
+#: src/app/screen_manager.cpp:794
+msgid "Custom"
+msgstr ""
+
+#: src/app/screen_manager.cpp:795
+msgid "Save&Display"
+msgstr ""
+
+#: src/app/screen_manager.cpp:796
+#: src/view/screens/home_layout_table_screen.cpp:315
+msgid "Remove"
+msgstr ""
+
+#: src/app/screen_manager.cpp:810
+msgid "Useful Links"
+msgstr ""
+
+#: src/app/screen_manager.cpp:816
+msgid "QR Custom"
+msgstr ""
+
+#: src/app/screen_manager.cpp:816
+msgid "text · Enter shows QR"
+msgstr ""
+
+#: src/app/screen_manager.cpp:826
+msgid "Save QR"
+msgstr ""
+
+#: src/app/screen_manager.cpp:826
+msgid "name content"
+msgstr ""
+
+#: src/app/screen_manager.cpp:832
+msgid "need: name content"
+msgstr ""
+
+#: src/app/screen_manager.cpp:840
+msgid "saved"
+msgstr ""
+
+#: src/app/screen_manager.cpp:845
+msgid "PIX QR"
+msgstr ""
+
+#: src/app/screen_manager.cpp:845
+msgid "key amount"
+msgstr ""
+
+#: src/app/screen_manager.cpp:851
+msgid "need: key amount"
+msgstr ""
+
+#: src/app/screen_manager.cpp:860
+msgid "ok"
+msgstr ""
+
+#: src/app/screen_manager.cpp:880
+msgid "Nothing to remove"
+msgstr ""
+
+#: src/app/screen_manager.cpp:882
+msgid "Remove QR"
+msgstr ""
+
+#: src/app/screen_manager.cpp:898
+msgid "data · Enter draws"
+msgstr ""
+
+#: src/app/screen_manager.cpp:926 src/app/screen_manager.cpp:927
+#: src/app/screen_manager.cpp:934 src/model/launch_catalog.cpp:116
+msgid "Language"
+msgstr ""
+
+#: src/app/screen_manager.cpp:939 src/app/screen_manager.cpp:996
+#: src/model/launch_catalog.cpp:109
+msgid "Main color"
+msgstr ""
+
+#: src/app/screen_manager.cpp:943 src/app/screen_manager.cpp:998
+#: src/model/launch_catalog.cpp:110
+msgid "Accent color"
+msgstr ""
+
+#: src/app/screen_manager.cpp:947 src/app/screen_manager.cpp:1011
+#: src/model/launch_catalog.cpp:111
+msgid "Background"
+msgstr ""
+
+#: src/app/screen_manager.cpp:951
+msgid "Reset colors"
+msgstr ""
+
+#: src/app/screen_manager.cpp:955 src/app/screen_manager.cpp:1184
+#: src/model/launch_catalog.cpp:112
+msgid "Brightness"
+msgstr ""
+
+#: src/app/screen_manager.cpp:959
+#, c-format
+msgid "Dim time: %ds"
+msgstr ""
+
+#: src/app/screen_manager.cpp:959
+msgid "Dim time: Off"
+msgstr ""
+
+#: src/app/screen_manager.cpp:962 src/app/screen_manager.cpp:1237
+#: src/model/launch_catalog.cpp:114
+msgid "Sound"
+msgstr ""
+
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: Off"
+msgstr ""
+
+#: src/app/screen_manager.cpp:965
+msgid "Status meters: On"
+msgstr ""
+
+#: src/app/screen_manager.cpp:974 src/app/screen_manager.cpp:1284
+#: src/model/launch_catalog.cpp:115
+msgid "Power"
+msgstr ""
+
+#: src/app/screen_manager.cpp:976 src/model/launch_catalog.cpp:119
+#: src/view/screens/home_layout_screen.cpp:40
+msgid "Home layout"
+msgstr ""
+
+#: src/app/screen_manager.cpp:978 src/model/channel_registry.h:65
+#: src/model/tool_registry.h:395 src/model/tool_registry.h:512
+#: src/model/tool_registry.h:576
+msgid "Config"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1000
+msgid "Green (default)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1001 src/app/screen_manager.cpp:1023
+msgid "Purple"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1002 src/app/screen_manager.cpp:1027
+msgid "Cyan"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1003 src/app/screen_manager.cpp:1026
+msgid "Orange"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1004
+msgid "White"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1005 src/app/screen_manager.cpp:1028
+msgid "Red"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1006 src/app/screen_manager.cpp:1025
+msgid "Blue"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1013
+msgid "Black (default)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1014
+msgid "Near black"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1015
+msgid "Purple tint"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1016
+msgid "Light gray"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1022
+msgid "White (default)"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1024
+msgid "Green"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1050
+msgid "Custom hex..."
+msgstr ""
+
+#: src/app/screen_manager.cpp:1057
+msgid "Main hex"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1058
+msgid "Accent hex"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1059
+msgid "Background hex"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1061
+msgid "RRGGBB or #RRGGBB · Enter applies"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1066
+msgid "Invalid hex"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1078
+msgid "Applied"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1123
+#, c-format
+msgid "Key %d opens"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1128
+#, c-format
+msgid "Key %d"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1135
+msgid "Rebind"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1143
+msgid "Search Word"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1145
+msgid "Flash Cards"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1147
+msgid "Manage Languages"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1176
+#, c-format
+msgid "Now %d%%"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1192
+msgid "Off"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1193
+#, c-format
+msgid "%ds"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1202 src/app/screen_manager.cpp:1216
+#: src/model/launch_catalog.cpp:113
+msgid "Dim time"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: OFF"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1223
+msgid "Sound: ON"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1243
+msgid "Yes, reboot"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1246
+msgid "rebooting..."
+msgstr ""
+
+#: src/app/screen_manager.cpp:1249 src/app/screen_manager.cpp:1262
+msgid "No"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1253
+msgid "Reboot?"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1256
+msgid "Yes, power off"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1259
+msgid "powering off..."
+msgstr ""
+
+#: src/app/screen_manager.cpp:1266
+msgid "Power off?"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1272
+msgid "Restart"
+msgstr ""
+
+#: src/app/screen_manager.cpp:1276
+msgid "Power Off"
+msgstr ""
+
+#: src/app/tool_screens.cpp:7713
+msgid "Link status"
+msgstr ""
+
+#: src/app/tool_screens.cpp:7740
+msgid "Unit Joystick"
+msgstr ""
+
+#: src/app/tool_screens.cpp:7741
+msgid "PaHub presence"
+msgstr ""
+
+#: src/app/tool_screens.cpp:7770 src/app/tool_screens.cpp:8325
+#: src/model/tool_registry.h:394
+msgid "Recon"
+msgstr ""
+
+#: src/app/tool_screens.cpp:8340
+msgid "(no discovery tools)"
+msgstr ""
+
+#: src/app/tool_screens.cpp:8341 src/model/channel_registry.h:37
+msgid "Discovery"
+msgstr ""
+
+#: src/model/channel_registry.h:36
+msgid "WiFi"
+msgstr ""
+
+#: src/model/channel_registry.h:38
+msgid "NetOps"
+msgstr ""
+
+#: src/model/channel_registry.h:39
+msgid "BLE"
+msgstr ""
+
+#: src/model/channel_registry.h:40
+msgid "RF"
+msgstr ""
+
+#: src/model/channel_registry.h:41
+msgid "NRF24"
+msgstr ""
+
+#: src/model/channel_registry.h:42
+msgid "LoRa"
+msgstr ""
+
+#: src/model/channel_registry.h:43
+msgid "FM"
+msgstr ""
+
+#: src/model/channel_registry.h:44
+msgid "Infrared"
+msgstr ""
+
+#: src/model/channel_registry.h:45
+msgid "Ethernet"
+msgstr ""
+
+#: src/model/channel_registry.h:46
+msgid "USB"
+msgstr ""
+
+#: src/model/channel_registry.h:47
+msgid "GPS"
+msgstr ""
+
+#: src/model/channel_registry.h:47
+msgid "Live wardrive needs the GPS cap."
+msgstr ""
+
+#: src/model/channel_registry.h:48
+msgid "RFID"
+msgstr ""
+
+#: src/model/channel_registry.h:49
+msgid "UHF-RFID"
+msgstr ""
+
+#: src/model/channel_registry.h:50
+msgid "NFC"
+msgstr ""
+
+#: src/model/channel_registry.h:51
+msgid "Files"
+msgstr ""
+
+#: src/model/channel_registry.h:54
+msgid "Scripts"
+msgstr ""
+
+#: src/model/channel_registry.h:55
+msgid "PC Connect"
+msgstr ""
+
+#: src/model/channel_registry.h:57
+msgid "Charge"
+msgstr ""
+
+#: src/model/channel_registry.h:59
+msgid "Weather"
+msgstr ""
+
+#: src/model/channel_registry.h:64
+msgid "Modules"
+msgstr ""
+
+#: src/model/home_layout.cpp:379
+msgid "both"
+msgstr ""
+
+#: src/model/home_layout.cpp:380
+msgid "icon"
+msgstr ""
+
+#: src/model/home_layout.cpp:381
+msgid "label"
+msgstr ""
+
+#: src/model/home_layout.cpp:383
+msgid "auto"
+msgstr ""
+
+#: src/model/home_layout.cpp:395
+msgid "favorites"
+msgstr ""
+
+#: src/model/home_layout.cpp:395
+msgid "last"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:61
+msgid "Menu"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:97
+msgid "Audio Bypass"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:99
+msgid "Audio Analyzer"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:202
+msgid "Wardriver"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:203 src/model/tool_registry.h:582
+msgid "My Networks"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:204 src/model/tool_registry.h:583
+msgid "Discovered Networks"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:205 src/model/tool_registry.h:584
+msgid "Discovered Devices"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:206 src/model/tool_registry.h:363
+msgid "BLE Scan"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:207 src/model/tool_registry.h:364
+msgid "BLE Hunter"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:208 src/model/tool_registry.h:329
+#: src/model/tool_registry.h:366
+msgid "Wall Of Flipper"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:209 src/model/tool_registry.h:367
+msgid "Wall Of Airtag"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:210 src/model/tool_registry.h:368
+msgid "Skimmer Detector"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:211 src/model/tool_registry.h:296
+msgid "WiFi Analyzer"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:212 src/model/tool_registry.h:302
+msgid "Jam Detect"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:213 src/model/tool_registry.h:303
+msgid "Deauth IDS"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:214 src/model/tool_registry.h:318
+msgid "PineAP Hunter"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:215 src/model/tool_registry.h:317
+msgid "LAN Watch"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:216 src/model/tool_registry.h:312
+#: src/model/tool_registry.h:333 src/model/tool_registry.h:379
+msgid "Scan Hosts"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:217 src/model/tool_registry.h:319
+msgid "Open networks"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:218 src/model/tool_registry.h:323
+#: src/model/tool_registry.h:577
+msgid "Roku Remote"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:219 src/model/tool_registry.h:388
+msgid "BadUSB Hunter"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:220
+msgid "RF Spectrum"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:221
+msgid "NRF Spectrum"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:222 src/model/tool_registry.h:392
+msgid "Site Survey"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:223 src/model/tool_registry.h:401
+msgid "Wardriving Master"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:224
+msgid "UPnP Tools"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:225 src/model/tool_registry.h:352
+msgid "Responder"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:226 src/model/tool_registry.h:353
+msgid "Reverse Shell"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:227 src/model/tool_registry.h:354
+msgid "EAP Identity Sniff"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:228 src/model/tool_registry.h:355
+msgid "SSDP Poisoner"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:229 src/model/tool_registry.h:356
+msgid "SMB Enum"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:230 src/model/tool_registry.h:357
+msgid "Switch DNS"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:231 src/model/tool_registry.h:358
+msgid "Network Hijack"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:232 src/model/tool_registry.h:359
+msgid "Reverse Tunnel"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:233 src/model/tool_registry.h:360
+msgid "Rogue DHCP"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:234 src/model/tool_registry.h:361
+msgid "IPv6-RA MITM"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:235 src/model/tool_registry.h:304
+msgid "Change MAC"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:236 src/model/tool_registry.h:305
+msgid "Sniffer"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:237 src/model/tool_registry.h:306
+msgid "Handshake / PMKID"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:238 src/model/tool_registry.h:307
+msgid "Evil Portal"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:239 src/model/tool_registry.h:308
+msgid "Pass Recovery"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:240 src/model/tool_registry.h:309
+msgid "Probes"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:241 src/model/tool_registry.h:310
+msgid "Kvxgotchi"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:242 src/model/tool_registry.h:376
+msgid "iBeacon"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:243 src/model/tool_registry.h:384
+msgid "BadUSB"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:244 src/model/tool_registry.h:377
+msgid "BadUSB BLE"
+msgstr ""
+
+#: src/model/launch_catalog.cpp:245 src/model/tool_registry.h:419
+msgid "Install Tools"
+msgstr ""
+
+#: src/model/tool_registry.h:295
+msgid "Monitor adapter"
+msgstr ""
+
+#: src/model/tool_registry.h:297
+msgid "Radio"
+msgstr ""
+
+#: src/model/tool_registry.h:298
+msgid "Connect"
+msgstr ""
+
+#: src/model/tool_registry.h:299 src/model/tool_registry.h:369
+msgid "Disconnect"
+msgstr ""
+
+#: src/model/tool_registry.h:300
+msgid "Start WiFi AP"
+msgstr ""
+
+#: src/model/tool_registry.h:301
+msgid "AP info"
+msgstr ""
+
+#: src/model/tool_registry.h:311 src/model/tool_registry.h:332
+msgid "Net Toolkit"
+msgstr ""
+
+#: src/model/tool_registry.h:313 src/model/tool_registry.h:334
+msgid "Listen TCP"
+msgstr ""
+
+#: src/model/tool_registry.h:314 src/model/tool_registry.h:335
+msgid "Client TCP"
+msgstr ""
+
+#: src/model/tool_registry.h:315 src/model/tool_registry.h:336
+msgid "SOCKS4 Proxy"
+msgstr ""
+
+#: src/model/tool_registry.h:316 src/model/tool_registry.h:337
+msgid "TelNET"
+msgstr ""
+
+#: src/model/tool_registry.h:320
+msgid "AP detail"
+msgstr ""
+
+#: src/model/tool_registry.h:321 src/model/tool_registry.h:338
+msgid "File Share"
+msgstr ""
+
+#: src/model/tool_registry.h:322
+msgid "WiFi Dead Drop"
+msgstr ""
+
+#: src/model/tool_registry.h:324
+msgid "WireGuard"
+msgstr ""
+
+#: src/model/tool_registry.h:325 src/model/tool_registry.h:339
+msgid "Printer Tools"
+msgstr ""
+
+#: src/model/tool_registry.h:326 src/model/tool_registry.h:340
+msgid "UPnP list"
+msgstr ""
+
+#: src/model/tool_registry.h:327 src/model/tool_registry.h:341
+msgid "HoneyPot"
+msgstr ""
+
+#: src/model/tool_registry.h:328 src/model/tool_registry.h:342
+msgid "SSH (launcher)"
+msgstr ""
+
+#: src/model/tool_registry.h:330 src/model/tool_registry.h:345
+msgid "Check Handshakes"
+msgstr ""
+
+#: src/model/tool_registry.h:343 src/model/tool_registry.h:422
+msgid "UART Shell"
+msgstr ""
+
+#: src/model/tool_registry.h:344
+msgid "Loot Console"
+msgstr ""
+
+#: src/model/tool_registry.h:346
+msgid "NTLM Clean"
+msgstr ""
+
+#: src/model/tool_registry.h:347
+msgid "SMB Status"
+msgstr ""
+
+#: src/model/tool_registry.h:348
+msgid "SIP OPTIONS"
+msgstr ""
+
+#: src/model/tool_registry.h:349
+msgid "LDAP Read"
+msgstr ""
+
+#: src/model/tool_registry.h:350
+msgid "Web Crawler"
+msgstr ""
+
+#: src/model/tool_registry.h:351
+msgid "CCTV Scan"
+msgstr ""
+
+#: src/model/tool_registry.h:365
+msgid "BLE Sniffer"
+msgstr ""
+
+#: src/model/tool_registry.h:370 src/model/tool_registry.h:383
+msgid "kvxkeyboard HID"
+msgstr ""
+
+#: src/model/tool_registry.h:371
+msgid "Drone ID (BLE)"
+msgstr ""
+
+#: src/model/tool_registry.h:372
+msgid "Ninebot Status"
+msgstr ""
+
+#: src/model/tool_registry.h:373
+msgid "Amiibolink Status"
+msgstr ""
+
+#: src/model/tool_registry.h:374
+msgid "PN532-BLE Status"
+msgstr ""
+
+#: src/model/tool_registry.h:375
+msgid "Chameleon Status"
+msgstr ""
+
+#: src/model/tool_registry.h:381
+msgid "Network Analyzer"
+msgstr ""
+
+#: src/model/tool_registry.h:385
+msgid "USB Mass Storage"
+msgstr ""
+
+#: src/model/tool_registry.h:386
+msgid "Floppy Emulator"
+msgstr ""
+
+#: src/model/tool_registry.h:387
+msgid "CD-ROM Emulator"
+msgstr ""
+
+#: src/model/tool_registry.h:390
+msgid "Map"
+msgstr ""
+
+#: src/model/tool_registry.h:391
+msgid "Wardriving"
+msgstr ""
+
+#: src/model/tool_registry.h:393
+msgid "GPS Tracker"
+msgstr ""
+
+#: src/model/tool_registry.h:396
+msgid "Scan WiFi Networks"
+msgstr ""
+
+#: src/model/tool_registry.h:397
+msgid "Scan BLE Devices"
+msgstr ""
+
+#: src/model/tool_registry.h:398
+msgid "Scan Both"
+msgstr ""
+
+#: src/model/tool_registry.h:399
+msgid "View Captures"
+msgstr ""
+
+#: src/model/tool_registry.h:400
+msgid "WD Config"
+msgstr ""
+
+#: src/model/tool_registry.h:402
+msgid "Live Wardrive"
+msgstr ""
+
+#: src/model/tool_registry.h:403
+msgid "GPS Status"
+msgstr ""
+
+#: src/model/tool_registry.h:404
+msgid "GPS Source"
+msgstr ""
+
+#: src/model/tool_registry.h:405
+msgid "GPS Hardware"
+msgstr ""
+
+#: src/model/tool_registry.h:406
+msgid "NMEA device path"
+msgstr ""
+
+#: src/model/tool_registry.h:407
+msgid "Baudrate"
+msgstr ""
+
+#: src/model/tool_registry.h:408
+msgid "Captures folder"
+msgstr ""
+
+#: src/model/tool_registry.h:410
+msgid "Local scripts"
+msgstr ""
+
+#: src/model/tool_registry.h:411
+msgid "PC Connect scripts"
+msgstr ""
+
+#: src/model/tool_registry.h:412
+msgid "PC Connect how to"
+msgstr ""
+
+#: src/model/tool_registry.h:415
+msgid "What you need"
+msgstr ""
+
+#: src/model/tool_registry.h:416
+msgid "Browse scripts"
+msgstr ""
+
+#: src/model/tool_registry.h:417
+msgid "Export to config"
+msgstr ""
+
+#: src/model/tool_registry.h:420
+msgid "Bus Scanner"
+msgstr ""
+
+#: src/model/tool_registry.h:421
+msgid "Unit Scroll"
+msgstr ""
+
+#: src/model/tool_registry.h:423
+msgid "Cap Probe"
+msgstr ""
+
+#: src/model/tool_registry.h:424
+msgid "PaHub Scan"
+msgstr ""
+
+#: src/model/tool_registry.h:425
+msgid "Companion bins"
+msgstr ""
+
+#: src/model/tool_registry.h:426
+msgid "iButton Read"
+msgstr ""
+
+#: src/model/tool_registry.h:427
+msgid "PN532Killer UART"
+msgstr ""
+
+#: src/model/tool_registry.h:428
+msgid "UART LLM"
+msgstr ""
+
+#: src/model/tool_registry.h:430 src/model/tool_registry.h:447
+msgid "Cap Status"
+msgstr ""
+
+#: src/model/tool_registry.h:431 src/model/tool_registry.h:443
+#: src/model/tool_registry.h:460
+msgid "Spectrum"
+msgstr ""
+
+#: src/model/tool_registry.h:432 src/model/tool_registry.h:444
+msgid "Listen"
+msgstr ""
+
+#: src/model/tool_registry.h:433
+msgid "Record RAW"
+msgstr ""
+
+#: src/model/tool_registry.h:434
+msgid "Replay / Custom"
+msgstr ""
+
+#: src/model/tool_registry.h:435
+msgid "Protocol Library"
+msgstr ""
+
+#: src/model/tool_registry.h:436
+msgid "Send Test"
+msgstr ""
+
+#: src/model/tool_registry.h:437
+msgid "RF Settings"
+msgstr ""
+
+#: src/model/tool_registry.h:438
+msgid "Send Code"
+msgstr ""
+
+#: src/model/tool_registry.h:439
+msgid "Carrier Test"
+msgstr ""
+
+#: src/model/tool_registry.h:441 src/model/tool_registry.h:456
+msgid "Information"
+msgstr ""
+
+#: src/model/tool_registry.h:442 src/model/tool_registry.h:457
+#: src/model/tool_registry.h:462 src/model/tool_registry.h:499
+msgid "Module Status"
+msgstr ""
+
+#: src/model/tool_registry.h:445
+msgid "Send Payload"
+msgstr ""
+
+#: src/model/tool_registry.h:449
+msgid "Antenna Check"
+msgstr ""
+
+#: src/model/tool_registry.h:450
+msgid "Frequency"
+msgstr ""
+
+#: src/model/tool_registry.h:451
+msgid "Username"
+msgstr ""
+
+#: src/model/tool_registry.h:452
+msgid "Meshtastic"
+msgstr ""
+
+#: src/model/tool_registry.h:458
+msgid "Broadcast"
+msgstr ""
+
+#: src/model/tool_registry.h:459
+msgid "Stop"
+msgstr ""
+
+#: src/model/tool_registry.h:463 src/model/tool_registry.h:468
+#: src/model/tool_registry.h:574
+msgid "Read"
+msgstr ""
+
+#: src/model/tool_registry.h:464 src/model/tool_registry.h:467
+msgid "Scan"
+msgstr ""
+
+#: src/model/tool_registry.h:465
+msgid "Load"
+msgstr ""
+
+#: src/model/tool_registry.h:466
+msgid "Save"
+msgstr ""
+
+#: src/model/tool_registry.h:469
+msgid "Write"
+msgstr ""
+
+#: src/model/tool_registry.h:470
+msgid "Locate"
+msgstr ""
+
+#: src/model/tool_registry.h:471
+msgid "Library"
+msgstr ""
+
+#: src/model/tool_registry.h:472
+msgid "Lock / Kill"
+msgstr ""
+
+#: src/model/tool_registry.h:474
+msgid "Tag details"
+msgstr ""
+
+#: src/model/tool_registry.h:475
+msgid "Paste EPC"
+msgstr ""
+
+#: src/model/tool_registry.h:476
+msgid "Read run"
+msgstr ""
+
+#: src/model/tool_registry.h:477
+msgid "Write EPC"
+msgstr ""
+
+#: src/model/tool_registry.h:478
+msgid "Write User"
+msgstr ""
+
+#: src/model/tool_registry.h:479
+msgid "Access password"
+msgstr ""
+
+#: src/model/tool_registry.h:480
+msgid "Write run"
+msgstr ""
+
+#: src/model/tool_registry.h:481
+msgid "Clone"
+msgstr ""
+
+#: src/model/tool_registry.h:482
+msgid "Import JSON"
+msgstr ""
+
+#: src/model/tool_registry.h:483
+msgid "Lock run"
+msgstr ""
+
+#: src/model/tool_registry.h:484
+msgid "Kill"
+msgstr ""
+
+#: src/model/tool_registry.h:485
+msgid "Kill confirm"
+msgstr ""
+
+#: src/model/tool_registry.h:486
+msgid "Region"
+msgstr ""
+
+#: src/model/tool_registry.h:487
+msgid "About regions"
+msgstr ""
+
+#: src/model/tool_registry.h:488
+msgid "TX power"
+msgstr ""
+
+#: src/model/tool_registry.h:489
+msgid "Session"
+msgstr ""
+
+#: src/model/tool_registry.h:490
+msgid "Q value"
+msgstr ""
+
+#: src/model/tool_registry.h:491
+msgid "Scan timeout"
+msgstr ""
+
+#: src/model/tool_registry.h:492
+msgid "Low battery"
+msgstr ""
+
+#: src/model/tool_registry.h:493
+msgid "UART path"
+msgstr ""
+
+#: src/model/tool_registry.h:494
+msgid "Set name"
+msgstr ""
+
+#: src/model/tool_registry.h:495
+msgid "Set notes"
+msgstr ""
+
+#: src/model/tool_registry.h:496
+msgid "Module info"
+msgstr ""
+
+#: src/model/tool_registry.h:497
+msgid "Debug frames"
+msgstr ""
+
+#: src/model/tool_registry.h:500
+msgid "Read Tag"
+msgstr ""
+
+#: src/model/tool_registry.h:501
+msgid "Emulate Tag"
+msgstr ""
+
+#: src/model/tool_registry.h:502
+msgid "Write Tag"
+msgstr ""
+
+#: src/model/tool_registry.h:503
+msgid "Scan tags"
+msgstr ""
+
+#: src/model/tool_registry.h:504
+msgid "Load file"
+msgstr ""
+
+#: src/model/tool_registry.h:505
+msgid "Erase data"
+msgstr ""
+
+#: src/model/tool_registry.h:506
+msgid "Classic..."
+msgstr ""
+
+#: src/model/tool_registry.h:507
+msgid "Tags..."
+msgstr ""
+
+#: src/model/tool_registry.h:508
+msgid "NDEF tools..."
+msgstr ""
+
+#: src/model/tool_registry.h:509
+msgid "Lab..."
+msgstr ""
+
+#: src/model/tool_registry.h:510
+msgid "Parsers..."
+msgstr ""
+
+#: src/model/tool_registry.h:511
+msgid "Companions..."
+msgstr ""
+
+#: src/model/tool_registry.h:514
+msgid "Detect Reader"
+msgstr ""
+
+#: src/model/tool_registry.h:515
+msgid "MFKey"
+msgstr ""
+
+#: src/model/tool_registry.h:516
+msgid "Dict attack"
+msgstr ""
+
+#: src/model/tool_registry.h:517
+msgid "NFC Magic"
+msgstr ""
+
+#: src/model/tool_registry.h:518
+msgid "Dump editor"
+msgstr ""
+
+#: src/model/tool_registry.h:519
+msgid "ISO15693 tool"
+msgstr ""
+
+#: src/model/tool_registry.h:520
+msgid "DESFire browser"
+msgstr ""
+
+#: src/model/tool_registry.h:521
+msgid "Ultralight-C"
+msgstr ""
+
+#: src/model/tool_registry.h:522
+msgid "FeliCa services"
+msgstr ""
+
+#: src/model/tool_registry.h:523
+msgid "Forced type read"
+msgstr ""
+
+#: src/model/tool_registry.h:525
+msgid "Read records"
+msgstr ""
+
+#: src/model/tool_registry.h:526
+msgid "Save as file"
+msgstr ""
+
+#: src/model/tool_registry.h:527
+msgid "Memory dump"
+msgstr ""
+
+#: src/model/tool_registry.h:528
+msgid "Chip info"
+msgstr ""
+
+#: src/model/tool_registry.h:529
+msgid "Lock tag"
+msgstr ""
+
+#: src/model/tool_registry.h:530
+msgid "Password"
+msgstr ""
+
+#: src/model/tool_registry.h:531
+msgid "Format memory"
+msgstr ""
+
+#: src/model/tool_registry.h:532
+msgid "NFC command"
+msgstr ""
+
+#: src/model/tool_registry.h:533
+msgid "APDU script"
+msgstr ""
+
+#: src/model/tool_registry.h:534
+msgid "Compare dump"
+msgstr ""
+
+#: src/model/tool_registry.h:535
+msgid "Field poll"
+msgstr ""
+
+#: src/model/tool_registry.h:536
+msgid "Amiibo toolkit"
+msgstr ""
+
+#: src/model/tool_registry.h:537
+msgid "Transit parse"
+msgstr ""
+
+#: src/model/tool_registry.h:538
+msgid "ePassport"
+msgstr ""
+
+#: src/model/tool_registry.h:539
+msgid "Picopass / iCLASS"
+msgstr ""
+
+#: src/model/tool_registry.h:540
+msgid "NFC e-ink"
+msgstr ""
+
+#: src/model/tool_registry.h:541
+msgid "Read EMV"
+msgstr ""
+
+#: src/model/tool_registry.h:542
+msgid "SRIX Tool"
+msgstr ""
+
+#: src/model/tool_registry.h:543
+msgid "Amiibolink"
+msgstr ""
+
+#: src/model/tool_registry.h:544
+msgid "PN532 BLE"
+msgstr ""
+
+#: src/model/tool_registry.h:545
+msgid "PN532 UART"
+msgstr ""
+
+#: src/model/tool_registry.h:546
+msgid "Chameleon"
+msgstr ""
+
+#: src/model/tool_registry.h:547
+msgid "NFC Module"
+msgstr ""
+
+#: src/model/tool_registry.h:548
+msgid "Wiring help"
+msgstr ""
+
+#: src/model/tool_registry.h:549
+msgid "Add MIF Key"
+msgstr ""
+
+#: src/model/tool_registry.h:551
+msgid "Save dump help"
+msgstr ""
+
+#: src/model/tool_registry.h:568 src/model/tool_registry.h:573
+msgid "Browse"
+msgstr ""
+
+#: src/model/tool_registry.h:569
+msgid "File Share (Wi-Fi)"
+msgstr ""
+
+#: src/model/tool_registry.h:571
+msgid "Use"
+msgstr ""
+
+#: src/model/tool_registry.h:572
+msgid "Learn"
+msgstr ""
+
+#: src/model/tool_registry.h:575 src/view/screens/channel_grid_screen.cpp:379
+msgid "Favorites"
+msgstr ""
+
+#: src/model/tool_registry.h:578
+msgid "TV-B-Gone"
+msgstr ""
+
+#: src/model/tool_registry.h:579
+msgid "TagTinker ESL"
+msgstr ""
+
+#: src/model/tool_registry.h:580
+msgid "IR Carrier"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:22 src/view/favorites_actions.cpp:46
+#: src/view/screens/home_layout_table_screen.cpp:288
+msgid "Add to Favorites"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/view/favorites_actions.cpp:29
+#: src/view/screens/home_layout_table_screen.cpp:280
+msgid "Remove from Favorites"
+msgstr ""
+
+#. i18n: max 195 px at 14 (174 on screen: digits are narrower than the placeholders)
+#: src/view/favorites_actions.cpp:41
+#, c-format
+msgid "Add to Favorites (full %dx%d)"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:79
+#, c-format
+msgid "%d core"
+msgid_plural "%d cores"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/view/screens/about_screen.cpp:133
+#, c-format
+msgid "%dd %dh %dm"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:134
+#, c-format
+msgid "%dh %dm"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:135
+#, c-format
+msgid "%dm"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:256
+msgid "QR unavailable"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:288
+msgid ""
+"kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-"
+"style channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, "
+"files, and everyday tools, running on the Zero's Linux image.\n"
+"\n"
+"Use it only on networks and devices you own or have permission to test.\n"
+"\n"
+"This is a one-person project, made in my own time for education. I do not "
+"profit from it. If you want to contribute, you can buy me a coffee."
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:298
+msgid "Repository"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:300
+msgid "Buy me a coffee"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:302
+msgid "This device"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:311
+msgid "host"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:312
+msgid "user"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:313
+msgid "os"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:316
+msgid "kernel"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:317
+msgid "arch"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:319
+msgid "board"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:320
+msgid "cpu"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:321
+msgid "mem"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:322
+msgid "disk"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:323
+msgid "uptime"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:324
+msgid "load"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:329
+#, c-format
+msgid "%d%% charging"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:331
+msgid "battery"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:335 src/view/screens/about_screen.cpp:337
+msgid "wifi"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "down"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:337 src/view/screens/about_screen.cpp:340
+msgid "up"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:340
+msgid "ethernet"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:345
+msgid "iface"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:349
+msgid "ipv4"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:351
+msgid "mac"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:352
+msgid "gateway"
+msgstr ""
+
+#: src/view/screens/about_screen.cpp:353
+msgid "dns"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:31
+msgid "Stock app"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:86
+#: src/view/screens/channel_grid_screen.cpp:680
+msgid "Save layout"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:90
+msgid "Press OK on app to relocate and TAB to save changes"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:149
+msgid "Pin items with Backspace or Tab menus"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:374
+msgid "Home"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:682
+#: src/view/screens/channel_grid_screen.cpp:856
+msgid "Customize Main Menu"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Hide"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:700
+#: src/view/screens/home_layout_table_screen.cpp:270
+msgid "Unhide"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:713
+msgid "Move"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:714
+msgid "Bind shortcut"
+msgstr ""
+
+#: src/view/screens/channel_grid_screen.cpp:719
+msgid "Tile"
+msgstr ""
+
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied (paste in this app only)"
+msgstr ""
+
+#: src/view/screens/doc_screen.cpp:103
+msgid "Copied. Paste in Terminal."
+msgstr ""
+
+#: src/view/screens/doc_screen.cpp:115
+msgid "Administrator"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/view/screens/doc_screen.cpp:117
+msgid "Copy to clipboard"
+msgstr ""
+
+#. i18n: max 44 px at 10
+#: src/view/screens/doc_screen.cpp:144
+msgctxt "action bar"
+msgid "Copy"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:62
+msgid "Columns"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:63
+msgid "Rows"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:64
+msgid "Density"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:65
+msgid "Boot page"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:74
+msgid "Edit order / labels…"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:85
+msgid "Confirm"
+msgstr ""
+
+#: src/view/screens/home_layout_screen.cpp:96
+msgid "Reset layout"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:37
+msgid "Channels"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:59
+msgid "Name"
+msgstr ""
+
+#. i18n: max 36 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:61
+msgctxt "column"
+msgid "Page"
+msgstr ""
+
+#. i18n: max 40 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:63
+msgctxt "column"
+msgid "Hide"
+msgstr ""
+
+#. i18n: max 48 px at 11
+#: src/view/screens/home_layout_table_screen.cpp:65
+msgctxt "column"
+msgid "Fav"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:196
+msgid "pin"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:253
+msgid "Edit label"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:254
+#: src/view/screens/home_layout_table_screen.cpp:301
+msgid "Move up"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:262
+#: src/view/screens/home_layout_table_screen.cpp:308
+msgid "Move down"
+msgstr ""
+
+#. i18n: max 174 px at 14
+#: src/view/screens/home_layout_table_screen.cpp:286
+msgid "Add to Favorites (full)"
+msgstr ""
+
+#: src/view/screens/home_layout_table_screen.cpp:322
+msgid "Row"
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:36 src/view/screens/info_screen.cpp:117
+msgid "probing..."
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:48 src/view/screens/info_screen.cpp:117
+msgid "live..."
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:92
+msgid "no data"
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:130 src/view/screens/info_screen.cpp:146
+#: src/view/screens/work_screen.cpp:67
+msgid "error"
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:152
+#: src/view/screens/run_screen.cpp:161
+msgid "cancelled"
+msgstr ""
+
+#: src/view/screens/info_screen.cpp:134 src/view/screens/info_screen.cpp:141
+#: src/view/screens/info_screen.cpp:152 src/view/screens/run_screen.cpp:161
+msgid "done"
+msgstr ""
+
+#: src/view/screens/prompt_screen.cpp:38
+msgid "type password"
+msgstr ""
+
+#: src/view/screens/prompt_screen.cpp:55
+msgid "Password · Enter confirm · Esc back"
+msgstr ""
+
+#: src/view/screens/prompt_screen.cpp:55 src/view/screens/work_screen.cpp:73
+msgid "Type · Enter confirm · Esc back"
+msgstr ""
+
+#: src/view/screens/result_list_screen.cpp:27
+msgid "(empty)"
+msgstr ""
+
+#: src/view/screens/run_screen.cpp:28
+msgid "FAILED"
+msgstr ""
+
+#: src/view/screens/run_screen.cpp:31
+msgid "STOP"
+msgstr ""
+
+#: src/view/screens/run_screen.cpp:34
+msgid "DONE"
+msgstr ""
+
+#: src/view/screens/run_screen.cpp:37 src/view/screens/run_screen.cpp:108
+#: src/view/screens/run_screen.cpp:178
+msgid "LIVE"
+msgstr ""
+
+#: src/view/screens/run_screen.cpp:111
+msgid "starting..."
+msgstr ""
+
+#: src/view/screens/search_screen.cpp:38
+msgid "Search menus and tools"
+msgstr ""
+
+#: src/view/screens/search_screen.cpp:95
+#: src/view/screens/shortcut_pick_screen.cpp:89
+msgid "No matches"
+msgstr ""
+
+#: src/view/screens/search_screen.cpp:95
+msgid "No recent searches"
+msgstr ""
+
+#: src/view/screens/search_screen.cpp:199
+msgid "Type · 6 open · Esc back"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Hold shortcut"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:25
+msgid "Tap shortcut"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:33
+msgid "Pick an app"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Hold 3s opens %s"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:34
+#, c-format
+msgid "Tap opens %s"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:43
+msgid "Press a letter. 4-8, F X Z C, Ok, Esc, Space and Tab stay reserved."
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:51
+msgid "Waiting for a key"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:61
+msgid "No app selected"
+msgstr ""
+
+#: src/view/screens/shortcut_capture_screen.cpp:65
+msgid "That key is reserved"
+msgstr ""
+
+#: src/view/screens/shortcut_pick_screen.cpp:44
+msgid "Type to filter"
+msgstr ""
+
+#: src/view/screens/shortcut_pick_screen.cpp:185
+msgid "Type · 6 choose · Esc back"
+msgstr ""
+
+#: src/view/screens/work_screen.cpp:38
+msgid "input"
+msgstr ""
+
+#: src/view/screens/work_screen.cpp:52
+msgid "(result)"
+msgstr ""
+
+#: src/view/widgets/action_bar.cpp:47
+msgid "Fn + key types"
+msgstr ""
+
+#: src/view/widgets/calc_help_modal.cpp:82
+msgid "Tab/Esc close · F/X scroll"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:28
+msgid "Hold to keep moving"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:29
+msgid "SPACE"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:29
+msgid "Search menus"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:30
+msgid "Previous / next page"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:31
+msgid "Exit (3s)"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:31
+msgid "HOLD ESC"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:32
+msgid "HOLD TAB"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:32
+msgid "Screen off"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:36
+msgid "Up / down"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:37
+msgid "Select"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:38
+msgid "Back / home"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:39 src/view/widgets/help_popup.cpp:45
+msgid "SYM + KEY"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:39
+msgid "Type that letter"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:40
+msgid "Back · hold exits"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:44
+msgid ". , / - bare"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:45
+msgid "Type the letter"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:46
+msgid "ENTER"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:46
+msgid "Run"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:48
+msgid "Move cursor"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:155
+msgid "Keyboard help"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:156
+msgid "HELP / ESC  Close   PRSC  Screenshot"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:182
+msgid "HOME"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:182
+msgid "MENU"
+msgstr ""
+
+#: src/view/widgets/help_popup.cpp:182
+msgid "TYPE"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi OFF"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:197
+msgid "Wi-Fi ON"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT OFF"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:209
+msgid "BT ON"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:223
+msgid "Wi-Fi Settings"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:237
+msgid "BLE Settings"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:285
+msgid "OK toggle/open/mute  Z/C slide  Esc close"
+msgstr ""
+
+#: src/view/widgets/home_control_panel.cpp:304
+msgid "Mute"
+msgstr ""
+
+#: src/view/widgets/navbar.cpp:33
+msgid "Less"
+msgstr ""
+
+#: src/view/widgets/navbar.cpp:34
+msgid "More"
+msgstr ""

@@ -44,6 +44,7 @@ const char* page_icon(const std::string& id) {
     if (id == "page:dim") return ICON_MOON;
     if (id == "page:sound") return ICON_SPEAKER;
     if (id == "page:power") return ICON_BAT_CHARGING;
+    if (id == "page:language") return ICON_GLOBE;
     if (id == "page:about") return ICON_MENU_ABOUT;
     if (id == "page:shortcuts") return ICON_OPTION;
     if (id == "page:home_layout") return ICON_CH_TOOLS;
@@ -290,7 +291,7 @@ void add_target_icon(lv_obj_t* row, const lv_font_t* icon_font, const KvxTokens&
         lv_obj_set_style_radius(parent, 3, 0);
         lv_obj_set_style_bg_color(parent, lv_color_hex(0x202020), 0);
         lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
-        lv_obj_set_style_margin_right(parent, 4, 0);
+        (is_rtl(parent) ? lv_obj_set_style_margin_left : lv_obj_set_style_margin_right)(parent, 4, 0);
         lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
     }
     auto* icon = lv_label_create(parent);
@@ -298,7 +299,7 @@ void add_target_icon(lv_obj_t* row, const lv_font_t* icon_font, const KvxTokens&
     if (icon_font) lv_obj_set_style_text_font(icon, icon_font, 0);
     lv_obj_set_style_text_color(icon, menu ? tokens.accent : lv_color_hex(0xFFFFFF), 0);
     if (parent == row) {
-        lv_obj_set_style_pad_right(icon, 4, 0);
+        (is_rtl(icon) ? lv_obj_set_style_pad_left : lv_obj_set_style_pad_right)(icon, 4, 0);
     } else {
         lv_obj_center(icon);
     }

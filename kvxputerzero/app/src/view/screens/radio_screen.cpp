@@ -1,5 +1,6 @@
 #include "radio_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "ble_scan.h"
 #include "linux_input.h"
@@ -222,7 +223,7 @@ void RadioScreen::render() {
     for (int i = start; i < start + rows && i < static_cast<int>(entries.size()); ++i) {
         const auto& e = entries[i];
         char line[80];
-        std::string lbl = e.label.substr(0, 18);
+        std::string lbl = i18n::clip(e.label, 18);
         std::snprintf(line, sizeof(line), "%s %-18s %4d\n", i == sel_ ? ">" : " ", lbl.c_str(), e.rssi);
         text += (e.wifi ? "W" : "B");
         text += line;

@@ -1,5 +1,7 @@
 #include "base_model.h"
 
+#include "i18n.h"
+
 #include "launch_catalog.h"
 
 #include <cstdlib>
@@ -424,6 +426,14 @@ void BaseModel::set_pda_rebind_key(int key1to8) {
     pda_rebind_key_ = key1to8;
 }
 
+const std::string& BaseModel::language() const {
+    return language_;
+}
+
+void BaseModel::set_language(const std::string& code) {
+    language_ = i18n::is_supported(code) ? code : "en";
+}
+
 void BaseModel::load_user_config() {
     const auto path = user_config_path();
     std::ifstream in(path);
@@ -469,6 +479,8 @@ void BaseModel::load_user_config() {
                     set_sound_volume(std::stoi(val));
                 } catch (...) {
                 }
+            } else if (key == "language") {
+                set_language(val);
             } else if (key == "status_meters") {
                 status_meters_ = (val == "yes" || val == "true" || val == "1");
             }
@@ -544,6 +556,7 @@ void BaseModel::save_user_config() const {
     out << "dim_seconds=" << dim_seconds_ << "\n";
     out << "sound_enabled=" << (sound_enabled_ ? "yes" : "no") << "\n";
     out << "sound_volume=" << sound_volume_ << "\n";
+    out << "language=" << language_ << "\n";
     out << "status_meters=" << (status_meters_ ? "yes" : "no") << "\n";
     out << "[pda]\n";
     out << "tmz=" << tmz_ << "\n";

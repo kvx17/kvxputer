@@ -18,8 +18,11 @@ constexpr int kNominatimMaxPerDay = 50;
 
 // PMTiles range reads against the pinned Protomaps daily build (visible tiles + region extract).
 constexpr const char* kPmtilesHost = "build.protomaps.com";
+// Folder name of the stored tiles. Independent of the URL below: changing it hides installed regions.
 constexpr const char* kPmtilesArchiveDate = "20261215";
-constexpr const char* kPmtilesUrl = "https://build.protomaps.com/20261215.pmtiles";
+// Daily builds are deleted after about a week; only one per version stays. Pick such a one from
+// https://build-metadata.protomaps.dev/builds.json (older than two weeks), and the same in CMakeLists.txt.
+constexpr const char* kPmtilesUrl = "https://build.protomaps.com/20260811.pmtiles";
 
 // UI zoom ceiling. Source archive max is typically 15; z16–z17 overzoom from z15 tiles.
 constexpr int kMapMaxZoom = 17;

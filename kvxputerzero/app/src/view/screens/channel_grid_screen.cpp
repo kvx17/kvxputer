@@ -1,5 +1,6 @@
 #include "channel_grid_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "favorites_actions.h"
 #include "kvx_style.h"
@@ -26,8 +27,8 @@ view::TileKind tile_kind_for(model::ChannelKind kind) {
 
 const char* status_hint(model::ChannelKind kind) {
     switch (kind) {
-    case model::ChannelKind::ComingSoon: return "Coming soon";
-    case model::ChannelKind::UseStock: return "Stock app";
+    case model::ChannelKind::ComingSoon: return tr("Coming soon");
+    case model::ChannelKind::UseStock: return tr("Stock app");
     default: return "";
     }
 }
@@ -82,11 +83,11 @@ void ChannelGridScreen::enter_rearrange(bool pickup_selected) {
     }
     start_wiggle();
     if (control_panel_) {
-        control_panel_->set_customize_label("Save layout");
+        control_panel_->set_customize_label(tr("Save layout"));
     }
     refresh_all();
     rebuild_action_bar();
-    show_toast("Press OK on app to relocate and TAB to save changes", 3000);
+    show_toast(tr("Press OK on app to relocate and TAB to save changes"), 3000);
 }
 
 const model::HomeLayout& ChannelGridScreen::active_layout() {
@@ -128,7 +129,7 @@ void ChannelGridScreen::build() {
     footer_page_ = lv_label_create(footer_);
     lv_obj_set_style_text_color(footer_page_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(footer_page_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
-    lv_obj_align(footer_page_, LV_ALIGN_RIGHT_MID, -8, 0);
+    view::align(footer_page_, LV_ALIGN_RIGHT_MID, -8, 0);
     lv_label_set_text(footer_page_, "");
 
     const int grid_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
@@ -145,7 +146,7 @@ void ChannelGridScreen::build() {
     lv_obj_set_width(empty_lbl_, view::kScreenWidth - 24);
     lv_obj_align(empty_lbl_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(empty_lbl_, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(empty_lbl_, "Pin items with Backspace or Tab menus");
+    lv_label_set_text(empty_lbl_, tr("Pin items with Backspace or Tab menus"));
 
     control_panel_ = std::make_unique<view::widgets::HomeControlPanel>(root_content, assets(),
                                                                        view_model());
@@ -202,14 +203,14 @@ void ChannelGridScreen::rebuild_geometry() {
 
         auto* label = lv_label_create(tile);
         lv_obj_set_style_text_font(label, label_font ? label_font : &lv_font_montserrat_12, 0);
-        lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(label, cell_w_ - 6);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(label, cell_w_ - 6, lv_font_get_line_height(label_font ? label_font : &lv_font_montserrat_12));
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -2);
 
         auto* badge = lv_label_create(tile);
         if (badge_font_) lv_obj_set_style_text_font(badge, badge_font_, 0);
-        lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -2, 2);
+        view::align(badge, LV_ALIGN_TOP_RIGHT, -2, 2);
         lv_obj_add_flag(badge, LV_OBJ_FLAG_HIDDEN);
 
         tiles_[static_cast<size_t>(slot)] = {tile, icon, label, badge};
@@ -319,7 +320,7 @@ void ChannelGridScreen::rebuild_tiles() {
                 live = target != nullptr;
                 if (live) {
                     icon_txt = launch_icon(id);
-                    label_txt = target->label;
+                    label_txt = tr(target->label.c_str());
                     star = true;
                 }
             }
@@ -333,7 +334,7 @@ void ChannelGridScreen::rebuild_tiles() {
                     const auto& desc = model::kChannels[static_cast<size_t>(cat)];
                     live = true;
                     icon_txt = view::channel_icon(desc.id);
-                    label_txt = L.short_label(cid, desc.label);
+                    label_txt = L.short_label(cid, tr(desc.label));
                     kind = tile_kind_for(desc.kind);
                     star = L.is_favorite(model::HomeLayout::channel_launch_id(cid));
                 }
@@ -370,16 +371,16 @@ void ChannelGridScreen::rebuild_tiles() {
     }
 
     // Footer name: full catalog name / launch label.
-    std::string footer = "Home";
+    std::string footer = tr("Home");
     const char* hint = "";
     if (fav_page) {
         const auto id = view_model().home_selected_launch_id();
-        if (const auto* t = model::find_launch_target(id)) footer = t->label;
-        else footer = "Favorites";
+        if (const auto* t = model::find_launch_target(id)) footer = tr(t->label.c_str());
+        else footer = tr("Favorites");
     } else {
         const int cat = view_model().home_selected_catalog_index();
         if (cat >= 0) {
-            footer = model::kChannels[static_cast<size_t>(cat)].label;
+            footer = tr(model::kChannels[static_cast<size_t>(cat)].label);
             hint = status_hint(model::kChannels[static_cast<size_t>(cat)].kind);
         }
     }
@@ -416,7 +417,7 @@ void ChannelGridScreen::rebuild_tiles() {
             lv_obj_set_style_radius(dot, kDotSize / 2, 0);
             lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
             lv_obj_set_style_bg_color(dot, (i == page) ? tok.accent : tok.rule, 0);
-            lv_obj_align(dot, LV_ALIGN_RIGHT_MID,
+            view::align(dot, LV_ALIGN_RIGHT_MID,
                          -8 - (dots_w - (i + 1) * kDotSize - i * kDotGap), 0);
             page_dots_[static_cast<size_t>(i)] = dot;
         }
@@ -425,7 +426,7 @@ void ChannelGridScreen::rebuild_tiles() {
             lv_obj_clear_flag(footer_page_, LV_OBJ_FLAG_HIDDEN);
             char buf[16];
             std::snprintf(buf, sizeof(buf), "%d/%d", page + 1, pages);
-            lv_label_set_text(footer_page_, buf);
+            view::set_label_text(footer_page_, buf);
         }
     }
 
@@ -676,9 +677,9 @@ void ChannelGridScreen::open_slot(int slot) {
 
 void ChannelGridScreen::open_control_panel() {
     if (view_model().home_rearrange()) {
-        control_panel_->set_customize_label("Save layout");
+        control_panel_->set_customize_label(tr("Save layout"));
     } else {
-        control_panel_->set_customize_label("Customize Main Menu");
+        control_panel_->set_customize_label(tr("Customize Main Menu"));
     }
     control_panel_->open(tokens());
 }
@@ -688,7 +689,7 @@ void ChannelGridScreen::open_tile_menu() {
     const bool on_fav = view_model().home_on_favorites_page();
     std::vector<view::widgets::ContextAction> acts;
 
-    acts.push_back({"Open", view::ICON_PLAY, [this]() { open_selected(); }});
+    acts.push_back({tr("Open"), view::ICON_PLAY, [this]() { open_selected(); }});
     acts.push_back(view::favorite_context_action(view_model(), id));
 
     if (!on_fav) {
@@ -696,7 +697,7 @@ void ChannelGridScreen::open_tile_menu() {
         if (cat >= 0) {
             const std::string cid = model::kChannels[static_cast<size_t>(cat)].id;
             const bool hidden = view_model().home_layout().is_hidden(cid);
-            acts.push_back({hidden ? "Unhide" : "Hide", view::ICON_EYE_SLASH, [this, cid, hidden]() {
+            acts.push_back({hidden ? tr("Unhide") : tr("Hide"), view::ICON_EYE_SLASH, [this, cid, hidden]() {
                                 auto& L = view_model().home_layout();
                                 if (!L.file_present) {
                                     L = model::HomeLayout::catalog_default();
@@ -709,14 +710,14 @@ void ChannelGridScreen::open_tile_menu() {
         }
     }
 
-    acts.push_back({"Move", view::ICON_ARROW_RIGHT, [this]() { enter_rearrange(true); }});
-    acts.push_back({"Bind shortcut", view::ICON_OPTION, [this, id]() {
+    acts.push_back({tr("Move"), view::ICON_ARROW_RIGHT, [this]() { enter_rearrange(true); }});
+    acts.push_back({tr("Bind shortcut"), view::ICON_OPTION, [this, id]() {
                         view_model().begin_shortcut_bind(false, id);
                     },
                     false, !id.empty() && model::find_launch_target(id) != nullptr});
 
-    std::string title = "Tile";
-    if (const auto* t = model::find_launch_target(id)) title = t->label;
+    std::string title = tr("Tile");
+    if (const auto* t = model::find_launch_target(id)) title = tr(t->label.c_str());
     open_context_menu(title, std::move(acts));
 }
 
@@ -852,7 +853,7 @@ void ChannelGridScreen::leave_rearrange(bool save) {
     } else {
         view_model().cancel_home_rearrange();
     }
-    if (control_panel_) control_panel_->set_customize_label("Customize Main Menu");
+    if (control_panel_) control_panel_->set_customize_label(tr("Customize Main Menu"));
     refresh_all();
     rebuild_action_bar();
     // Esc from rearrange returns to the Tab control panel.
@@ -906,6 +907,7 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
     if (context_menu_open()) {
         return false; // KvxScreen routes to menu
     }
+    key = view::mirror_key(grid_, key);
 
     if (view_model().home_rearrange()) {
         if (key == platform::kKeyTab) {

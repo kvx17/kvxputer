@@ -8,7 +8,7 @@ namespace view::widgets {
 lv_obj_t* make_status_chip(lv_obj_t* body, const char* text, view::StatusPillKind kind,
                            const lv_font_t* font, const view::KvxTokens& tokens) {
     lv_obj_t* pill = view::make_status_pill(body, text, kind, font, tokens);
-    lv_obj_align(pill, LV_ALIGN_TOP_RIGHT, -4, 22);
+    view::align(pill, LV_ALIGN_TOP_RIGHT, -4, 22);
     return pill;
 }
 

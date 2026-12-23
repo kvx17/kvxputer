@@ -1,5 +1,6 @@
 #include "work_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -34,7 +35,7 @@ void WorkScreen::build() {
     lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 4, 20);
 
     input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_ta_, "input");
+    view::set_placeholder(input_ta_, tr("input"));
     lv_textarea_set_text(input_ta_, view_model().work_input().c_str());
     lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 36);
 
@@ -47,7 +48,8 @@ void WorkScreen::build() {
     lv_obj_add_flag(output_box, LV_OBJ_FLAG_SCROLLABLE);
 
     output_label_ = lv_label_create(output_box);
-    lv_label_set_text(output_label_, view_model().work_output().empty() ? "(result)"
+    lv_obj_set_style_base_dir(output_label_, LV_BASE_DIR_AUTO, 0); // a message or typed data
+    lv_label_set_text(output_label_, view_model().work_output().empty() ? tr("(result)")
                                                                         : view_model().work_output().c_str());
     lv_obj_set_style_text_color(output_label_, tok.ink, 0);
     lv_obj_set_style_text_font(output_label_, font, 0);
@@ -62,13 +64,13 @@ void WorkScreen::run_now() {
     view_model().set_work_input(input);
     bool ok = true;
     std::string out = run_ ? run_(input, ok) : "";
-    if (!ok && out.empty()) out = "error";
+    if (!ok && out.empty()) out = tr("error");
     view_model().set_work_output(out);
     lv_label_set_text(output_label_, out.c_str());
 }
 
 const char* WorkScreen::typing_hint() const {
-    return "Type · Enter confirm · Esc back";
+    return tr("Type · Enter confirm · Esc back");
 }
 
 bool WorkScreen::handle_key(uint32_t key) {

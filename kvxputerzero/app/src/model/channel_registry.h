@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -31,36 +33,36 @@ struct ChannelDesc {
 };
 
 inline constexpr ChannelDesc kChannels[] = {
-    {"wifi", "WiFi", ChannelKind::ChannelFill, nullptr},
-    {"discovery", "Discovery", ChannelKind::DiscoveryFill, nullptr},
-    {"netops", "NetOps", ChannelKind::ChannelFill, nullptr},
-    {"ble", "BLE", ChannelKind::ChannelFill, nullptr},
-    {"rf", "RF", ChannelKind::ChannelFill, nullptr},
-    {"nrf24", "NRF24", ChannelKind::ChannelFill, nullptr},
-    {"lora", "LoRa", ChannelKind::ChannelFill, nullptr},
-    {"fm", "FM", ChannelKind::ChannelFill, nullptr},
-    {"infrared", "Infrared", ChannelKind::ChannelFill, nullptr},
-    {"ethernet", "Ethernet", ChannelKind::ChannelFill, nullptr},
-    {"usb", "USB", ChannelKind::ChannelFill, nullptr},
-    {"gps", "GPS", ChannelKind::ChannelFill, "Live wardrive needs the GPS cap."},
-    {"rfid", "RFID", ChannelKind::ChannelFill, nullptr},
-    {"uhf", "UHF-RFID", ChannelKind::ChannelFill, nullptr},
-    {"nfc", "NFC", ChannelKind::ChannelFill, nullptr},
-    {"files", "Files", ChannelKind::ChannelFill, nullptr},
-    {"camera", "Camera", ChannelKind::CameraFill, nullptr},
-    {"gallery", "Gallery", ChannelKind::GalleryFill, nullptr},
-    {"scripts", "Scripts", ChannelKind::ChannelFill, nullptr},
-    {"pcconnect", "PC Connect", ChannelKind::ChannelFill, nullptr},
-    {"clock", "Clock", ChannelKind::ClockFill, nullptr},
-    {"charge", "Charge", ChannelKind::ChargeFill, nullptr},
-    {"level", "Level", ChannelKind::LevelFill, nullptr},
-    {"weather", "Weather", ChannelKind::WeatherFill, nullptr},
-    {"pda", "PDA", ChannelKind::PdaFill, nullptr},
-    {"multimedia", "Multimedia", ChannelKind::MultimediaFill, nullptr},
-    {"ai", "AI", ChannelKind::AiFill, nullptr},
-    {"others", "Tools", ChannelKind::ToolsFill, nullptr},
-    {"modules", "Modules", ChannelKind::ChannelFill, nullptr},
-    {"config", "Config", ChannelKind::ConfigFill, nullptr},
+    {"wifi", N_("WiFi"), ChannelKind::ChannelFill, nullptr},
+    {"discovery", N_("Discovery"), ChannelKind::DiscoveryFill, nullptr},
+    {"netops", N_("NetOps"), ChannelKind::ChannelFill, nullptr},
+    {"ble", N_("BLE"), ChannelKind::ChannelFill, nullptr},
+    {"rf", N_("RF"), ChannelKind::ChannelFill, nullptr},
+    {"nrf24", N_("NRF24"), ChannelKind::ChannelFill, nullptr},
+    {"lora", N_("LoRa"), ChannelKind::ChannelFill, nullptr},
+    {"fm", N_("FM"), ChannelKind::ChannelFill, nullptr},
+    {"infrared", N_("Infrared"), ChannelKind::ChannelFill, nullptr},
+    {"ethernet", N_("Ethernet"), ChannelKind::ChannelFill, nullptr},
+    {"usb", N_("USB"), ChannelKind::ChannelFill, nullptr},
+    {"gps", N_("GPS"), ChannelKind::ChannelFill, N_("Live wardrive needs the GPS cap.")},
+    {"rfid", N_("RFID"), ChannelKind::ChannelFill, nullptr},
+    {"uhf", N_("UHF-RFID"), ChannelKind::ChannelFill, nullptr},
+    {"nfc", N_("NFC"), ChannelKind::ChannelFill, nullptr},
+    {"files", N_("Files"), ChannelKind::ChannelFill, nullptr},
+    {"camera", N_("Camera"), ChannelKind::CameraFill, nullptr},
+    {"gallery", N_("Gallery"), ChannelKind::GalleryFill, nullptr},
+    {"scripts", N_("Scripts"), ChannelKind::ChannelFill, nullptr},
+    {"pcconnect", N_("PC Connect"), ChannelKind::ChannelFill, nullptr},
+    {"clock", N_("Clock"), ChannelKind::ClockFill, nullptr},
+    {"charge", N_("Charge"), ChannelKind::ChargeFill, nullptr},
+    {"level", N_("Level"), ChannelKind::LevelFill, nullptr},
+    {"weather", N_("Weather"), ChannelKind::WeatherFill, nullptr},
+    {"pda", N_("PDA"), ChannelKind::PdaFill, nullptr},
+    {"multimedia", N_("Multimedia"), ChannelKind::MultimediaFill, nullptr},
+    {"ai", N_("AI"), ChannelKind::AiFill, nullptr},
+    {"others", N_("Tools"), ChannelKind::ToolsFill, nullptr},
+    {"modules", N_("Modules"), ChannelKind::ChannelFill, nullptr},
+    {"config", N_("Config"), ChannelKind::ConfigFill, nullptr},
 };
 
 inline constexpr size_t kChannelCount = sizeof(kChannels) / sizeof(kChannels[0]);

@@ -2,6 +2,7 @@
 
 #include "file_share_page.h"
 #include "fs_root.h"
+#include "i18n.h"
 #include "net_info.h"
 #include "user_paths.h"
 
@@ -30,22 +31,6 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr size_t kMaxUpload = 64u * 1024u * 1024u;
-
-std::string sfmt(const char* fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    char buf[512];
-    const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    if (n <= 0) return {};
-    if (static_cast<size_t>(n) < sizeof(buf)) return std::string(buf, static_cast<size_t>(n));
-    std::string out(static_cast<size_t>(n), '\0');
-    va_list ap2;
-    va_start(ap2, fmt);
-    vsnprintf(out.data(), out.size() + 1, fmt, ap2);
-    va_end(ap2);
-    return out;
-}
 
 void set_nonblock(int fd, bool on) {
     const int fl = fcntl(fd, F_GETFL, 0);

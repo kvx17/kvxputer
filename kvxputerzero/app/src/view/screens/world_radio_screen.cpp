@@ -165,6 +165,7 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
     if (m.built) return;
 
     m.root = lv_obj_create(lv_layer_top());
+    lv_obj_set_style_base_dir(m.root, LV_BASE_DIR_LTR, 0); // like its screen, not mirrored yet
     lv_obj_remove_style_all(m.root);
     lv_obj_set_size(m.root, view::kScreenWidth, view::kScreenHeight);
     lv_obj_set_style_bg_color(m.root, lv_color_hex(0x000000), 0);

@@ -31,7 +31,7 @@
 /* Memory size */
 #define LV_MEM_SIZE                        (16U * 1024U * 1024U)
 
-#define LV_DRAW_THREAD_STACK_SIZE          (32U * 1024U)
+#define LV_DRAW_THREAD_STACK_SIZE          (64U * 1024U) // FreeType needs over 32K for the Chinese fonts
 
 #define LV_USE_FLOAT                       1
 
@@ -109,6 +109,10 @@
 #define LV_USE_FONT_PLACEHOLDER            1
 
 #define LV_USE_FREETYPE                    1
+
+/* Right-to-left text (Arabic, Persian) */
+#define LV_USE_BIDI                        1
+#define LV_USE_ARABIC_PERSIAN_CHARS        1
 #define LV_USE_SNAPSHOT                    1
 #define LV_FREETYPE_CACHE_FT_GLYPH_CNT     256
 

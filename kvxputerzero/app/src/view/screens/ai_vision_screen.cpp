@@ -1,5 +1,6 @@
 #include "ai_vision_screen.h"
 
+#include "i18n.h"
 #include "ai_catalog.h"
 #include "ai_code.h"
 #include "asset_manager.h"
@@ -82,8 +83,7 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_label_chip(uint8_t* data, int stride, int pw, int ph, int x, int y, const std::string& label, float conf,
                      uint16_t fg) {
     const uint16_t bg = kRgb565(0, 0, 0);
-    std::string short_label = label;
-    if (short_label.size() > 6) short_label.resize(6);
+    std::string short_label = i18n::clip(label, 6);
     char pct_buf[8];
     const int pct = std::max(0, std::min(99, static_cast<int>(conf * 100.f + 0.5f)));
     std::snprintf(pct_buf, sizeof(pct_buf), "%d", pct);

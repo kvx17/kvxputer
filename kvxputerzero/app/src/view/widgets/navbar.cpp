@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "i18n.h"
 #include "navbar.h"
 
 #include "asset_manager.h"
@@ -28,9 +29,9 @@ struct ShortcutSpec {
 };
 
 constexpr std::array<ShortcutSpec, 3> kButterShortcuts = {{
-    {"ESC", "Back"},
-    {"Z/Left", "Less"},
-    {"C/Right", "More"},
+    {"ESC", N_("Back")},
+    {"Z/Left", N_("Less")},
+    {"C/Right", N_("More")},
 }};
 
 } // namespace
@@ -112,7 +113,7 @@ void NavBar::create_shortcut_hints() {
         shortcut_key_labels_[index] = key;
 
         auto* label = lv_label_create(item);
-        lv_label_set_text(label, shortcut.action);
+        lv_label_set_text(label, tr(shortcut.action));
         lv_obj_set_style_text_font(label, text_font, 0);
         reactive::bind_theme(label, view_model_.dark_mode_subject(), reactive::ThemeRole::Text);
     }

@@ -1,5 +1,6 @@
 #include "home_control_panel.h"
 
+#include "i18n.h"
 #include "audio.h"
 #include "backlight.h"
 #include "ble_scan.h"
@@ -117,7 +118,7 @@ void HomeControlPanel::build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t
     lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
 
     lv_obj_align(plus, LV_ALIGN_LEFT_MID, kBarLeft + bar_track_w_ + 4, 0);
-    lv_obj_align(val, LV_ALIGN_RIGHT_MID, -4, 0);
+    view::align(val, LV_ALIGN_RIGHT_MID, -4, 0);
 }
 
 void HomeControlPanel::open(const view::KvxTokens& tokens) {
@@ -193,7 +194,7 @@ void HomeControlPanel::rebuild() {
     lv_obj_set_style_text_font(wifi_text_, font, 0);
     lv_label_set_text(wifi_icon_, wifi_on ? view::ICON_WIFI_HIGH : view::ICON_WIFI_OFF);
     lv_obj_set_style_text_color(wifi_icon_, wifi_on ? green : red, 0);
-    lv_label_set_text(wifi_text_, wifi_on ? "Wi-Fi ON" : "Wi-Fi OFF");
+    lv_label_set_text(wifi_text_, wifi_on ? tr("Wi-Fi ON") : tr("Wi-Fi OFF"));
     lv_obj_set_style_text_color(wifi_text_, tokens_.ink, 0);
     lv_obj_align(wifi_icon_, LV_ALIGN_LEFT_MID, 4, 0);
     lv_obj_align(wifi_text_, LV_ALIGN_LEFT_MID, 22, 0);
@@ -205,7 +206,7 @@ void HomeControlPanel::rebuild() {
     lv_obj_set_style_text_font(ble_text_, font, 0);
     lv_label_set_text(ble_icon_, ble_on ? view::ICON_CH_BLE : view::ICON_BLE_OFF);
     lv_obj_set_style_text_color(ble_icon_, ble_on ? blue : red, 0);
-    lv_label_set_text(ble_text_, ble_on ? "BT ON" : "BT OFF");
+    lv_label_set_text(ble_text_, ble_on ? tr("BT ON") : tr("BT OFF"));
     lv_obj_set_style_text_color(ble_text_, tokens_.ink, 0);
     lv_obj_align(ble_icon_, LV_ALIGN_LEFT_MID, 4, 0);
     lv_obj_align(ble_text_, LV_ALIGN_LEFT_MID, 22, 0);
@@ -219,7 +220,7 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_font(st, font, 0);
         lv_label_set_text(gear, view::ICON_CH_CONFIG);
         lv_obj_set_style_text_color(gear, green, 0);
-        lv_label_set_text(st, "Wi-Fi Settings");
+        lv_label_set_text(st, tr("Wi-Fi Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
         lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
         lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
@@ -233,7 +234,7 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_font(st, font, 0);
         lv_label_set_text(gear, view::ICON_CH_CONFIG);
         lv_obj_set_style_text_color(gear, blue, 0);
-        lv_label_set_text(st, "BLE Settings");
+        lv_label_set_text(st, tr("BLE Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
         lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
         lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
@@ -256,7 +257,7 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_font(st, font, 0);
         lv_label_set_text(gear, view::ICON_CH_CONFIG);
         lv_obj_set_style_text_color(gear, tokens_.ink, 0);
-        lv_label_set_text(st, "Settings");
+        lv_label_set_text(st, tr("Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
         lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
         lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
@@ -272,7 +273,7 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_color(star, amber, 0);
         lv_label_set_text(customize_lbl_, customize_label_.c_str());
         lv_label_set_long_mode(customize_lbl_, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(customize_lbl_, half - 28);
+        lv_obj_set_size(customize_lbl_, half - 28, lv_font_get_line_height(font));
         lv_obj_set_style_text_color(customize_lbl_, tokens_.ink, 0);
         lv_obj_align(star, LV_ALIGN_LEFT_MID, 4, 0);
         lv_obj_align(customize_lbl_, LV_ALIGN_LEFT_MID, 22, 0);
@@ -281,7 +282,7 @@ void HomeControlPanel::rebuild() {
     auto* hint = lv_label_create(panel_);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_obj_set_style_text_color(hint, tokens_.ink_dim, 0);
-    lv_label_set_text(hint, "OK toggle/open/mute  Z/C slide  Esc close");
+    lv_label_set_text(hint, tr("OK toggle/open/mute  Z/C slide  Esc close"));
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -2);
 
     update_bars();
@@ -298,10 +299,10 @@ void HomeControlPanel::update_bars() {
         const int w = std::max(muted_ ? 0 : 1, (bar_track_w_ * pct) / 100);
         lv_obj_set_width(vol_fill_, w);
     }
-    if (bright_val_) lv_label_set_text(bright_val_, (std::to_string(brightness_) + "%").c_str());
+    if (bright_val_) view::set_label_text(bright_val_, (std::to_string(brightness_) + "%").c_str());
     if (vol_val_) {
-        if (muted_) lv_label_set_text(vol_val_, "Mute");
-        else lv_label_set_text(vol_val_, (std::to_string(volume_) + "%").c_str());
+        if (muted_) lv_label_set_text(vol_val_, tr("Mute"));
+        else view::set_label_text(vol_val_, (std::to_string(volume_) + "%").c_str());
     }
 }
 
@@ -494,6 +495,7 @@ HomeControlPanel::Focus HomeControlPanel::focus_vertical(Focus cur, int dir) con
 
 bool HomeControlPanel::handle_key(uint32_t key) {
     if (!open_) return false;
+    key = view::mirror_key(panel_, key);
     if (key == LV_KEY_ESC || key == platform::kKeyTab) {
         close();
         return true;

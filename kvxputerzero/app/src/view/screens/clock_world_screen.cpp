@@ -1,5 +1,6 @@
 #include "clock_world_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "pda_lib.h"
@@ -121,9 +122,7 @@ void ClockWorldScreen::redraw(bool full) {
             const int idx = filtered_[static_cast<size_t>(start + i)];
             const auto& c = tools::pda::cities()[idx];
             const auto t = tools::pda::city_tm(c.utc_offset);
-            char name[14];
-            std::snprintf(name, sizeof(name), "%.12s", c.name);
-            std::string line = std::string(name) + "  " + tools::pda::format_hm(t, clock24) + "  " +
+            std::string line = i18n::clip(c.name, 12) + "  " + tools::pda::format_hm(t, clock24) + "  " +
                                tools::pda::format_offset(c.utc_offset);
 
             auto* row = lv_obj_create(body_);
