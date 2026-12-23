@@ -3,6 +3,7 @@
 #include "ai_catalog.h"
 #include "ai_code.h"
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "llama_server.h"
@@ -30,13 +31,13 @@ std::string strip_think(const std::string& s) {
     std::string out;
     size_t i = 0;
     while (i < s.size()) {
-        const size_t a = s.find("<think>", i);
+        const size_t a = s.find("<think>", i); // i18n-ignore: tag
         if (a == std::string::npos) {
             out += s.substr(i);
             break;
         }
         out += s.substr(i, a - i);
-        const size_t b = s.find("</think>", a + 7);
+        const size_t b = s.find("</think>", a + 7); // i18n-ignore: tag
         if (b == std::string::npos) break;
         i = b + 8;
     }
@@ -125,8 +126,8 @@ void paint_code_log(lv_obj_t* box, const std::string& raw, lv_color_t answer) {
     };
     size_t i = 0;
     while (i < raw.size()) {
-        if (raw.compare(i, 7, "<think>") == 0) {
-            const size_t end = raw.find("</think>", i + 7);
+        if (raw.compare(i, 7, "<think>") == 0) { // i18n-ignore: tag
+            const size_t end = raw.find("</think>", i + 7); // i18n-ignore: tag
             if (end == std::string::npos) {
                 push(Kind::Think, raw.substr(i + 7));
                 break;
@@ -152,6 +153,7 @@ void paint_code_log(lv_obj_t* box, const std::string& raw, lv_color_t answer) {
         if (b.kind == Kind::User) col = lv_color_hex(0xE6A23C);
         else if (b.kind == Kind::Think) col = lv_color_hex(0xA3A3A3);
         lv_obj_set_style_text_color(lb, col, 0);
+        lv_obj_set_style_base_dir(lb, LV_BASE_DIR_AUTO, 0); // any language
         lv_label_set_text(lb, b.text.c_str());
     }
 }
@@ -179,7 +181,7 @@ void AiCodeProjectScreen::build() {
     if (!font) font = &lv_font_montserrat_12;
 
     const std::string proj = tools::ai_code_active_project();
-    const std::string title = proj.empty() ? "Project" : proj;
+    const std::string title = proj.empty() ? tr("Project") : proj;
     make_header(content(), title.c_str());
 
     chat_pane_ = lv_obj_create(content());
@@ -194,7 +196,7 @@ void AiCodeProjectScreen::build() {
     lv_obj_clear_flag(chat_pane_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* chat_cap = lv_label_create(chat_pane_);
-    lv_label_set_text(chat_cap, "Chat");
+    lv_label_set_text(chat_cap, tr("Chat"));
     lv_obj_set_style_text_font(chat_cap, font, 0);
     lv_obj_set_style_text_color(chat_cap, tok.main, 0);
     lv_obj_align(chat_cap, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -225,7 +227,8 @@ void AiCodeProjectScreen::build() {
     lv_obj_set_size(chat_in_, kLeftW - 10, input_h);
     lv_obj_set_height(chat_in_, input_h);
     lv_obj_align(chat_in_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-    lv_textarea_set_placeholder_text(chat_in_, "prompt or code…");
+    view::set_placeholder(chat_in_, tr("prompt or code…"));
+    lv_obj_set_style_base_dir(chat_in_, LV_BASE_DIR_AUTO, 0); // typed text
     lv_obj_set_style_text_font(chat_in_, font, 0);
     lv_obj_set_style_text_color(chat_in_, tok.ink, 0);
     lv_obj_set_style_bg_color(chat_in_, tok.bg, 0);
@@ -236,7 +239,7 @@ void AiCodeProjectScreen::build() {
     files_pane_ = lv_obj_create(content());
     lv_obj_remove_style_all(files_pane_);
     lv_obj_set_size(files_pane_, files_w, kPaneH);
-    lv_obj_align(files_pane_, LV_ALIGN_TOP_RIGHT, -2, kPaneTop);
+    view::align(files_pane_, LV_ALIGN_TOP_RIGHT, -2, kPaneTop);
     lv_obj_set_style_bg_color(files_pane_, tok.surface, 0);
     lv_obj_set_style_bg_opa(files_pane_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(files_pane_, 2, 0);
@@ -245,7 +248,7 @@ void AiCodeProjectScreen::build() {
     lv_obj_clear_flag(files_pane_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* files_cap = lv_label_create(files_pane_);
-    lv_label_set_text(files_cap, "Files");
+    lv_label_set_text(files_cap, tr("Files"));
     lv_obj_set_style_text_font(files_cap, font, 0);
     lv_obj_set_style_text_color(files_cap, tok.main, 0);
     lv_obj_align(files_cap, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -263,7 +266,7 @@ void AiCodeProjectScreen::build() {
 
     file_name_in_ = view::make_line_input(files_pane_, tok, font, view::kScreenWidth - kLeftW - 12);
     lv_obj_align(file_name_in_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-    lv_textarea_set_placeholder_text(file_name_in_, "filename…");
+    view::set_placeholder(file_name_in_, tr("filename…"));
     lv_obj_add_flag(file_name_in_, LV_OBJ_FLAG_HIDDEN);
 
     runs_list_ = view::make_list(content(), 20);
@@ -280,10 +283,10 @@ void AiCodeProjectScreen::build() {
 
 void AiCodeProjectScreen::on_shown() {
     hide_action_bar();
-    show_toast("Tab switches files and chat", 2400);
+    show_toast(tr("Tab switches files and chat"), 2400);
     platform::set_text_entry(focus_ == Pane::Chat || naming_file_);
     if (tools::ai_code_active_project().empty()) {
-        show_toast("No project");
+        show_toast(tr("No project"));
         view_model().show_page(model::AppPage::AiCode);
         return;
     }
@@ -291,10 +294,14 @@ void AiCodeProjectScreen::on_shown() {
 }
 
 const char* AiCodeProjectScreen::typing_hint() const {
-    if (naming_file_) return "File name · Enter · Esc cancel";
-    if (layout_ == Layout::Runs) return "Esc back to project";
-    if (focus_ == Pane::Chat) return "Tab files · type here · Enter send";
-    return "Tab chat · Enter edit · R run · N new · D del";
+    // i18n: max 264 px at 11
+    if (naming_file_) return tr("File name · Enter · Esc cancel");
+    // i18n: max 264 px at 11
+    if (layout_ == Layout::Runs) return tr("Esc back to project");
+    // i18n: max 264 px at 11
+    if (focus_ == Pane::Chat) return tr("Tab files · type here · Enter send");
+    // i18n: max 264 px at 11
+    return tr("Tab chat · Enter edit · R run · N new · D del");
 }
 
 void AiCodeProjectScreen::refresh_focus_borders() {
@@ -340,7 +347,7 @@ void AiCodeProjectScreen::rebuild_files() {
     }
     if (file_status_) {
         const std::string path = browse_dir_.empty() ? "/" : browse_dir_;
-        lv_label_set_text(file_status_, path.c_str());
+        view::set_label_text(file_status_, path.c_str());
     }
 }
 
@@ -353,7 +360,7 @@ void AiCodeProjectScreen::rebuild_runs() {
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
     const auto& log = tools::ai_code_run_log();
     for (auto it = log.rbegin(); it != log.rend(); ++it) {
-        const std::string detail = "exit " + std::to_string(it->exit_code);
+        const std::string detail = sfmt(tr("exit %d"), it->exit_code);
         view::make_list_row(runs_list_, it->rel_path.c_str(), view::ICON_PLAY, font, icon_font, tok, 0,
                             detail.c_str(), font);
     }
@@ -408,18 +415,18 @@ void AiCodeProjectScreen::confirm_delete_file() {
     const std::string rel = files_[static_cast<size_t>(fi)];
     std::vector<view::widgets::ContextAction> acts;
     acts.push_back(view::widgets::ContextAction{
-        .label = "Delete",
+        .label = tr("Delete"),
         .on_select = [this, rel]() {
             std::string err;
             if (!tools::ai_code_delete_file(rel, err)) {
-                show_toast(err.empty() ? "failed" : err);
+                show_toast(err.empty() ? "failed" : err); // i18n-ignore: error
                 return;
             }
             rebuild_files();
         },
         .destructive = true,
     });
-    open_context_menu("Delete " + rel, std::move(acts));
+    open_context_menu(sfmt(tr("Delete %s"), rel.c_str()), std::move(acts));
 }
 
 void AiCodeProjectScreen::confirm_run_file() {
@@ -430,13 +437,13 @@ void AiCodeProjectScreen::confirm_run_file() {
     const std::string rel = files_[static_cast<size_t>(fi)];
     std::vector<view::widgets::ContextAction> acts;
     acts.push_back(view::widgets::ContextAction{
-        .label = "Run",
+        .label = tr("Run"),
         .on_select = [this, rel]() {
             tools::ai_code_set_pending_run_rel(rel);
             view_model().show_page(model::AppPage::AiCodeRun);
         },
     });
-    open_context_menu("Run " + rel + "?", std::move(acts));
+    open_context_menu(sfmt(tr("Run %s?"), rel.c_str()), std::move(acts));
 }
 
 void AiCodeProjectScreen::tick_cb(lv_timer_t* timer) {
@@ -461,7 +468,7 @@ void AiCodeProjectScreen::pump_chat() {
         paint_code_log(chat_log_, chat_view_, tokens().ink);
         if (pinned) lv_obj_scroll_to_y(chat_log_, LV_COORD_MAX, LV_ANIM_OFF);
     }
-    if (dirty && chat_status_) lv_label_set_text(chat_status_, status.c_str());
+    if (dirty && chat_status_) view::set_label_text(chat_status_, status.c_str());
     pump_chat_save_offer();
 }
 
@@ -474,7 +481,7 @@ void AiCodeProjectScreen::send_chat() {
     lv_textarea_set_text(chat_in_, "");
 
     if (tools::ai_active_model_key().empty()) {
-        show_toast("Select a model in Models");
+        show_toast(tr("Select a model in Models"));
         return;
     }
 
@@ -500,9 +507,9 @@ void AiCodeProjectScreen::send_chat() {
             return;
         }
         std::vector<platform::LlamaChatMessage> msgs;
-        msgs.push_back({"system", skills + "\nWrite the file the user asked for. Keep it short. "
-                                       "Put the whole file in one fence and name it, like ```python hello.py. "
-                                       "Put private reasoning inside <think></think>."});
+        msgs.push_back({"system", skills + "\nWrite the file the user asked for. Keep it short. " // i18n-ignore: AI prompt
+                                       "Put the whole file in one fence and name it, like ```python hello.py. " // i18n-ignore: AI prompt
+                                       "Put private reasoning inside <think></think>."}); // i18n-ignore: AI prompt
         {
             std::lock_guard<std::mutex> lock(chat_mu_);
             for (const auto& l : chat_lines_) {
@@ -527,12 +534,12 @@ void AiCodeProjectScreen::send_chat() {
             std::lock_guard<std::mutex> lock(chat_mu_);
             chat_lines_.push_back(reply);
             chat_pending_ += "\n";
-            chat_status_text_ = "done";
+            chat_status_text_ = tr("done");
             chat_dirty_ = true;
             last_reply_ = reply;
         } else {
             std::lock_guard<std::mutex> lock(chat_mu_);
-            chat_status_text_ = err.empty() ? "failed" : err;
+            chat_status_text_ = err.empty() ? "failed" : err; // i18n-ignore: error
             chat_dirty_ = true;
         }
         std::string body;
@@ -608,10 +615,10 @@ void AiCodeProjectScreen::pump_chat_save_offer() {
     }
     std::string err;
     if (!tools::ai_code_mkdir_parent(rel, err) || !tools::ai_code_write_file(rel, body, err)) {
-        show_toast(err.empty() ? "could not save file" : err);
+        show_toast(err.empty() ? "could not save file" : err); // i18n-ignore: error
         return;
     }
-    show_toast("Saved " + rel);
+    show_toast(sfmt(tr("Saved %s"), rel.c_str()));
     rebuild_files();
 }
 
@@ -665,13 +672,13 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
             const char* raw = lv_textarea_get_text(file_name_in_);
             std::string name = raw ? raw : "";
             if (name.empty()) {
-                show_toast("Need a name");
+                show_toast(tr("Need a name"));
                 return true;
             }
             std::string rel = browse_dir_.empty() ? name : browse_dir_ + "/" + name;
             std::string err;
             if (!tools::ai_code_mkdir_parent(rel, err) || !tools::ai_code_write_file(rel, "", err)) {
-                show_toast(err.empty() ? "failed" : err);
+                show_toast(err.empty() ? "failed" : err); // i18n-ignore: error
                 return true;
             }
             naming_file_ = false;

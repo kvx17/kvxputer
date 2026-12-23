@@ -56,7 +56,7 @@ void SectionTabs::build(lv_obj_t* body, int y, const std::vector<std::string>& n
     for (int i = 0; i < n; ++i) {
         lv_obj_t* lbl = lv_label_create(body);
         lv_obj_set_style_text_font(lbl, font ? font : &lv_font_montserrat_12, 0);
-        lv_label_set_text(lbl, names[i].c_str());
+        view::set_label_text(lbl, names[i].c_str());
         lv_obj_set_width(lbl, slot_w_);
         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_pos(lbl, i * slot_w_, y);

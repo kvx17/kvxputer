@@ -25,7 +25,7 @@ void poll_cb(lv_timer_t* t) {
 void chip_for_status(const std::string& status, const char** word, view::StatusPillKind* kind) {
     auto has = [&](const char* s) { return status.find(s) != std::string::npos; };
     if (has("error") || has("fail") || has("could not") || has("rejected") || has("invalid")) {
-        *word = N_("FAILED");
+        *word = "FAILED"; // i18n-ignore: error
         *kind = view::StatusPillKind::Error;
     } else if (has("stopped") || has("cancelled")) {
         *word = N_("STOP");

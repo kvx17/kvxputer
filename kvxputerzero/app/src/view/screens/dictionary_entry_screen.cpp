@@ -1,6 +1,7 @@
 #include "dictionary_entry_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "clipboard.h"
 #include "dictionary_flashcards.h"
@@ -22,10 +23,10 @@ constexpr int kScrollStep = 24;
 
 const char* pos_word(tools::dictionary::Pos p) {
     switch (p) {
-    case tools::dictionary::Pos::Noun: return "noun";
-    case tools::dictionary::Pos::Verb: return "verb";
-    case tools::dictionary::Pos::Adj: return "adj";
-    case tools::dictionary::Pos::Adv: return "adv";
+    case tools::dictionary::Pos::Noun: return tr("noun");
+    case tools::dictionary::Pos::Verb: return tr("verb");
+    case tools::dictionary::Pos::Adj: return tr("adj");
+    case tools::dictionary::Pos::Adv: return tr("adv");
     }
     return "?";
 }
@@ -34,6 +35,7 @@ lv_obj_t* make_chip(lv_obj_t* parent, const char* text, bool active, const view:
                     const lv_font_t* font) {
     auto* chip = lv_obj_create(parent);
     lv_obj_remove_style_all(chip);
+    lv_obj_set_size(chip, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_radius(chip, 3, 0);
     lv_obj_set_style_pad_hor(chip, 4, 0);
     lv_obj_set_style_pad_ver(chip, 1, 0);
@@ -119,14 +121,15 @@ void DictionaryEntryScreen::queue_speak(std::string text, bool phonetic) {
 }
 
 const char* DictionaryEntryScreen::filter_label(PosFilter f) const {
+    // i18n: short, all five fit in 290 px at 10
     switch (f) {
-    case PosFilter::All: return "All";
-    case PosFilter::Noun: return "Noun";
-    case PosFilter::Verb: return "Verb";
-    case PosFilter::Adj: return "Adj";
-    case PosFilter::Adv: return "Adv";
+    case PosFilter::All: return trc("word type", "All");
+    case PosFilter::Noun: return trc("word type", "Noun");
+    case PosFilter::Verb: return trc("word type", "Verb");
+    case PosFilter::Adj: return trc("word type", "Adj");
+    case PosFilter::Adv: return trc("word type", "Adv");
     }
-    return "All";
+    return trc("word type", "All");
 }
 
 char DictionaryEntryScreen::filter_pos_char(PosFilter f) const {
@@ -239,13 +242,13 @@ void DictionaryEntryScreen::rebuild_ui() {
     const lv_font_t* italic = assets().load_font("NotoSans-Italic.ttf", 11);
     if (!italic) italic = font10;
 
-    if (headword_) lv_label_set_text(headword_, entry_.lemma.c_str());
+    if (headword_) view::set_label_text(headword_, entry_.lemma.c_str());
 
     const bool have_pron = !entry_.pronunciation.empty();
     if (pron_) {
         if (have_pron) {
             lv_obj_clear_flag(pron_, LV_OBJ_FLAG_HIDDEN);
-            lv_label_set_text(pron_, entry_.pronunciation.c_str());
+            view::set_label_text(pron_, entry_.pronunciation.c_str());
         } else {
             lv_obj_add_flag(pron_, LV_OBJ_FLAG_HIDDEN);
         }
@@ -279,7 +282,7 @@ void DictionaryEntryScreen::rebuild_ui() {
     if (entry_.senses.empty()) {
         if (body_) {
             auto* note = lv_label_create(body_);
-            lv_label_set_text(note, "No entry found");
+            view::set_label_text(note, tr("No entry found"));
             lv_obj_set_style_text_font(note, font12, 0);
             lv_obj_set_style_text_color(note, tok.ink_dim, 0);
         }
@@ -290,11 +293,11 @@ void DictionaryEntryScreen::rebuild_ui() {
     if (filtered_.empty()) {
         if (body_) {
             auto* note = lv_label_create(body_);
-            lv_label_set_text(note, "No senses for this POS");
+            view::set_label_text(note, tr("No senses for this POS"));
             lv_obj_set_style_text_font(note, font12, 0);
             lv_obj_set_style_text_color(note, tok.ink_dim, 0);
         }
-        if (footer_) lv_label_set_text(footer_, "0 filtered");
+        if (footer_) lv_label_set_text(footer_, tr("0 filtered"));
         return;
     }
 
@@ -312,7 +315,7 @@ void DictionaryEntryScreen::rebuild_ui() {
         };
 
         if (!entry_.translations.empty()) {
-            append_line(std::string("EN  ") + entry_.translations.front());
+            append_line(std::string("EN  ") + entry_.translations.front()); // i18n-ignore: dictionary text
             append_blank();
         }
         for (const auto& hit : tools::dictionary::cross_lookups(entry_.lemma)) {
@@ -331,11 +334,9 @@ void DictionaryEntryScreen::rebuild_ui() {
             if (fi) append_blank();
             const int sense_i = filtered_[static_cast<size_t>(fi)];
             const auto& sense = entry_.senses[static_cast<size_t>(sense_i)];
-            char hdr_buf[48];
-            std::snprintf(hdr_buf, sizeof(hdr_buf), "%d  %s", fi + 1, pos_word(sense.pos));
-            append_line(hdr_buf);
+            append_line(std::to_string(fi + 1) + "  " + pos_word(sense.pos));
             append_line(sense.definition);
-            if (!sense.example.empty()) append_line(std::string("a. ") + sense.example);
+            if (!sense.example.empty()) append_line(std::string("a. ") + sense.example); // i18n-ignore: dictionary text
             auto join_words = [](const char* prefix, const std::vector<std::string>& words) {
                 if (words.empty()) return std::string();
                 std::string line = prefix;
@@ -346,11 +347,12 @@ void DictionaryEntryScreen::rebuild_ui() {
                 }
                 return line;
             };
-            append_line(join_words("Syn", sense.synonyms));
-            append_line(join_words("Ant", sense.antonyms));
+            append_line(join_words(tr("Syn"), sense.synonyms));
+            append_line(join_words(tr("Ant"), sense.antonyms));
         }
 
         auto* lab = lv_label_create(body_);
+        lv_obj_set_style_base_dir(lab, LV_BASE_DIR_LTR, 0); // the words of the dictionary
         lv_label_set_text(lab, text.c_str());
         lv_obj_set_style_text_font(lab, font12, 0);
         lv_obj_set_style_text_color(lab, tok.ink, 0);
@@ -365,14 +367,10 @@ void DictionaryEntryScreen::rebuild_ui() {
     }
 
     if (footer_) {
-        char buf[48];
-        if (pos_filter_ == PosFilter::All) {
-            std::snprintf(buf, sizeof(buf), "%d senses · F/X scroll", static_cast<int>(filtered_.size()));
-        } else {
-            std::snprintf(buf, sizeof(buf), "%d filtered · F/X scroll",
-                          static_cast<int>(filtered_.size()));
-        }
-        lv_label_set_text(footer_, buf);
+        const int n = static_cast<int>(filtered_.size());
+        const char* text = pos_filter_ == PosFilter::All ? trn("%d sense · F/X scroll", "%d senses · F/X scroll", n)
+                                                         : tr("%d filtered · F/X scroll");
+        lv_label_set_text(footer_, sfmt(text, n).c_str());
     }
 }
 
@@ -415,15 +413,15 @@ void DictionaryEntryScreen::copy_definition() {
     const auto& sense = entry_.senses[static_cast<size_t>(sense_i)];
     std::ostringstream ss;
     ss << entry_.lemma << " (" << pos_word(sense.pos) << ")\n" << sense.definition;
-    if (!sense.example.empty()) ss << "\na. " << sense.example;
+    if (!sense.example.empty()) ss << "\na. " << sense.example; // i18n-ignore: dictionary text
     tools::clipboard_set(ss.str());
-    show_toast("Copied");
+    show_toast(tr("Copied"));
 }
 
 void DictionaryEntryScreen::speak_current() {
     if (entry_.sam_phonemes.empty()) return;
     queue_speak(entry_.sam_phonemes, true);
-    show_toast("Speaking…");
+    show_toast(tr("Speaking…"));
 }
 
 void DictionaryEntryScreen::show_credit() {
@@ -434,22 +432,22 @@ void DictionaryEntryScreen::show_credit() {
 void DictionaryEntryScreen::open_menu() {
     const bool bookmarked = tools::dictionary::is_bookmarked(entry_.lemma);
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Copy definition", view::ICON_INFO, [this]() { copy_definition(); }});
-    acts.push_back({bookmarked ? "Remove bookmark" : "Bookmark", view::ICON_MENU_DICT,
+    acts.push_back({tr("Copy definition"), view::ICON_INFO, [this]() { copy_definition(); }});
+    acts.push_back({bookmarked ? tr("Remove bookmark") : tr("Bookmark"), view::ICON_MENU_DICT,
                     [this, bookmarked]() {
                         if (bookmarked) tools::dictionary::remove_bookmark(entry_.lemma);
                         else tools::dictionary::add_bookmark(entry_.lemma);
-                        show_toast(bookmarked ? "Bookmark removed" : "Bookmarked");
+                        show_toast(bookmarked ? tr("Bookmark removed") : tr("Bookmarked"));
                     }});
     if (!entry_.sam_phonemes.empty()) {
-        acts.push_back({"Speak", view::ICON_SPEAKER, [this]() { speak_current(); }});
+        acts.push_back({tr("Speak"), view::ICON_SPEAKER, [this]() { speak_current(); }});
     }
     if (tools::dictionary::using_pack()) {
-        acts.push_back({"Add to deck", view::ICON_MENU_DICT, [this]() {
+        acts.push_back({tr("Add to deck"), view::ICON_MENU_DICT, [this]() {
                             if (tools::dictionary_flashcards::add_lemma_to_deck(entry_.lemma)) {
-                                show_toast("Added to deck");
+                                show_toast(tr("Added to deck"));
                             } else {
-                                show_toast("Could not add");
+                                show_toast("Could not add"); // i18n-ignore: error
                             }
                         }});
     }
@@ -458,11 +456,11 @@ void DictionaryEntryScreen::open_menu() {
     for (const auto& link : word_links_) {
         if (added >= 8) break;
         const std::string lemma = link.lemma;
-        acts.push_back({std::string("→ ") + lemma, view::ICON_MENU_DICT,
+        acts.push_back({std::string("-> ") + lemma, view::ICON_MENU_DICT,
                         [this, lemma]() { load_lemma(lemma, true); }});
         ++added;
     }
-    acts.push_back({tools::dictionary::using_pack() ? "Pack credit" : "WordNet credit",
+    acts.push_back({tools::dictionary::using_pack() ? tr("Pack credit") : tr("WordNet credit"),
                     view::ICON_INFO, [this]() { show_credit(); }});
     open_context_menu(entry_.lemma, std::move(acts));
 }
@@ -486,11 +484,11 @@ bool DictionaryEntryScreen::handle_key(uint32_t key) {
         scroll_body(-kScrollStep);
         return true;
     }
-    if (key == LV_KEY_LEFT) {
+    if (view::mirror_key(root(), key) == LV_KEY_LEFT) {
         move_pos_filter(-1);
         return true;
     }
-    if (key == LV_KEY_RIGHT) {
+    if (view::mirror_key(root(), key) == LV_KEY_RIGHT) {
         move_pos_filter(1);
         return true;
     }

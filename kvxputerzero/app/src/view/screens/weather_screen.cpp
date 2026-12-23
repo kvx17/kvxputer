@@ -1,6 +1,8 @@
 #include "weather_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
+#include "date_text.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -13,7 +15,6 @@
 namespace screen {
 namespace {
 
-const char* kWeekday[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
 std::tm local_tm(int64_t unix_utc, int offset) {
     std::time_t local = static_cast<std::time_t>(unix_utc + offset);
@@ -45,8 +46,8 @@ void draw_line(uint8_t* d, int stride, int w, int h, int x0, int y0, int x1, int
     }
 }
 
-const char* kFaceName[8] = {"CONDITIONS", "TEMPERATURE", "PRECIP",  "WIND",
-                            "PRESSURE",   "HUMIDITY",    "UV INDEX", "SUN & MOON"};
+const char* kFaceName[8] = {N_("CONDITIONS"), N_("TEMPERATURE"), N_("PRECIP"),   N_("WIND"),
+                            N_("PRESSURE"),   N_("HUMIDITY"),    N_("UV INDEX"), N_("SUN & MOON")};
 
 const char* moon_phase(int64_t unix_utc) {
     // Days since a known new moon (2000-01-06 18:14 UTC), mod synodic month.
@@ -55,9 +56,9 @@ const char* moon_phase(int64_t unix_utc) {
     double age = std::fmod(days, synodic);
     if (age < 0) age += synodic;
     const int idx = static_cast<int>(age / synodic * 8.0 + 0.5) % 8;
-    static const char* kPhase[8] = {"New Moon",    "Waxing Cres", "First Qtr", "Waxing Gib",
-                                    "Full Moon", "Waning Gib",  "Last Qtr",  "Waning Cres"};
-    return kPhase[idx];
+    static const char* kPhase[8] = {N_("New Moon"),  N_("Waxing Cres"), N_("First Qtr"), N_("Waxing Gib"),
+                                    N_("Full Moon"), N_("Waning Gib"),  N_("Last Qtr"),  N_("Waning Cres")};
+    return tr(kPhase[idx]);
 }
 
 } // namespace
@@ -85,7 +86,7 @@ WeatherScreen::~WeatherScreen() {
 void WeatherScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Weather");
+    make_header(root, tr("Weather"));
 
     font_ = assets().load_standard_font(13);
     small_font_ = assets().load_standard_font(11);
@@ -132,6 +133,7 @@ void WeatherScreen::build() {
     lv_obj_set_style_text_font(face_label_, font_ ? font_ : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(face_label_, tok.accent, 0);
     lv_obj_set_width(face_label_, view::kScreenWidth - 12);
+    lv_obj_set_style_base_dir(face_label_, LV_BASE_DIR_LTR, 0); // its arrows match the keys
     lv_obj_set_style_text_align(face_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_pos(face_label_, 6, 64);
 
@@ -157,7 +159,8 @@ void WeatherScreen::build() {
 
     const int slot_w = 50;
     for (int i = 0; i < kSlots; ++i) {
-        const int x = 6 + i * 51;
+        // Time runs from left to right, as in the graph, also in a mirrored layout.
+        const int x = 6 + (view::is_rtl(root) ? kSlots - 1 - i : i) * 51;
         slot_lbl_[i] = lv_label_create(root);
         lv_obj_set_style_text_font(slot_lbl_[i], small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(slot_lbl_[i], tok.ink_dim, 0);
@@ -203,20 +206,20 @@ void WeatherScreen::update_current() {
     } else {
         std::snprintf(buf, sizeof(buf), "%s", c.name.c_str());
     }
-    lv_label_set_text(city_, buf);
+    view::set_label_text(city_, buf);
 
     if (!wx_.valid) {
-        lv_label_set_text(temp_, "--°");
+        view::set_label_text(temp_, "--°");
         lv_label_set_text(cond_icon_, "");
-        lv_label_set_text(cond_text_, "No data");
+        lv_label_set_text(cond_text_, tr("No data"));
         lv_label_set_text(sub_, "");
         return;
     }
 
     std::snprintf(buf, sizeof(buf), "%.0f°%s", static_cast<double>(wx_.temp), unit_suffix());
-    lv_label_set_text(temp_, buf);
+    view::set_label_text(temp_, buf);
     lv_label_set_text(cond_icon_, platform::wx_condition_icon(wx_.weather_code, wx_.is_day));
-    lv_label_set_text(cond_text_, platform::wx_condition_text(wx_.weather_code));
+    lv_label_set_text(cond_text_, trc("weather", platform::wx_condition_text(wx_.weather_code)));
 
     float hi = wx_.temp, lo = wx_.temp;
     if (!wx_.daily.empty()) {
@@ -224,17 +227,16 @@ void WeatherScreen::update_current() {
         lo = wx_.daily[0].t_min;
     }
     const char* wu = cfg_.celsius ? "km/h" : "mph";
-    std::snprintf(buf, sizeof(buf), "Feels %.0f°   H %.0f°  L %.0f°   Wind %.0f %s",
-                  static_cast<double>(wx_.apparent), static_cast<double>(hi),
-                  static_cast<double>(lo), static_cast<double>(wx_.wind_speed), wu);
-    lv_label_set_text(sub_, buf);
+    // i18n: H = high, L = low; max 308 px at 11
+    lv_label_set_text(sub_, sfmt(tr("Feels %.0f°   H %.0f°  L %.0f°   Wind %.0f %s"), static_cast<double>(wx_.apparent),
+                                 static_cast<double>(hi), static_cast<double>(lo),
+                                 static_cast<double>(wx_.wind_speed), wu)
+                                .c_str());
     (void)tok;
 }
 
 void WeatherScreen::redraw() {
-    char fl[48];
-    std::snprintf(fl, sizeof(fl), "<  %s  >    %d/%d", kFaceName[face_], face_ + 1, kFaceCount);
-    lv_label_set_text(face_label_, fl);
+    lv_label_set_text(face_label_, sfmt("<  %s  >    %d/%d", tr(kFaceName[face_]), face_ + 1, kFaceCount).c_str());
 
     enum Body { Strip, Graph, Sun };
     const Body body = face_ == 0 ? Strip : (face_ == 7 ? Sun : Graph);
@@ -255,8 +257,7 @@ void WeatherScreen::redraw() {
         else lv_obj_add_flag(canvas_, LV_OBJ_FLAG_HIDDEN);
     }
 
-    char cap[72];
-    std::snprintf(cap, sizeof(cap), "%s", daily_mode_ ? "NEXT DAYS" : "NEXT HOURS");
+    std::string cap = daily_mode_ ? tr("NEXT DAYS") : tr("NEXT HOURS");
 
     const std::time_t now = std::time(nullptr);
     const int hn = static_cast<int>(wx_.hourly.size());
@@ -267,33 +268,35 @@ void WeatherScreen::redraw() {
     if (body == Strip) {
         // Conditions: condition icon + temp per hour / day.
         for (int i = 0; i < kSlots; ++i) {
-            char l[12], v[12];
+            std::string l;
+            char v[12];
             lv_label_set_text(slot_icon_[i], "");
             if (daily_mode_ && i < dn) {
                 const std::tm t = local_tm(wx_.daily[i].time, wx_.utc_offset);
-                std::snprintf(l, sizeof(l), "%s", kWeekday[t.tm_wday % 7]);
+                l = view::weekday_name(t.tm_wday);
                 std::snprintf(v, sizeof(v), "%.0f\xC2\xB0", static_cast<double>(wx_.daily[i].t_max));
                 lv_label_set_text(slot_icon_[i],
                                   platform::wx_condition_icon(wx_.daily[i].weather_code, true));
             } else if (!daily_mode_ && hstart + i * 2 < hn) {
                 const auto& h = wx_.hourly[hstart + i * 2];
                 const std::tm t = local_tm(h.time, wx_.utc_offset);
-                std::snprintf(l, sizeof(l), "%02dh", t.tm_hour);
+                // i18n: max 65 px at 11 (50 on screen: digits are narrower than the placeholders)
+                l = sfmt(tr("%02dh"), t.tm_hour);
                 std::snprintf(v, sizeof(v), "%.0f\xC2\xB0", static_cast<double>(h.temp));
                 lv_label_set_text(slot_icon_[i], platform::wx_condition_icon(
                                                      h.weather_code, t.tm_hour >= 7 && t.tm_hour < 20));
             } else {
-                std::snprintf(l, sizeof(l), "-");
+                l = "-";
                 std::snprintf(v, sizeof(v), "-");
             }
-            lv_label_set_text(slot_lbl_[i], l);
-            lv_label_set_text(slot_val_[i], v);
+            view::set_label_text(slot_lbl_[i], l.c_str());
+            view::set_label_text(slot_val_[i], v);
         }
     } else if (body == Sun) {
         for (int i = 0; i < kSlots; ++i) {
             lv_label_set_text(slot_icon_[i], "");
-            lv_label_set_text(slot_lbl_[i], "");
-            lv_label_set_text(slot_val_[i], "");
+            view::set_label_text(slot_lbl_[i], "");
+            view::set_label_text(slot_val_[i], "");
         }
         if (!daily_mode_ && dn > 0) {
             const auto& d0 = wx_.daily[0];
@@ -301,30 +304,32 @@ void WeatherScreen::redraw() {
             const std::tm ss = local_tm(d0.sunset, wx_.utc_offset);
             const int64_t daylen = d0.sunset - d0.sunrise;
             char v[12];
-            lv_label_set_text(slot_lbl_[0], "Rise");
+            // i18n: max 50 px at 11
+            view::set_label_text(slot_lbl_[0], trc("sun", "Rise"));
             std::snprintf(v, sizeof(v), "%02d:%02d", sr.tm_hour, sr.tm_min);
-            lv_label_set_text(slot_val_[0], v);
-            lv_label_set_text(slot_lbl_[1], "Set");
+            view::set_label_text(slot_val_[0], v);
+            // i18n: max 50 px at 11
+            view::set_label_text(slot_lbl_[1], trc("sun", "Set"));
             std::snprintf(v, sizeof(v), "%02d:%02d", ss.tm_hour, ss.tm_min);
-            lv_label_set_text(slot_val_[1], v);
-            lv_label_set_text(slot_lbl_[2], "Day");
-            std::snprintf(v, sizeof(v), "%lldh%02lld", static_cast<long long>(daylen / 3600),
-                          static_cast<long long>((daylen % 3600) / 60));
-            lv_label_set_text(slot_val_[2], v);
-            std::snprintf(cap, sizeof(cap), "TODAY  up %lldh%02lld   Moon %s",
-                          static_cast<long long>(daylen / 3600),
-                          static_cast<long long>((daylen % 3600) / 60), moon_phase(now));
+            view::set_label_text(slot_val_[1], v);
+            // i18n: max 50 px at 11
+            view::set_label_text(slot_lbl_[2], trc("sun", "Day"));
+            // i18n: hours and minutes; max 75 px at 11 (50 on screen: digits are narrower than the placeholders)
+            const std::string len = sfmt(tr("%lldh%02lld"), static_cast<long long>(daylen / 3600),
+                                         static_cast<long long>((daylen % 3600) / 60));
+            view::set_label_text(slot_val_[2], len.c_str());
+            // i18n: day length, moon phase
+            cap = sfmt(tr("TODAY  up %s   Moon %s"), len.c_str(), moon_phase(now));
         } else {
             for (int i = 0; i < kSlots && i < dn; ++i) {
                 const std::tm t = local_tm(wx_.daily[i].time, wx_.utc_offset);
                 const std::tm sr = local_tm(wx_.daily[i].sunrise, wx_.utc_offset);
-                char l[12], v[12];
-                std::snprintf(l, sizeof(l), "%s", kWeekday[t.tm_wday % 7]);
+                char v[12];
                 std::snprintf(v, sizeof(v), "%02d:%02d", sr.tm_hour, sr.tm_min);
-                lv_label_set_text(slot_lbl_[i], l);
-                lv_label_set_text(slot_val_[i], v);
+                view::set_label_text(slot_lbl_[i], view::weekday_name(t.tm_wday).c_str());
+                view::set_label_text(slot_val_[i], v);
             }
-            std::snprintf(cap, sizeof(cap), "SUNRISE BY DAY");
+            cap = tr("SUNRISE BY DAY");
         }
     } else if (canvas_ && draw_ && draw_->data) {
         // Metric graph (line or bars). Build the window series.
@@ -424,14 +429,14 @@ void WeatherScreen::redraw() {
                               accent);
                 }
             }
-            std::snprintf(cap, sizeof(cap), "%s  now %.0f%s  (%.0f-%.0f)",
-                          daily_mode_ ? "NEXT DAYS" : "NEXT HOURS", static_cast<double>(vals[0]), unit,
-                          static_cast<double>(vmin), static_cast<double>(vmax));
+            // i18n: "NEXT HOURS", the value now, its unit, lowest and highest
+            cap = sfmt(tr("%s  now %.0f%s  (%.0f-%.0f)"), cap.c_str(), static_cast<double>(vals[0]), unit,
+                       static_cast<double>(vmin), static_cast<double>(vmax));
         }
         lv_obj_invalidate(canvas_);
     }
 
-    lv_label_set_text(caption_, cap);
+    lv_label_set_text(caption_, cap.c_str());
 }
 
 void WeatherScreen::cycle_city(int delta) {
@@ -460,7 +465,8 @@ void WeatherScreen::start_fetch() {
     pending_ready_ = false;
     worker_done_ = false;
     fetching_ = true;
-    update_status("updating", view::StatusPillKind::Busy);
+    // i18n: max 60 px at 11
+    update_status(tr("updating"), view::StatusPillKind::Busy);
 
     const auto c = cfg_.cities[static_cast<size_t>(cfg_.active)];
     const bool celsius = cfg_.celsius;
@@ -505,13 +511,15 @@ void WeatherScreen::on_poll() {
         if (w.valid) {
             wx_ = w;
             last_age_shown_ = 0;
-            update_status("live", view::StatusPillKind::Ok);
+            // i18n: max 60 px at 11
+            update_status(tr("live"), view::StatusPillKind::Ok);
             update_current();
             redraw();
         } else if (wx_.valid) {
-            update_status("offline", view::StatusPillKind::Missing);  // keep showing cached data
+            // i18n: max 60 px at 11
+            update_status(tr("offline"), view::StatusPillKind::Missing);  // keep showing cached data
         } else {
-            update_status("no signal", view::StatusPillKind::Error);
+            update_status("no signal", view::StatusPillKind::Error); // i18n-ignore: error
         }
     }
     if (done && worker_.joinable()) {
@@ -528,11 +536,11 @@ void WeatherScreen::on_poll() {
             const int64_t m = age / 60;
             if (m != last_age_shown_) {
                 last_age_shown_ = m;
-                char b[16];
-                if (age < 60) std::snprintf(b, sizeof(b), "now");
-                else if (m < 60) std::snprintf(b, sizeof(b), "%lldm", static_cast<long long>(m));
-                else std::snprintf(b, sizeof(b), "%lldh", static_cast<long long>(m / 60));
-                update_status(b, m < 90 ? view::StatusPillKind::Ok : view::StatusPillKind::Missing);
+                // i18n: max 60 px at 11
+                const std::string b = age < 60 ? tr("now")
+                                      : m < 60 ? sfmt(tr("%lldm"), static_cast<long long>(m))
+                                               : sfmt(tr("%lldh"), static_cast<long long>(m / 60));
+                update_status(b.c_str(), m < 90 ? view::StatusPillKind::Ok : view::StatusPillKind::Missing);
             }
         }
     }

@@ -1,4 +1,5 @@
 #include "usb_probe.h"
+#include "i18n.h"
 
 #include <cctype>
 #include <filesystem>
@@ -117,7 +118,7 @@ std::vector<UsbDeviceInfo> list_usb_devices(std::string& error) {
 
         if (d.has_hid_keyboard) {
             d.suspicious = true;
-            d.suspicion_reason = "HID keyboard interface present";
+            d.suspicion_reason = N_("HID keyboard interface present");
         }
         out.push_back(std::move(d));
     }

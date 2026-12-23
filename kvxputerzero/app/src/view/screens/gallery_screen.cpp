@@ -1,6 +1,7 @@
 #include "gallery_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "camera_session.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -11,7 +12,7 @@
 #include <cstring>
 #include <filesystem>
 
-extern "C" void lv_image_cache_drop(const void* src);
+extern "C" void lv_image_cache_drop(const void* src); // i18n-ignore: linkage
 
 namespace screen {
 namespace {
@@ -219,7 +220,7 @@ void GalleryScreen::build() {
     lv_obj_set_style_text_color(status_lbl_, tok.ink, 0);
     if (font) lv_obj_set_style_text_font(status_lbl_, font, 0);
     lv_obj_align(status_lbl_, LV_ALIGN_LEFT_MID, 4, 0);
-    lv_label_set_text(status_lbl_, "Scanning Pictures…");
+    lv_label_set_text(status_lbl_, tr("Scanning Pictures…"));
 
     start_scan();
     timer_ = lv_timer_create(timer_cb, 80, this);
@@ -259,9 +260,9 @@ void GalleryScreen::start_scan() {
         };
         try {
             collect(platform::pictures_dir(), false);
-            const auto video_root = std::filesystem::path(platform::pictures_dir()).parent_path() / "Videos";
+            const auto video_root = std::filesystem::path(platform::pictures_dir()).parent_path() / "Videos"; // i18n-ignore: folder name
             collect(video_root, true);
-            if (photos.empty() && !std::filesystem::exists(platform::pictures_dir())) err = "no Pictures folder";
+            if (photos.empty() && !std::filesystem::exists(platform::pictures_dir())) err = "no Pictures folder"; // i18n-ignore: error
         } catch (const std::exception& ex) {
             err = ex.what();
         }
@@ -406,14 +407,14 @@ void GalleryScreen::load_current_image() {
         std::lock_guard<std::mutex> lock(files_mu_);
         const auto& files = show_videos_ ? videos_ : photos_;
         if (files.empty() || sel_ < 0 || sel_ >= static_cast<int>(files.size())) {
-            error_ = show_videos_ ? "no video" : "no image";
+            error_ = show_videos_ ? "no video" : "no image"; // i18n-ignore: error
             return;
         }
         path = files[static_cast<size_t>(sel_)];
     }
     std::string err;
     if (!platform::decode_image_rgb565(path, pixels_, img_w_, img_h_, err)) {
-        error_ = err.empty() ? "decode failed" : err;
+        error_ = err.empty() ? "decode failed" : err; // i18n-ignore: error
         pixels_.clear();
         img_w_ = img_h_ = 0;
         return;
@@ -479,12 +480,12 @@ bool GalleryScreen::start_video(const std::string& path) {
     pixels_.clear();
     img_w_ = img_h_ = 0;
     if (path.empty() || !index_mjpeg(path, video_off_, video_len_)) {
-        error_ = "cannot play this video";
+        error_ = "cannot play this video"; // i18n-ignore: error
         return false;
     }
     video_fp_ = std::fopen(path.c_str(), "rb");
     if (!video_fp_) {
-        error_ = "cannot open video";
+        error_ = "cannot open video"; // i18n-ignore: error
         video_off_.clear();
         video_len_.clear();
         return false;
@@ -501,12 +502,12 @@ bool GalleryScreen::show_video_frame(int index) {
     std::vector<uint8_t> jpeg(video_len_[static_cast<size_t>(index)]);
     if (std::fseek(video_fp_, static_cast<long>(video_off_[static_cast<size_t>(index)]), SEEK_SET) != 0 ||
         std::fread(jpeg.data(), 1, jpeg.size(), video_fp_) != jpeg.size()) {
-        error_ = "video read failed";
+        error_ = "video read failed"; // i18n-ignore: error
         return false;
     }
     std::string err;
     if (!platform::decode_jpeg_rgb565(jpeg.data(), jpeg.size(), pixels_, img_w_, img_h_, err, 320 * 240)) {
-        error_ = err.empty() ? "video decode failed" : err;
+        error_ = err.empty() ? "video decode failed" : err; // i18n-ignore: error
         return false;
     }
     video_frame_ = index;
@@ -664,26 +665,24 @@ void GalleryScreen::draw_image() {
 
 void GalleryScreen::update_hud() {
     if (!status_lbl_ || !alive_.load()) return;
-    char buf[180];
+    std::string text;
     {
         std::lock_guard<std::mutex> lock(files_mu_);
         const auto& files = show_videos_ ? videos_ : photos_;
         const int n = static_cast<int>(files.size());
-        const char* kind = show_videos_ ? "Videos" : "Photos";
+        const char* kind = show_videos_ ? tr("Videos") : tr("Photos");
         if (n <= 0) {
-            std::snprintf(buf, sizeof(buf), "%s",
-                          error_.empty() ? (show_videos_ ? "No videos — P for photos" : "No photos — V for videos")
-                                         : error_.c_str());
+            text = !error_.empty() ? error_ : show_videos_ ? tr("No videos — P for photos") : tr("No photos — V for videos");
         } else if (mode_ == Mode::Detail) {
             const std::string name = std::filesystem::path(files[static_cast<size_t>(sel_)]).filename().string();
-            std::snprintf(buf, sizeof(buf), "%s  %s  z%.1f%s%s", kind, name.c_str(), zoom_,
-                          error_.empty() ? "" : "  ", error_.c_str());
+            text = std::string(kind) + "  " + i18n::ltr(name) + "  " + i18n::ltr(sfmt("z%.1f", zoom_)); // i18n-ignore: zoom
+            if (!error_.empty()) text += "  " + i18n::ltr(error_);
         } else {
             const std::string name = std::filesystem::path(files[static_cast<size_t>(sel_)]).filename().string();
-            std::snprintf(buf, sizeof(buf), "%s  %d/%d  %s", kind, sel_ + 1, n, name.c_str());
+            text = std::string(kind) + "  " + i18n::ltr(sfmt("%d/%d", sel_ + 1, n)) + "  " + i18n::ltr(name);
         }
     }
-    if (status_lbl_ && alive_.load()) lv_label_set_text(status_lbl_, buf);
+    if (status_lbl_ && alive_.load()) view::set_label_text(status_lbl_, text.c_str());
 }
 
 std::array<view::widgets::ActionSlot, 5> GalleryScreen::nav_actions() {

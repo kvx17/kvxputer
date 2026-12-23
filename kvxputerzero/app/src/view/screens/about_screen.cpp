@@ -253,7 +253,7 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
             }
         }
     } else {
-        add_text(row, tr("QR unavailable"), small, tok.ink_dim);
+        add_text(row, "QR unavailable", small, tok.ink_dim); // i18n-ignore: error
     }
 
     auto* col = lv_obj_create(row);

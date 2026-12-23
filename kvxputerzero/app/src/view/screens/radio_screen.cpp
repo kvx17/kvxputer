@@ -40,7 +40,7 @@ RadioScreen::~RadioScreen() {
 void RadioScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Radio");
+    make_header(root, tr("Radio"));
 
     header_ = lv_label_create(root);
     auto* font = assets().load_standard_font(11);
@@ -53,6 +53,7 @@ void RadioScreen::build() {
     auto* bfont = assets().load_standard_font(12);
     lv_obj_set_style_text_font(body_, bfont ? bfont : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(body_, tok.ink, 0);
+    lv_obj_set_style_base_dir(body_, LV_BASE_DIR_AUTO, 0); // a message or the list of names
     lv_obj_set_pos(body_, 4, 38);
     lv_obj_set_width(body_, 312);
     lv_label_set_long_mode(body_, LV_LABEL_LONG_CLIP);
@@ -73,7 +74,8 @@ void RadioScreen::build() {
     lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -4);
-    lv_label_set_text(hint_, "Up/Down select   Enter watch   Esc back");
+    // i18n: max 312 px at 11
+    lv_label_set_text(hint_, tr("Up/Down select   Enter watch   Esc back"));
 
     render();
     start_worker();
@@ -93,7 +95,7 @@ void RadioScreen::start_worker() {
             for (const auto& a : aps) {
                 Entry e;
                 e.wifi = true;
-                e.label = a.ssid.empty() ? "<hidden>" : a.ssid;
+                e.label = a.ssid.empty() ? tr("<hidden>") : a.ssid;
                 e.key = a.bssid;
                 e.rssi = a.rssi;
                 merged.push_back(std::move(e));
@@ -132,7 +134,7 @@ void RadioScreen::start_worker() {
                 int wc = 0, bc = 0;
                 for (const auto& e : entries_) (e.wifi ? wc : bc)++;
                 char buf[96];
-                std::snprintf(buf, sizeof(buf), "%d Wi-Fi  +  %d BLE", wc, bc);
+                std::snprintf(buf, sizeof(buf), "%d Wi-Fi  +  %d BLE", wc, bc); // i18n-ignore: names
                 status_ = buf;
                 if (watching_) watch_rssi_ = found ? watched : -127;
             }
@@ -177,9 +179,9 @@ void RadioScreen::render() {
 
     if (watching_) {
         if (canvas_) lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_HIDDEN);
-        if (header_) lv_label_set_text_fmt(header_, "Watching %s", watch_label_.c_str());
-        if (body_) lv_label_set_text_fmt(body_, "%d dBm", watch_rssi_);
-        if (hint_) lv_label_set_text(hint_, "Esc back to list");
+        if (header_) view::set_label_text(header_, sfmt(tr("Watching %s"), watch_label_.c_str()).c_str());
+        if (body_) lv_label_set_text_fmt(body_, "%d dBm", watch_rssi_); // i18n-ignore: unit
+        if (hint_) lv_label_set_text(hint_, tr("Esc back to list"));
         // Draw RSSI trace (-100..-30 dBm).
         if (draw_ && draw_->data) {
             auto* data = static_cast<uint8_t*>(draw_->data);
@@ -206,11 +208,11 @@ void RadioScreen::render() {
     }
 
     if (canvas_) lv_obj_add_flag(canvas_, LV_OBJ_FLAG_HIDDEN);
-    if (header_) lv_label_set_text_fmt(header_, "%s", status.c_str());
+    if (header_) view::set_label_text(header_, status.c_str());
 
     if (entries.empty()) {
-        if (header_) lv_label_set_text(header_, "Nearby");
-        if (body_) lv_label_set_text(body_, "Searching Wi-Fi + Bluetooth...");
+        if (header_) view::set_label_text(header_, tr("Nearby"));
+        if (body_) lv_label_set_text(body_, tr("Searching Wi-Fi + Bluetooth..."));
         return;
     }
     sel_ = std::clamp(sel_, 0, static_cast<int>(entries.size()) - 1);
@@ -225,7 +227,7 @@ void RadioScreen::render() {
         char line[80];
         std::string lbl = i18n::clip(e.label, 18);
         std::snprintf(line, sizeof(line), "%s %-18s %4d\n", i == sel_ ? ">" : " ", lbl.c_str(), e.rssi);
-        text += (e.wifi ? "W" : "B");
+        text += (e.wifi ? "W" : "B"); // i18n-ignore: symbols
         text += line;
     }
     if (body_) lv_label_set_text(body_, text.c_str());

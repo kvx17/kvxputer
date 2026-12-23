@@ -3,8 +3,11 @@
 #include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
+#include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
+
+#include <algorithm>
 
 namespace screen {
 namespace {
@@ -93,8 +96,14 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
         field_rows_.push_back(row);
         return;
     }
+    int label_w = 64; // wide enough for the longest word, so that no label breaks inside a word
     for (const auto& f : fields) {
-        auto* row = view::make_kv_row(panel_, tr(f.label.c_str()), f.value.c_str(), font_, tok);
+        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, 116);
+    }
+    for (const auto& f : fields) {
+        auto* row = view::make_kv_row(panel_, view::detail_label(f.label),
+                                      view::detail_value(f.label, f.value).c_str(), font_, tok);
+        lv_obj_set_width(lv_obj_get_child(row, 0), label_w);
         if (f.label == "PMF" && f.value == "none") {
             if (lv_obj_t* val = lv_obj_get_child(row, 1))
                 lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
@@ -127,7 +136,7 @@ void InfoScreen::start_worker() {
             try {
                 live_worker_(cancel_, publish);
             } catch (...) {
-                publish({}, N_("error"), view::StatusPillKind::Error);
+                publish({}, "error", view::StatusPillKind::Error);
             }
             {
                 std::lock_guard<std::mutex> lock(mu_);
@@ -143,7 +152,7 @@ void InfoScreen::start_worker() {
         try {
             worker_(cancel_, fields, status, kind);
         } catch (...) {
-            status = N_("error");
+            status = "error";
             kind = view::StatusPillKind::Error;
         }
         {

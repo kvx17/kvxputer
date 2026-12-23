@@ -51,7 +51,7 @@ int index_for_key(uint32_t key) {
 }
 
 void format_freq(const PadTone& tone, char* buf, size_t n) {
-    std::snprintf(buf, n, "%.0f + %.0f Hz", static_cast<double>(tone.lo), static_cast<double>(tone.hi));
+    std::snprintf(buf, n, "%.0f + %.0f Hz", static_cast<double>(tone.lo), static_cast<double>(tone.hi)); // i18n-ignore: unit
 }
 
 lv_obj_t* centered_label(lv_obj_t* parent, const lv_font_t* font, int x, int y, int w) {
@@ -348,7 +348,7 @@ void DtmfDialerScreen::play_held(int index) {
     const std::string play = platform::raw_pcm_player(22050);
     FILE* pipe = popen(play.c_str(), "w");
     if (!pipe) {
-        note_error("audio playback unavailable");
+        note_error("audio playback unavailable"); // i18n-ignore: error
         return;
     }
     setvbuf(pipe, nullptr, _IONBF, 0);
@@ -393,7 +393,7 @@ void DtmfDialerScreen::play_held(int index) {
         written += kChunk;
     }
     pclose(pipe);
-    if (failed) note_error("audio playback failed");
+    if (failed) note_error("audio playback failed"); // i18n-ignore: error
 }
 
 void DtmfDialerScreen::backspace() {

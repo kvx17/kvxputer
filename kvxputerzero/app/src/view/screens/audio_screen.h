@@ -1,5 +1,6 @@
 #pragma once
 
+#include "i18n.h"
 #include "kvx_screen.h"
 
 #include <atomic>
@@ -19,6 +20,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
@@ -57,7 +59,7 @@ private:
 
     std::atomic<bool> recording_{false};
     std::mutex rec_mu_;
-    std::string rec_status_{"Enter to record 3s"};
+    std::string rec_status_{N_("Enter to record 3s")};
 
     Mode mode_{Mode::Meter};
 };

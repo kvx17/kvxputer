@@ -1,6 +1,7 @@
 #include "guitar_chords_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "instrument.h"
 #include "linux_input.h"
@@ -42,10 +43,10 @@ int tuning_midi(GuitarChordsScreen::Tuning t, int string) {
 
 const char* tuning_name(GuitarChordsScreen::Tuning t) {
     switch (t) {
-    case GuitarChordsScreen::Tuning::DropD: return "Drop D";
-    case GuitarChordsScreen::Tuning::DADGAD: return "DADGAD";
-    case GuitarChordsScreen::Tuning::OpenG: return "Open G";
-    default: return "Standard";
+    case GuitarChordsScreen::Tuning::DropD: return "Drop D"; // i18n-ignore: tuning name
+    case GuitarChordsScreen::Tuning::DADGAD: return "DADGAD"; // i18n-ignore: tuning name
+    case GuitarChordsScreen::Tuning::OpenG: return "Open G"; // i18n-ignore: tuning name
+    default: return tr("Standard");
     }
 }
 
@@ -113,8 +114,8 @@ struct Diatonic {
     const char* roman;
 };
 const Diatonic kDiatonic[7] = {
-    {0, 0, "I"},  {2, 1, "ii"}, {4, 1, "iii"}, {5, 0, "IV"},
-    {7, 0, "V"},  {9, 1, "vi"}, {11, 9, "vii"},
+    {0, 0, "I"},  {2, 1, "ii"}, {4, 1, "iii"}, {5, 0, "IV"}, // i18n-ignore: Roman numerals
+    {7, 0, "V"},  {9, 1, "vi"}, {11, 9, "vii"}, // i18n-ignore: Roman numerals
 };
 
 }  // namespace
@@ -131,7 +132,7 @@ int GuitarChordsScreen::shape_root() const {
 void GuitarChordsScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Guitar Chords");
+    make_header(root, tr("Guitar Chords"));
 
     name_font_ = assets().load_standard_font(26);
     label_font_ = assets().load_standard_font(13);
@@ -171,10 +172,11 @@ void GuitarChordsScreen::build() {
     lv_obj_remove_style_all(board_);
     lv_obj_set_pos(board_, 0, 0);
     lv_obj_set_size(board_, view::kScreenWidth, view::kContentHeight);
+    lv_obj_set_style_base_dir(board_, LV_BASE_DIR_LTR, 0); // a real fretboard, never mirrored
     lv_obj_clear_flag(board_, LV_OBJ_FLAG_SCROLLABLE);
 
-    view::widgets::make_hint_bar(
-        root, "Z/C root  F/X type  Enter strum  Tab menu  H help", small_font_, tok);
+    // i18n: max 312 px at 11
+    view::widgets::make_hint_bar(root, tr("Z/C root  F/X type  Enter strum  Tab menu  H help"), small_font_, tok);
 
     build_help();
     recompute();
@@ -196,8 +198,8 @@ void GuitarChordsScreen::draw() {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "%s%s", tools::guitar::root_name(root_),
                   tools::guitar::quality_short(quality_));
-    lv_label_set_text(name_label_, buf);
-    lv_label_set_text(quality_label_, tools::guitar::quality_long(quality_));
+    view::set_label_text(name_label_, buf);
+    lv_label_set_text(quality_label_, trc("chord", tools::guitar::quality_long(quality_)));
 
     // Sounding notes (shape + capo).
     std::string notes;
@@ -207,26 +209,26 @@ void GuitarChordsScreen::draw() {
         if (!notes.empty()) notes += " ";
         notes += tools::guitar::root_name(((semi % 12) + 12) % 12);
     }
-    lv_label_set_text(notes_label_, notes.c_str());
+    view::set_label_text(notes_label_, notes.c_str());
 
     // Voicing line also carries capo + tuning.
-    std::snprintf(buf, sizeof(buf), "%s %d/%d", s.voicing, voicing_ + 1, voicing_count_);
-    std::string vline = buf;
-    if (capo_ > 0) vline += "  Capo " + std::to_string(capo_);
-    if (tuning_ != Tuning::Standard) vline += std::string("  ") + tuning_name(tuning_);
-    lv_label_set_text(voicing_label_, vline.c_str());
+    std::string vline = std::string(trc("chord", s.voicing)) + " " + i18n::ltr(sfmt("%d/%d", voicing_ + 1, voicing_count_));
+    if (capo_ > 0) vline += "  " + sfmt(tr("Capo %d"), capo_);
+    if (tuning_ != Tuning::Standard) vline += "  " + i18n::ltr(tuning_name(tuning_));
+    view::set_label_text(voicing_label_, vline.c_str());
 
     // Progression strip.
     std::string strip;
     if (!prog_.empty()) {
-        strip = "Prog: ";
         for (size_t i = 0; i < prog_.size(); ++i) {
             if (i) strip += " ";
             strip += tools::guitar::root_name(prog_[i].root);
             strip += tools::guitar::quality_short(prog_[i].quality);
         }
+        // i18n: short for chord progression
+        strip = sfmt(tr("Prog: %s"), i18n::ltr(strip).c_str());
     }
-    lv_label_set_text(prog_label_, strip.c_str());
+    view::set_label_text(prog_label_, strip.c_str());
 
     // Visibility: practice view shows only the big diagram + name.
     const bool hide = practice_;
@@ -242,7 +244,9 @@ void GuitarChordsScreen::draw() {
     const int fGap = practice_ ? 24 : 15;
     const int dot = practice_ ? 18 : 12;
     const int top = practice_ ? 44 : 34;
-    const int boardX = practice_ ? (view::kScreenWidth - (kStrings - 1) * sGap) / 2 : 196;
+    const int boardX = practice_             ? (view::kScreenWidth - (kStrings - 1) * sGap) / 2
+                       : view::is_rtl(content()) ? view::kScreenWidth - 196 - (kStrings - 1) * sGap
+                                                 : 196;
     auto string_x = [&](int i) {
         const int pos = left_handed_ ? (kStrings - 1 - i) : i;
         return boardX + pos * sGap;
@@ -276,7 +280,7 @@ void GuitarChordsScreen::draw() {
         if (small_font_) lv_obj_set_style_text_font(fl, small_font_, 0);
         lv_obj_set_style_text_color(fl, tok.ink_dim, 0);
         char fb[8];
-        std::snprintf(fb, sizeof(fb), "%dfr", start);
+        std::snprintf(fb, sizeof(fb), "%dfr", start); // i18n-ignore: chord chart notation
         lv_label_set_text(fl, fb);
         lv_obj_set_pos(fl, xlo - 24, top + 1);
     }
@@ -368,7 +372,7 @@ void GuitarChordsScreen::strum() {
 void GuitarChordsScreen::add_to_progression() {
     prog_.push_back({root_, quality_});
     draw();
-    show_toast("Added to progression");
+    show_toast(tr("Added to progression"));
 }
 
 void GuitarChordsScreen::play_progression() {
@@ -395,7 +399,7 @@ void GuitarChordsScreen::play_progression() {
 void GuitarChordsScreen::clear_progression() {
     prog_.clear();
     draw();
-    show_toast("Progression cleared");
+    show_toast(tr("Progression cleared"));
 }
 
 void GuitarChordsScreen::recall_slot(int index) {
@@ -429,11 +433,9 @@ void GuitarChordsScreen::play_open_strings() {
 void GuitarChordsScreen::open_capo_menu() {
     std::vector<view::widgets::ContextAction> items;
     for (int f = 0; f <= 7; ++f) {
-        char lbl[24];
-        std::snprintf(lbl, sizeof(lbl), f == 0 ? "No capo" : "Capo fret %d", f);
-        items.push_back({lbl, nullptr, [this, f]() { set_capo(f); }, false, true});
+        items.push_back({f == 0 ? std::string(tr("No capo")) : sfmt(tr("Capo fret %d"), f), nullptr, [this, f]() { set_capo(f); }, false, true});
     }
-    open_context_menu("Capo", std::move(items));
+    open_context_menu(tr("Capo"), std::move(items));
 }
 
 void GuitarChordsScreen::open_key_menu() {
@@ -446,8 +448,7 @@ void GuitarChordsScreen::open_key_menu() {
         const int rr = r, qq = d.quality;
         items.push_back({lbl, nullptr, [this, rr, qq]() { load_chord(rr, qq); }, false, true});
     }
-    open_context_menu(std::string("Key of ") + tools::guitar::root_name(root_) + " major",
-                      std::move(items));
+    open_context_menu(sfmt(tr("Key of %s major"), tools::guitar::root_name(root_)), std::move(items));
 }
 
 void GuitarChordsScreen::open_tuning_menu() {
@@ -455,37 +456,44 @@ void GuitarChordsScreen::open_tuning_menu() {
     std::vector<view::widgets::ContextAction> items;
     for (Tuning t : all)
         items.push_back({tuning_name(t), nullptr, [this, t]() { set_tuning(t); }, false, true});
-    open_context_menu("Tuning (plays strings)", std::move(items));
+    open_context_menu(tr("Tuning (plays strings)"), std::move(items));
 }
 
 void GuitarChordsScreen::open_options_menu() {
     std::vector<view::widgets::ContextAction> items;
-    items.push_back({"Strum chord", view::ICON_PLAY, [this]() { strum(); }, false, true});
+    items.push_back({tr("Strum chord"), view::ICON_PLAY, [this]() { strum(); }, false, true});
     items.push_back(
-        {"Add to progression", view::ICON_PLUS, [this]() { add_to_progression(); }, false, true});
+        // i18n: max 168 px at 14
+        {tr("Add to progression"), view::ICON_PLUS, [this]() { add_to_progression(); }, false, true});
     // Only offer progression playback/clear when there is one, so every row in
     // the menu is selectable (the menu skips disabled rows during navigation).
     if (!prog_.empty()) {
         items.push_back(
-            {"Play progression", view::ICON_PLAY, [this]() { play_progression(); }, false, true});
+            {tr("Play progression"), view::ICON_PLAY, [this]() { play_progression(); }, false, true});
         items.push_back(
-            {"Clear progression", view::ICON_MINUS, [this]() { clear_progression(); }, true, true});
+            // i18n: max 148 px at 14
+            {tr("Clear progression"), view::ICON_MINUS, [this]() { clear_progression(); }, true, true});
     }
-    items.push_back({std::string("Capo: ") + (capo_ ? std::to_string(capo_) : "off"), nullptr,
+    items.push_back({capo_ ? sfmt(tr("Capo: %d"), capo_) : std::string(tr("Capo: off")), nullptr,
                      [this]() { open_capo_menu(); }, false, true});
-    items.push_back({"Key chords...", nullptr, [this]() { open_key_menu(); }, false, true});
-    items.push_back({std::string("Tuning: ") + tuning_name(tuning_), nullptr,
+    // i18n: max 168 px at 14
+    items.push_back({tr("Key chords..."), nullptr, [this]() { open_key_menu(); }, false, true});
+    items.push_back({sfmt(tr("Tuning: %s"), tuning_name(tuning_)), nullptr,
                      [this]() { open_tuning_menu(); }, false, true});
-    items.push_back({"Play open strings", view::ICON_SPEAKER, [this]() { play_open_strings(); },
+    // i18n: max 168 px at 14
+    items.push_back({tr("Play open strings"), view::ICON_SPEAKER, [this]() { play_open_strings(); },
                      false, true});
-    items.push_back({std::string("Finger numbers: ") + (show_fingers_ ? "on" : "off"), nullptr,
+    // i18n: max 168 px at 14
+    items.push_back({show_fingers_ ? tr("Finger numbers: on") : tr("Finger numbers: off"), nullptr,
                      [this]() { show_fingers_ = !show_fingers_; draw(); }, false, true});
-    items.push_back({std::string("Practice view: ") + (practice_ ? "on" : "off"), nullptr,
+    // i18n: max 168 px at 14
+    items.push_back({practice_ ? tr("Practice view: on") : tr("Practice view: off"), nullptr,
                      [this]() { practice_ = !practice_; draw(); }, false, true});
-    items.push_back({std::string("Left-handed: ") + (left_handed_ ? "on" : "off"), nullptr,
+    // i18n: max 168 px at 14
+    items.push_back({left_handed_ ? tr("Left-handed: on") : tr("Left-handed: off"), nullptr,
                      [this]() { left_handed_ = !left_handed_; draw(); }, false, true});
-    items.push_back({"Help", view::ICON_INFO, [this]() { set_help(true); }, false, true});
-    open_context_menu("Options", std::move(items));
+    items.push_back({tr("Help"), view::ICON_INFO, [this]() { set_help(true); }, false, true});
+    open_context_menu(tr("Options"), std::move(items));
 }
 
 bool GuitarChordsScreen::handle_key(uint32_t key) {
@@ -558,13 +566,13 @@ void GuitarChordsScreen::build_help() {
     auto* title_font = assets().load_standard_font(14);
     auto* row_font = assets().load_standard_font(11);
     auto* title = lv_label_create(panel);
-    lv_label_set_text(title, "Guitar Chords");
+    lv_label_set_text(title, tr("Guitar Chords"));
     lv_obj_set_style_text_color(title, tok.ink, 0);
     if (title_font) lv_obj_set_style_text_font(title, title_font, 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
 
     auto* close = lv_label_create(panel);
-    lv_label_set_text(close, "H close");
+    lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
     lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
@@ -578,42 +586,38 @@ void GuitarChordsScreen::build_help() {
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
-    static constexpr const char* kRows[] = {
-        "Shows how to play a guitar chord.",
-        "",
-        "Z / C      Root note (C .. B)",
-        "F / X      Chord type",
-        "Enter      Strum (hear the chord)",
-        "Space      Next voicing (shape)",
-        "Tab        Options menu",
-        "1-9        Recall a progression slot",
-        "H          This help",
-        "",
-        "Options menu (Tab):",
-        "- Strum / add to progression",
-        "- Play or clear the progression",
-        "- Capo (shifts the shape)",
-        "- Key chords: the chords in a key",
-        "- Tuning: Standard / Drop D /",
-        "  DADGAD / Open G (plays strings)",
-        "- Finger numbers on/off",
-        "- Practice view (big diagram)",
-        "- Left-handed mirror",
-        "",
-        "Diagram: 6 lines = strings (low E",
-        "left). Dots show the fret; the number",
-        "is the finger. A bar = one finger",
-        "across strings. o = open, x = mute.",
-        "Chord shapes assume standard tuning.",
-    };
-    for (const char* text : kRows) {
-        auto* row = lv_label_create(help_list_);
-        lv_label_set_text(row, text);
-        lv_obj_set_style_text_color(row, tok.ink, 0);
-        if (row_font) lv_obj_set_style_text_font(row, row_font, 0);
-        lv_obj_set_width(row, 276);
-        lv_label_set_long_mode(row, LV_LABEL_LONG_WRAP);
-    }
+    auto* text = lv_label_create(help_list_);
+    lv_label_set_text(text, tr("Shows how to play a guitar chord.\n"
+                               "\n"
+                               "Z / C      Root note (C .. B)\n"
+                               "F / X      Chord type\n"
+                               "Enter      Strum (hear the chord)\n"
+                               "Space      Next voicing (shape)\n"
+                               "Tab        Options menu\n"
+                               "1-9        Recall a progression slot\n"
+                               "H          This help\n"
+                               "\n"
+                               "Options menu (Tab):\n"
+                               "- Strum / add to progression\n"
+                               "- Play or clear the progression\n"
+                               "- Capo (shifts the shape)\n"
+                               "- Key chords: the chords in a key\n"
+                               "- Tuning: Standard / Drop D /\n"
+                               "  DADGAD / Open G (plays strings)\n"
+                               "- Finger numbers on/off\n"
+                               "- Practice view (big diagram)\n"
+                               "- Left-handed mirror\n"
+                               "\n"
+                               "Diagram: 6 lines = strings (low E\n"
+                               "left). Dots show the fret; the number\n"
+                               "is the finger. A bar = one finger\n"
+                               "across strings. o = open, x = mute.\n"
+                               "Chord shapes assume standard tuning."));
+    lv_obj_set_style_text_color(text, tok.ink, 0);
+    if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
+    lv_obj_set_style_text_line_space(text, 1, 0);
+    lv_obj_set_width(text, 276);
+    lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 
 void GuitarChordsScreen::set_help(bool open) {

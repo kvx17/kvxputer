@@ -1,6 +1,7 @@
 #include "cvss_calc_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "theme.h"
 #include "ui_const.h"
 #include "widgets/instrument.h"
@@ -23,7 +24,7 @@ CvssCalcScreen::CvssCalcScreen(viewmodel::BaseViewModel& view_model, app::AssetM
 }
 
 void CvssCalcScreen::build() {
-    make_header(content(), "CVSS v3.1");
+    make_header(content(), "CVSS v3.1"); // i18n-ignore: name
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
     small_ = assets().load_standard_font(10);
@@ -78,7 +79,7 @@ void CvssCalcScreen::refresh() {
         const char id = sel_[i];
         const char* opt = "";
         for (const auto& o : metrics[i].opts)
-            if (o.id == id) opt = o.label;
+            if (o.id == id) opt = trc("CVSS", o.label);
         std::string text = std::string(metrics[i].id) + "  " + opt;
         lv_label_set_text(rows_[i], text.c_str());
         const bool sel = static_cast<int>(i) == cur_;
@@ -111,9 +112,9 @@ bool CvssCalcScreen::handle_key(uint32_t key) {
 }
 
 std::array<view::widgets::ActionSlot, 5> CvssCalcScreen::nav_actions() {
-    using Slot = view::widgets::ActionSlot;
-    return {Slot{view::ICON_ARROW_BACK, [this] { view_model().go_back(); }, "Back"},
-            Slot{view::ICON_CHECK, [this] { cycle(1); }, "Change"},
+    using Slot = view::widgets::ActionSlot; // i18n: labels max 44 px at 10
+    return {Slot{view::ICON_ARROW_BACK, [this] { view_model().go_back(); }, trc("action bar", "Back")},
+            Slot{view::ICON_CHECK, [this] { cycle(1); }, trc("action bar", "Change")},
             Slot{nullptr, nullptr, nullptr},
             Slot{nullptr, nullptr, nullptr},
             Slot{nullptr, nullptr, nullptr}};

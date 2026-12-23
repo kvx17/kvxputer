@@ -91,7 +91,7 @@ const char* op_label(Op op);
 // Brief input grammar (may contain '\n').
 const char* input_hint(Op op);
 
-// One short example line for the eng-calc screen header (fits 320px).
+// One or two example lines, "first|second".
 const char* input_example(Op op);
 
 // Evaluates one calculator line. On success ok=true and the multi-line result

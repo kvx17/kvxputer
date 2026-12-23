@@ -18,6 +18,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     void on_shown() override;
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;

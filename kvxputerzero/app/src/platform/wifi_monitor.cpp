@@ -1,5 +1,6 @@
 #include "wifi_monitor.h"
 
+#include "i18n.h"
 #include "shell_util.h"
 #include "user_paths.h"
 
@@ -1009,15 +1010,15 @@ int wifi_ap_index_at_row(const WifiAnalyzerState& st, uint8_t filter_ch, int row
 std::vector<std::pair<std::string, std::string>> wifi_ap_detail_fields(const WifiApEntry& ap) {
     std::vector<std::pair<std::string, std::string>> f;
     f.push_back({"SSID", ap.ssid_len == 0 ? "<hidden>" : ap.ssid});
-    if (ap.hidden && ap.revealed[0]) f.push_back({"Revealed", ap.revealed});
+    if (ap.hidden && ap.revealed[0]) f.push_back({N_("Revealed"), ap.revealed});
     f.push_back({"BSSID", wifi_ap_mac_str(ap.bssid)});
-    f.push_back({"Channel", std::to_string(ap.channel)});
+    f.push_back({N_("Channel"), std::to_string(ap.channel)});
     f.push_back({"RSSI", std::to_string(ap.rssi) + " dBm"});
-    f.push_back({"Auth", wifi_ap_auth_label(ap)});
+    f.push_back({N_("Auth"), wifi_ap_auth_label(ap)});
     const char* pmf = wifi_pmf_label(ap.pmf);
     f.push_back({"PMF", pmf[0] ? pmf : "—"});
-    f.push_back({"Beacon int", std::to_string(ap.beacon_interval) + " TU"});
-    f.push_back({"Hidden", (ap.hidden || ap.ssid_len == 0) ? "yes" : "no"});
+    f.push_back({N_("Beacon int"), std::to_string(ap.beacon_interval) + " TU"});
+    f.push_back({N_("Hidden"), (ap.hidden || ap.ssid_len == 0) ? N_("yes") : N_("no")});
     return f;
 }
 

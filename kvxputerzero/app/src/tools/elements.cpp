@@ -5,6 +5,8 @@
 #include "json_scan.h"
 
 #include <cstdio>
+#include "i18n.h"
+
 #include <fstream>
 #include <sstream>
 
@@ -40,17 +42,14 @@ std::string trim_mass(double m) {
     return buf;
 }
 
-std::string disp(const std::string& s) { return s.empty() ? "unknown" : s; }
+std::string disp(const std::string& s) { return s.empty() ? tr("unknown") : s; }
 
 std::string with_unit(const std::string& s, const char* unit) {
-    return s.empty() ? "unknown" : s + " " + unit;
+    return s.empty() ? tr("unknown") : s + " " + unit;
 }
 
-std::string pretty_category(const std::string& c) {
-    std::string out = c;
-    for (char& ch : out)
-        if (ch == '-') ch = ' ';
-    return out;
+std::string phase_name(const std::string& p) {
+    return p == "solid" ? tr("solid") : p == "liquid" ? tr("liquid") : p == "gas" ? tr("gas") : tr("unknown");
 }
 
 } // namespace
@@ -130,16 +129,16 @@ ElementsData load_elements(const std::string& path, std::string& err) {
 namespace {
 // Pretty name + muted color per category (dark-theme friendly). Order = legend order.
 const std::pair<const char*, std::pair<const char*, uint32_t>> kCategories[] = {
-    {"alkali-metal", {"Alkali metal", 0x8A3A3A}},
-    {"alkaline-earth-metal", {"Alkaline earth", 0x8A5A2A}},
-    {"transition-metal", {"Transition metal", 0x3A5A8A}},
-    {"post-transition-metal", {"Post-transition", 0x2F6F6F}},
-    {"metalloid", {"Metalloid", 0x3A7A4A}},
-    {"nonmetal", {"Nonmetal", 0x6F6F2A}},
-    {"noble-gas", {"Noble gas", 0x6A3A7A}},
-    {"lanthanide", {"Lanthanide", 0x9A5A2A}},
-    {"actinide", {"Actinide", 0x7A4020}},
-    {"unknown", {"Unknown", 0x555555}},
+    {"alkali-metal", {N_("Alkali metal"), 0x8A3A3A}},
+    {"alkaline-earth-metal", {N_("Alkaline earth"), 0x8A5A2A}},
+    {"transition-metal", {N_("Transition metal"), 0x3A5A8A}},
+    {"post-transition-metal", {N_("Post-transition"), 0x2F6F6F}},
+    {"metalloid", {N_("Metalloid"), 0x3A7A4A}},
+    {"nonmetal", {N_("Nonmetal"), 0x6F6F2A}},
+    {"noble-gas", {N_("Noble gas"), 0x6A3A7A}},
+    {"lanthanide", {N_("Lanthanide"), 0x9A5A2A}},
+    {"actinide", {N_("Actinide"), 0x7A4020}},
+    {"unknown", {N_("Unknown"), 0x555555}},
 };
 } // namespace
 
@@ -149,9 +148,15 @@ uint32_t element_color(const std::string& category) {
     return 0x555555;
 }
 
+std::string category_name(const std::string& category) {
+    for (const auto& c : kCategories)
+        if (category == c.first) return tr(c.second.first);
+    return category;
+}
+
 std::vector<std::pair<std::string, uint32_t>> category_legend() {
     std::vector<std::pair<std::string, uint32_t>> out;
-    for (const auto& c : kCategories) out.push_back({c.second.first, c.second.second});
+    for (const auto& c : kCategories) out.push_back({tr(c.second.first), c.second.second});
     return out;
 }
 
@@ -162,7 +167,8 @@ const Element* element_by_z(const ElementsData& d, int z) {
 }
 
 std::string elements_table_csv(const ElementsData& d) {
-    std::string out = "Z,Symbol,Name,Mass,Category,Phase\n";
+    // The sheet shows the column names translated.
+    std::string out = "Z," N_("Symbol") "," N_("Name") ",Mass,Category," N_("Phase") "\n";
     for (const auto& e : d.items) {
         out += std::to_string(e.z);
         out += ',';
@@ -172,9 +178,9 @@ std::string elements_table_csv(const ElementsData& d) {
         out += ',';
         out += trim_mass(e.mass);
         out += ',';
-        out += pretty_category(e.category);
+        out += category_name(e.category);
         out += ',';
-        out += e.phase.empty() ? "unknown" : e.phase;
+        out += phase_name(e.phase);
         out += '\n';
     }
     return out;
@@ -182,28 +188,28 @@ std::string elements_table_csv(const ElementsData& d) {
 
 std::vector<std::pair<std::string, std::string>> element_fields(const Element& e) {
     std::string mass = trim_mass(e.mass) + " u";
-    if (e.mass_is_most_stable) mass += " (most stable isotope)";
+    if (e.mass_is_most_stable) mass = sfmt(tr("%s (most stable isotope)"), mass.c_str());
 
     std::string gpb = disp(e.group) + " / " + disp(e.period) + " / " + disp(e.block);
 
     return {
-        {"Number", std::to_string(e.z)},
-        {"Mass", mass},
-        {"Category", pretty_category(e.category)},
-        {"Group / Period / Block", gpb},
-        {"Phase (STP)", disp(e.phase)},
-        {"Electron config", disp(e.config)},
-        {"Noble-gas", disp(e.config_noble)},
-        {"Shells", disp(e.shells)},
-        {"Electronegativity", disp(e.electronegativity)},
-        {"1st ionization", with_unit(e.ionization, "kJ/mol")},
-        {"Melting", with_unit(e.melt_k, "K")},
-        {"Boiling", with_unit(e.boil_k, "K")},
-        {"Density", with_unit(e.density, "g/cm3")},
-        {"Radioactive", e.radioactive ? "yes" : "no"},
-        {"Appearance", disp(e.appearance)},
-        {"Discovered", disp(e.discovered_by)},
-        {"Summary", disp(e.summary)},
+        {N_("Number"), std::to_string(e.z)},
+        {N_("Mass"), mass},
+        {N_("Category"), category_name(e.category)},
+        {N_("Group / Period / Block"), gpb},
+        {N_("Phase (STP)"), phase_name(e.phase)},
+        {N_("Electron config"), disp(e.config)},
+        {N_("Noble-gas"), disp(e.config_noble)},
+        {N_("Shells"), disp(e.shells)},
+        {N_("Electronegativity"), disp(e.electronegativity)},
+        {N_("1st ionization"), with_unit(e.ionization, "kJ/mol")},
+        {N_("Melting"), with_unit(e.melt_k, "K")},
+        {N_("Boiling"), with_unit(e.boil_k, "K")},
+        {N_("Density"), with_unit(e.density, "g/cm3")},
+        {N_("Radioactive"), e.radioactive ? tr("yes") : tr("no")},
+        {N_("Appearance"), disp(e.appearance)},
+        {N_("Discovered"), disp(e.discovered_by)},
+        {N_("Summary"), disp(e.summary)},
     };
 }
 

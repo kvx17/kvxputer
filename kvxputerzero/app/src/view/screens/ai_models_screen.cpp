@@ -1,6 +1,7 @@
 #include "ai_models_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "llama_server.h"
 #include "theme.h"
@@ -29,14 +30,14 @@ void AiModelsScreen::build() {
     const lv_font_t* loaded = assets().load_standard_font(12);
     const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
 
-    make_header(content(), "Models");
+    make_header(content(), tr("Models"));
     status_ = lv_label_create(content());
     lv_obj_set_width(status_, view::kScreenWidth - 8);
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
     lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
-    lv_label_set_text(status_, "");
+    view::set_label_text(status_, "");
 
     list_ = view::make_list(content(), 34);
     bind_escape_back();
@@ -102,7 +103,7 @@ void AiModelsScreen::pump_status() {
         rebuild = need_rebuild_;
         need_rebuild_ = false;
     }
-    if (dirty && status_) lv_label_set_text(status_, text.c_str());
+    if (dirty && status_) view::set_label_text(status_, text.c_str());
     if (rebuild) rebuild_list();
 }
 
@@ -120,7 +121,8 @@ void AiModelsScreen::rebuild_list() {
         std::lock_guard<std::mutex> lock(mu_);
         // Do not clobber a download error/done line with the free-space caption.
         if (!downloading_ && !status_sticky_) {
-            status_text_ = "SD " + std::to_string(free_mb) + " MB free · Enter use · Tab menu";
+            // i18n: max 312 px at 12
+            status_text_ = sfmt(tr("SD %llu MB free · Enter use · Tab menu"), static_cast<unsigned long long>(free_mb));
             status_dirty_ = true;
         }
     }
@@ -157,7 +159,7 @@ void AiModelsScreen::activate() {
     } else if (!e.url.empty()) {
         start_download(e.key);
     } else {
-        show_toast("Copy a .gguf into models folder");
+        show_toast(tr("Copy a .gguf into models folder"));
     }
 }
 
@@ -167,28 +169,28 @@ void AiModelsScreen::open_row_menu() {
     std::vector<view::widgets::ContextAction> actions;
     if (e.installed) {
         actions.push_back(view::widgets::ContextAction{
-            .label = "Use this model",
+            .label = tr("Use this model"),
             .on_select = [this, key = e.key]() { do_select(key); },
         });
         actions.push_back(view::widgets::ContextAction{
-            .label = "Delete",
+            .label = tr("Delete"),
             .on_select = [this, key = e.key]() { do_delete(key); },
             .destructive = true,
         });
     }
     if (!e.url.empty() && !e.installed) {
         actions.push_back(view::widgets::ContextAction{
-            .label = "Download",
+            .label = tr("Download"),
             .on_select = [this, key = e.key]() { start_download(key); },
         });
     } else if (!e.url.empty() && e.installed) {
         actions.push_back(view::widgets::ContextAction{
-            .label = "Re-download",
+            .label = tr("Re-download"),
             .on_select = [this, key = e.key]() { start_download(key); },
         });
     }
     if (actions.empty()) {
-        show_toast("Nothing to do");
+        show_toast(tr("Nothing to do"));
         return;
     }
     open_context_menu(e.label, std::move(actions));
@@ -197,7 +199,7 @@ void AiModelsScreen::open_row_menu() {
 void AiModelsScreen::do_select(const std::string& key) {
     tools::ai_set_active_model_key(key);
     platform::llama_server_stop();
-    show_toast("Active: " + key);
+    show_toast(sfmt(tr("Active: %s"), key.c_str()));
     {
         std::lock_guard<std::mutex> lock(mu_);
         status_sticky_ = false;
@@ -208,11 +210,11 @@ void AiModelsScreen::do_select(const std::string& key) {
 void AiModelsScreen::do_delete(const std::string& key) {
     std::string err;
     if (!tools::ai_delete_model(key, err)) {
-        show_toast(err.empty() ? "delete failed" : err);
+        show_toast(err.empty() ? "delete failed" : err); // i18n-ignore: error
         return;
     }
     platform::llama_server_stop();
-    show_toast("Deleted");
+    show_toast(tr("Deleted"));
     {
         std::lock_guard<std::mutex> lock(mu_);
         status_sticky_ = false;
@@ -222,7 +224,7 @@ void AiModelsScreen::do_delete(const std::string& key) {
 
 void AiModelsScreen::start_download(const std::string& key) {
     if (downloading_) {
-        show_toast("Already downloading");
+        show_toast(tr("Already downloading"));
         return;
     }
     cancel_ = false;
@@ -230,7 +232,7 @@ void AiModelsScreen::start_download(const std::string& key) {
     {
         std::lock_guard<std::mutex> lock(mu_);
         status_sticky_ = false;
-        status_text_ = "Starting download…";
+        status_text_ = tr("Starting download…");
         status_dirty_ = true;
     }
     if (worker_.joinable()) worker_.join();
@@ -239,23 +241,18 @@ void AiModelsScreen::start_download(const std::string& key) {
         const bool ok = tools::ai_download_model(
             key, [this]() { return cancel_.load(); },
             [this](std::uint64_t done, std::uint64_t total) {
-                char buf[72];
-                if (total > 0) {
-                    const int pct = static_cast<int>((done * 100) / total);
-                    std::snprintf(buf, sizeof(buf), "Downloading… %d%%", pct);
-                } else {
-                    std::snprintf(buf, sizeof(buf), "Downloading… %llu KB",
-                                  static_cast<unsigned long long>(done / 1024));
-                }
+                const std::string text =
+                    total > 0 ? sfmt(tr("Downloading… %d%%"), static_cast<int>((done * 100) / total))
+                              : sfmt(tr("Downloading… %llu KB"), static_cast<unsigned long long>(done / 1024));
                 std::lock_guard<std::mutex> lock(mu_);
-                status_text_ = buf;
+                status_text_ = text;
                 status_dirty_ = true;
             },
             err);
         if (ok && tools::ai_active_model_key().empty()) tools::ai_set_active_model_key(key);
         {
             std::lock_guard<std::mutex> lock(mu_);
-            status_text_ = ok ? "Download done — Enter to use" : (err.empty() ? "download failed" : err);
+            status_text_ = ok ? tr("Download done — Enter to use") : (err.empty() ? "download failed" : err); // i18n-ignore: error
             status_dirty_ = true;
             status_sticky_ = true; // keep this line after rebuild_list
             downloading_ = false;

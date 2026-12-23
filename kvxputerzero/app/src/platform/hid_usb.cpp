@@ -1,6 +1,7 @@
 // USB transport for kvxkeyboard HID: configfs gadget via kvxputerzero-hidgadget.
 
 #include "hid_session.h"
+#include "i18n.h"
 
 #include <cerrno>
 #include <cstring>
@@ -84,14 +85,14 @@ public:
         return LinkState::Waiting;
     }
 
-    std::string host_label() override { return state() == LinkState::Ready ? "USB host" : ""; }
+    std::string host_label() override { return state() == LinkState::Ready ? tr("USB host") : ""; }
 
     std::string detail() override {
         switch (state()) {
-        case LinkState::Ready: return "Enumerated on " + node_;
-        case LinkState::Handshake: return "Host is enumerating...";
-        case LinkState::Waiting: return "Plug USB-C2 into the host (switch on Slave)";
-        default: return "USB gadget stopped";
+        case LinkState::Ready: return sfmt(tr("Connected on %s"), node_.c_str());
+        case LinkState::Handshake: return tr("Computer is setting up the keyboard...");
+        case LinkState::Waiting: return tr("Plug USB-C2 into the host (switch on Slave)");
+        default: return tr("USB gadget stopped");
         }
     }
 

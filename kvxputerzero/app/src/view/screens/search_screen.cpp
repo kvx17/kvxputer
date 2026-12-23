@@ -196,6 +196,7 @@ bool SearchScreen::handle_key(uint32_t key) {
 }
 
 const char* SearchScreen::typing_hint() const {
+    // i18n: max 264 px at 11
     return tr("Type · 6 open · Esc back");
 }
 

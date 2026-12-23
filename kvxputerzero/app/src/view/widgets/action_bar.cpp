@@ -44,7 +44,7 @@ ActionBar::ActionBar(lv_obj_t* parent,
 
     if (!any_action) {
         auto* label = lv_label_create(root_);
-        lv_label_set_text(label, hint && hint[0] ? hint : tr("Fn + key types"));
+        view::set_label_text(label, hint && hint[0] ? hint : tr("Fn + key types"));
         auto* font = assets.load_standard_font(11);
         lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(label, tokens.ink, 0);

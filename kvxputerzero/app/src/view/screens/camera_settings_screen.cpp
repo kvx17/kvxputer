@@ -1,6 +1,7 @@
 #include "camera_settings_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "camera_session.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -21,35 +22,31 @@ struct Preset {
 };
 
 constexpr std::array<Preset, 5> kPhotoSizes{{
-    {0, "Full"}, {2560, "2560 px"}, {1920, "1920 px"}, {1280, "1280 px"}, {640, "640 px"},
+    {0, N_("Full")}, {2560, "2560 px"}, {1920, "1920 px"}, {1280, "1280 px"}, {640, "640 px"}, // i18n-ignore: units
 }};
 constexpr std::array<Preset, 5> kPhotoQuality{{
-    {100, "100 (max)"}, {95, "95 (high)"}, {85, "85"}, {75, "75"}, {60, "60 (small)"},
+    {100, N_("100 (max)")}, {95, N_("95 (high)")}, {85, "85"}, {75, "75"}, {60, N_("60 (small)")},
 }};
 constexpr std::array<Preset, 4> kVideoSizes{{
-    {640, "640 x 480"}, {480, "480 x 360"}, {320, "320 x 240"}, {160, "160 x 120"},
+    {640, "640 x 480"}, {480, "480 x 360"}, {320, "320 x 240"}, {160, "160 x 120"}, // i18n-ignore: units
 }};
 constexpr std::array<Preset, 4> kVideoQuality{{
-    {85, "85 (high)"}, {70, "70"}, {60, "60"}, {50, "50 (small)"},
+    {85, N_("85 (high)")}, {70, "70"}, {60, "60"}, {50, N_("50 (small)")},
 }};
-constexpr std::array<Preset, 5> kTimer{{
-    {0, "Off"}, {3, "3 s"}, {5, "5 s"}, {10, "10 s"}, {30, "30 s"},
-}};
-constexpr std::array<Preset, 2> kSounds{{
-    {1, "On"}, {0, "Off"},
-}};
+// Without labels: rebuild() writes these values itself.
+constexpr std::array<Preset, 5> kTimer{{{0, ""}, {3, ""}, {5, ""}, {10, ""}, {30, ""}}};
+constexpr std::array<Preset, 2> kSounds{{{1, ""}, {0, ""}}};
 constexpr std::array<Preset, 9> kMulti{{
-    {0, "Off"}, {2, "2 shots"}, {3, "3 shots"}, {4, "4 shots"}, {5, "5 shots"},
-    {6, "6 shots"}, {7, "7 shots"}, {8, "8 shots"}, {9, "9 shots"},
+    {0, ""}, {2, ""}, {3, ""}, {4, ""}, {5, ""}, {6, ""}, {7, ""}, {8, ""}, {9, ""},
 }};
 constexpr std::array<Preset, 5> kMeK{{
-    {10, "1.0"}, {15, "1.5 (default)"}, {20, "2.0"}, {25, "2.5"}, {30, "3.0"},
+    {10, "1.0"}, {15, N_("1.5 (default)")}, {20, "2.0"}, {25, "2.5"}, {30, "3.0"},
 }};
 constexpr std::array<Preset, 4> kMeGrain{{
-    {0, "Off"}, {15, "Low"}, {35, "Medium"}, {60, "High"},
+    {0, N_("Off")}, {15, N_("Low")}, {35, N_("Medium")}, {60, N_("High")},
 }};
 constexpr std::array<Preset, 5> kMeFade{{
-    {0, "Hard"}, {20, "Low"}, {40, "Medium (default)"}, {70, "Soft"}, {100, "Max"},
+    {0, N_("Hard")}, {20, N_("Low")}, {40, N_("Medium (default)")}, {70, N_("Soft")}, {100, N_("Max")},
 }};
 
 template <size_t N>
@@ -91,7 +88,7 @@ CameraSettingsScreen::~CameraSettingsScreen() {
 void CameraSettingsScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Camera settings");
+    make_header(root, tr("Camera settings"));
 
     font_ = assets().load_standard_font(13);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 14);
@@ -125,50 +122,29 @@ void CameraSettingsScreen::rebuild() {
     lv_obj_clean(list_);
     rows_.clear();
     const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
-    std::string text;
-    char num[32];
+    auto add = [&](const std::string& text, const char* icon) {
+        rows_.push_back(view::make_list_row(list_, text.c_str(), icon, f, icon_font_, tok));
+    };
+    const auto folder = [](const std::string& path, const char* fallback) {
+        return path.empty() ? std::string(fallback) : short_path(path);
+    };
+    const int timer = cfg_.self_timer_sec;
+    const int shots = cfg_.multi_exposure;
 
-    text = "Photo size:  ";
-    text += preset_label(kPhotoSizes, cfg_.photo_max_dim);
-    rows_.push_back(view::make_list_row(list_, text.c_str(), view::ICON_CH_CAMERA, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Photo quality:  %s", preset_label(kPhotoQuality, cfg_.photo_quality));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    text = "Photo folder:  ";
-    text += cfg_.photo_dir.empty() ? std::string("Default (Pictures)") : short_path(cfg_.photo_dir);
-    rows_.push_back(view::make_list_row(list_, text.c_str(), view::ICON_CH_FILES, f, icon_font_, tok));
-
-    text = "Video size:  ";
-    text += preset_label(kVideoSizes, cfg_.video_max_dim);
-    rows_.push_back(view::make_list_row(list_, text.c_str(), view::ICON_CH_GALLERY, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Video quality:  %s", preset_label(kVideoQuality, cfg_.video_quality));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    text = "Video folder:  ";
-    text += cfg_.video_dir.empty() ? std::string("Default (Videos)") : short_path(cfg_.video_dir);
-    rows_.push_back(view::make_list_row(list_, text.c_str(), view::ICON_CH_FILES, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Self-timer:  %s", preset_label(kTimer, cfg_.self_timer_sec));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_CH_CLOCK, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Sounds:  %s", preset_label(kSounds, cfg_.sounds));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Multi-exposure:  %s", preset_label(kMulti, cfg_.multi_exposure));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_CH_CAMERA, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Exposure strength (k):  %s", preset_label(kMeK, cfg_.me_k_tenths));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Grain:  %s", preset_label(kMeGrain, cfg_.me_grain));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    std::snprintf(num, sizeof(num), "Mask fade:  %s", preset_label(kMeFade, cfg_.me_fade));
-    rows_.push_back(view::make_list_row(list_, num, view::ICON_INFO, f, icon_font_, tok));
-
-    rows_.push_back(view::make_list_row(list_, "Reset to defaults", view::ICON_INFO, f, icon_font_, tok));
+    add(sfmt(tr("Photo size:  %s"), tr(preset_label(kPhotoSizes, cfg_.photo_max_dim))), view::ICON_CH_CAMERA);
+    add(sfmt(tr("Photo quality:  %s"), tr(preset_label(kPhotoQuality, cfg_.photo_quality))), view::ICON_INFO);
+    add(sfmt(tr("Photo folder:  %s"), folder(cfg_.photo_dir, tr("Default (Pictures)")).c_str()), view::ICON_CH_FILES);
+    add(sfmt(tr("Video size:  %s"), preset_label(kVideoSizes, cfg_.video_max_dim)), view::ICON_CH_GALLERY);
+    add(sfmt(tr("Video quality:  %s"), tr(preset_label(kVideoQuality, cfg_.video_quality))), view::ICON_INFO);
+    add(sfmt(tr("Video folder:  %s"), folder(cfg_.video_dir, tr("Default (Videos)")).c_str()), view::ICON_CH_FILES);
+    add(sfmt(tr("Self-timer:  %s"), timer ? sfmt(tr("%d s"), timer).c_str() : tr("Off")), view::ICON_CH_CLOCK);
+    add(cfg_.sounds ? tr("Sounds:  On") : tr("Sounds:  Off"), view::ICON_INFO);
+    add(sfmt(tr("Multi-exposure:  %s"), shots ? sfmt(trn("%d shot", "%d shots", shots), shots).c_str() : tr("Off")),
+        view::ICON_CH_CAMERA);
+    add(sfmt(tr("Exposure strength (k):  %s"), tr(preset_label(kMeK, cfg_.me_k_tenths))), view::ICON_INFO);
+    add(sfmt(tr("Grain:  %s"), tr(preset_label(kMeGrain, cfg_.me_grain))), view::ICON_INFO);
+    add(sfmt(tr("Mask fade:  %s"), tr(preset_label(kMeFade, cfg_.me_fade))), view::ICON_INFO);
+    add(tr("Reset to defaults"), view::ICON_INFO);
 
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = static_cast<int>(rows_.size()) - 1;
     if (sel_ < 0) sel_ = 0;
@@ -254,9 +230,11 @@ void CameraSettingsScreen::begin_edit(int target) {
     lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(hint_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(input_, LV_OBJ_FLAG_HIDDEN);
-    std::string msg = photo ? "Photo folder path.\n" : "Video folder path.\n";
-    msg += "Blank = default (" + dflt + ").";
+    const std::string msg = sfmt(photo ? tr("Photo folder path.\nBlank = default (%s).")
+                                       : tr("Video folder path.\nBlank = default (%s)."), dflt.c_str());
     lv_label_set_text(hint_, msg.c_str());
+    lv_obj_update_layout(hint_);
+    lv_obj_set_y(input_, std::max<int32_t>(52, 24 + lv_obj_get_height(hint_))); // below a wrapped path
     lv_textarea_set_text(input_, cur.c_str());
     rebuild_action_bar();
 }
@@ -274,7 +252,7 @@ void CameraSettingsScreen::commit_edit() {
         std::error_code ec;
         std::filesystem::create_directories(value, ec);
         if (ec) {
-            lv_label_set_text(hint_, "Cannot create that folder. Edit or Esc to cancel.");
+            lv_label_set_text(hint_, "Cannot create that folder. Edit or Esc to cancel."); // i18n-ignore: error
             return;  // stay in edit mode
         }
     }
@@ -344,7 +322,8 @@ bool CameraSettingsScreen::handle_key(uint32_t key) {
 }
 
 const char* CameraSettingsScreen::typing_hint() const {
-    return editing_ ? "Type path - Enter save - Esc cancel" : nullptr;
+    // i18n: max 264 px at 11
+    return editing_ ? tr("Type path - Enter save - Esc cancel") : nullptr;
 }
 
 std::array<view::widgets::ActionSlot, 5> CameraSettingsScreen::nav_actions() {

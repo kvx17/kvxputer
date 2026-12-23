@@ -7,6 +7,10 @@
 
 #include "src/misc/lv_text_ap.h"
 
+#include <algorithm>
+#include <sstream>
+#include <string>
+
 namespace view {
 namespace {
 
@@ -86,12 +90,26 @@ void set_placeholder(lv_obj_t* textarea, const char* text) {
 }
 
 void set_label_text(lv_obj_t* label, const char* text) {
-    if (is_rtl(lv_obj_get_parent(label))) {
+    if (i18n::is_rtl()) {
         const bool rtl = i18n::has_rtl_letters(text);
         lv_obj_set_style_base_dir(label, rtl ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
-        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
+        if (lv_obj_get_style_text_align(label, LV_PART_MAIN) == LV_TEXT_ALIGN_AUTO) {
+            const bool mirrored = is_rtl(lv_obj_get_parent(label));
+            lv_obj_set_style_text_align(label, mirrored ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+        }
     }
     lv_label_set_text(label, text);
+}
+
+int widest_word(const char* text, const lv_font_t* font) {
+    int widest = 0;
+    std::istringstream words(text);
+    for (std::string word; words >> word;) {
+        lv_point_t size{};
+        lv_text_get_size(&size, word.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        widest = std::max(widest, static_cast<int>(size.x));
+    }
+    return widest;
 }
 
 uint32_t mirror_key(const lv_obj_t* obj, uint32_t key) {

@@ -39,6 +39,21 @@ int main(int argc, char** argv) {
     const size_t esc = hint.find("Esc"), first = hint.find("·"), six = hint.find('6'), second = hint.rfind("·");
     assert(esc < first && first < six && six < second);
 
+    // The parts of a hint keep their order too when both sides of the gap are numbers.
+    const std::string step = shown(sfmt(tr("step %d    1=100  2=500  3=1000  H half  R reset"), 50));
+    assert(step.find("3=1000") < step.find("2=500") && step.find("2=500") < step.find("1=100") && step.find("1=100") < step.find("50 "));
+
+    // A value that ends with a bracket keeps it, and the space after it.
+    assert(shown(sfmt(tr("Photo folder:  %s"), tr("Default (Pictures)"))).rfind("(Pictures) ", 0) == 0);
+    assert(shown(sfmt(tr("ME x%d  %s %d%%"), 2, tr("circle (inv)"), 50)).rfind("50% (", 0) == 0);
+
+    // Arabic marks around a dash keep two Latin parts in reading order (drive rows of USB Mass Storage).
+    assert(shown(i18n::ltr("ISO: a.iso") + "\u061C  —  \u061C" + i18n::ltr("700 MB")) == "700 MB  —  ISO: a.iso");
+
+    // An Arabic value keeps the space next to a number.
+    assert(shown(sfmt(trc("date", "%s %d"), "مايو", 2026)).rfind("2026 ", 0) == 0);
+    assert(shown(i18n::ltr("2026-12-22 07:30") + " مقهى").rfind("2026-12-22 07:30") != std::string::npos);
+
     assert(i18n::has_rtl_letters("Wi-Fi مقهى") && !i18n::has_rtl_letters("Größe 时间 …"));
 
     assert(std::string(trn("%d core", "%d cores", 3)) != trn("%d core", "%d cores", 11));

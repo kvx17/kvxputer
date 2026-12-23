@@ -1,4 +1,5 @@
 #include "codec_lib.h"
+#include "i18n.h"
 
 #include <array>
 #include <cstdint>
@@ -363,17 +364,17 @@ std::string sha256_hex(const uint8_t* data, size_t len) {
 
 const char* op_label(Op op) {
     switch (op) {
-    case Op::B64Encode: return "Base64 encode";
-    case Op::B64Decode: return "Base64 decode";
-    case Op::HexEncode: return "Hex encode";
-    case Op::HexDecode: return "Hex decode";
-    case Op::UrlEncode: return "URL encode";
-    case Op::UrlDecode: return "URL decode";
+    case Op::B64Encode: return N_("Base64 encode");
+    case Op::B64Decode: return N_("Base64 decode");
+    case Op::HexEncode: return N_("Hex encode");
+    case Op::HexDecode: return N_("Hex decode");
+    case Op::UrlEncode: return N_("URL encode");
+    case Op::UrlDecode: return N_("URL decode");
     case Op::Md5: return "MD5";
     case Op::Sha1: return "SHA1";
     case Op::Sha256: return "SHA256";
     }
-    return "Codec";
+    return N_("Codec");
 }
 
 std::string run(Op op, const std::string& input, bool& ok) {

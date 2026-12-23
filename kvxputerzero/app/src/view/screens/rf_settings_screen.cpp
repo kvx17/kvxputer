@@ -1,4 +1,6 @@
 #include "rf_settings_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "theme.h"
@@ -31,7 +33,7 @@ RfSettingsScreen::RfSettingsScreen(viewmodel::BaseViewModel& vm, app::AssetManag
 void RfSettingsScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "RF Settings");
+    make_header(root, tr("RF Settings"));
     label_ = lv_label_create(root);
     lv_obj_set_pos(label_, 4, 20);
     lv_obj_set_width(label_, 312);
@@ -45,28 +47,22 @@ void RfSettingsScreen::build() {
 
 void RfSettingsScreen::refresh() {
     if (!label_) return;
-    auto mark = [&](Row r) { return row_ == static_cast<int>(r) ? ">" : " "; };
-    char buf[512];
-    std::snprintf(
-        buf, sizeof(buf),
-        "%sRegion  %s\n"
-        "%sPreset  %s\n"
-        "%sPA      %d\n"
-        "%sStep    %u Hz\n"
-        "%sRX BW   %.0f kHz\n"
-        "%sThr     %d dBm\n"
-        "%sFloor   %d dBm\n"
-        "%sRef     %d dBm\n"
-        "%sRSSI cal %+d dB\n"
-        "%sRecord  %d ms\n"
-        "F/X row  Z/C change  Enter save",
-        mark(Row::Region), settings_.region == platform::RfRegion::Us ? "US" : "EU",
-        mark(Row::Preset), preset_label(settings_.preset), mark(Row::Pa), static_cast<int>(settings_.pa),
-        mark(Row::Step), settings_.step_hz, mark(Row::RxBw), static_cast<double>(settings_.rx_bw_khz),
-        mark(Row::Threshold), settings_.threshold_dbm, mark(Row::Floor), settings_.floor_dbm,
-        mark(Row::Ref), settings_.ref_level_dbm, mark(Row::RssiCal), settings_.rssi_cal_db,
-        mark(Row::RecordMax), settings_.record_max_ms);
-    lv_label_set_text(label_, buf);
+    std::string text;
+    auto add = [&](Row r, const char* name, const std::string& value) {
+        text += std::string(row_ == static_cast<int>(r) ? ">" : " ") + name + "  " + i18n::ltr(value) + "\n";
+    };
+    add(Row::Region, tr("Region"), settings_.region == platform::RfRegion::Us ? "US" : "EU");
+    add(Row::Preset, tr("Preset"), preset_label(settings_.preset));
+    add(Row::Pa, "PA", std::to_string(static_cast<int>(settings_.pa)));
+    add(Row::Step, tr("Step"), sfmt("%u Hz", settings_.step_hz));
+    add(Row::RxBw, "RX BW", sfmt("%.0f kHz", static_cast<double>(settings_.rx_bw_khz)));
+    add(Row::Threshold, tr("Threshold"), sfmt("%d dBm", settings_.threshold_dbm));
+    add(Row::Floor, tr("Noise floor"), sfmt("%d dBm", settings_.floor_dbm));
+    add(Row::Ref, tr("Reference level"), sfmt("%d dBm", settings_.ref_level_dbm));
+    add(Row::RssiCal, tr("RSSI correction"), sfmt("%+d dB", settings_.rssi_cal_db));
+    add(Row::RecordMax, tr("Record"), sfmt("%d ms", settings_.record_max_ms));
+    text += tr("F/X row  Z/C change  Enter save");
+    view::set_label_text(label_, text.c_str());
 }
 
 void RfSettingsScreen::adjust(int delta) {

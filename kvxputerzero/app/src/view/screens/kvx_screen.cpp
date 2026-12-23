@@ -141,6 +141,7 @@ void KvxScreen::show_toast(const std::string& text, uint32_t duration_ms) {
         lv_obj_set_width(toast_, view::kScreenWidth - 24);
         lv_obj_set_style_text_align(toast_, LV_TEXT_ALIGN_CENTER, 0);
     }
+    lv_obj_set_style_base_dir(toast_, i18n::has_rtl_letters(text) ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
     lv_label_set_text(toast_, text.c_str());
     lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -34);
     lv_obj_clear_flag(toast_, LV_OBJ_FLAG_HIDDEN);
@@ -192,7 +193,7 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
     lv_obj_align(caret, LV_ALIGN_LEFT_MID, 4, -1);
 
     auto* label = lv_label_create(bar);
-    lv_label_set_text(label, title ? title : "");
+    view::set_label_text(label, title ? title : "");
     lv_obj_set_style_text_color(label, tok.ink, 0);
     auto* font = assets_.load_standard_font(12);
     lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);

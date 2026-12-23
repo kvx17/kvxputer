@@ -107,7 +107,7 @@ const char* lookup(const char* id, size_t* length = nullptr) {
 } // namespace
 
 const char* tr(const char* text) {
-    const char* found = lookup(text);
+    const char* found = *text ? lookup(text) : nullptr; // the empty key is the header of the .mo file
     return found ? found : text;
 }
 
@@ -127,6 +127,8 @@ const char* trn(const char* one, const char* many, unsigned long n) {
     return found;
 }
 
+static const std::string kLrm = "\u200E"; // invisible left-to-right mark
+
 std::string sfmt(const char* format, ...) {
     va_list args;
     va_start(args, format);
@@ -143,6 +145,21 @@ std::string sfmt(const char* format, ...) {
         std::vsnprintf(out.data(), out.size() + 1, format, again);
     }
     va_end(again);
+    if (active_rtl) {
+        // The catalog wraps each placeholder in left-to-right marks. Around an Arabic value they would move the spaces.
+        const auto arabic = [&out](size_t lead) {
+            const auto c = static_cast<unsigned char>(out[lead]);
+            return (c == 0xD8 && static_cast<unsigned char>(out[lead + 1]) >= 0xA0) || (c >= 0xD9 && c <= 0xDB);
+        };
+        for (size_t at = 0; (at = out.find(kLrm, at)) != std::string::npos;) {
+            const size_t next = at + kLrm.size();
+            const size_t open = at && out[at - 1] == ')' ? out.rfind('(', at) : std::string::npos;
+            if ((next + 1 < out.size() && arabic(next)) || (at >= 2 && arabic(at - 2))) out.erase(at, kLrm.size());
+            // An Arabic value that ends in "(...)": an Arabic mark keeps the last bracket on its side.
+            else if (open != std::string::npos && open >= 3 && arabic(open - 3)) out.replace(at, kLrm.size(), "\u061C");
+            else at = next;
+        }
+    }
     return out;
 }
 
@@ -176,11 +193,20 @@ bool is_rtl() {
     return active_rtl;
 }
 
+std::string ltr(const std::string& text) {
+    return active_rtl ? kLrm + text + kLrm : text;
+}
+
 bool has_rtl_letters(const std::string& text) {
     for (const unsigned char c : text) {
         if (c >= 0xD8 && c <= 0xDB) return true; // first byte of U+0600-U+06FF, never a later byte
     }
     return false;
+}
+
+std::string join(const std::string& a, const char* separator, const std::string& b) {
+    const char* mark = is_rtl() ? "\u061C" : ""; // LVGL takes "—", "·" and "•" for left-to-right letters
+    return a + mark + separator + mark + b;
 }
 
 std::string clip(const std::string& text, size_t max_chars) {

@@ -1,5 +1,6 @@
 #include "eng_calc_lib.h"
 
+#include "i18n.h"
 #include "oui_lib.h"
 
 #include <algorithm>
@@ -3543,50 +3544,50 @@ std::string run_hex_view(const std::string& in, bool& ok) {
 
 const char* op_label(Op op) {
     switch (op) {
-    case Op::Subnet: return "Subnet";
-    case Op::BaseConvert: return "Base converter";
-    case Op::ByteUnits: return "Byte units";
-    case Op::Resistor: return "Resistor color";
-    case Op::LedResistor: return "LED resistor";
-    case Op::VoltageDivider: return "Voltage divider";
-    case Op::Baud: return "Baud bit-time";
-    case Op::Dbm: return "dBm and power";
-    case Op::Epoch: return "Epoch";
-    case Op::Measure: return "Temp/Length/AWG";
-    case Op::Bitmask: return "Bitmask";
+    case Op::Subnet: return N_("Subnet");
+    case Op::BaseConvert: return N_("Base converter");
+    case Op::ByteUnits: return N_("Byte units");
+    case Op::Resistor: return N_("Resistor color");
+    case Op::LedResistor: return N_("LED resistor");
+    case Op::VoltageDivider: return N_("Voltage divider");
+    case Op::Baud: return N_("Baud bit-time");
+    case Op::Dbm: return N_("dBm and power");
+    case Op::Epoch: return N_("Epoch");
+    case Op::Measure: return N_("Temp/Length/AWG");
+    case Op::Bitmask: return N_("Bitmask");
     case Op::Crc: return "CRC";
-    case Op::Units: return "Units";
-    case Op::OhmsLaw: return "Ohm's law";
-    case Op::VoltageDrop: return "Voltage drop";
-    case Op::Motor: return "Motor";
-    case Op::Gas: return "Gas law";
-    case Op::Flow: return "Flow and pipe";
-    case Op::Parallel: return "Parallel resistors";
-    case Op::RcTimer: return "RC timer";
-    case Op::Battery: return "Battery life";
-    case Op::Frequency: return "Frequency";
+    case Op::Units: return N_("Units");
+    case Op::OhmsLaw: return N_("Ohm's law");
+    case Op::VoltageDrop: return N_("Voltage drop");
+    case Op::Motor: return N_("Motor");
+    case Op::Gas: return N_("Gas law");
+    case Op::Flow: return N_("Flow and pipe");
+    case Op::Parallel: return N_("Parallel resistors");
+    case Op::RcTimer: return N_("RC timer");
+    case Op::Battery: return N_("Battery life");
+    case Op::Frequency: return N_("Frequency");
     case Op::Pwm: return "PWM";
-    case Op::Percentage: return "Percentage";
-    case Op::DateDiff: return "Date difference";
-    case Op::TimeDiff: return "Time difference";
-    case Op::TipSplit: return "Tip split";
-    case Op::Distance: return "Distance";
-    case Op::Reactance: return "RC/LC reactance";
-    case Op::Timer555: return "555 timer";
-    case Op::Entropy: return "Password entropy";
-    case Op::HashId: return "Hash identify";
-    case Op::Jwt: return "JWT decode";
+    case Op::Percentage: return N_("Percentage");
+    case Op::DateDiff: return N_("Date difference");
+    case Op::TimeDiff: return N_("Time difference");
+    case Op::TipSplit: return N_("Tip split");
+    case Op::Distance: return N_("Distance");
+    case Op::Reactance: return N_("RC/LC reactance");
+    case Op::Timer555: return N_("555 timer");
+    case Op::Entropy: return N_("Password entropy");
+    case Op::HashId: return N_("Hash identify");
+    case Op::Jwt: return N_("JWT decode");
     case Op::Xor: return "XOR";
-    case Op::CidrAgg: return "CIDR aggregate";
-    case Op::Oui: return "MAC vendor";
-    case Op::Fspl: return "Link budget";
-    case Op::Transfer: return "Transfer time";
-    case Op::Kwh: return "kWh cost";
-    case Op::Coord: return "Coordinates";
-    case Op::HexView: return "Hex viewer";
+    case Op::CidrAgg: return N_("CIDR aggregate");
+    case Op::Oui: return N_("MAC vendor");
+    case Op::Fspl: return N_("Link budget");
+    case Op::Transfer: return N_("Transfer time");
+    case Op::Kwh: return N_("kWh cost");
+    case Op::Coord: return N_("Coordinates");
+    case Op::HexView: return N_("Hex viewer");
     case Op::Count: break;
     }
-    return "Calc";
+    return N_("Calc");
 }
 
 const char* input_hint(Op op) {
@@ -3647,50 +3648,50 @@ const char* input_hint(Op op) {
 
 const char* input_example(Op op) {
     switch (op) {
-    case Op::Subnet: return "e.g.  192.168.1.10/24   or   mask 10.0.0.5 255.255.255.0";
-    case Op::BaseConvert: return "e.g.  FF 16 10   or   all 255 10";
-    case Op::ByteUnits: return "e.g.  1536  or  1.5 MiB";
-    case Op::Resistor: return "e.g.  brown black red gold   or   rev 1k";
-    case Op::LedResistor: return "e.g.  5 2.0 20";
-    case Op::VoltageDivider: return "e.g.  10k 4.7k 5   or   design 5 3.3 10k";
-    case Op::Baud: return "e.g.  115200";
-    case Op::Dbm: return "e.g.  10 dbm 3";
-    case Op::Epoch: return "e.g.  1700000000   or   date 2024-01-01";
-    case Op::Measure: return "e.g.  temp 25 C   or   awg 24";
-    case Op::Bitmask: return "e.g.  bits 8 0,3,7   or   hex 0x89";
-    case Op::Crc: return "e.g.  crc32 deadbeef   or   text hello";
-    case Op::Units: return "e.g.  10 ft m";
-    case Op::OhmsLaw: return "e.g.  v=12 r=100   or   dc 12 - 100 -";
-    case Op::VoltageDrop: return "e.g.  cu 15 10 120 12";
-    case Op::Motor: return "e.g.  1 - 1800 85";
-    case Op::Gas: return "e.g.  boyle 1 2 2 -";
-    case Op::Flow: return "e.g.  q 20 1.5";
-    case Op::Parallel: return "e.g.  10k 10k   or   10k 4.7k 1k";
-    case Op::RcTimer: return "e.g.  10k 100n   or   10k 100n 90";
-    case Op::Battery: return "e.g.  2000 100   or   mah 8 50";
-    case Op::Frequency: return "e.g.  433M   or   2.4G 0.95";
-    case Op::Pwm: return "e.g.  1k 25   or   1k 250us";
-    case Op::Percentage: return "e.g.  15% 200   or   change 80 100";
-    case Op::DateDiff: return "e.g.  2024-01-01 2024-06-01";
-    case Op::TimeDiff: return "e.g.  14:30 18:45   or   23:10 01:40";
-    case Op::TipSplit: return "e.g.  50 15 3";
-    case Op::Distance: return "e.g.  40.7 -74 34.05 -118.2";
-    case Op::Reactance: return "e.g.  c 1k 100n   or   lc 10u 100n";
-    case Op::Timer555: return "e.g.  10k 10k 100n   or   mono 10k 100n";
-    case Op::Entropy: return "e.g.  hunter2   or   len 12 95";
-    case Op::HashId: return "e.g.  $2b$...   or a hex digest";
-    case Op::Jwt: return "e.g.  header.payload.signature";
-    case Op::Xor: return "e.g.  secret hello";
-    case Op::CidrAgg: return "e.g.  10.0.0.0/24 10.0.1.0/24";
-    case Op::Oui: return "e.g.  24:0A:C4:11:22:33";
-    case Op::Fspl: return "e.g.  2.4G 1km   or   link 20 2 2 2.4G 1km";
-    case Op::Transfer: return "e.g.  1GiB 100Mbps";
-    case Op::Kwh: return "e.g.  1500W 4h 0.25";
-    case Op::Coord: return "e.g.  40.7128 -74.006";
-    case Op::HexView: return "e.g.  hello   or   hex:68656c6c6f";
+    case Op::Subnet: return "10.0.0.5/24|mask 10.0.0.5 255.255.0.0";
+    case Op::BaseConvert: return "FF 16 10|all 255 10";
+    case Op::ByteUnits: return "1536|1.5 MiB";
+    case Op::Resistor: return "brown black red gold|rev 1k";
+    case Op::LedResistor: return "5 2.0 20";
+    case Op::VoltageDivider: return "10k 4.7k 5|design 5 3.3 10k";
+    case Op::Baud: return "115200";
+    case Op::Dbm: return "10 dbm 3";
+    case Op::Epoch: return "1700000000|date 2024-01-01";
+    case Op::Measure: return "temp 25 C|awg 24";
+    case Op::Bitmask: return "bits 8 0,3,7|hex 0x89";
+    case Op::Crc: return "crc32 deadbeef|text hello";
+    case Op::Units: return "10 ft m";
+    case Op::OhmsLaw: return "v=12 r=100|dc 12 - 100 -";
+    case Op::VoltageDrop: return "cu 15 10 120 12";
+    case Op::Motor: return "1 - 1800 85";
+    case Op::Gas: return "boyle 1 2 2 -";
+    case Op::Flow: return "q 20 1.5";
+    case Op::Parallel: return "10k 10k|10k 4.7k 1k";
+    case Op::RcTimer: return "10k 100n|10k 100n 90";
+    case Op::Battery: return "2000 100|mah 8 50";
+    case Op::Frequency: return "433M|2.4G 0.95";
+    case Op::Pwm: return "1k 25|1k 250us";
+    case Op::Percentage: return "15% 200|change 80 100";
+    case Op::DateDiff: return "2024-01-01 2024-06-01";
+    case Op::TimeDiff: return "14:30 18:45|23:10 01:40";
+    case Op::TipSplit: return "50 15 3";
+    case Op::Distance: return "40.7 -74 34.05 -118.2";
+    case Op::Reactance: return "c 1k 100n|lc 10u 100n";
+    case Op::Timer555: return "10k 10k 100n|mono 10k 100n";
+    case Op::Entropy: return "hunter2|len 12 95";
+    case Op::HashId: return "$2b$...|5d41402abc4b2a76...";
+    case Op::Jwt: return "header.payload.signature";
+    case Op::Xor: return "secret hello";
+    case Op::CidrAgg: return "10.0.0.0/24 10.0.1.0/24";
+    case Op::Oui: return "24:0A:C4:11:22:33";
+    case Op::Fspl: return "2.4G 1km|link 20 2 2 2.4G 1km";
+    case Op::Transfer: return "1GiB 100Mbps";
+    case Op::Kwh: return "1500W 4h 0.25";
+    case Op::Coord: return "40.7128 -74.006";
+    case Op::HexView: return "hello|hex:68656c6c6f";
     case Op::Count: break;
     }
-    return "Enter values, then Enter";
+    return "";
 }
 
 std::string run(Op op, const std::string& input, bool& ok) {
@@ -3796,17 +3797,17 @@ const int* group_items(Group group, int& count) {
 
 const char* group_label(Group group) {
     switch (group) {
-    case Group::Network: return "Network";
-    case Group::Electronics: return "Electronics";
-    case Group::Radio: return "Radio";
-    case Group::Cyber: return "Cyber";
-    case Group::Data: return "Data";
+    case Group::Network: return N_("Network");
+    case Group::Electronics: return N_("Electronics");
+    case Group::Radio: return N_("Radio");
+    case Group::Cyber: return N_("Cyber");
+    case Group::Data: return N_("Data");
     case Group::Gps: return "GPS";
-    case Group::General: return "General use";
-    case Group::Others: return "Others";
+    case Group::General: return N_("General use");
+    case Group::Others: return N_("Others");
     case Group::Count: break;
     }
-    return "Calcs";
+    return N_("Calcs");
 }
 
 int group_size(Group group) {

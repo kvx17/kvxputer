@@ -64,12 +64,13 @@ void WorkScreen::run_now() {
     view_model().set_work_input(input);
     bool ok = true;
     std::string out = run_ ? run_(input, ok) : "";
-    if (!ok && out.empty()) out = tr("error");
+    if (!ok && out.empty()) out = "error";
     view_model().set_work_output(out);
     lv_label_set_text(output_label_, out.c_str());
 }
 
 const char* WorkScreen::typing_hint() const {
+    // i18n: max 264 px at 11
     return tr("Type · Enter confirm · Esc back");
 }
 

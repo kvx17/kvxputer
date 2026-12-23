@@ -1,4 +1,5 @@
 #include "combo_lib.h"
+#include "i18n.h"
 
 #include <cstdio>
 #include <cstring>
@@ -71,7 +72,7 @@ std::string resistance_label(uint8_t index) {
 }
 
 const char* input_hint() {
-    return "first second resist  e.g. 12 34 7.5";
+    return N_("first second resist  e.g. 12 34 7.5");
 }
 
 std::string solve_line(const std::string& input, bool& ok) {

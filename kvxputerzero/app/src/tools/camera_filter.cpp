@@ -1,5 +1,7 @@
 #include "camera_filter.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -861,18 +863,18 @@ void me_finish(const std::vector<float>& acc, const std::vector<float>& cov, int
 
 const char* me_mask_name(MeMask m) {
     switch (m) {
-    case MeMask::None: return "none";
-    case MeMask::LeftHalf: return "left half";
-    case MeMask::RightHalf: return "right half";
-    case MeMask::TopHalf: return "top half";
-    case MeMask::BottomHalf: return "bottom half";
-    case MeMask::Circle: return "circle";
-    case MeMask::CircleInv: return "circle (inv)";
-    case MeMask::Square: return "square";
-    case MeMask::SquareInv: return "square (inv)";
-    case MeMask::Star: return "star";
-    case MeMask::StarInv: return "star (inv)";
-    default: return "none";
+    case MeMask::None: return N_("none");
+    case MeMask::LeftHalf: return N_("left half");
+    case MeMask::RightHalf: return N_("right half");
+    case MeMask::TopHalf: return N_("top half");
+    case MeMask::BottomHalf: return N_("bottom half");
+    case MeMask::Circle: return N_("circle");
+    case MeMask::CircleInv: return N_("circle (inv)");
+    case MeMask::Square: return N_("square");
+    case MeMask::SquareInv: return N_("square (inv)");
+    case MeMask::Star: return N_("star");
+    case MeMask::StarInv: return N_("star (inv)");
+    default: return N_("none");
     }
 }
 

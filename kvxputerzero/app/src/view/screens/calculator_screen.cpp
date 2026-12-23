@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "eng_calc_help.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -28,7 +29,7 @@ void CalculatorScreen::build() {
     // expression (so 'c'/'f'/'x'/'z' in cos/sqrt work); nav is on the Fn arrow
     // layer. Reset in the destructor so menus keep bare F/X/Z/C as D-pad arrows.
     platform::set_text_entry(true);
-    make_header(content(), "Calculator");
+    make_header(content(), tr("Calculator"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
@@ -36,7 +37,8 @@ void CalculatorScreen::build() {
     if (!font10) font10 = &lv_font_montserrat_12;
 
     example_label_ = lv_label_create(content());
-    lv_label_set_text(example_label_, "e.g.  sin(30)+sqrt(2)   ans*pi");
+    view::set_label_text(example_label_, sfmt(tr("e.g.  %s"),
+                                              i18n::ltr("sin(30)+sqrt(2)   ans*pi").c_str()).c_str()); // i18n-ignore: input
     lv_obj_set_pos(example_label_, 4, 20);
     lv_obj_set_width(example_label_, view::kScreenWidth - 8);
     lv_label_set_long_mode(example_label_, LV_LABEL_LONG_CLIP);
@@ -49,7 +51,7 @@ void CalculatorScreen::build() {
         [this]() { toggle_mode(); });
 
     input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_ta_, "expression");
+    view::set_placeholder(input_ta_, tr("expression"));
     lv_textarea_set_max_length(input_ta_, 96);
     const auto sci = tools::calcpersist::load_scientific();
     // Do not reuse eng-calc work_input (e.g. a MAC) as the expression.
@@ -75,7 +77,7 @@ void CalculatorScreen::refresh_history() {
     if (!history_label_) return;
     if (state_.history.empty()) {
         // Keep the area empty so the first viewport is not a tip wall.
-        lv_label_set_text(history_label_, "");
+        view::set_label_text(history_label_, "");
         return;
     }
     std::string text;
@@ -84,7 +86,7 @@ void CalculatorScreen::refresh_history() {
         if (i) text += "\n";
         text += state_.history[static_cast<size_t>(i)];
     }
-    lv_label_set_text(history_label_, text.c_str());
+    view::set_label_text(history_label_, text.c_str());
 }
 
 void CalculatorScreen::refresh_mode() {
@@ -142,7 +144,7 @@ void CalculatorScreen::evaluate_now() {
     const char* text = lv_textarea_get_text(input_ta_);
     const std::string expr = text ? text : "";
     if (expr.empty()) {
-        if (history_label_) lv_label_set_text(history_label_, "type an expression | Tab help");
+        if (history_label_) view::set_label_text(history_label_, tr("type an expression | Tab help"));
         return;
     }
     view_model().set_work_input(expr);
@@ -150,9 +152,9 @@ void CalculatorScreen::evaluate_now() {
     std::string error;
     if (!tools::calc::evaluate(expr, state_, result, error)) {
         if (history_label_) {
-            lv_label_set_text(history_label_,
-                              error == "empty" ? "type an expression | Tab help"
-                                               : "syntax / math error");
+            view::set_label_text(history_label_,
+                                  error == "empty" ? tr("type an expression | Tab help")
+                                                   : "syntax / math error"); // i18n-ignore: error
         }
         return;
     }
@@ -168,11 +170,12 @@ void CalculatorScreen::open_help() {
         help_.hide();
         return;
     }
-    help_.show("Calculator", tools::engcalc::scientific_help_text());
+    help_.show(tr("Calculator"), tools::engcalc::scientific_help_text());
 }
 
 const char* CalculatorScreen::typing_hint() const {
-    return "Enter=run  Up=symbols  Sym=punctuation";
+    // i18n: max 264 px at 11
+    return tr("Enter=run  Up=symbols  Sym=punctuation");
 }
 
 std::array<view::widgets::ActionSlot, 5> CalculatorScreen::nav_actions() {

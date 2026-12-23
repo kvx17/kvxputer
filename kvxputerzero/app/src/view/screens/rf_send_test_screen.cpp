@@ -1,4 +1,6 @@
 #include "rf_send_test_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "cap_detect.h"
@@ -25,7 +27,7 @@ RfSendTestScreen::~RfSendTestScreen() {
 void RfSendTestScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Carrier Test");
+    make_header(root, tr("Carrier Test"));
 
     label_ = lv_label_create(root);
     lv_obj_set_pos(label_, 6, 24);
@@ -52,23 +54,23 @@ void RfSendTestScreen::timer_cb(lv_timer_t* t) {
 
 void RfSendTestScreen::refresh() {
     if (!label_) return;
-    char buf[256];
-    std::snprintf(buf, sizeof(buf),
-                  "Bench / antenna test only\nFreq %s MHz  PA %d  ≤%d ms  %s\nZ/C freq  F/X dur  P pa\nEnter TX  any key stops",
+    // i18n: max 308 px at 12
+    const std::string text =
+        sfmt(tr("Bench / antenna test only\nFreq %s MHz  PA %d  max %d ms  %s\nZ/C freq  F/X duration  P PA\nEnter TX  any key stops"),
                   platform::rf_format_mhz(settings_.freq_hz).c_str(), static_cast<int>(settings_.pa),
                   std::min(2000, settings_.tx_duration_ms),
                   settings_.region == platform::RfRegion::Us ? "US" : "EU");
-    lv_label_set_text(label_, buf);
+    view::set_label_text(label_, text.c_str());
     if (status_lbl_) {
-        if (!block_reason_.empty() && !tx_active_) lv_label_set_text(status_lbl_, block_reason_.c_str());
-        else lv_label_set_text(status_lbl_, status_.c_str());
+        if (!block_reason_.empty() && !tx_active_) view::set_label_text(status_lbl_, block_reason_.c_str());
+        else view::set_label_text(status_lbl_, tr(status_.c_str()));
     }
 }
 
 void RfSendTestScreen::start_tx() {
     stop_tx();
     if (!platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_)) {
-        status_ = "TX blocked";
+        status_ = "TX blocked"; // i18n-ignore: error
         refresh();
         return;
     }
@@ -81,13 +83,13 @@ void RfSendTestScreen::start_tx() {
     }
     const auto cap = platform::detect_cc1101();
     if (!cap.present) {
-        status_ = "Cap not present";
+        status_ = "Cap not present"; // i18n-ignore: error
         refresh();
         return;
     }
     cancel_ = false;
     tx_active_ = true;
-    status_ = "TX CARRIER";
+    status_ = N_("TX CARRIER");
     refresh();
     const uint32_t hz = settings_.freq_hz;
     const auto pa = platform::rf_clamp_pa(settings_.region, settings_.pa);
@@ -102,7 +104,7 @@ void RfSendTestScreen::start_tx() {
         (void)radio.tx_carrier(hz, pa, dur, err, &cancel_);
         (void)radio.stop_tx(err);
         radio.close();
-        status_ = cancel_ ? "Stopped" : "Done";
+        status_ = cancel_ ? N_("Stopped") : N_("Done");
         tx_active_ = false;
     });
 }
@@ -111,7 +113,7 @@ void RfSendTestScreen::stop_tx() {
     cancel_ = true;
     if (worker_.joinable()) worker_.join();
     tx_active_ = false;
-    if (status_ == "TX CARRIER") status_ = "Stopped";
+    if (status_ == "TX CARRIER") status_ = N_("Stopped"); // i18n-ignore: stored status
 }
 
 bool RfSendTestScreen::handle_key(uint32_t key) {

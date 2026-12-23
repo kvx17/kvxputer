@@ -1,4 +1,6 @@
 #include "rf_spectrum_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "audio.h"
@@ -241,7 +243,7 @@ void RfSpectrumScreen::build() {
     auto* root = content();
     const auto tok = tokens();
 
-    make_header(root, "RF Spectrum");
+    make_header(root, tr("RF Spectrum"));
 
     auto* font = assets().load_standard_font(11);
     auto* font_sm = assets().load_standard_font(10);
@@ -288,7 +290,7 @@ void RfSpectrumScreen::build() {
     const auto cap = platform::detect_cc1101();
     cap_ok_ = cap.present;
     if (!cap_ok_) {
-        cap_error_ = cap.error.empty() ? "Cap not present" : cap.error;
+        cap_error_ = cap.error.empty() ? "Cap not present" : cap.error; // i18n-ignore: error
         demo_ = true;
     }
     rebuild_freqs();
@@ -322,19 +324,19 @@ const char* RfSpectrumScreen::band_name() const {
         case PresetId::Band433: return "433";
         case PresetId::Band868: return "868";
         case PresetId::Band915: return "915";
-        case PresetId::Full: return "ALL";
-        case PresetId::Custom: return "CUSTOM";
+        case PresetId::Full: return tr("ALL");
+        case PresetId::Custom: return tr("CUSTOM");
     }
     return "?";
 }
 
 const char* RfSpectrumScreen::display_mode_name() const {
-    return display_mode_ == DisplayMode::Waterfall ? "waterfall" : "line";
+    return display_mode_ == DisplayMode::Waterfall ? tr("waterfall") : tr("line");
 }
 
 void RfSpectrumScreen::cycle_display_mode() {
     display_mode_ = display_mode_ == DisplayMode::Line ? DisplayMode::Waterfall : DisplayMode::Line;
-    status_extra_ = display_mode_ == DisplayMode::Waterfall ? " waterfall" : " line";
+    status_extra_ = std::string(" ") + display_mode_name();
     update_header();
     update_footer();
     draw_plot();
@@ -456,44 +458,43 @@ void RfSpectrumScreen::pulse_alert() {
 
 void RfSpectrumScreen::update_header() {
     if (!peak_lbl_ || !view_lbl_) return;
-    char peak[96];
-    char view[128];
     if (help_on_) {
-        lv_label_set_text(peak_lbl_, "Keys: F/X pan   Z/C zoom   # type MHz");
-        lv_label_set_text(view_lbl_, "H line/waterfall  Enter Listen  S find  ?=help");
+        // i18n: max 312 px at 11
+        view::set_label_text(peak_lbl_, tr("Keys: F/X pan   Z/C zoom   # type MHz"));
+        // i18n: max 312 px at 10
+        view::set_label_text(view_lbl_, tr("H line/waterfall  Enter Listen  S find  ?=help"));
         return;
     }
     if (entering_freq_) {
-        std::snprintf(peak, sizeof(peak), "Type frequency (MHz)");
-        std::snprintf(view, sizeof(view), "%s_   Enter set   Esc cancel", freq_entry_.c_str());
-        lv_label_set_text(peak_lbl_, peak);
-        lv_label_set_text(view_lbl_, view);
+        view::set_label_text(peak_lbl_, tr("Type frequency (MHz)"));
+        view::set_label_text(view_lbl_, sfmt(tr("%s_   Enter set   Esc cancel"), freq_entry_.c_str()).c_str());
         return;
     }
-    if (peak_hz_ > 0) {
-        std::snprintf(peak, sizeof(peak), "Peak  %s MHz    %d dBm%s",
-                      platform::rf_format_mhz(peak_hz_).c_str(), peak_dbm_, demo_ ? "  DEMO" : "");
-    } else {
-        std::snprintf(peak, sizeof(peak), "Peak  —%s", demo_ ? "  DEMO" : "");
-    }
-    const double half_mhz = span_hz_ / 2000000.0;
-    std::snprintf(view, sizeof(view), "View  %s ±%.2f  %s  band %s  %ums%s",
-                  platform::rf_format_mhz(center_hz_).c_str(), half_mhz, display_mode_name(), band_name(),
+    const std::string peak =
+        (peak_hz_ > 0 ? sfmt(tr("Peak  %s MHz    %d dBm"), platform::rf_format_mhz(peak_hz_).c_str(), peak_dbm_)
+                      : std::string(tr("Peak  —"))) + (demo_ ? "  DEMO" : "");
+    const std::string range =
+        i18n::ltr(platform::rf_format_mhz(center_hz_) + sfmt(" ±%.2f", span_hz_ / 2000000.0)); // i18n-ignore: numbers
+    const std::string line = sfmt(tr("View  %s  %s  band %s  %ums%s"),
+                  range.c_str(), display_mode_name(), band_name(),
                   static_cast<unsigned>(last_sweep_ms_), status_extra_.c_str());
-    lv_label_set_text(peak_lbl_, peak);
-    lv_label_set_text(view_lbl_, view);
+    view::set_label_text(peak_lbl_, peak.c_str());
+    view::set_label_text(view_lbl_, line.c_str());
 }
 
 void RfSpectrumScreen::update_footer() {
     if (!footer_lbl_) return;
     if (help_on_) {
-        lv_label_set_text(footer_lbl_, "Softkeys: Back  Zoom-  Listen  Zoom+  Home");
+        // i18n: max 312 px at 10
+        view::set_label_text(footer_lbl_, tr("Softkeys: Back  Zoom-  Listen  Zoom+  Home"));
         return;
     }
     if (display_mode_ == DisplayMode::Waterfall) {
-        lv_label_set_text(footer_lbl_, "Mode WATERFALL  (5 or H)  Enter=Listen at view");
+        // i18n: max 312 px at 10
+        view::set_label_text(footer_lbl_, tr("Mode WATERFALL  (5 or H)  Enter=Listen at view"));
     } else {
-        lv_label_set_text(footer_lbl_, "Mode LINE  (5 or H → waterfall)  Enter=Listen");
+        // i18n: max 312 px at 10
+        view::set_label_text(footer_lbl_, tr("Mode LINE  (5 or H = waterfall)  Enter=Listen"));
     }
 }
 
@@ -742,7 +743,7 @@ void RfSpectrumScreen::apply_freq_entry() {
     }
     const double mhz = std::strtod(freq_entry_.c_str(), nullptr);
     if (mhz < 280.0 || mhz > 928.0) {
-        status_extra_ = " bad MHz";
+        status_extra_ = " bad MHz"; // i18n-ignore: error
         entering_freq_ = false;
         return;
     }
@@ -754,27 +755,27 @@ void RfSpectrumScreen::apply_freq_entry() {
         rebuild_freqs();
     }
     entering_freq_ = false;
-    status_extra_ = " tuned";
+    status_extra_ = std::string(" ") + tr("tuned");
 }
 
 void RfSpectrumScreen::capture_baseline() {
     std::lock_guard<std::mutex> lock(data_mu_);
     baseline_ = rssi_;
     has_baseline_ = !baseline_.empty();
-    status_extra_ = has_baseline_ ? " baseline" : "";
+    status_extra_ = has_baseline_ ? std::string(" ") + tr("baseline") : "";
 }
 
 void RfSpectrumScreen::toggle_diff() {
     if (!has_baseline_) {
-        status_extra_ = " no baseline";
+        status_extra_ = std::string(" ") + tr("no baseline");
         return;
     }
     diff_on_ = !diff_on_;
-    status_extra_ = diff_on_ ? " DIFF" : "";
+    status_extra_ = diff_on_ ? " DIFF" : ""; // i18n-ignore: mode code
 }
 
 void RfSpectrumScreen::find_strongest() {
-    status_extra_ = " scanning…";
+    status_extra_ = std::string(" ") + tr("scanning…");
     stop_worker();
     cancel_ = false;
     std::thread([this]() {
@@ -826,7 +827,7 @@ void RfSpectrumScreen::find_strongest() {
             rebuild_freqs();
         }
         char tmp[48];
-        std::snprintf(tmp, sizeof(tmp), " LOCK %s/%d", platform::rf_format_mhz(best_hz).c_str(), best_dbm);
+        std::snprintf(tmp, sizeof(tmp), " LOCK %s/%d", platform::rf_format_mhz(best_hz).c_str(), best_dbm); // i18n-ignore: mode code
         status_extra_ = tmp;
         cancel_ = false;
         start_worker();
@@ -868,7 +869,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
     }
     if (key == 'a' || key == 'A') {
         auto_scale_ = !auto_scale_;
-        status_extra_ = auto_scale_ ? " autoY" : " fixedY";
+        status_extra_ = std::string(" ") + (auto_scale_ ? tr("autoY") : tr("fixedY"));
         update_header();
         return true;
     }
@@ -942,7 +943,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
     }
     if (key == 'k' || key == 'K') {
         show_peak_marker_ = !show_peak_marker_;
-        status_extra_ = show_peak_marker_ ? " peakON" : " peakOFF";
+        status_extra_ = std::string(" ") + (show_peak_marker_ ? tr("peakON") : tr("peakOFF"));
         update_header();
         draw_plot();
         return true;

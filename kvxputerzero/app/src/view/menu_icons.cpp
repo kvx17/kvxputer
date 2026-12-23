@@ -1,5 +1,6 @@
 #include "menu_icons.h"
 
+#include "i18n.h"
 #include "ui_const.h"
 
 #include "lvgl.h"
@@ -265,6 +266,45 @@ uint32_t device_mark_color(const char* mark) {
         if (std::strcmp(mark, e.tag) == 0) return e.rgb;
     }
     return 0;
+}
+
+std::string device_type_text(const std::string& label) {
+    const char* whole = tr(label.c_str());
+    if (label != whole) return whole;
+    // "<vendor> device": the vendor stays, the word after it is translated.
+    for (const char* form : {N_("%s router/AP"), N_("%s AP"), N_("%s wearable"), N_("%s audio"), N_("%s device")}) {
+        const char* end = form + 2;
+        if (label.ends_with(end)) return sfmt(tr(form), i18n::ltr(label.substr(0, label.size() - std::strlen(end))).c_str());
+    }
+    return label;
+}
+
+const char* detail_label(const std::string& label) {
+    // Words that mean something else in other apps: a postal address, the message "it is hidden now".
+    for (const char* word : {NC_("device", "Address"), NC_("device", "Hidden"), NC_("device", "Keys"),
+                             NC_("device", "Source"), NC_("device", "Vendor")}) {
+        if (label == word) return trc("device", word);
+    }
+    if (label == "Open") return trc("Wi-Fi", "Open"); // i18n-ignore: compared
+    return tr(label.c_str());
+}
+
+std::string detail_value(const std::string& key, const std::string& value) {
+    if (key == "Type") return device_type_text(value); // i18n-ignore: stored value
+    if (key == "GPS") {
+        int sats = 0;
+        for (const char* form : {"fix %d sats", "no fix (%d sats)"}) { // i18n-ignore: stored value
+            if (std::sscanf(value.c_str(), form, &sats) == 1) return sfmt(tr(form), sats);
+        }
+    }
+    if (key == "GPS" || key == "PMF" || key == "Hidden" || key == "Open" || key == "Connected" || key == "State" || value == "(no name)" || value == "(hidden)" || value == "<hidden>") return tr(value.c_str()); // i18n-ignore: stored value
+    int cm = 0;
+    if (key == "Est. range" && std::sscanf(value.c_str(), "%d cm (rough)", &cm) == 1) return sfmt(tr("%d cm (rough)"), cm); // i18n-ignore: stored value
+    if (key == "Auth" || key == "Security") {
+        if (value == "Open") return trc("Wi-Fi", "Open"); // i18n-ignore: stored value
+        if (value == "open") return trc("Wi-Fi", "open");
+    }
+    return value;
 }
 
 const char* icon_for_target(const model::LaunchTarget& target) {

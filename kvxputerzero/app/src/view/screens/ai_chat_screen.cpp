@@ -2,6 +2,7 @@
 
 #include "ai_catalog.h"
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "llama_server.h"
@@ -40,8 +41,8 @@ void paint_turns(lv_obj_t* box, const std::string& raw, const lv_font_t* font, i
     };
     size_t i = 0;
     while (i < raw.size()) {
-        if (raw.compare(i, 7, "<think>") == 0) {
-            const size_t end = raw.find("</think>", i + 7);
+        if (raw.compare(i, 7, "<think>") == 0) { // i18n-ignore: tag
+            const size_t end = raw.find("</think>", i + 7); // i18n-ignore: tag
             if (end == std::string::npos) {
                 push(TurnKind::Think, raw.substr(i + 7));
                 break;
@@ -68,6 +69,7 @@ void paint_turns(lv_obj_t* box, const std::string& raw, const lv_font_t* font, i
                              : b.kind == TurnKind::Think ? 0xA3A3A3
                                                          : 0x8EC8FF;
         lv_obj_set_style_text_color(lb, lv_color_hex(hex), 0);
+        lv_obj_set_style_base_dir(lb, LV_BASE_DIR_AUTO, 0); // any language
         lv_label_set_text(lb, b.text.c_str());
     }
 }
@@ -95,7 +97,7 @@ void AiChatScreen::build() {
     const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
 
     const std::string active = tools::ai_active_model_key();
-    const std::string title = active.empty() ? "Chat" : ("Chat · " + active);
+    const std::string title = active.empty() ? tr("Chat") : i18n::join(tr("Chat"), " · ", active);
     make_header(content(), title.c_str());
 
     transcript_ = lv_obj_create(content());
@@ -120,7 +122,8 @@ void AiChatScreen::build() {
 
     input_ = lv_textarea_create(content());
     lv_textarea_set_one_line(input_, false);
-    lv_textarea_set_placeholder_text(input_, "message…");
+    view::set_placeholder(input_, tr("message…"));
+    lv_obj_set_style_base_dir(input_, LV_BASE_DIR_AUTO, 0); // typed text
     lv_textarea_set_max_length(input_, 800);
     lv_obj_set_style_text_font(input_, font, 0);
     lv_obj_set_style_text_color(input_, tok.ink, 0);
@@ -219,7 +222,7 @@ void AiChatScreen::toggle_fullscreen() {
     apply_layout();
     {
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = fullscreen_ ? "Fullscreen · Ctrl+F exit" : "Tab focus · Ctrl+F full";
+        status_text_ = fullscreen_ ? tr("Fullscreen · Ctrl+F exit") : tr("Tab focus · Ctrl+F full");
         dirty_ = true;
     }
 }
@@ -240,29 +243,29 @@ void AiChatScreen::warm_server() {
     worker_ = std::thread([this, key]() {
         {
             std::lock_guard<std::mutex> lock(mu_);
-            status_text_ = "loading model…";
+            status_text_ = tr("loading model…");
             dirty_ = true;
         }
         std::string err;
         const bool ok = platform::llama_server_ensure(
             key, err, 120, [this]() { return cancel_.load(); });
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = ok ? "ready" : err;
+        status_text_ = ok ? tr("ready") : err;
         dirty_ = true;
     });
 }
 
 void AiChatScreen::on_shown() {
     hide_action_bar();
-    show_toast("Press Tab to switch between chat and input", 2800);
+    show_toast(tr("Press Tab to switch between chat and input"), 2800);
     platform::set_text_entry(focus_ == Focus::Input);
     if (tools::ai_active_model_key().empty()) {
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = "No model — open Models first";
+        status_text_ = tr("No model — open Models first");
         dirty_ = true;
     } else if (platform::find_llama_server().empty()) {
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = "llama-server missing (Cardputer package)";
+        status_text_ = "llama-server missing (Cardputer package)"; // i18n-ignore: error
         dirty_ = true;
     } else {
         warm_server();
@@ -270,9 +273,12 @@ void AiChatScreen::on_shown() {
 }
 
 const char* AiChatScreen::typing_hint() const {
-    if (fullscreen_) return "Ctrl+F exit full · Esc back";
-    if (focus_ == Focus::Transcript) return "Tab → input · arrows scroll · Ctrl+F full";
-    return "Tab focus · Ctrl+F full · Enter send";
+    // i18n: max 264 px at 11
+    if (fullscreen_) return tr("Ctrl+F exit full · Esc back");
+    // i18n: max 264 px at 11
+    if (focus_ == Focus::Transcript) return tr("Tab input · arrows scroll · Ctrl+F full");
+    // i18n: max 264 px at 11
+    return tr("Tab focus · Ctrl+F full · Enter send");
 }
 
 bool AiChatScreen::handle_key(uint32_t key) {
@@ -375,7 +381,7 @@ void AiChatScreen::append_pending() {
         if (follow_tail_) lv_obj_scroll_to_y(transcript_, LV_COORD_MAX, LV_ANIM_OFF);
     }
     if ((dirty || !status.empty()) && status_) {
-        lv_label_set_text(status_, status.c_str());
+        view::set_label_text(status_, status.c_str());
     }
 }
 
@@ -384,7 +390,7 @@ void AiChatScreen::clear_thread() {
         std::lock_guard<std::mutex> lock(mu_);
         lines_.clear();
         pending_delta_.clear();
-        status_text_ = "cleared";
+        status_text_ = tr("cleared");
         dirty_ = true;
     }
     transcript_body_.clear();
@@ -402,7 +408,7 @@ void AiChatScreen::send() {
 
     const std::string key = tools::ai_active_model_key();
     if (key.empty()) {
-        show_toast("Select a model in Models");
+        show_toast(tr("Select a model in Models"));
         return;
     }
 
@@ -413,7 +419,7 @@ void AiChatScreen::send() {
             lines_.erase(lines_.begin(), lines_.begin() + 10);
         }
         pending_delta_ += "> " + prompt + "\n";
-        status_text_ = "sending…";
+        status_text_ = tr("sending…");
         dirty_ = true;
     }
 
@@ -424,7 +430,7 @@ void AiChatScreen::send() {
         std::string err;
         {
             std::lock_guard<std::mutex> lock(mu_);
-            status_text_ = "loading model…";
+            status_text_ = tr("loading model…");
             dirty_ = true;
         }
         if (!platform::llama_server_ensure(key, err, 120, [this]() { return cancel_.load(); })) {
@@ -436,14 +442,14 @@ void AiChatScreen::send() {
         }
         {
             std::lock_guard<std::mutex> lock(mu_);
-            status_text_ = "streaming…";
+            status_text_ = tr("streaming…");
             dirty_ = true;
         }
 
         std::vector<platform::LlamaChatMessage> msgs;
-        msgs.push_back({"system", "You are a helpful assistant on a small handheld. "
-                                  "Finish the answer. Keep it to a few short sentences. "
-                                  "Put any private reasoning inside <think></think>."});
+        msgs.push_back({"system", "You are a helpful assistant on a small handheld. " // i18n-ignore: AI prompt
+                                  "Finish the answer. Keep it to a few short sentences. " // i18n-ignore: AI prompt
+                                  "Put any private reasoning inside <think></think>."}); // i18n-ignore: AI prompt
         {
             std::lock_guard<std::mutex> lock(mu_);
             for (const auto& l : lines_) {
@@ -472,13 +478,13 @@ void AiChatScreen::send() {
 
         std::lock_guard<std::mutex> lock(mu_);
         if (!ok) {
-            status_text_ = err.empty() ? "failed" : err;
+            status_text_ = err.empty() ? "failed" : err; // i18n-ignore: error
             if (!reply.empty()) lines_.push_back(reply);
             pending_delta_ += "\n[" + status_text_ + "]\n";
         } else {
             lines_.push_back(reply);
             pending_delta_ += "\n";
-            status_text_ = "done";
+            status_text_ = tr("done");
         }
         dirty_ = true;
         busy_ = false;

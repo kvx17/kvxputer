@@ -2,6 +2,7 @@
 
 #include "ai_code.h"
 #include "asset_manager.h"
+#include "i18n.h"
 #include "base_model.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -19,7 +20,7 @@ AiCodeEditorScreen::AiCodeEditorScreen(viewmodel::BaseViewModel& view_model, app
 }
 
 void AiCodeEditorScreen::build() {
-    const std::string title = rel_.empty() ? "Editor" : rel_;
+    const std::string title = rel_.empty() ? tr("Editor") : rel_;
     make_header(content(), title.c_str());
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
@@ -28,6 +29,7 @@ void AiCodeEditorScreen::build() {
     input_ta_ = lv_textarea_create(content());
     lv_obj_set_size(input_ta_, view::kScreenWidth - 8, view::kContentHeight - 22);
     lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_set_style_base_dir(input_ta_, LV_BASE_DIR_LTR, 0); // code
     lv_textarea_set_text(input_ta_, loaded_.c_str());
     lv_obj_set_style_pad_all(input_ta_, 4, LV_PART_MAIN);
     lv_obj_set_style_bg_color(input_ta_, tok.surface, 0);
@@ -41,7 +43,8 @@ void AiCodeEditorScreen::build() {
 void AiCodeEditorScreen::on_shown() { platform::set_text_entry(true); }
 
 const char* AiCodeEditorScreen::typing_hint() const {
-    return "Esc save · Ctrl+Q discard · Ctrl+R run";
+    // i18n: max 264 px at 11
+    return tr("Esc save · Ctrl+Q discard · Ctrl+R run");
 }
 
 void AiCodeEditorScreen::save() {
@@ -50,11 +53,11 @@ void AiCodeEditorScreen::save() {
     std::string body = raw ? raw : "";
     std::string err;
     if (rel_.empty()) {
-        show_toast("no file");
+        show_toast("no file"); // i18n-ignore: error
         return;
     }
     if (!tools::ai_code_write_file(rel_, body, err)) {
-        show_toast(err.empty() ? "save failed" : err);
+        show_toast(err.empty() ? "save failed" : err); // i18n-ignore: error
         return;
     }
     dirty_ = false;
@@ -64,31 +67,31 @@ void AiCodeEditorScreen::save() {
 void AiCodeEditorScreen::discard_confirm() {
     std::vector<view::widgets::ContextAction> acts;
     acts.push_back(view::widgets::ContextAction{
-        .label = "Discard",
+        .label = tr("Discard"),
         .on_select = [this]() { view_model().show_page(model::AppPage::AiCodeProject); },
         .destructive = true,
     });
-    open_context_menu("Discard edits?", std::move(acts));
+    open_context_menu(tr("Discard edits?"), std::move(acts));
 }
 
 void AiCodeEditorScreen::save_run_confirm() {
     std::vector<view::widgets::ContextAction> acts;
     acts.push_back(view::widgets::ContextAction{
-        .label = "Save + run",
+        .label = tr("Save + run"),
         .on_select = [this]() {
             if (!input_ta_) return;
             const char* raw = lv_textarea_get_text(input_ta_);
             std::string body = raw ? raw : "";
             std::string err;
             if (rel_.empty() || !tools::ai_code_write_file(rel_, body, err)) {
-                show_toast(err.empty() ? "save failed" : err);
+                show_toast(err.empty() ? "save failed" : err); // i18n-ignore: error
                 return;
             }
             tools::ai_code_set_pending_run_rel(rel_);
             view_model().show_page(model::AppPage::AiCodeRun);
         },
     });
-    open_context_menu("Save and run?", std::move(acts));
+    open_context_menu(tr("Save and run?"), std::move(acts));
 }
 
 bool AiCodeEditorScreen::handle_key(uint32_t key) {

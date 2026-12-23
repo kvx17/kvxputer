@@ -5,6 +5,7 @@
 //   trc("column", "Hide")           same English word, different meaning
 //   trn("%d core", "%d cores", n)   plural; format the result with sfmt()
 //   N_("Open")                      only mark (static tables, lower layers); tr() it when drawing
+//   NC_("weather", "Clear")         same for trc()
 // Never keep a tr() result in a static: it would stay in the old language after a switch.
 // Workflow and checks: scripts/i18n.py
 
@@ -12,6 +13,7 @@
 #include <string>
 
 #define N_(text) text
+#define NC_(context, text) text
 
 const char* tr(const char* text) __attribute__((format_arg(1)));
 const char* trc(const char* context, const char* text) __attribute__((format_arg(2)));
@@ -58,6 +60,12 @@ bool is_rtl();
 
 // True when the text has Arabic or Persian letters.
 bool has_rtl_letters(const std::string& text);
+
+// A date, time or number to join into other text: keeps its order when that text is right to left.
+std::string ltr(const std::string& text);
+
+// a + separator + b, kept in that order in Arabic even when both parts are Latin.
+std::string join(const std::string& a, const char* separator, const std::string& b);
 
 // First `max_chars` characters, never splitting a UTF-8 sequence.
 std::string clip(const std::string& text, size_t max_chars);

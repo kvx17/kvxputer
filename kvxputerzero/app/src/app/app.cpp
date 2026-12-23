@@ -506,7 +506,7 @@ private:
                 }
                 else {
                     LOG_WARN("screenshot failed: {}", result.error);
-                    toast_->show(sfmt(tr("Screenshot failed: %s"), result.error.c_str()),
+                    toast_->show("Screenshot failed: " + result.error, // i18n-ignore: error
                                  view::widgets::ToastTone::Error,
                                  3200);
                 }
@@ -785,7 +785,7 @@ private:
             if (platform::media_transport(action, error)) {
                 toast_->show(label, view::widgets::ToastTone::Default, 1200);
             } else {
-                toast_->show(tr("No media player"), view::widgets::ToastTone::Warning, 1400);
+                toast_->show("No media player", view::widgets::ToastTone::Warning, 1400); // i18n-ignore: error
             }
             return true;
         }

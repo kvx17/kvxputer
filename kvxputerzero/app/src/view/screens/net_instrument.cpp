@@ -4,9 +4,11 @@
 #include "dns_query.h"
 #include "elevate.h"
 #include "http_get.h"
+#include "i18n.h"
 #include "instrument.h"
 #include "kvx_style.h"
 #include "linux_input.h"
+#include "menu_icons.h"
 #include "net_ping.h"
 #include "netdiag.h"
 #include "cvelib.h"
@@ -32,7 +34,7 @@
 namespace screen {
 
 const char* const NetInstrument::kTabNames[NetInstrument::kTabCount] = {
-    "STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"};
+    "STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"}; // i18n-ignore: name
 
 namespace {
 
@@ -42,6 +44,19 @@ uint16_t pack565(lv_color_t c) {
 void put_px(uint8_t* d, int st, int w, int h, int x, int y, uint16_t c) {
     if (x < 0 || y < 0 || x >= w || y >= h) return;
     reinterpret_cast<uint16_t*>(d + y * st)[x] = c;
+}
+
+constexpr int kHeadW = 248;  // the first line of a tab ends before the status chip
+
+// A result as shown. The stored one stays English: it goes into netscans.txt.
+std::string shown_result(const std::string& text) {
+    for (const char* word : {N_("online"), N_("blocked"), N_("captive"), N_("captive portal"), N_("timeout"),
+                             N_("(private)"), N_("! ROGUE: multiple DHCP servers")}) { // i18n-ignore: stored value
+        if (text == word) return tr(word);
+    }
+    int hop = 0;
+    if (std::sscanf(text.c_str(), "hop %d", &hop) == 1) return sfmt(tr("hop %d"), hop); // i18n-ignore: stored value
+    return text;
 }
 
 }  // namespace
@@ -186,17 +201,17 @@ void NetInstrument::update_chip() {
     if (!chip_) return;
     const auto tok = tokens();
     if (joined_vlan_ >= 0) {
-        view::set_status_pill(chip_, ("V" + std::to_string(joined_vlan_)).c_str(),
+        view::set_status_pill(chip_, ("V" + std::to_string(joined_vlan_)).c_str(), // i18n-ignore: name
                               view::StatusPillKind::Ok, tok);
     } else if (running_)
-        view::set_status_pill(chip_, "scan", view::StatusPillKind::Busy, tok);
+        view::set_status_pill(chip_, trc("state", "scan"), view::StatusPillKind::Busy, tok);
     else if (!iface_ready())
-        view::set_status_pill(chip_, cfg_.link == Link::WifiSta ? "no assoc" : "no link",
+        view::set_status_pill(chip_, cfg_.link == Link::WifiSta ? tr("no assoc") : tr("no link"),
                               view::StatusPillKind::Error, tok);
     else if (stat_.carrier)
-        view::set_status_pill(chip_, "up", view::StatusPillKind::Ok, tok);
+        view::set_status_pill(chip_, tr("up"), view::StatusPillKind::Ok, tok);
     else
-        view::set_status_pill(chip_, "down", view::StatusPillKind::Missing, tok);
+        view::set_status_pill(chip_, tr("down"), view::StatusPillKind::Missing, tok);
 }
 
 void NetInstrument::set_tab(Tab tab) {
@@ -244,9 +259,7 @@ void NetInstrument::rebuild_body() {
     case Vlan: build_vlan(); break;
     case Log: build_log(); break;
     default: {
-        char b[96];
-        std::snprintf(b, sizeof(b), "%s\n\nComing in a later phase.", kTabNames[tab_]);
-        build_placeholder(b);
+        build_placeholder(sfmt(tr("%s\n\nComing in a later phase."), kTabNames[tab_]).c_str());
         break;
     }
     }
@@ -260,7 +273,7 @@ void NetInstrument::build_placeholder(const char* text) {
     lv_obj_set_style_text_color(l, tok.ink_dim, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(l, view::kScreenWidth - 16);
-    lv_label_set_text(l, text);
+    view::set_label_text(l, text);
 }
 
 void NetInstrument::build_stat() {
@@ -278,13 +291,16 @@ void NetInstrument::build_stat() {
         lv_obj_set_style_text_font(l, f, 0);
         lv_obj_set_style_text_color(l, tok.ink, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(l, view::kScreenWidth - 16);
-        lv_label_set_text(l, cfg_.link == Link::WifiSta
-                                  ? "Not associated.\nConnect to a Wi-Fi network."
-                                  : "No wired interface.\nAttach the USB Ethernet adapter.");
+        lv_obj_set_width(l, kHeadW);
+        view::set_label_text(l, cfg_.link == Link::WifiSta
+                                    ? tr("Not associated.\nConnect to a Wi-Fi network.")
+                                    : tr("No wired interface.\nAttach the USB Ethernet adapter."));
         return;
     }
 
+    auto duplex = [](const std::string& d) {
+        return d == "full" ? tr("full") : d == "half" ? tr("half") : d.c_str(); // i18n-ignore: compared value
+    };
     // Compact local info (3 lines) so the switch card + alerts stay on screen.
     const lv_font_t* sf = small_font_ ? small_font_ : f;
     auto add_line = [&](const char* text, lv_color_t color) {
@@ -293,41 +309,39 @@ void NetInstrument::build_stat() {
         lv_obj_set_style_text_color(l, color, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
         lv_obj_set_width(l, view::kScreenWidth - 16);
-        lv_label_set_text(l, text);
+        view::set_label_text(l, text);
     };
 
-    char v[120];
+    std::string v;
     if (stat_.carrier) {
         if (stat_.speed_mbps > 0)
-            std::snprintf(v, sizeof(v), "%s  up  %d Mb %s", stat_.iface.c_str(), stat_.speed_mbps,
-                          stat_.duplex.empty() ? "?" : stat_.duplex.c_str());
+            v = sfmt(tr("%s  up  %d Mb %s"), stat_.iface.c_str(), stat_.speed_mbps,
+                     stat_.duplex.empty() ? "?" : duplex(stat_.duplex));
         else
-            std::snprintf(v, sizeof(v), "%s  up", stat_.iface.c_str());
+            v = sfmt(tr("%s  up"), stat_.iface.c_str());
     } else {
-        std::snprintf(v, sizeof(v), "%s  down (no carrier)", stat_.iface.c_str());
+        v = sfmt(tr("%s  down (no carrier)"), stat_.iface.c_str());
     }
     auto* link = lv_label_create(body_);
     lv_obj_set_style_text_font(link, f, 0);
     lv_obj_set_style_text_color(link, stat_.carrier ? tok.ink : tok.ink_dim, 0);
     lv_label_set_long_mode(link, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(link, view::kScreenWidth - 16);
-    lv_label_set_text(link, v);
+    lv_obj_set_width(link, kHeadW);
+    view::set_label_text(link, v.c_str());
 
     const std::string ip = stat_.ipv4.empty()
                                ? "-"
                                : (stat_.prefix >= 0 ? stat_.ipv4 + "/" + std::to_string(stat_.prefix)
                                                     : stat_.ipv4);
-    std::snprintf(v, sizeof(v), "IP %s   GW %s", ip.c_str(),
-                  stat_.gateway.empty() ? "-" : stat_.gateway.c_str());
-    add_line(v, tok.ink);
-    std::snprintf(v, sizeof(v), "DNS %s   flaps %ld", stat_.dns.empty() ? "-" : stat_.dns.c_str(),
-                  stat_.flaps);
-    add_line(v, tok.ink);
+    v = sfmt("IP %s   GW %s", ip.c_str(), stat_.gateway.empty() ? "-" : stat_.gateway.c_str()); // i18n-ignore: codes
+    add_line(v.c_str(), tok.ink);
+    v = sfmt(tr("DNS %s   flaps %ld"), stat_.dns.empty() ? "-" : stat_.dns.c_str(), stat_.flaps);
+    add_line(v.c_str(), tok.ink);
     const lv_color_t red = lv_color_hex(0xE04030);
     const lv_color_t amber = lv_color_hex(0xF0A020);
 
     if (!platform::net_helpers_ready()) {
-        add_line("Switch: press K to enable neighbor (needs root)", tok.ink_dim);
+        add_line(tr("Switch: press K to enable neighbor (needs root)"), tok.ink_dim);
         return;
     }
     // Prefer the live snapshot; fall back to the cached card so leaving/returning
@@ -336,46 +350,43 @@ void NetInstrument::build_stat() {
     if (nb.valid) cached_neighbor_ = nb;
     else nb = cached_neighbor_;
     if (!nb.valid) {
-        add_line(neighbor_.running() ? "Switch: listening for LLDP/CDP..."
-                                     : "Switch: listener idle",
+        add_line(neighbor_.running() ? tr("Switch: listening for LLDP/CDP...")
+                                     : tr("Switch: listener idle"),
                  tok.ink_dim);
         return;
     }
 
-    add_line("- Switch -", tok.accent);
+    add_line(tr("- Switch -"), tok.accent);
     char b[96];
     std::snprintf(b, sizeof(b), "%s  %s", nb.sw.empty() ? "?" : nb.sw.c_str(), nb.port.c_str());
     add_line(b, tok.ink);
     if (nb.nvlan >= 0 || nb.vvlan >= 0) {
-        std::snprintf(b, sizeof(b), "VLAN %d%s", nb.nvlan,
-                      nb.vvlan >= 0 ? ("  voice " + std::to_string(nb.vvlan)).c_str() : "");
-        add_line(b, tok.ink);
+        v = nb.vvlan >= 0 ? sfmt(tr("VLAN %d  voice %d"), nb.nvlan, nb.vvlan) : sfmt("VLAN %d", nb.nvlan); // i18n-ignore: code
+        add_line(v.c_str(), tok.ink);
     }
     if (!nb.poe.empty()) add_line(nb.poe.c_str(), tok.ink);
     if (!nb.mgmt.empty()) {
-        std::snprintf(b, sizeof(b), "mgmt %s", nb.mgmt.c_str());
-        add_line(b, tok.ink);
+        add_line(sfmt(tr("mgmt %s"), nb.mgmt.c_str()).c_str(), tok.ink);
     }
     if (nb.sspeed > 0) {
-        std::snprintf(b, sizeof(b), "switch %d Mb %s", nb.sspeed, nb.sduplex.c_str());
-        add_line(b, tok.ink);
+        add_line(sfmt(tr("switch %d Mb %s"), nb.sspeed, duplex(nb.sduplex)).c_str(), tok.ink);
     }
 
     // Alerts.
     if (nb.sspeed > 0 && stat_.speed_mbps > 0 && nb.sspeed != stat_.speed_mbps)
-        add_line("! speed mismatch", red);
+        add_line(tr("! speed mismatch"), red);
     if (!nb.sduplex.empty() && !stat_.duplex.empty() && nb.sduplex != stat_.duplex)
-        add_line("! duplex mismatch", red);
-    if (stat_.duplex == "half" || nb.sduplex == "half") add_line("! half duplex", red);
-    if (stat_.speed_mbps == 10) add_line("! 10M link", amber);
-    if (stat_.flaps > 0) add_line("! link flapping", amber);
+        add_line(tr("! duplex mismatch"), red);
+    if (stat_.duplex == "half" || nb.sduplex == "half") add_line(tr("! half duplex"), red);
+    if (stat_.speed_mbps == 10) add_line(tr("! 10M link"), amber);
+    if (stat_.flaps > 0) add_line(tr("! link flapping"), amber);
     if (nb.eap == "request-identity") {
-        if (stat_.ipv4.empty()) add_line("! 802.1X: needs login, no DHCP until then", red);
-        else add_line("? 802.1X: in via MAB / guest VLAN?", amber);
+        if (stat_.ipv4.empty()) add_line(tr("! 802.1X: needs login, no DHCP until then"), red);
+        else add_line(tr("? 802.1X: in via MAB / guest VLAN?"), amber);
     } else if (nb.eap == "failure") {
-        add_line("! 802.1X authentication failed", red);
+        add_line("! 802.1X authentication failed", red); // i18n-ignore: error
     } else if (!nb.eap.empty()) {
-        std::snprintf(b, sizeof(b), "802.1X: %s", nb.eap.c_str());
+        std::snprintf(b, sizeof(b), "802.1X: %s", nb.eap.c_str()); // i18n-ignore: code
         add_line(b, tok.ink_dim);
     }
 }
@@ -393,25 +404,22 @@ void NetInstrument::build_needs_assoc(const char* feature) {
     lv_obj_set_style_text_font(title, f, 0);
     lv_obj_set_style_text_color(title, red, 0);
     lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(title, view::kScreenWidth - 16);
-    lv_label_set_text(title, "Not connected to Wi-Fi");
+    lv_obj_set_width(title, kHeadW);
+    view::set_label_text(title, tr("Not connected to Wi-Fi"));
 
     auto* body = lv_label_create(body_);
     lv_obj_set_style_text_font(body, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(body, tok.ink, 0);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(body, view::kScreenWidth - 16);
-    char msg[160];
-    std::snprintf(msg, sizeof(msg),
-                  "Connect to a network first to use %s.\n\n"
-                  "Open Network Actions (detail) or Wi-Fi Connect.",
-                  feature ? feature : "this tool");
-    lv_label_set_text(body, msg);
+    view::set_label_text(body, sfmt(tr("Connect to a network first to use %s.\n\n"
+                                       "Open Network Actions (detail) or Wi-Fi Connect."),
+                                    feature).c_str());
 }
 
 void NetInstrument::build_ping() {
     if (cfg_.link == Link::WifiSta && !iface_ready()) {
-        build_needs_assoc("PING");
+        build_needs_assoc("PING"); // i18n-ignore: name
         return;
     }
     lv_obj_clean(body_);
@@ -422,13 +430,13 @@ void NetInstrument::build_ping() {
     lv_obj_set_style_text_font(tgt, f, 0);
     lv_obj_set_style_text_color(tgt, tok.ink, 0);
     lv_label_set_long_mode(tgt, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(tgt, view::kScreenWidth - 16);
-    char t[80];
-    std::snprintf(t, sizeof(t), "%s  e edit  S run/stop  R restart  C clear", host_.empty() ? "-" : host_.c_str());
-    lv_label_set_text(tgt, t);
+    lv_obj_set_width(tgt, kHeadW);
+    view::set_label_text(tgt, sfmt(tr("%s  E edit  S run/stop  R restart  C clear"),
+                                   host_.empty() ? "-" : host_.c_str()).c_str());
 
     ping_w_ = view::kScreenWidth - 16;
-    ping_h_ = 54;
+    lv_obj_update_layout(tgt);
+    ping_h_ = lv_obj_get_height(tgt) > 20 ? 40 : 54;  // a header of two lines leaves less room
     if (ping_draw_ && (ping_draw_->header.w != static_cast<uint32_t>(ping_w_) ||
                        ping_draw_->header.h != static_cast<uint32_t>(ping_h_))) {
         lv_draw_buf_destroy(ping_draw_);
@@ -450,7 +458,7 @@ void NetInstrument::build_ping() {
     lv_obj_set_style_text_font(ping_stats_, f, 0);
     lv_obj_set_style_text_color(ping_stats_, tok.ink, 0);
     lv_obj_set_width(ping_stats_, view::kScreenWidth - 16);
-    lv_label_set_text(ping_stats_, "recv 0  loss 0%  avg - min - max -");
+    view::set_label_text(ping_stats_, tr("recv 0  loss 0%  avg - min - max -"));
     flush_probe();
 }
 
@@ -496,13 +504,10 @@ void NetInstrument::build_port() {
     lv_obj_set_style_text_font(tgt, small, 0);
     lv_obj_set_style_text_color(tgt, tok.accent, 0);
     lv_label_set_long_mode(tgt, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(tgt, view::kScreenWidth - 16);
-    char t[96];
-    if (port_edit_)
-        std::snprintf(t, sizeof(t), "Edit ports: Enter edit  D del  P done");
-    else
-        std::snprintf(t, sizeof(t), "%s   S scan  Enter open  P ports", host_.empty() ? "-" : host_.c_str());
-    lv_label_set_text(tgt, t);
+    lv_obj_set_width(tgt, kHeadW);
+    view::set_label_text(tgt, port_edit_ ? tr("Edit ports: Enter edit  D del  P done")
+                                         : sfmt(tr("%s   S scan  Enter open  P ports"),
+                                                host_.empty() ? "-" : host_.c_str()).c_str());
 
     auto* grid = lv_obj_create(body_);
     lv_obj_remove_style_all(grid);
@@ -535,7 +540,8 @@ void NetInstrument::build_port() {
         lv_obj_set_style_text_font(nm, small, 0);
         if (plus) {
             lv_label_set_text(num, "+");
-            lv_label_set_text(nm, "add");
+            // i18n: max 44 px at 11
+            view::set_label_text(nm, tr("add"));
         } else {
             char n[8];
             std::snprintf(n, sizeof(n), "%d", ports_[static_cast<size_t>(i)].first);
@@ -603,8 +609,8 @@ void NetInstrument::port_edit_selected() {
     auto* h = lv_label_create(body_);
     lv_obj_set_style_text_font(h, small_font_ ? small_font_ : f, 0);
     lv_obj_set_style_text_color(h, tok.ink_dim, 0);
-    lv_obj_set_width(h, view::kScreenWidth - 16);
-    lv_label_set_text(h, "Port:  <number> <name>   (Enter ok, Esc cancel)");
+    lv_obj_set_width(h, kHeadW);
+    view::set_label_text(h, tr("Port:  <number> <name>   (Enter ok, Esc cancel)"));
     input_ = lv_label_create(body_);
     lv_obj_set_style_text_font(input_, f, 0);
     lv_obj_set_style_text_color(input_, tok.accent, 0);
@@ -614,13 +620,12 @@ void NetInstrument::port_edit_selected() {
 
 void NetInstrument::build_net() {
     if (cfg_.link == Link::WifiSta && !iface_ready()) {
-        build_needs_assoc("NET");
+        build_needs_assoc("NET"); // i18n-ignore: name
         return;
     }
-    char t[80];
-    std::snprintf(t, sizeof(t), "Target %s   e edit  S run  Enter open", host_.empty() ? "-" : host_.c_str());
     res_sel_ = 0;
-    make_result_table(t, "Kind", "Value", "Extra", "Note");
+    make_result_table(sfmt(tr("Target %s   E edit  S run  Enter open"), host_.empty() ? "-" : host_.c_str()).c_str(),
+                      tr("Kind"), tr("Value"), tr("Extra"), tr("Note"));
     flush_probe();
 }
 
@@ -732,22 +737,17 @@ void NetInstrument::make_result_table(const char* header, const char* h0, const 
     lv_obj_set_style_text_font(res_title_, f, 0);
     lv_obj_set_style_text_color(res_title_, tok.ink, 0);
     lv_label_set_long_mode(res_title_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(res_title_, view::kScreenWidth - 16);
-    char title[120];
-    if (h_scroll_max_ > 0)
-        std::snprintf(title, sizeof(title), "%s   5/7 cols", header ? header : "");
-    else
-        std::snprintf(title, sizeof(title), "%s", header ? header : "");
-    lv_label_set_text(res_title_, title);
+    lv_obj_set_width(res_title_, kHeadW);
+    view::set_label_text(res_title_, h_scroll_max_ > 0 ? sfmt(tr("%s   5/7 cols"), header).c_str() : header);
 
     res_header_ = make_table_row(body_, true);
     // freeze = child 0; clip/inner labels = c1..c3
     if (lv_obj_get_child_cnt(res_header_) >= 1)
-        lv_label_set_text(lv_obj_get_child(res_header_, 0), h0);
+        view::set_label_text(lv_obj_get_child(res_header_, 0), h0);
     if (!res_h_inners_.empty() && lv_obj_get_child_cnt(res_h_inners_.back()) >= 3) {
-        lv_label_set_text(lv_obj_get_child(res_h_inners_.back(), 0), h1);
-        lv_label_set_text(lv_obj_get_child(res_h_inners_.back(), 1), h2);
-        lv_label_set_text(lv_obj_get_child(res_h_inners_.back(), 2), h3);
+        view::set_label_text(lv_obj_get_child(res_h_inners_.back(), 0), h1);
+        view::set_label_text(lv_obj_get_child(res_h_inners_.back(), 1), h2);
+        view::set_label_text(lv_obj_get_child(res_h_inners_.back(), 2), h3);
     }
 
     res_list_ = lv_obj_create(body_);
@@ -777,13 +777,13 @@ void NetInstrument::set_table_rows(const std::vector<ResultRow>& rows) {
         for (const auto& r : rows) {
             auto* row = make_table_row(res_list_, false);
             if (lv_obj_get_child_cnt(row) >= 1)
-                lv_label_set_text(lv_obj_get_child(row, 0), r.c0.c_str());
+                view::set_label_text(lv_obj_get_child(row, 0), shown_result(r.c0).c_str());
             if (!res_h_inners_.empty()) {
                 lv_obj_t* inner = res_h_inners_.back();
                 if (lv_obj_get_child_cnt(inner) >= 3) {
-                    lv_label_set_text(lv_obj_get_child(inner, 0), r.c1.c_str());
-                    lv_label_set_text(lv_obj_get_child(inner, 1), r.c2.c_str());
-                    lv_label_set_text(lv_obj_get_child(inner, 2), r.c3.c_str());
+                    view::set_label_text(lv_obj_get_child(inner, 0), shown_result(r.c1).c_str());
+                    view::set_label_text(lv_obj_get_child(inner, 1), shown_result(r.c2).c_str());
+                    view::set_label_text(lv_obj_get_child(inner, 2), shown_result(r.c3).c_str());
                 }
             }
             res_rows_.push_back(row);
@@ -826,58 +826,60 @@ void NetInstrument::move_result_sel(int delta) {
 void NetInstrument::build_dhcp() {
     res_sel_ = 0;
     if (cfg_.link == Link::WifiSta && !iface_ready()) {
-        build_needs_assoc("DHCP");
+        build_needs_assoc("DHCP"); // i18n-ignore: name
         return;
     }
     const char* h;
     if (!platform::net_helpers_ready())
-        h = "DHCP discover   K to enable (needs root)";
+        h = tr("DHCP discover   K to enable (needs root)");
     else
-        h = "DHCP discover   S scan  Enter open";
-    make_result_table(h, "Server", "Offer IP", "Gateway", "DNS");
+        h = tr("DHCP discover   S scan  Enter open");
+    make_result_table(h, tr("Server"), tr("Offer IP"), tr("Gateway"), "DNS"); // i18n-ignore: name
     flush_probe();
 }
 
 void NetInstrument::build_arp() {
     res_sel_ = 0;
     if (cfg_.link == Link::WifiSta && !iface_ready()) {
-        build_needs_assoc("ARP");
+        build_needs_assoc("ARP"); // i18n-ignore: name
         return;
     }
-    char h[80];
+    std::string h;
     if (!platform::net_helpers_ready())
-        std::snprintf(h, sizeof(h), "ARP sweep   K to enable (needs root)");
+        h = tr("ARP sweep   K to enable (needs root)");
     else if (!stat_.ipv4.empty())
-        std::snprintf(h, sizeof(h), "ARP %s/24   S scan  Enter open", stat_.ipv4.c_str());
+        h = sfmt(tr("ARP %s/24   S scan  Enter open"), stat_.ipv4.c_str());
     else
-        std::snprintf(h, sizeof(h),
-                      cfg_.link == Link::WifiSta ? "ARP sweep   (no IP on Wi-Fi)"
-                                                 : "ARP sweep   (no IP on wired port)");
+        h = cfg_.link == Link::WifiSta ? tr("ARP sweep   (no IP on Wi-Fi)") : tr("ARP sweep   (no IP on wired port)");
     // Freeze IP; double-width MAC/vendor. Last column = known-exploited CVE count for the vendor.
-    make_result_table(h, "IP", "MAC", "Vendor", "CVE", 100, 192, 160, 64);
+    make_result_table(h.c_str(), "IP", "MAC", view::detail_label("Vendor"), "CVE", 100, 192, 160, 64); // i18n-ignore: detail_label
     flush_probe();
 }
 
 void NetInstrument::build_vlan() {
     res_sel_ = 0;
     if (cfg_.link == Link::WifiSta && !iface_ready()) {
-        build_needs_assoc("VLAN");
+        build_needs_assoc("VLAN"); // i18n-ignore: name
         return;
     }
     std::string h;
     if (!platform::net_helpers_ready())
-        h = "VLAN trunk   K to enable (needs root)";
+        h = tr("VLAN trunk   K to enable (needs root)");
     else if (joined_vlan_ >= 0)
-        h = "Joined V" + std::to_string(joined_vlan_) + "  " + joined_ip_ + "   X = leave";
+        h = sfmt(tr("Joined V%d  %s   X = leave"), joined_vlan_, joined_ip_.c_str());
     else {
         std::lock_guard<std::mutex> lock(mu_);
         if (!vlan_status_.empty() && vlan_info_.empty())
-            h = vlan_status_;
+            h = tr(vlan_status_.c_str());
         else
-            h = "VLAN trunk   Up/Dn pick  Enter join";
+            h = tr("VLAN trunk   Up/Dn pick  Enter join");
     }
     // One VLAN per row; wide subnet column pans with 5/7.
-    make_result_table(h.c_str(), "VLAN", "Frames", "Hosts", "Subnet", 48, 80, 72, 200);
+    // i18n: max 80 px at 11
+    const char* frames = tr("Frames");
+    // i18n: max 72 px at 11
+    const char* hosts = tr("Hosts");
+    make_result_table(h.c_str(), "VLAN", frames, hosts, tr("Subnet"), 48, 80, 72, 200); // i18n-ignore: name
     flush_probe();
 }
 
@@ -888,22 +890,22 @@ void NetInstrument::start_vlan_watch() {
     {
         std::lock_guard<std::mutex> lock(mu_);
         // Keep any previously seen VLANs (persist across tab switches).
-        if (vlan_info_.empty()) vlan_status_ = "Listening on trunk…";
+        if (vlan_info_.empty()) vlan_status_ = N_("Listening on trunk…");
     }
     const std::string iface = base_iface_;
     vlan_worker_ = std::thread([this, iface]() {
         platform::run_netdiag(
             {"vlan-watch", iface},
             [this](const std::string& line) {
-                if (line.rfind("ERR", 0) == 0) {
+                if (line.rfind("ERR", 0) == 0) { // i18n-ignore: helper output
                     std::lock_guard<std::mutex> lock(mu_);
                     vlan_status_ = line;
                     return;
                 }
-                if (line.rfind("VLAN|", 0) != 0) return;
+                if (line.rfind("VLAN|", 0) != 0) return; // i18n-ignore: helper output
                 int id = -1, frames = 0, hosts = 0;
                 char subnet[64] = {0};
-                std::sscanf(line.c_str(), "VLAN|id=%d|frames=%d|hosts=%d|subnet=%63s", &id, &frames,
+                std::sscanf(line.c_str(), "VLAN|id=%d|frames=%d|hosts=%d|subnet=%63s", &id, &frames, // i18n-ignore: helper output
                             &hosts, subnet);
                 if (id < 0) return;
                 std::lock_guard<std::mutex> lock(mu_);
@@ -944,11 +946,11 @@ void NetInstrument::do_vlan_join() {
         platform::run_netdiag(
             {"vlan-join", iface, idstr},
             [this, id](const std::string& line) {
-                if (line.rfind("JOINED|", 0) == 0) {
+                if (line.rfind("JOINED|", 0) == 0) { // i18n-ignore: helper output
                     std::string sub, ipp;
-                    const auto ps = line.find("|sub=");
-                    const auto pi = line.find("|ip=");
-                    const auto pe = line.find("|server=");
+                    const auto ps = line.find("|sub="); // i18n-ignore: helper output
+                    const auto pi = line.find("|ip="); // i18n-ignore: helper output
+                    const auto pe = line.find("|server="); // i18n-ignore: helper output
                     if (ps != std::string::npos && pi != std::string::npos)
                         sub = line.substr(ps + 5, pi - (ps + 5));
                     if (pi != std::string::npos)
@@ -957,7 +959,7 @@ void NetInstrument::do_vlan_join() {
                     joined_vlan_ = id;
                     joined_sub_ = sub;
                     joined_ip_ = ipp;
-                } else if (line.rfind("ERR", 0) == 0) {
+                } else if (line.rfind("ERR", 0) == 0) { // i18n-ignore: helper output
                     std::lock_guard<std::mutex> lock(mu_);
                     vlan_status_ = line;
                 }
@@ -1007,7 +1009,7 @@ void NetInstrument::append_log_row(const std::string& note) {
     std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M", &tm);
     auto q = [](const std::string& s) { std::string r; for (char c : s) if (c != ',' && c != '\n') r += c; return r; };
     char link[32];
-    if (stat_.carrier) std::snprintf(link, sizeof(link), "%dMb/%s", stat_.speed_mbps, stat_.duplex.c_str());
+    if (stat_.carrier) std::snprintf(link, sizeof(link), "%dMb/%s", stat_.speed_mbps, stat_.duplex.c_str()); // i18n-ignore: name
     else std::snprintf(link, sizeof(link), "down");
     out << ts << "," << q(nb.sw) << "," << q(nb.port) << "," << (nb.nvlan >= 0 ? std::to_string(nb.nvlan) : "")
         << "," << (nb.vvlan >= 0 ? std::to_string(nb.vvlan) : "") << "," << q(nb.mgmt) << "," << q(nb.poe)
@@ -1022,8 +1024,8 @@ void NetInstrument::build_log() {
     auto* hdr = lv_label_create(body_);
     lv_obj_set_style_text_font(hdr, f, 0);
     lv_obj_set_style_text_color(hdr, tok.accent, 0);
-    lv_obj_set_width(hdr, view::kScreenWidth - 16);
-    lv_label_set_text(hdr, "Port log   E = add note");
+    lv_obj_set_width(hdr, kHeadW);
+    view::set_label_text(hdr, tr("Port log   E = add note"));
 
     // Tail of the CSV (last few rows).
     std::vector<std::string> lines;
@@ -1047,13 +1049,13 @@ void NetInstrument::build_log() {
             body += "\n";
         }
     }
-    if (body.empty()) body = "No rows yet. A row is logged when a switch+port\nis seen (STAT tab). E adds a labelled note.";
+    if (body.empty()) body = tr("No rows yet. A row is logged when a switch+port\nis seen (STAT tab). E adds a labelled note.");
     auto* b = lv_label_create(body_);
     lv_obj_set_style_text_font(b, f, 0);
     lv_obj_set_style_text_color(b, tok.ink, 0);
     lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(b, view::kScreenWidth - 16);
-    lv_label_set_text(b, body.c_str());
+    view::set_label_text(b, body.c_str());
 }
 
 // ---- host editing -----------------------------------------------------------
@@ -1076,9 +1078,9 @@ void NetInstrument::begin_edit() {
     auto* h = lv_label_create(body_);
     lv_obj_set_style_text_font(h, small_font_ ? small_font_ : f, 0);
     lv_obj_set_style_text_color(h, tok.ink_dim, 0);
-    lv_obj_set_width(h, view::kScreenWidth - 16);
-    lv_label_set_text(h, note_mode_ ? "Log note (<=40 chars)   (Enter ok, Esc cancel)"
-                                    : "Target host / IP   (Enter ok, Esc cancel)");
+    lv_obj_set_width(h, kHeadW);
+    view::set_label_text(h, note_mode_ ? tr("Log note (<=40 chars)   (Enter ok, Esc cancel)")
+                                       : tr("Target host / IP   (Enter ok, Esc cancel)"));
     if (note_mode_) edit_buf_.clear();
     // Plain label editor (the textarea widget does not lay out in this flex body).
     input_ = lv_label_create(body_);
@@ -1128,7 +1130,8 @@ void NetInstrument::cancel_edit() {
 }
 
 const char* NetInstrument::typing_hint() const {
-    return editing_ ? "Type host - Enter ok - Esc cancel" : nullptr;
+    // i18n: max 264 px at 11
+    return editing_ ? tr("Type host - Enter ok - Esc cancel") : nullptr;
 }
 
 // ---- probe worker -----------------------------------------------------------
@@ -1186,7 +1189,7 @@ void NetInstrument::start_probe() {
             ResultRow r;
             r.kind = "msg";
             r.c0 = msg;
-            r.fields = {{"Message", msg}};
+            r.fields = {{N_("Message"), msg}};
             push(std::move(r));
         };
         if (tab == Ping) {
@@ -1218,47 +1221,47 @@ void NetInstrument::start_probe() {
                 for (size_t k = 0; k < ans.size() && k < 8; ++k) {
                     ResultRow r;
                     r.kind = "net";
-                    r.c0 = "DNS";
+                    r.c0 = "DNS"; // i18n-ignore: name
                     r.c1 = ans[k].text;
                     r.c2 = host;
                     r.c3 = "A";
                     r.ip = ans[k].text;
-                    r.fields = {{"Kind", "DNS A"}, {"Host", host}, {"Answer", ans[k].text}};
+                    r.fields = {{N_("Kind"), "DNS A"}, {N_("Host"), host}, {N_("Answer"), ans[k].text}}; // i18n-ignore: name
                     push(std::move(r));
                 }
             } else {
                 ResultRow r;
                 r.kind = "net";
-                r.c0 = "DNS";
-                r.c1 = err.empty() ? "no answer" : err;
+                r.c0 = "DNS"; // i18n-ignore: name
+                r.c1 = err.empty() ? "no answer" : err; // i18n-ignore: error
                 r.c2 = host;
-                r.fields = {{"Kind", "DNS"}, {"Host", host}, {"Error", err.empty() ? "no answer" : err}};
+                r.fields = {{N_("Kind"), "DNS"}, {N_("Host"), host}, {"Error", err.empty() ? "no answer" : err}}; // i18n-ignore: error
                 push(std::move(r));
             }
             const auto http = platform::http_request(
-                "GET", "http://connectivitycheck.gstatic.com/generate_204", {}, 5, 4096);
+                "GET", "http://connectivitycheck.gstatic.com/generate_204", {}, 5, 4096); // i18n-ignore: helper output
             {
                 ResultRow r;
                 r.kind = "net";
-                r.c0 = "Internet";
+                r.c0 = "Internet"; // i18n-ignore: name
                 if (!http.error.empty()) {
                     r.c1 = "blocked";
                     r.c2 = http.error;
-                    r.fields = {{"Kind", "Internet"}, {"Status", "blocked"}, {"Error", http.error}};
+                    r.fields = {{N_("Kind"), "Internet"}, {N_("Status"), "blocked"}, {"Error", http.error}}; // i18n-ignore: error
                 } else if (http.status == 204) {
                     r.c1 = "online";
-                    r.fields = {{"Kind", "Internet"}, {"Status", "online"}, {"HTTP", "204"}};
+                    r.fields = {{N_("Kind"), "Internet"}, {N_("Status"), "online"}, {"HTTP", "204"}}; // i18n-ignore: stored value
                 } else {
                     r.c1 = "captive";
-                    const auto loc = http.headers.find("Location:");
+                    const auto loc = http.headers.find("Location:"); // i18n-ignore: helper output
                     if (loc != std::string::npos) {
                         const auto eol = http.headers.find('\n', loc);
                         r.c2 = http.headers.substr(loc + 9, eol - loc - 9);
                     }
-                    r.fields = {{"Kind", "Internet"},
-                                {"Status", "captive portal"},
-                                {"HTTP", std::to_string(http.status)},
-                                {"Location", r.c2}};
+                    r.fields = {{N_("Kind"), "Internet"}, // i18n-ignore: name
+                                {N_("Status"), "captive portal"}, // i18n-ignore: stored value
+                                {"HTTP", std::to_string(http.status)}, // i18n-ignore: name
+                                {N_("Location"), r.c2}};
                 }
                 push(std::move(r));
             }
@@ -1266,22 +1269,22 @@ void NetInstrument::start_probe() {
                                      [&push](const platform::TraceHop& h) {
                                          ResultRow r;
                                          r.kind = "net";
-                                         r.c0 = "hop " + std::to_string(h.ttl);
+                                         r.c0 = "hop " + std::to_string(h.ttl); // i18n-ignore: stored value
                                          if (h.timeout) {
                                              r.c1 = "*";
-                                             r.fields = {{"Kind", "traceroute"},
-                                                         {"TTL", std::to_string(h.ttl)},
-                                                         {"Status", "timeout"}};
+                                             r.fields = {{N_("Kind"), "traceroute"},
+                                                         {"TTL", std::to_string(h.ttl)}, // i18n-ignore: name
+                                                         {N_("Status"), "timeout"}};
                                          } else {
                                              r.c1 = h.ip;
                                              char ms[16];
-                                             std::snprintf(ms, sizeof(ms), "%.0fms", h.rtt_ms);
+                                             std::snprintf(ms, sizeof(ms), "%.0fms", h.rtt_ms); // i18n-ignore: stored value
                                              r.c2 = ms;
                                              r.ip = h.ip;
-                                             r.fields = {{"Kind", "traceroute"},
-                                                         {"TTL", std::to_string(h.ttl)},
-                                                         {"IP", h.ip},
-                                                         {"RTT", ms}};
+                                             r.fields = {{N_("Kind"), "traceroute"},
+                                                         {"TTL", std::to_string(h.ttl)}, // i18n-ignore: name
+                                                         {"IP", h.ip}, // i18n-ignore: name
+                                                         {"RTT", ms}}; // i18n-ignore: name
                                          }
                                          push(std::move(r));
                                      },
@@ -1303,7 +1306,7 @@ void NetInstrument::start_probe() {
             const bool ok = platform::run_netdiag(
                 {"dhcp", iface},
                 [&push, &push_msg, &parse_kv](const std::string& line) {
-                    if (line.rfind("OFFER|", 0) == 0) {
+                    if (line.rfind("OFFER|", 0) == 0) { // i18n-ignore: helper output
                         const auto m = parse_kv(line.substr(6));
                         ResultRow r;
                         r.kind = "dhcp";
@@ -1312,35 +1315,35 @@ void NetInstrument::start_probe() {
                         r.c2 = m.count("gw") ? m.at("gw") : "-";
                         r.c3 = m.count("dns") ? m.at("dns") : "-";
                         r.ip = r.c1;
-                        r.fields = {{"Server", r.c0},
-                                    {"Offered IP", r.c1},
-                                    {"Gateway", r.c2},
-                                    {"DNS", r.c3},
-                                    {"Lease", m.count("lease") ? m.at("lease") + "s" : "-"},
-                                    {"Domain", m.count("domain") ? m.at("domain") : "-"},
-                                    {"TFTP", m.count("tftp") ? m.at("tftp") : "-"},
-                                    {"Relay", m.count("relay") ? m.at("relay") : "-"}};
+                        r.fields = {{N_("Server"), r.c0},
+                                    {N_("Offered IP"), r.c1},
+                                    {N_("Gateway"), r.c2},
+                                    {"DNS", r.c3}, // i18n-ignore: helper output
+                                    {N_("Lease"), m.count("lease") ? m.at("lease") + "s" : "-"},
+                                    {N_("Domain"), m.count("domain") ? m.at("domain") : "-"},
+                                    {"TFTP", m.count("tftp") ? m.at("tftp") : "-"}, // i18n-ignore: helper output
+                                    {N_("Relay"), m.count("relay") ? m.at("relay") : "-"}};
                         push(std::move(r));
-                    } else if (line.rfind("ROGUE|", 0) == 0) {
-                        push_msg("! ROGUE: multiple DHCP servers");
-                    } else if (line.rfind("ERR", 0) == 0) {
+                    } else if (line.rfind("ROGUE|", 0) == 0) { // i18n-ignore: helper output
+                        push_msg("! ROGUE: multiple DHCP servers"); // i18n-ignore: stored, shown_result() translates it
+                    } else if (line.rfind("ERR", 0) == 0) { // i18n-ignore: helper output
                         push_msg(line);
                     }
                 },
                 &cancel_);
-            if (!ok) push_msg("helper unavailable");
+            if (!ok) push_msg("helper unavailable"); // i18n-ignore: error
         } else if (tab == Arp) {
             const bool ok = platform::run_netdiag(
                 {"arp", iface, cidr},
                 [&push, &push_msg](const std::string& line) {
-                    if (line.rfind("ERR", 0) == 0) {
+                    if (line.rfind("ERR", 0) == 0) { // i18n-ignore: helper output
                         push_msg(line);
                         return;
                     }
-                    if (line.rfind("ARP|", 0) != 0) return;
+                    if (line.rfind("ARP|", 0) != 0) return; // i18n-ignore: helper output
                     std::string ip, mac;
                     const auto p1 = line.find("ip=");
-                    const auto p2 = line.find("|mac=");
+                    const auto p2 = line.find("|mac="); // i18n-ignore: helper output
                     if (p1 != std::string::npos && p2 != std::string::npos) {
                         ip = line.substr(p1 + 3, p2 - (p1 + 3));
                         mac = line.substr(p2 + 5);
@@ -1354,7 +1357,7 @@ void NetInstrument::start_probe() {
                     tools::oui::Match match;
                     if (tools::oui::ensure_loaded()) match = tools::oui::lookup(mac);
                     r.confidence = oui_confidence(match.bit_length, match.found);
-                    r.c2 = match.vendor.empty() ? (match.found ? "(private)" : "?") : match.vendor;
+                    r.c2 = match.vendor.empty() ? (match.found ? "(private)" : "?") : match.vendor; // i18n-ignore: stored value
                     std::string conf_str = "-";
                     if (r.confidence >= 0) {
                         char conf[8];
@@ -1371,17 +1374,17 @@ void NetInstrument::start_probe() {
                                                      : (cve_cache[tok] = tools::cve_count(tools::cve_shared(), tok));
                     }
                     r.c3 = ncve > 0 ? std::to_string(ncve) : "-";
-                    r.fields = {{"IP", ip},
-                                {"MAC", mac},
-                                {"Vendor", r.c2},
+                    r.fields = {{"IP", ip}, // i18n-ignore: name
+                                {"MAC", mac}, // i18n-ignore: name
+                                {"Vendor", r.c2}, // i18n-ignore: stored value
                                 {"CVE", r.c3},
-                                {"Confidence", conf_str},
-                                {"OUI block", match.block_type ? match.block_type : ""},
-                                {"Prefix bits", match.found ? std::to_string(match.bit_length) : "-"}};
+                                {N_("Confidence"), conf_str},
+                                {N_("OUI block"), match.block_type ? match.block_type : ""},
+                                {N_("Prefix bits"), match.found ? std::to_string(match.bit_length) : "-"}};
                     push(std::move(r));
                 },
                 &cancel_);
-            if (!ok) push_msg("helper unavailable");
+            if (!ok) push_msg("helper unavailable"); // i18n-ignore: error
         }
         running_ = false;
     });
@@ -1460,11 +1463,9 @@ void NetInstrument::flush_probe() {
         lv_obj_invalidate(ping_canvas_);
         if (ping_stats_) {
             const int tot = recv + lost;
-            char s[96];
-            std::snprintf(s, sizeof(s), "recv %d  loss %d%%  avg %.0f min %.0f max %.0f", recv,
-                          tot ? lost * 100 / tot : 0, recv ? sum / recv : 0.f,
-                          recv ? mn : 0.f, recv ? mx : 0.f);
-            lv_label_set_text(ping_stats_, s);
+            view::set_label_text(ping_stats_, sfmt(tr("recv %d  loss %d%%  avg %.0f min %.0f max %.0f"), recv,
+                                                   tot ? lost * 100 / tot : 0, recv ? sum / recv : 0.f,
+                                                   recv ? mn : 0.f, recv ? mx : 0.f).c_str());
         }
     } else if (tab_ == Port) {
         if (!port_cells_.empty()) restyle_ports();
@@ -1477,16 +1478,16 @@ void NetInstrument::flush_probe() {
             for (size_t i = 0; i < sv.size(); ++i) {
                 ResultRow r;
                 r.kind = "session";
-                r.c0 = "Scan " + std::to_string(static_cast<int>(i + 1));
-                r.c1 = std::to_string(sv[i].size()) + " rows";
-                r.fields = {{"Session", r.c0}, {"Rows", r.c1}};
+                r.c0 = sfmt(tr("Scan %d"), static_cast<int>(i + 1));
+                r.c1 = sfmt(trn("%d row", "%d rows", sv[i].size()), static_cast<int>(sv[i].size()));
                 rows.push_back(std::move(r));
             }
             if (rows.empty()) {
                 ResultRow r;
                 r.kind = "msg";
-                r.c0 = "No scans yet";
-                r.c1 = "press S";
+                // i18n: max 96 px at 11
+                r.c0 = tr("No scans yet");
+                r.c1 = tr("press S");
                 rows.push_back(std::move(r));
             }
         } else {
@@ -1497,7 +1498,7 @@ void NetInstrument::flush_probe() {
             if (rows.empty()) {
                 ResultRow r;
                 r.kind = "msg";
-                r.c0 = running_ ? "scanning..." : "no results";
+                r.c0 = running_ ? tr("scanning...") : tr("no results");
                 rows.push_back(std::move(r));
             }
         }
@@ -1516,10 +1517,10 @@ void NetInstrument::flush_probe() {
                 r.c1 = std::to_string(kv.second.frames);
                 r.c2 = std::to_string(kv.second.hosts);
                 r.c3 = kv.second.subnet.empty() ? "-" : kv.second.subnet;
-                r.fields = {{"VLAN", r.c0},
-                            {"Frames", r.c1},
-                            {"Hosts", r.c2},
-                            {"Subnet", r.c3}};
+                r.fields = {{"VLAN", r.c0}, // i18n-ignore: name
+                            {N_("Frames"), r.c1},
+                            {N_("Hosts"), r.c2},
+                            {N_("Subnet"), r.c3}};
                 rows.push_back(std::move(r));
             }
         }
@@ -1528,11 +1529,11 @@ void NetInstrument::flush_probe() {
             if (joined_vlan_ >= 0) {
                 // keep join header from build_vlan
             } else if (!status.empty() && rows.empty()) {
-                lv_label_set_text(res_title_, status.c_str());
+                view::set_label_text(res_title_, tr(status.c_str()));
             } else if (rows.empty()) {
-                lv_label_set_text(res_title_, "VLAN trunk   no tagged VLANs yet");
+                view::set_label_text(res_title_, tr("VLAN trunk   no tagged VLANs yet"));
             } else {
-                lv_label_set_text(res_title_, "VLAN trunk   Up/Dn pick  Enter join");
+                view::set_label_text(res_title_, tr("VLAN trunk   Up/Dn pick  Enter join"));
             }
             lv_obj_set_style_text_color(res_title_, tok.accent, 0);
         }
@@ -1570,7 +1571,7 @@ void NetInstrument::show_text_detail(const std::string& text) {
     ResultRow r;
     r.kind = "msg";
     r.c0 = text;
-    r.fields = {{"Detail", text}};
+    r.fields = {{N_("Detail"), text}};
     show_item_detail(r);
 }
 
@@ -1601,12 +1602,12 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
     auto* hdr = lv_label_create(body_);
     lv_obj_set_style_text_font(hdr, f, 0);
     lv_obj_set_style_text_color(hdr, tok.ink, 0);
-    lv_obj_set_width(hdr, view::kScreenWidth - 16);
+    lv_obj_set_width(hdr, kHeadW);
     lv_label_set_long_mode(hdr, LV_LABEL_LONG_DOT);
     if (row.kind == "arp" && !row.ip.empty())
-        lv_label_set_text(hdr, "Detail   Up/Dn  P=Ports  N=Actions");
+        view::set_label_text(hdr, tr("Detail   Up/Dn  P=Ports  N=Actions"));
     else
-        lv_label_set_text(hdr, "Detail   Up/Dn scroll  N=Actions");
+        view::set_label_text(hdr, tr("Detail   Up/Dn scroll  N=Actions"));
 
     detail_list_ = lv_obj_create(body_);
     lv_obj_remove_style_all(detail_list_);
@@ -1619,18 +1620,19 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
     lv_obj_set_scroll_dir(detail_list_, LV_DIR_VER);
     lv_obj_add_flag(detail_list_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(detail_list_, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_base_dir(detail_list_, view::language_dir(), 0);
 
     if (!row.fields.empty()) {
         for (const auto& fpair : row.fields) {
             if (fpair.second.empty()) continue;
-            view::make_kv_row(detail_list_, fpair.first.c_str(), fpair.second.c_str(), f, tok);
+            view::make_kv_row(detail_list_, view::detail_label(fpair.first), shown_result(fpair.second).c_str(), f, tok);
         }
     } else {
-        view::make_kv_row(detail_list_, "Value",
+        view::make_kv_row(detail_list_, tr("Value"),
                           (row.c0 + " " + row.c1 + " " + row.c2 + " " + row.c3).c_str(), f, tok);
     }
     if (row.kind == "arp" && !row.ip.empty()) {
-        view::make_kv_row(detail_list_, "Hint", "P / Check → Ports scan this IP", f, tok);
+        view::make_kv_row(detail_list_, tr("Hint"), tr("P / Check > Ports scan this IP"), f, tok);
     }
 
     // Bottom Network Actions affordance (Wi-Fi host provides the menu).
@@ -1640,8 +1642,7 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
                                 on_network_actions_ ? tok.accent : tok.ink_dim, 0);
     lv_obj_set_width(detail_actions_, view::kScreenWidth - 16);
     lv_label_set_long_mode(detail_actions_, LV_LABEL_LONG_DOT);
-    lv_label_set_text(detail_actions_,
-                      on_network_actions_ ? "N / Check  →  Network Actions" : "");
+    view::set_label_text(detail_actions_, on_network_actions_ ? tr("N / Check  >  Network Actions") : "");
 }
 
 void NetInstrument::exit_detail_or_up() {
@@ -1692,8 +1693,8 @@ void NetInstrument::prompt_save_on_exit(ExitDest dest) {
     lv_obj_set_style_text_color(l, tok.ink, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(l, view::kScreenWidth - 16);
-    lv_label_set_text(l, "Save scan results?\n\nEnter = save    Esc = discard");
-    view::set_status_pill(chip_, "save?", view::StatusPillKind::Busy, tok);
+    view::set_label_text(l, tr("Save scan results?\n\nEnter = save    Esc = discard"));
+    view::set_status_pill(chip_, tr("save?"), view::StatusPillKind::Busy, tok);
 }
 
 void NetInstrument::save_sessions() {
@@ -1915,11 +1916,11 @@ bool NetInstrument::handle_key(uint32_t key) {
             r.kind = "msg";
             r.c0 = std::to_string(ports_[static_cast<size_t>(port_sel_)].first);
             r.c1 = ports_[static_cast<size_t>(port_sel_)].second;
-            r.c2 = st == 1 ? "OPEN" : (st == 2 ? "closed" : "pending");
-            r.fields = {{"Port", r.c0},
-                        {"Name", r.c1},
-                        {"State", r.c2},
-                        {"Target", host_.empty() ? "-" : host_}};
+            r.c2 = st == 1 ? tr("OPEN") : (st == 2 ? tr("closed") : tr("pending"));
+            r.fields = {{N_("Port"), r.c0},
+                        {N_("Name"), r.c1},
+                        {N_("State"), r.c2},
+                        {N_("Target"), host_.empty() ? "-" : host_}};
             show_item_detail(r);
             return true;
         }

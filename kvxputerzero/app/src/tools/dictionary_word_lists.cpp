@@ -1,5 +1,7 @@
 #include "dictionary_word_lists.h"
 
+#include "i18n.h"
+
 #include "user_paths.h"
 
 #include <algorithm>
@@ -98,19 +100,19 @@ void ensure_builtins() {
     };
     bool changed = false;
     if (!has(kIgnore)) {
-        lists.insert(lists.begin(), make_builtin(kIgnore, "Don't show again"));
+        lists.insert(lists.begin(), make_builtin(kIgnore, N_("Don't show again")));
         changed = true;
     }
     if (!has(kLearned)) {
-        lists.push_back(make_builtin(kLearned, "Learned"));
+        lists.push_back(make_builtin(kLearned, N_("Learned")));
         changed = true;
     }
     if (!has(kWant)) {
-        lists.push_back(make_builtin(kWant, "Want to learn"));
+        lists.push_back(make_builtin(kWant, N_("Want to learn")));
         changed = true;
     }
     if (!has(kFavorites)) {
-        lists.push_back(make_builtin(kFavorites, "Favorites"));
+        lists.push_back(make_builtin(kFavorites, N_("Favorites")));
         changed = true;
     }
     if (changed || lists.empty()) save_all(lists);

@@ -137,6 +137,7 @@ private:
     std::string predicate_label(const Predicate& p, const char* fallback) const;
 
     static void cell_clicked_cb(lv_event_t* event);
+    std::string header_text(int col) const;
     static std::string col_name(int col);
     static bool is_number(const std::string& s);
     static int ci_cmp(const std::string& a, const std::string& b);

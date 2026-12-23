@@ -277,7 +277,7 @@ void RokuScreen::start_scan() {
     if (scan_thread_.joinable()) scan_thread_.join();
     cancel_scan_ = false;
     scanning_ = true;
-    if (picker_status_) lv_label_set_text(picker_status_, "Scanning…");
+    if (picker_status_) view::set_label_text(picker_status_, tr("Scanning…"));
     scan_thread_ = std::thread([this]() {
         auto found = tools::roku::ssdp_discover(2500, &cancel_scan_);
         std::vector<tools::roku::Device> enriched;
@@ -322,12 +322,9 @@ void RokuScreen::apply_scan_results() {
     refresh_picker_selection();
     if (picker_status_) {
         if (devices_.empty()) {
-            lv_label_set_text(picker_status_, "No Roku on this network");
+            view::set_label_text(picker_status_, tr("No Roku on this network"));
         } else {
-            char buf[48];
-            std::snprintf(buf, sizeof(buf), "%zu device%s", devices_.size(),
-                          devices_.size() == 1 ? "" : "s");
-            lv_label_set_text(picker_status_, buf);
+            view::set_label_text(picker_status_, sfmt(trn("%zu device", "%zu devices", devices_.size()), devices_.size()).c_str());
         }
     }
 }
@@ -345,7 +342,7 @@ void RokuScreen::build_picker_ui() {
     lv_obj_clear_flag(picker_root_, LV_OBJ_FLAG_SCROLLABLE);
 
     picker_status_ = lv_label_create(picker_root_);
-    lv_label_set_text(picker_status_, scanning_ ? "Scanning…" : " ");
+    view::set_label_text(picker_status_, scanning_ ? tr("Scanning…") : " ");
     lv_obj_set_style_text_font(picker_status_, font10, 0);
     lv_obj_set_style_text_color(picker_status_, tok.ink_dim, 0);
     lv_obj_align(picker_status_, LV_ALIGN_TOP_LEFT, 6, 0);
@@ -425,15 +422,17 @@ void RokuScreen::rebuild_picker_tiles() {
             auto* label = lv_label_create(tile);
             std::string text;
             if (item.kind == PickerKind::Rescan) {
-                text = "Rescan";
+                // i18n: max 88 px at 10
+                text = tr("Rescan");
             } else if (item.kind == PickerKind::EnterIp) {
-                text = "Enter IP";
+                // i18n: max 88 px at 10
+                text = tr("Enter IP");
             } else {
                 const auto& d = devices_[static_cast<size_t>(item.device_index)];
                 text = d.name.empty() ? d.ip : d.name;
                 text = i18n::clip(text, 12);
             }
-            lv_label_set_text(label, text.c_str());
+            view::set_label_text(label, text.c_str());
             lv_obj_set_style_text_font(label, font10, 0);
             lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
             lv_obj_set_width(label, cell_w - 6);
@@ -543,7 +542,7 @@ void RokuScreen::build_remote_ui() {
     lv_obj_set_style_text_color(name_lbl_, tok.ink, 0);
     lv_obj_align(name_lbl_, LV_ALIGN_TOP_LEFT, 6, 0);
 
-    mode_pill_ = view::make_status_pill(remote_root_, "REMOTE", view::StatusPillKind::Ok, font10, tok);
+    mode_pill_ = view::make_status_pill(remote_root_, tr("REMOTE"), view::StatusPillKind::Ok, font10, tok);
     lv_obj_align(mode_pill_, LV_ALIGN_TOP_RIGHT, -4, 0);
 
     // D-pad: 3x3 with corners empty; center OK; F/X/Z/C legends
@@ -637,9 +636,9 @@ void RokuScreen::refresh_mode_pill() {
     const auto tok = tokens();
     const lv_font_t* font10 = assets().load_standard_font(10);
     if (mode_ == InputMode::Keyboard) {
-        view::set_status_pill(mode_pill_, "KEYBOARD", view::StatusPillKind::Busy, tok);
+        view::set_status_pill(mode_pill_, tr("KEYBOARD"), view::StatusPillKind::Busy, tok);
     } else {
-        view::set_status_pill(mode_pill_, "REMOTE", view::StatusPillKind::Ok, tok);
+        view::set_status_pill(mode_pill_, tr("REMOTE"), view::StatusPillKind::Ok, tok);
     }
     (void)font10;
 }
@@ -651,7 +650,7 @@ void RokuScreen::set_status(const std::string& s) {
 
 void RokuScreen::show_banner(const char* text) {
     if (!banner_ || !banner_lbl_) return;
-    lv_label_set_text(banner_lbl_, text);
+    view::set_label_text(banner_lbl_, text);
     lv_obj_clear_flag(banner_, LV_OBJ_FLAG_HIDDEN);
     banner_until_ms_ = lv_tick_get() + 1000;
 }
@@ -694,10 +693,10 @@ void RokuScreen::set_input_mode(InputMode m, bool show) {
     mode_ = m;
     if (m == InputMode::Keyboard) {
         platform::set_text_entry(true);
-        if (show) show_banner("Switching to Keyboard Mode");
+        if (show) show_banner(tr("Switching to Keyboard Mode"));
     } else {
         platform::set_text_entry(false);
-        if (show) show_banner("Switching to Remote Mode");
+        if (show) show_banner(tr("Switching to Remote Mode"));
     }
     refresh_mode_pill();
     refresh_remote_labels();
@@ -790,58 +789,59 @@ void RokuScreen::rebuild_overlay() {
     lv_obj_align(body, LV_ALIGN_TOP_LEFT, 2, 18);
 
     if (overlay_ == Overlay::Help) {
-        lv_label_set_text(title, "Roku help");
-        lv_label_set_text(body,
-                          "F/X/Z/C arrows  OK Enter  Bksp Back\n"
-                          "4 Vol-  5 Rew  6 Play  7 FF  8 Vol+\n"
-                          "Q Home  S Search  M Mute  I Info  G Replay\n"
-                          "A Apps  B Audio  P Power  R Find  D Devices\n"
-                          "Esc tap Remote/Keyboard\n"
-                          "Hold Esc exit  H Help");
+        view::set_label_text(title, tr("Roku help"));
+        // i18n: max 276 px at 10
+        view::set_label_text(body, tr("F/X/Z/C arrows  OK Enter  Bksp Back\n"
+                                      "4 Vol-  5 Rew  6 Play  7 FF  8 Vol+\n"
+                                      "Q Home  S Search  M Mute  I Info  G Replay\n"
+                                      "A Apps  B Audio  P Power  R Find  D Devices\n"
+                                      "Esc tap Remote/Keyboard\n"
+                                      "Hold Esc exit  H Help"));
     } else if (overlay_ == Overlay::Audio) {
-        lv_label_set_text(title, "Audio");
+        view::set_label_text(title, tr("Audio"));
         std::ostringstream ss;
         if (audio_loading_) {
-            ss << "Loading…";
+            ss << tr("Loading…");
         } else if (!audio_.raw_note.empty() && audio_.volume < 0 && audio_.destinations.empty()) {
             ss << audio_.raw_note << "\n";
-            ss << "Pair BT on Roku: Settings > Audio";
+            ss << tr("Pair Bluetooth on the Roku: Settings > Audio");
         } else {
-            ss << "Vol " << (audio_.volume >= 0 ? std::to_string(audio_.volume) : "?");
-            ss << (audio_.muted ? "  muted" : "") << "\n";
-            if (audio_.headphones_connected || device_.headphones_connected) ss << "Headphones connected\n";
+            ss << sfmt(audio_.muted ? tr("Volume: %s  (muted)") : tr("Volume: %s"),
+                       audio_.volume >= 0 ? std::to_string(audio_.volume).c_str() : "?")
+               << "\n";
+            if (audio_.headphones_connected || device_.headphones_connected) ss << tr("Headphones connected") << "\n";
             if (audio_.destinations.empty()) {
-                ss << "No destination names\n";
+                ss << tr("No destination names") << "\n";
             } else {
                 for (size_t i = 0; i < audio_.destinations.size() && i < 3; ++i) {
                     ss << "- " << audio_.destinations[i] << "\n";
                 }
             }
-            ss << "Pair BT on Roku: Settings > Audio";
+            ss << tr("Pair Bluetooth on the Roku: Settings > Audio");
         }
-        lv_label_set_text(body, ss.str().c_str());
+        view::set_label_text(body, ss.str().c_str());
     } else if (overlay_ == Overlay::Power) {
-        lv_label_set_text(title, "Power Off?");
-        lv_label_set_text(body, "Enter = Power Off\nEsc = Cancel");
+        view::set_label_text(title, tr("Power Off?"));
+        view::set_label_text(body, tr("Enter = Power Off\nEsc = Cancel"));
     } else if (overlay_ == Overlay::EnterIp) {
         lv_label_set_text(title, "Roku IP");
         std::string show = enter_ip_buf_.empty() ? "_" : enter_ip_buf_;
-        lv_label_set_text_fmt(body, "%s\nEnter = connect  Esc = cancel", show.c_str());
+        view::set_label_text(body, sfmt(tr("%s\nEnter = connect  Esc = cancel"), show.c_str()).c_str());
         platform::set_text_entry(true);
     } else if (overlay_ == Overlay::Apps) {
-        lv_label_set_text(title, "Apps");
+        view::set_label_text(title, tr("Apps"));
         if (apps_loading_) {
-            lv_label_set_text(body, "Loading…");
+            view::set_label_text(body, tr("Loading…"));
         } else if (apps_.empty()) {
-            lv_label_set_text(body, "No apps");
+            view::set_label_text(body, tr("No apps"));
         } else {
             std::ostringstream ss;
             const int start = std::max(0, apps_sel_ - 1);
             for (int i = start; i < static_cast<int>(apps_.size()) && i < start + 4; ++i) {
                 ss << (i == apps_sel_ ? "> " : "  ") << apps_[static_cast<size_t>(i)].name << "\n";
             }
-            ss << "Enter launch  Esc back";
-            lv_label_set_text(body, ss.str().c_str());
+            ss << tr("Enter launch  Esc back");
+            view::set_label_text(body, ss.str().c_str());
         }
     }
 }
@@ -916,7 +916,7 @@ void RokuScreen::launch_selected_app() {
     std::thread([this, id = app.id, name = app.name]() {
         const auto st = tools::roku::launch_app(device_.ip, id);
         std::lock_guard<std::mutex> lock(result_mu_);
-        pending_status_ = st == tools::roku::Status::Ok ? ("Launch " + name) : tools::roku::status_message(st);
+        pending_status_ = st == tools::roku::Status::Ok ? sfmt(tr("Launched %s"), name.c_str()) : tools::roku::status_message(st);
     }).detach();
     close_overlay();
 }

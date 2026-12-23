@@ -1,6 +1,7 @@
 #include "qr_scan_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "qr_scan.h"
 #include "theme.h"
@@ -53,7 +54,7 @@ void QrScanScreen::build() {
     lv_obj_set_width(result_, w_);
     lv_label_set_long_mode(result_, LV_LABEL_LONG_WRAP);
     lv_obj_align(result_, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_label_set_text(result_, "Scanning for QR...");
+    view::set_label_text(result_, tr("Scanning for QR..."));
 
     hint_ = lv_label_create(root);
     lv_obj_set_style_text_color(hint_, tok.accent, 0);
@@ -64,11 +65,11 @@ void QrScanScreen::build() {
     lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
     if (font) lv_obj_set_style_text_font(hint_, font, 0);
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_label_set_text(hint_, "Enter rescan   Esc back");
+    lv_label_set_text(hint_, tr("Enter rescan   Esc back"));
 
     std::string err;
     if (!session_.start(err)) {
-        lv_label_set_text_fmt(result_, "Camera: %s", err.empty() ? "unavailable" : err.c_str());
+        view::set_label_text(result_, ("Camera: " + (err.empty() ? "unavailable" : err)).c_str()); // i18n-ignore: error
     }
     timer_ = lv_timer_create(timer_cb, 80, this);
 }
@@ -131,7 +132,7 @@ void QrScanScreen::try_decode(const platform::CameraFrame& frame) {
     if (!codes.empty()) {
         have_result_ = true;
         result_text_ = codes.front();
-        if (result_) lv_label_set_text_fmt(result_, "QR: %s", result_text_.c_str());
+        if (result_) view::set_label_text(result_, ("QR: " + result_text_).c_str()); // i18n-ignore: name
         std::string e;
         (void)platform::beep(e);
     }
@@ -145,7 +146,7 @@ bool QrScanScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ENTER || key == ' ') {
         have_result_ = false;
         result_text_.clear();
-        if (result_) lv_label_set_text(result_, "Scanning for QR...");
+        if (result_) view::set_label_text(result_, tr("Scanning for QR..."));
         return true;
     }
     return KvxScreen::handle_key(key);
@@ -159,7 +160,7 @@ std::array<view::widgets::ActionSlot, 5> QrScanScreen::nav_actions() {
          [this]() {
              have_result_ = false;
              result_text_.clear();
-             if (result_) lv_label_set_text(result_, "Scanning for QR...");
+             if (result_) view::set_label_text(result_, tr("Scanning for QR..."));
          }},
         {nullptr, nullptr},
         {view::ICON_HOUSE, [this]() { stop_session(); view_model().go_home(); }},

@@ -1109,7 +1109,8 @@ add_executable(${PROJECT_NAME}-hidgadget
     src/tools/hid_lib.cpp
     src/tools/user_paths.cpp
 )
-target_include_directories(${PROJECT_NAME}-hidgadget PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/tools")
+target_include_directories(${PROJECT_NAME}-hidgadget PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/i18n")
 
 # Privileged USB mass-storage gadget helper (configfs; builds the mass_storage
 # function and (un)mounts backing block devices). Standalone — just libc.
@@ -1158,6 +1159,7 @@ if(USE_DESKTOP)
     target_include_directories(camera_filter_selftest
         PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/i18n"
     )
 
     add_executable(camera_session_smoke
@@ -1307,6 +1309,7 @@ if(USE_DESKTOP)
         src/helpers/wifi_pmf_test.cpp
         src/platform/wifi_scan.cpp
     )
+    target_link_libraries(wifi_pmf_test PRIVATE i18n)
     target_include_directories(wifi_pmf_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
     )

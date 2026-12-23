@@ -1,4 +1,6 @@
 #include "rf_record_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "cap_detect.h"
@@ -50,7 +52,7 @@ void line(uint8_t* data, int stride, int w, int h, int x0, int y0, int x1, int y
 RfRecordScreen::RfRecordScreen(viewmodel::BaseViewModel& vm, app::AssetManager& assets)
     : KvxScreen(vm, assets) {
     settings_ = platform::load_rf_settings();
-    status_ = "Enter=arm  Esc=back";
+    status_ = N_("Enter=arm  Esc=back");
     init();
 }
 
@@ -106,7 +108,7 @@ void RfRecordScreen::start_idle_rssi() {
 void RfRecordScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "RF Record RAW");
+    make_header(root, tr("RF Record RAW"));
 
     auto* font = assets().load_standard_font(11);
     auto* font_sm = assets().load_standard_font(10);
@@ -126,7 +128,8 @@ void RfRecordScreen::build() {
     lv_obj_set_style_text_font(footer_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
-    lv_label_set_text(footer_lbl_, "Soft: Back  Trim-  Arm/Save  Trim+  Home");
+    // i18n: max 312 px at 10
+    view::set_label_text(footer_lbl_, tr("Soft: Back  Trim-  Arm/Save  Trim+  Home"));
 
     // Fill everything between status text and footer — was a tiny unset canvas before.
     constexpr int kLabelH = 36;
@@ -167,32 +170,31 @@ void RfRecordScreen::timer_cb(lv_timer_t* t) {
 
 void RfRecordScreen::refresh() {
     if (!label_) return;
-    char buf[320];
     if (help_on_) {
-        std::snprintf(buf, sizeof(buf),
-                      "Enter arm/save  Esc back\nZ/C trim  [ ] thr  ?=help");
-        lv_label_set_text(label_, buf);
-        if (footer_lbl_) lv_label_set_text(footer_lbl_, "Soft: Back  Trim-  Arm/Save  Trim+  Home");
+        // i18n: max 312 px at 11
+        view::set_label_text(label_, tr("Enter arm/save  Esc back\nZ/C trim  [ ] threshold  ?=help"));
+        if (footer_lbl_) view::set_label_text(footer_lbl_, tr("Soft: Back  Trim-  Arm/Save  Trim+  Home"));
         return;
     }
+    std::string text;
     if (phase_ == Phase::Armed) {
-        std::snprintf(buf, sizeof(buf), "%s MHz  thr %d  arm %ds\nRSSI %d  peak %d  %s",
+        text = sfmt(tr("%s MHz  thr %d  arm %ds\nRSSI %d  peak %d  %s"),
                       platform::rf_format_mhz(settings_.freq_hz).c_str(), settings_.threshold_dbm,
-                      arm_left_s_, live_rssi_, peak_rssi_, status_.c_str());
+                      arm_left_s_, live_rssi_, peak_rssi_, tr(status_.c_str()));
     } else if (phase_ == Phase::Capturing) {
-        std::snprintf(buf, sizeof(buf), "%s MHz  CAPTURING\nRSSI %d  peak %d  edges…",
+        text = sfmt(tr("%s MHz  CAPTURING\nRSSI %d  peak %d  edges…"),
                       platform::rf_format_mhz(settings_.freq_hz).c_str(), live_rssi_, peak_rssi_);
     } else if (phase_ == Phase::Preview) {
-        std::snprintf(buf, sizeof(buf), "%s MHz  preview [%d..%d]/%zu\npeak %d dBm  Enter=save%s",
+        text = sfmt(tr("%s MHz  preview [%d..%d]/%zu\npeak %d dBm  Enter=save%s"),
                       platform::rf_format_mhz(settings_.freq_hz).c_str(), trim_lo_, trim_hi_,
                       timings_.size(), peak_rssi_,
-                      rssi_archive_ ? "  [archive]" : "");
+                      rssi_archive_ ? tr("  [archive]") : "");
     } else {
-        std::snprintf(buf, sizeof(buf), "%s MHz  thr %d  max %dms\n%s  peak %d",
+        text = sfmt(tr("%s MHz  thr %d  max %dms\n%s  peak %d"),
                       platform::rf_format_mhz(settings_.freq_hz).c_str(), settings_.threshold_dbm,
-                      settings_.record_max_ms, status_.c_str(), peak_rssi_);
+                      settings_.record_max_ms, tr(status_.c_str()), peak_rssi_);
     }
-    lv_label_set_text(label_, buf);
+    view::set_label_text(label_, text.c_str());
 
     // Keep a live RSSI sample even when idle (demo/noise floor).
     if (phase_ != Phase::Preview) {
@@ -304,14 +306,14 @@ void RfRecordScreen::arm_or_capture() {
     stop_capture();
     const auto cap = platform::detect_cc1101();
     if (!cap.present) {
-        status_ = "Cap not present";
+        status_ = "Cap not present"; // i18n-ignore: error
         // Still show a demo RSSI wiggle so the scope isn't dead on desktop.
         live_rssi_ = -70;
         refresh();
         return;
     }
     phase_ = Phase::Armed;
-    status_ = "Armed (waiting)…";
+    status_ = N_("Armed (waiting)…");
     cancel_ = false;
     timings_.clear();
     peak_rssi_ = -120;
@@ -333,7 +335,7 @@ void RfRecordScreen::arm_or_capture() {
                                  err);
         (void)radio.set_frequency_hz(settings_.freq_hz, err, true);
         if (!platform::request_cc1101_gdo0_edges(err)) {
-            status_ = err.empty() ? "GDO0 edges failed" : err;
+            status_ = err.empty() ? "GDO0 edges failed" : err; // i18n-ignore: error
             phase_ = Phase::Idle;
             radio.close();
             return;
@@ -365,14 +367,14 @@ void RfRecordScreen::arm_or_capture() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         if (!triggered || cancel_) {
-            status_ = cancel_ ? "Cancelled" : "Timeout";
+            status_ = cancel_ ? N_("Cancelled") : N_("Timeout");
             phase_ = Phase::Idle;
             platform::release_cc1101_gdo0();
             radio.close();
             return;
         }
         phase_ = Phase::Capturing;
-        status_ = "Capturing…";
+        status_ = N_("Capturing…");
         edges.assign(pre.begin(), pre.end());
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(settings_.record_max_ms);
         while (!cancel_ && std::chrono::steady_clock::now() < end) {
@@ -408,7 +410,7 @@ void RfRecordScreen::arm_or_capture() {
             }
         }
         if (timings.size() < 4) {
-            status_ = "Few edges — RSSI archive (not replayable)";
+            status_ = N_("Few edges — RSSI archive (not replayable)");
             rssi_archive_ = true;
             std::vector<int> samples;
             platform::Cc1101Session r2;
@@ -426,7 +428,7 @@ void RfRecordScreen::arm_or_capture() {
         trim_lo_ = 0;
         trim_hi_ = static_cast<int>(timings_.size());
         phase_ = Phase::Preview;
-        if (!rssi_archive_) status_ = "Preview — Enter save";
+        if (!rssi_archive_) status_ = N_("Preview — Enter save");
     });
 }
 
@@ -437,7 +439,7 @@ void RfRecordScreen::stop_capture() {
 
 void RfRecordScreen::save_file() {
     if (timings_.empty()) {
-        status_ = "Nothing to save";
+        status_ = N_("Nothing to save");
         return;
     }
     const int lo = std::clamp(trim_lo_, 0, static_cast<int>(timings_.size()));
@@ -447,10 +449,10 @@ void RfRecordScreen::save_file() {
     const std::string name = platform::rf_auto_name(settings_.freq_hz, mod);
     const std::string path = platform::rf_dir() + "/" + name;
     std::ostringstream comment;
-    comment << "# RSSI_peak: " << peak_rssi_ << "\n";
-    comment << "# Modulation: " << mod << "\n";
-    comment << "# Timestamp: " << std::time(nullptr) << "\n";
-    if (rssi_archive_) comment << "# Archive: RSSI (not replayable)\n";
+    comment << "# RSSI_peak: " << peak_rssi_ << "\n"; // i18n-ignore: file text, read back by replay
+    comment << "# Modulation: " << mod << "\n"; // i18n-ignore: file text, read back by replay
+    comment << "# Timestamp: " << std::time(nullptr) << "\n"; // i18n-ignore: file text, read back by replay
+    if (rssi_archive_) comment << "# Archive: RSSI (not replayable)\n"; // i18n-ignore: file text, read back by replay
     std::string err;
     const char* preset = platform::rf_flipper_preset_name(settings_.preset);
     if (!platform::write_sub_raw(path, settings_.freq_hz, slice, err, preset, comment.str())) {
@@ -458,7 +460,7 @@ void RfRecordScreen::save_file() {
         return;
     }
     path_saved_ = path;
-    status_ = rssi_archive_ ? ("Saved archive " + name) : ("Saved " + name);
+    status_ = sfmt(rssi_archive_ ? tr("Saved archive %s") : tr("Saved %s"), name.c_str());
     const auto dec = platform::decode_ook_timings(slice);
     if (dec.ok) status_ += " | " + dec.summary;
     phase_ = Phase::Idle;
@@ -481,7 +483,7 @@ bool RfRecordScreen::handle_key(uint32_t key) {
     if (phase_ == Phase::Armed || phase_ == Phase::Capturing) {
         stop_capture();
         phase_ = Phase::Idle;
-        status_ = "Stopped";
+        status_ = N_("Stopped");
         return true;
     }
     if (key == LV_KEY_ENTER || key == ' ') {
@@ -499,7 +501,7 @@ bool RfRecordScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_DEL || key == 127) {
         timings_.clear();
         phase_ = Phase::Idle;
-        status_ = "Cleared";
+        status_ = N_("Cleared");
         return true;
     }
     if (key == '[') {

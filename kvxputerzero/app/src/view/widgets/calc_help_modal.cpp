@@ -78,6 +78,7 @@ void CalcHelpModal::build(lv_obj_t* parent, app::AssetManager& assets, const vie
 
 void CalcHelpModal::show(const char* title, const std::string& body) {
     if (!root_) return;
+    lv_obj_set_style_base_dir(panel_, view::language_dir(), 0);
     lv_label_set_text(title_, title ? title : tr("Help"));
     lv_label_set_text(footer_, tr("Tab/Esc close · F/X scroll")); // here: one modal outlives a language switch
     auto* text = static_cast<lv_obj_t*>(lv_obj_get_user_data(body_));

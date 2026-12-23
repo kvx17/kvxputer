@@ -1,6 +1,7 @@
 #include "dictionary_manage_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "dictionary.h"
 #include "dictionary_lang_prefs.h"
 #include "kvx_style.h"
@@ -17,7 +18,7 @@ namespace {
 
 constexpr int kRowH = 18;
 constexpr int kRowGap = 2;
-constexpr int kListTop = 22;
+constexpr int kListTop = 38; // below the status line
 
 std::string format_size(uint64_t bytes) {
     char buf[32];
@@ -48,7 +49,7 @@ DictionaryManageScreen::~DictionaryManageScreen() {
 }
 
 void DictionaryManageScreen::build() {
-    make_header(content(), "Manage Languages");
+    make_header(content(), tr("Manage Languages"));
     credit_.build(root(), assets(), tokens());
 
     const auto tok = tokens();
@@ -60,7 +61,7 @@ void DictionaryManageScreen::build() {
     lv_obj_set_style_text_color(status_, tok.accent, 0);
     lv_obj_set_width(status_, view::kScreenWidth - 8);
     lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 20);
-    lv_label_set_text(status_, "S=search  X=cross (max 5)");
+    lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
 
     const int avail = view::kContentHeight - kListTop - 2;
     visible_ = std::max(1, avail / (kRowH + kRowGap));
@@ -87,21 +88,20 @@ void DictionaryManageScreen::poll_download() {
     if (!dl_.running && !dl_.done) return;
     tools::dictionary_packs::poll_download(dl_);
     if (dl_.running) {
-        char buf[72];
-        std::snprintf(buf, sizeof(buf), "Downloading %s %llu", dl_.id.c_str(),
-                      static_cast<unsigned long long>(dl_.bytes_have));
-        if (status_) lv_label_set_text(status_, buf);
+        if (status_)
+            lv_label_set_text(status_, sfmt(tr("Downloading %s %llu"), dl_.id.c_str(),
+                                            static_cast<unsigned long long>(dl_.bytes_have)).c_str());
         return;
     }
     if (dl_.done) {
         if (dl_.ok) {
             tools::dictionary_lang_prefs::ensure_pack(dl_.id);
             tools::dictionary::reload();
-            show_toast("Installed " + dl_.id);
+            show_toast(sfmt(tr("Installed %s"), dl_.id.c_str()));
             refresh_data();
         } else {
-            show_toast(dl_.error.empty() ? "download failed" : dl_.error);
-            if (status_) lv_label_set_text(status_, "S=search  X=cross (max 5)");
+            show_toast(dl_.error.empty() ? "download failed" : dl_.error); // i18n-ignore: error
+            if (status_) lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
         }
         dl_ = {};
     }
@@ -116,10 +116,10 @@ void DictionaryManageScreen::refresh_data() {
     if (!tools::dictionary_packs::fetch_index(index, error)) {
         tools::dictionary_packs::load_cached_index(index);
         if (status_ && !dl_.running) {
-            lv_label_set_text(status_, index.empty() ? "no network — offline" : "Offline index");
+            lv_label_set_text(status_, index.empty() ? "no network — offline" : tr("Offline index")); // i18n-ignore: error
         }
     } else if (status_ && !dl_.running) {
-        lv_label_set_text(status_, "S=search  X=cross (max 5)");
+        lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
     }
 
     std::unordered_set<std::string> have;
@@ -134,11 +134,11 @@ void DictionaryManageScreen::refresh_data() {
     }
 
     rows_.clear();
-    rows_.push_back({Kind::Header, "— Downloaded —", {}, {}});
+    rows_.push_back({Kind::Header, tr("— Downloaded —"), {}, {}});
     if (installed_.empty()) {
         Row empty;
         empty.kind = Kind::Header;
-        empty.label = "(none)";
+        empty.label = tr("(none)");
         rows_.push_back(std::move(empty));
     } else {
         for (const auto& p : installed_) {
@@ -148,11 +148,11 @@ void DictionaryManageScreen::refresh_data() {
             rows_.push_back(std::move(r));
         }
     }
-    rows_.push_back({Kind::Header, "— To download —", {}, {}});
+    rows_.push_back({Kind::Header, tr("— To download —"), {}, {}});
     if (available_.empty()) {
         Row empty;
         empty.kind = Kind::Header;
-        empty.label = "(none / no index)";
+        empty.label = tr("(none / no index)");
         rows_.push_back(std::move(empty));
     } else {
         for (const auto& p : available_) {
@@ -210,7 +210,7 @@ void DictionaryManageScreen::rebuild() {
         } else if (r.kind == Kind::Installed) {
             const bool search = tools::dictionary_lang_prefs::get_search(r.installed.id);
             const bool cross = tools::dictionary_lang_prefs::get_cross(r.installed.id);
-            std::snprintf(line, sizeof(line), "%s  [%c]S [%c]X",
+            std::snprintf(line, sizeof(line), "%s  [%c]S [%c]X", // i18n-ignore: keys
                           r.installed.id.c_str(),
                           search ? 'x' : ' ',
                           cross ? 'x' : ' ');
@@ -221,7 +221,7 @@ void DictionaryManageScreen::rebuild() {
                           format_size(r.available.bytes_gz).c_str());
         }
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, line);
+        view::set_label_text(label, line);
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label,
                                     header ? tok.accent : (on ? tok.ink : tok.ink_dim), 0);
@@ -249,10 +249,10 @@ void DictionaryManageScreen::start_download_selected() {
     if (r.kind != Kind::Available) return;
     std::string error;
     if (!tools::dictionary_packs::start_download(r.available, dl_, error)) {
-        show_toast(error.empty() ? "no curl" : error);
+        show_toast(error.empty() ? "no curl" : error); // i18n-ignore: error
         return;
     }
-    if (status_) lv_label_set_text(status_, ("Downloading " + r.available.id()).c_str());
+    if (status_) lv_label_set_text(status_, sfmt(tr("Downloading %s…"), r.available.id().c_str()).c_str());
 }
 
 void DictionaryManageScreen::activate() {
@@ -272,7 +272,7 @@ void DictionaryManageScreen::open_row_menu() {
     const auto r = rows_[static_cast<size_t>(selected_)];
     if (r.kind == Kind::Available) {
         std::vector<view::widgets::ContextAction> acts;
-        acts.push_back({"Download", view::ICON_CHECK, [this]() { start_download_selected(); }});
+        acts.push_back({tr("Download"), view::ICON_CHECK, [this]() { start_download_selected(); }});
         open_context_menu(r.available.id(), std::move(acts));
         return;
     }
@@ -282,7 +282,7 @@ void DictionaryManageScreen::open_row_menu() {
     const bool search = tools::dictionary_lang_prefs::get_search(pack.id);
     const bool cross = tools::dictionary_lang_prefs::get_cross(pack.id);
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({search ? "Search: on → off" : "Search: off → on", view::ICON_CHECK,
+    acts.push_back({search ? tr("Search: on -> off") : tr("Search: off -> on"), view::ICON_CHECK,
                     [this, pack, search]() {
                         tools::dictionary_lang_prefs::set_search(pack.id, !search);
                         if (!search) {
@@ -290,30 +290,30 @@ void DictionaryManageScreen::open_row_menu() {
                         }
                         tools::dictionary::reload();
                         rebuild();
-                        show_toast(!search ? "Search on" : "Search off");
+                        show_toast(!search ? tr("Search on") : tr("Search off"));
                     }});
-    acts.push_back({cross ? "Cross-lang: on → off" : "Cross-lang: off → on", view::ICON_INFO,
+    acts.push_back({cross ? tr("Cross-lang: on -> off") : tr("Cross-lang: off -> on"), view::ICON_INFO,
                     [this, pack, cross]() {
                         if (!tools::dictionary_lang_prefs::set_cross(pack.id, !cross)) {
-                            show_toast("max 5 cross-lang");
+                            show_toast(tr("max 5 cross-lang"));
                             return;
                         }
                         rebuild();
-                        show_toast(!cross ? "Cross-lang on" : "Cross-lang off");
+                        show_toast(!cross ? tr("Cross-lang on") : tr("Cross-lang off"));
                     }});
-    acts.push_back({"Use for search now", view::ICON_CHECK, [this, pack]() {
+    acts.push_back({tr("Use for search now"), view::ICON_CHECK, [this, pack]() {
                         tools::dictionary_lang_prefs::set_search(pack.id, true);
                         tools::dictionary_packs::set_active_pack(pack.id);
                         tools::dictionary::reload();
-                        show_toast("Active: " + pack.id);
+                        show_toast(sfmt(tr("Active: %s"), pack.id.c_str()));
                         rebuild();
                     }});
-    acts.push_back({"Attribution", view::ICON_INFO, [this, pack]() {
+    acts.push_back({tr("Attribution"), view::ICON_INFO, [this, pack]() {
                         credit_.show(pack.name_en.empty() ? pack.id.c_str() : pack.name_en.c_str(),
-                                     pack.attribution.empty() ? "No attribution."
+                                     pack.attribution.empty() ? tr("No attribution.")
                                                               : pack.attribution.c_str());
                     }});
-    acts.push_back({"Delete", view::ICON_INFO, [this, pack]() {
+    acts.push_back({tr("Delete"), view::ICON_INFO, [this, pack]() {
                         if (dl_.running && dl_.id == pack.id) {
                             tools::dictionary_packs::cancel_download(dl_);
                             dl_ = {};
@@ -321,7 +321,7 @@ void DictionaryManageScreen::open_row_menu() {
                         tools::dictionary_packs::delete_pack(pack.id);
                         tools::dictionary_lang_prefs::remove_pack(pack.id);
                         tools::dictionary::reload();
-                        show_toast("Deleted " + pack.id);
+                        show_toast(sfmt(tr("Deleted %s"), pack.id.c_str()));
                         refresh_data();
                     }});
     open_context_menu(pack.id, std::move(acts));
@@ -345,7 +345,7 @@ bool DictionaryManageScreen::handle_key(uint32_t key) {
         tools::dictionary_packs::cancel_download(dl_);
         dl_ = {};
         show_toast("cancelled");
-        if (status_) lv_label_set_text(status_, "S=search  X=cross (max 5)");
+        if (status_) lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
         return true;
     }
     if (key == platform::kKeyTab) {

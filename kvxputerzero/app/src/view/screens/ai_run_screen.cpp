@@ -2,6 +2,7 @@
 
 #include "ai_code.h"
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -27,7 +28,7 @@ AiCodeRunScreen::~AiCodeRunScreen() {
 }
 
 void AiCodeRunScreen::build() {
-    make_header(content(), "Run script");
+    make_header(content(), tr("Run script"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
@@ -38,11 +39,12 @@ void AiCodeRunScreen::build() {
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
     lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
-    lv_label_set_text(status_, rel_.empty() ? "No script" : ("Enter run · " + rel_).c_str());
+    view::set_label_text(status_, (rel_.empty() ? tr("No script") : i18n::join(tr("Enter run"), " · ", rel_)).c_str());
 
     preview_ = lv_textarea_create(content());
     lv_obj_set_size(preview_, view::kScreenWidth - 8, 52);
     lv_obj_align(preview_, LV_ALIGN_TOP_LEFT, 4, 34);
+    lv_obj_set_style_base_dir(preview_, LV_BASE_DIR_LTR, 0); // code
     lv_textarea_set_text(preview_, script_text_.c_str());
     lv_obj_add_flag(preview_, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     lv_obj_clear_flag(preview_, LV_OBJ_FLAG_SCROLLABLE);
@@ -68,7 +70,7 @@ void AiCodeRunScreen::start_run() {
     lines_.clear();
     {
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = "running…";
+        status_text_ = tr("running…");
         dirty_ = true;
     }
     if (worker_.joinable()) worker_.join();
@@ -84,8 +86,8 @@ void AiCodeRunScreen::start_run() {
             },
             code, err);
         std::lock_guard<std::mutex> lock(mu_);
-        status_text_ = ok ? ("done · exit " + std::to_string(code))
-                          : (err.empty() ? ("exit " + std::to_string(code)) : err);
+        status_text_ = ok ? sfmt(tr("done · exit %d"), code)
+                          : (err.empty() ? ("exit " + std::to_string(code)) : err); // i18n-ignore: error
         dirty_ = true;
         running_ = false;
         finished_ = true;
@@ -115,10 +117,11 @@ void AiCodeRunScreen::pump() {
             lines_.push_back(line);
             auto* row = view::make_log_row(list_, font ? font : &lv_font_montserrat_12, tok);
             lv_obj_t* lbl = lv_obj_get_child(row, 0);
+            if (lbl) lv_obj_set_style_base_dir(lbl, LV_BASE_DIR_LTR, 0); // script output
             if (lbl) lv_label_set_text(lbl, line.c_str());
         }
     }
-    if (dirty && status_) lv_label_set_text(status_, status.c_str());
+    if (dirty && status_) view::set_label_text(status_, status.c_str());
 }
 
 std::array<view::widgets::ActionSlot, 5> AiCodeRunScreen::nav_actions() {

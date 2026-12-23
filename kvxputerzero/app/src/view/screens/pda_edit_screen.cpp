@@ -1,5 +1,6 @@
 #include "pda_edit_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "clipboard.h"
 #include "favorites_actions.h"
@@ -21,42 +22,42 @@ PdaEditScreen::PdaEditScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
     const auto mode = view_model.model().pda_edit_mode();
     switch (mode) {
     case model::PdaEditMode::PromptDate:
-        title_ = "Date YYYYMMDD";
+        title_ = tr("Date YYYYMMDD");
         break;
     case model::PdaEditMode::PromptTime:
-        title_ = "Time HHMM";
+        title_ = tr("Time HHMM");
         break;
     case model::PdaEditMode::PromptFilter:
-        title_ = "Filter";
+        title_ = tr("Filter");
         break;
     case model::PdaEditMode::PromptDue:
-        title_ = "Due YYYY-MM-DD";
+        title_ = tr("Due YYYY-MM-DD");
         break;
     case model::PdaEditMode::PromptField: {
         const int f = view_model.model().pda_edit_field();
         if (view_model.model().pda_kind() == model::PdaKind::Contacts) {
-            title_ = f == 0 ? "Name" : (f == 1 ? "Phone" : "Address");
+            title_ = f == 0 ? trc("person", "Name") : (f == 1 ? tr("Phone") : tr("Address"));
         } else {
-            title_ = "Edit";
+            title_ = tr("Edit");
         }
         break;
     }
     default:
         switch (view_model.model().pda_kind()) {
         case model::PdaKind::Notes:
-            title_ = multiline_ ? "Note" : "Note";
+            title_ = tr("Note");
             break;
         case model::PdaKind::Memos:
-            title_ = "Memo";
+            title_ = tr("Memo");
             break;
         case model::PdaKind::Todo:
-            title_ = "Task";
+            title_ = tr("Task");
             break;
         case model::PdaKind::Alarms:
-            title_ = "Label";
+            title_ = tr("Label");
             break;
         default:
-            title_ = "Edit";
+            title_ = tr("Edit");
             break;
         }
         break;
@@ -67,15 +68,15 @@ PdaEditScreen::PdaEditScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
         const std::string& wo = m.work_output();
         if (mode == model::PdaEditMode::PromptTime &&
             (m.pda_path() == "__calendar__" || m.pda_path() == "__cal_edit__")) {
-            title_ = "Event time (HHMM)";
+            title_ = tr("Event time (HHMM)");
         }
         if (wo.rfind("__cal__", 0) == 0) {
             const std::string body = wo.substr(7);
             int pipes = 0;
             for (char ch : body)
                 if (ch == '|') ++pipes;
-            title_ = pipes == 0 ? "Event title"
-                                : (pipes == 1 ? "Duration (optional, e.g. 1h)" : "Location (optional)");
+            title_ = pipes == 0 ? tr("Event title")
+                                : (pipes == 1 ? tr("Duration (optional, e.g. 1h)") : tr("Location (optional)"));
         }
     }
     init();
@@ -110,7 +111,8 @@ void PdaEditScreen::build() {
 }
 
 const char* PdaEditScreen::typing_hint() const {
-    return multiline_ ? "Type 6=Save Tab=Menu Esc=Cancel" : "Type Enter=OK Tab=Menu Esc=Cancel";
+    // i18n: max 264 px at 11
+    return multiline_ ? tr("Type 6=Save Tab=Menu Esc=Cancel") : tr("Type Enter=OK Tab=Menu Esc=Cancel");
 }
 
 bool PdaEditScreen::commit_notes() {
@@ -442,12 +444,12 @@ bool PdaEditScreen::handle_key(uint32_t key) {
             const std::string body = text ? text : "";
             if (body != initial_text_) {
                 std::vector<view::widgets::ContextAction> acts;
-                acts.push_back({"Save", view::ICON_CHECK, [this]() {
+                acts.push_back({tr("Save"), view::ICON_CHECK, [this]() {
                                     if (commit_notes()) view_model().open_pda_list(model::PdaKind::Notes);
                                 }});
-                acts.push_back({"Discard", view::ICON_MINUS,
+                acts.push_back({tr("Discard"), view::ICON_MINUS,
                                 [this]() { view_model().open_pda_list(model::PdaKind::Notes); }, true});
-                open_context_menu("Save changes?", std::move(acts));
+                open_context_menu(tr("Save changes?"), std::move(acts));
                 return true;
             }
             view_model().open_pda_list(model::PdaKind::Notes);
@@ -459,21 +461,21 @@ bool PdaEditScreen::handle_key(uint32_t key) {
     // Tab opens the shared edit context menu (copy / cut / paste / clear).
     if (key == platform::kKeyTab && input_ta_) {
         std::vector<view::widgets::ContextAction> acts;
-        acts.push_back({"Copy all", nullptr, [this]() {
+        acts.push_back({tr("Copy all"), nullptr, [this]() {
                             tools::clipboard_set(lv_textarea_get_text(input_ta_));
                         }});
-        acts.push_back({"Cut all", nullptr,
+        acts.push_back({tr("Cut all"), nullptr,
                         [this]() {
                             tools::clipboard_set(lv_textarea_get_text(input_ta_));
                             lv_textarea_set_text(input_ta_, "");
                         },
                         true});
-        acts.push_back({"Paste", nullptr,
+        acts.push_back({tr("Paste"), nullptr,
                         [this]() { lv_textarea_add_text(input_ta_, tools::clipboard_get().c_str()); },
                         false, tools::clipboard_has()});
-        acts.push_back({"Clear", nullptr, [this]() { lv_textarea_set_text(input_ta_, ""); }, true});
+        acts.push_back({tr("Clear"), nullptr, [this]() { lv_textarea_set_text(input_ta_, ""); }, true});
         acts.push_back(view::favorite_context_action(view_model(), "page:pda"));
-        open_context_menu("Edit", std::move(acts));
+        open_context_menu(tr("Edit"), std::move(acts));
         return true;
     }
     if (!multiline_ && (key == LV_KEY_ENTER || key == '\n')) {

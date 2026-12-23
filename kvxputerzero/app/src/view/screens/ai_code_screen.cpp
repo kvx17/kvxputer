@@ -1,6 +1,7 @@
 #include "ai_code_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "base_model.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -19,19 +20,19 @@ void AiCodeScreen::build() {
     const lv_font_t* loaded = assets().load_standard_font(12);
     const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
 
-    make_header(content(), "Code projects");
+    make_header(content(), tr("Code projects"));
     status_ = lv_label_create(content());
     lv_obj_set_width(status_, view::kScreenWidth - 8);
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
     lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
-    lv_label_set_text(status_, "Enter open · N new · D delete");
+    view::set_label_text(status_, tr("Enter open · N new · D delete"));
 
     list_ = view::make_list(content(), 34);
     name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
     lv_obj_align(name_input_, LV_ALIGN_BOTTOM_MID, 0, -2);
-    lv_textarea_set_placeholder_text(name_input_, "project name…");
+    view::set_placeholder(name_input_, tr("project name…"));
     lv_textarea_set_max_length(name_input_, 32);
     lv_obj_add_flag(name_input_, LV_OBJ_FLAG_HIDDEN);
 
@@ -45,7 +46,8 @@ void AiCodeScreen::on_shown() {
 }
 
 const char* AiCodeScreen::typing_hint() const {
-    if (naming_) return "Name · Enter create · Esc cancel";
+    // i18n: max 264 px at 11
+    if (naming_) return tr("Name · Enter create · Esc cancel");
     return nullptr;
 }
 
@@ -61,7 +63,7 @@ void AiCodeScreen::rebuild_list() {
 
     for (const auto& p : projects_) {
         const bool is_active = p == active;
-        const char* detail = is_active ? "active" : "";
+        const char* detail = is_active ? tr("active") : "";
         auto* row = view::make_list_row(list_, p.c_str(), view::ICON_CH_SCRIPTS, font, icon_font, tok, 0, detail,
                                         font);
         rows_.push_back(row);
@@ -71,7 +73,7 @@ void AiCodeScreen::rebuild_list() {
         view::apply_row_state(rows_[static_cast<size_t>(i)], i == selected_, tok);
     }
     if (status_ && !naming_) {
-        lv_label_set_text(status_, projects_.empty() ? "No projects — press N" : "Enter open · N new · D delete");
+        view::set_label_text(status_, projects_.empty() ? tr("No projects — press N") : tr("Enter open · N new · D delete"));
     }
 }
 
@@ -99,7 +101,7 @@ void AiCodeScreen::start_new_name() {
         lv_obj_clear_flag(name_input_, LV_OBJ_FLAG_HIDDEN);
         lv_textarea_set_text(name_input_, "");
     }
-    if (status_) lv_label_set_text(status_, "New project name:");
+    if (status_) view::set_label_text(status_, tr("New project name:"));
     rebuild_action_bar();
 }
 
@@ -109,12 +111,12 @@ void AiCodeScreen::commit_new() {
     std::string name = raw ? raw : "";
     while (!name.empty() && name.back() == ' ') name.pop_back();
     if (name.empty()) {
-        show_toast("Enter a name");
+        show_toast(tr("Enter a name"));
         return;
     }
     std::string err;
     if (!tools::ai_code_create_project(name, err)) {
-        show_toast(err.empty() ? "create failed" : err);
+        show_toast(err.empty() ? "create failed" : err); // i18n-ignore: error
         return;
     }
     tools::ai_code_set_active_project(name);
@@ -131,19 +133,19 @@ void AiCodeScreen::confirm_delete() {
     const std::string name = projects_[static_cast<size_t>(selected_)];
     std::vector<view::widgets::ContextAction> acts;
     acts.push_back(view::widgets::ContextAction{
-        .label = "Delete project",
+        .label = tr("Delete project"),
         .on_select = [this, name]() {
             std::string err;
             if (!tools::ai_code_delete_project(name, err)) {
-                show_toast(err.empty() ? "delete failed" : err);
+                show_toast(err.empty() ? "delete failed" : err); // i18n-ignore: error
                 return;
             }
-            show_toast("Deleted");
+            show_toast(tr("Deleted"));
             rebuild_list();
         },
         .destructive = true,
     });
-    open_context_menu("Delete " + name, std::move(acts));
+    open_context_menu(sfmt(tr("Delete %s"), name.c_str()), std::move(acts));
 }
 
 std::array<view::widgets::ActionSlot, 5> AiCodeScreen::nav_actions() {

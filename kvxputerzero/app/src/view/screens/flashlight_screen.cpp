@@ -1,6 +1,7 @@
 #include "flashlight_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "backlight.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -13,9 +14,9 @@ struct LampColor {
     uint8_t r, g, b;
 };
 constexpr LampColor kColors[] = {
-    {"WHITE", 255, 255, 255},
-    {"AMBER", 255, 176, 40},
-    {"RED", 255, 40, 40},
+    {NC_("lamp", "WHITE"), 255, 255, 255},
+    {NC_("lamp", "AMBER"), 255, 176, 40},
+    {NC_("lamp", "RED"), 255, 40, 40},
 };
 constexpr int kColorCount = static_cast<int>(sizeof(kColors) / sizeof(kColors[0]));
 
@@ -82,7 +83,9 @@ void FlashlightScreen::build() {
     lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint_, lv_color_make(40, 40, 40), 0);
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -6);
-    lv_label_set_text(hint_, "F/X change color   Esc exit");
+    lv_obj_set_style_base_dir(hint_, view::language_dir(), 0);
+    // i18n: max 312 px at 11
+    lv_label_set_text(hint_, tr("F/X change color   Esc exit"));
 
     apply_color();
     (void)platform::write_brightness_percent(100);
@@ -120,7 +123,7 @@ void FlashlightScreen::apply_color() {
     const auto& c = kColors[color_];
     lv_obj_set_style_bg_color(lamp_, lv_color_make(c.r, c.g, c.b), 0);
     lv_obj_set_style_bg_opa(lamp_, LV_OPA_COVER, 0);
-    if (name_) lv_label_set_text(name_, c.name);
+    if (name_) lv_label_set_text(name_, trc("lamp", c.name));
     for (int i = 0; i < kColorCount; ++i) {
         if (!swatch_[i]) continue;
         lv_obj_set_style_border_width(swatch_[i], i == color_ ? 3 : 0, 0);

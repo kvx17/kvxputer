@@ -547,7 +547,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         std::vector<MenuEntry> entries;
         for (int i = 0; i <= static_cast<int>(tools::codec::Op::Sha256); ++i) {
             auto op = static_cast<tools::codec::Op>(i);
-            entries.push_back({tools::codec::op_label(op), [this, i]() { view_model_.open_codec_op(i); }});
+            entries.push_back({tr(tools::codec::op_label(op)), [this, i]() { view_model_.open_codec_op(i); }});
         }
         return std::make_unique<OptionsListScreen>(view_model_, assets_, tr("Codec"), std::move(entries));
     }
@@ -555,7 +555,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
     case model::AppPage::CodecWork: {
         auto op = static_cast<tools::codec::Op>(view_model_.codec_op());
         return std::make_unique<screen::WorkScreen>(
-            view_model_, assets_, tools::codec::op_label(op), tr("Typed text · Enter runs"),
+            view_model_, assets_, tr(tools::codec::op_label(op)), tr("Typed text · Enter runs"),
             [op](const std::string& in, bool& ok) { return tools::codec::run(op, in, ok); });
     }
 
@@ -563,7 +563,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         std::vector<MenuEntry> entries;
         for (int i = 0; i < static_cast<int>(tools::engcalc::Group::Count); ++i) {
             const auto group = static_cast<tools::engcalc::Group>(i);
-            entries.push_back({tools::engcalc::group_label(group),
+            entries.push_back({tr(tools::engcalc::group_label(group)),
                                [this, i]() { view_model_.open_eng_calc_group(i); }});
         }
         return std::make_unique<OptionsListScreen>(view_model_, assets_, tr("Calcs"), std::move(entries));
@@ -577,7 +577,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
             const int n = tools::engcalc::group_size(group);
             for (int i = 0; i < n; ++i) {
                 const int id = tools::engcalc::group_item_id(group, i);
-                const char* label = tools::engcalc::group_item_label(group, i);
+                const char* label = tr(tools::engcalc::group_item_label(group, i));
                 if (id >= tools::engcalc::kMenuLifeBase) {
                     const int game = id - tools::engcalc::kMenuLifeBase;
                     entries.push_back({label, [this, game]() { view_model_.open_life_counter(game); }});
@@ -587,7 +587,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
             }
         }
         const char* title = (group_i >= 0 && group_i < static_cast<int>(tools::engcalc::Group::Count))
-                                ? tools::engcalc::group_label(group)
+                                ? tr(tools::engcalc::group_label(group))
                                 : tr("Calcs");
         return std::make_unique<OptionsListScreen>(view_model_, assets_, title, std::move(entries));
     }
@@ -714,12 +714,12 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                 std::string secret;
                 if (!split_two(in, name, secret)) {
                     ok = false;
-                    return std::string(tr("need: name secret"));
+                    return std::string("need: name secret"); // i18n-ignore: error
                 }
                 std::vector<uint8_t> key;
                 if (!tools::totp::base32_decode(secret, key)) {
                     ok = false;
-                    return std::string(tr("bad base32 secret"));
+                    return std::string("bad base32 secret"); // i18n-ignore: error
                 }
                 std::vector<tools::totp::Account> accounts;
                 std::string error;
@@ -757,7 +757,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
 
     case model::AppPage::ComboWork:
         return std::make_unique<screen::WorkScreen>(
-            view_model_, assets_, tr("Combo"), tools::combo::input_hint(),
+            view_model_, assets_, tr("Combo"), tr(tools::combo::input_hint()),
             [](const std::string& in, bool& ok) { return tools::combo::solve_line(in, ok); });
 
     case model::AppPage::ComboHelp: {
@@ -829,7 +829,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                 std::string content;
                 if (!split_two(in, name, content)) {
                     ok = false;
-                    return std::string(tr("need: name content"));
+                    return std::string("need: name content"); // i18n-ignore: error
                 }
                 std::string error;
                 if (!tools::qr::add_saved(name, content, error)) {
@@ -848,7 +848,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                 std::string amount;
                 if (!split_two(in, key, amount)) {
                     ok = false;
-                    return std::string(tr("need: key amount"));
+                    return std::string("need: key amount"); // i18n-ignore: error
                 }
                 std::string error;
                 const std::string payload = tools::qr::build_pix(key, amount, error);
@@ -1063,7 +1063,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
                 uint32_t rgb = 0;
                 if (!parse_hex_color(in, rgb)) {
                     ok = false;
-                    return std::string(tr("Invalid hex"));
+                    return std::string("Invalid hex"); // i18n-ignore: error
                 }
                 if (target == model::ColorTarget::Accent) {
                     view_model_.set_sec_color(rgb);
@@ -1109,7 +1109,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
             std::vector<MenuEntry> ch;
             for (int c = 0; c < 8; ++c) {
                 const int channel = c;
-                ch.push_back({tools::pda::channel_label(static_cast<tools::pda::Channel>(c)), [this, key, channel]() {
+                ch.push_back({tr(tools::pda::channel_label(static_cast<tools::pda::Channel>(c))), [this, key, channel]() {
                                   view_model_.model().set_pda_key_bind(key, static_cast<uint8_t>(channel));
                                   view_model_.persist_pda_config();
                                   view_model_.model().set_work_output("");

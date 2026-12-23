@@ -33,7 +33,7 @@ PdaWorldClockScreen::~PdaWorldClockScreen() {
 }
 
 void PdaWorldClockScreen::build() {
-    make_header(content(), "WorldClock");
+    make_header(content(), tr("WorldClock"));
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
     lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 18);
@@ -89,22 +89,25 @@ void PdaWorldClockScreen::draw_cities(bool /*full*/) {
     auto* local = lv_label_create(body_);
     lv_obj_set_style_text_font(local, font14 ? font14 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(local, tok.ink, 0);
-    lv_label_set_text_fmt(local, "Local  %s%s", tools::pda::format_hm(now, clock24).c_str(),
-                          tools::pda::clock_looks_set() ? "" : "  (unset)");
+    std::string local_text = sfmt(tr("Local  %s"), tools::pda::format_hm(now, clock24).c_str());
+    if (!tools::pda::clock_looks_set()) local_text += std::string("  ") + tr("(unset)");
+    lv_label_set_text(local, local_text.c_str());
     lv_obj_align(local, LV_ALIGN_TOP_LEFT, 4, 2);
 
     auto* tz = lv_label_create(body_);
     lv_obj_set_style_text_font(tz, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(tz, tok.ink_dim, 0);
-    lv_label_set_text_fmt(tz, "TZ UTC%+.1f%s", view_model().model().tmz(),
-                          view_model().model().dst() ? " DST" : "");
+    view::set_label_text(tz, sfmt("TZ UTC%+.1f%s", view_model().model().tmz(), // i18n-ignore: codes
+                                  view_model().model().dst() ? " DST" : "").c_str()); // i18n-ignore: codes
     lv_obj_align(tz, LV_ALIGN_TOP_LEFT, 4, 18);
 
     if (confirm_tz_) {
         auto* ask = lv_label_create(body_);
         lv_obj_set_style_text_font(ask, font14 ? font14 : &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(ask, tok.accent, 0);
-        lv_label_set_text_fmt(ask, "Set TZ from %s? Enter=Yes Esc=No", selected.name);
+        lv_label_set_text(ask, sfmt(tr("Set TZ from %s? Enter=Yes Esc=No"), selected.name).c_str());
+        lv_obj_set_width(ask, view::kScreenWidth - 8);
+        lv_obj_set_style_text_align(ask, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(ask, LV_ALIGN_CENTER, 0, 10);
         return;
     }
@@ -140,7 +143,7 @@ void PdaWorldClockScreen::draw_cities(bool /*full*/) {
             lv_obj_set_style_border_width(row, 0, 0);
         }
         auto* lab = lv_label_create(row);
-        lv_label_set_text(lab, line.c_str());
+        view::set_label_text(lab, line.c_str());
         lv_label_set_long_mode(lab, LV_LABEL_LONG_DOT);
         lv_obj_set_width(lab, view::kScreenWidth - 20);
         lv_obj_set_style_text_font(lab, font ? font : &lv_font_montserrat_14, 0);
@@ -151,7 +154,8 @@ void PdaWorldClockScreen::draw_cities(bool /*full*/) {
     auto* foot = lv_label_create(body_);
     lv_obj_set_style_text_font(foot, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(foot, tok.ink_dim, 0);
-    lv_label_set_text(foot, "OK set TZ  Z/C face  Y 12/24");
+    // i18n: max 316 px at 12
+    lv_label_set_text(foot, tr("OK set TZ  Z/C face  Y 12/24"));
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -1);
 }
 
@@ -176,20 +180,20 @@ void PdaWorldClockScreen::draw_charge() {
     auto* date = lv_label_create(body_);
     lv_obj_set_style_text_font(date, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date, tok.ink_dim, 0);
-    lv_label_set_text(date, date_buf);
+    view::set_label_text(date, date_buf);
     lv_obj_align(date, LV_ALIGN_TOP_MID, 0, 2);
 
     auto* time_l = lv_label_create(body_);
     lv_obj_set_style_text_font(time_l, font28 ? font28 : &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(time_l, tok.ink, 0);
-    lv_label_set_text(time_l, tools::pda::format_hms(t, clock24).c_str());
+    view::set_label_text(time_l, tools::pda::format_hms(t, clock24).c_str());
     lv_obj_align(time_l, LV_ALIGN_TOP_LEFT, 8, 18);
 
     auto* pct = lv_label_create(body_);
     lv_obj_set_style_text_font(pct, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(pct, tok.accent, 0);
-    lv_label_set_text_fmt(pct, "%d%%", bat);
-    lv_obj_align(pct, LV_ALIGN_TOP_RIGHT, -6, 22);
+    view::set_label_text(pct, (std::to_string(bat) + "%").c_str());
+    view::align(pct, LV_ALIGN_TOP_RIGHT, -6, 22);
 
     const int year = t.tm_year + 1900;
     const int month = t.tm_mon + 1;
@@ -233,7 +237,7 @@ void PdaWorldClockScreen::draw_charge() {
     auto* foot = lv_label_create(body_);
     lv_obj_set_style_text_font(foot, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(foot, tok.ink_dim, 0);
-    lv_label_set_text_fmt(foot, "%s  [] face", c.name);
+    lv_label_set_text(foot, sfmt(tr("%s  [] face"), c.name).c_str());
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -16);
 }
 
@@ -259,13 +263,13 @@ void PdaWorldClockScreen::draw_digital() {
     auto* time_l = lv_label_create(body_);
     lv_obj_set_style_text_font(time_l, font28 ? font28 : &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(time_l, tok.ink, 0);
-    lv_label_set_text(time_l, tools::pda::format_hms(t, clock24).c_str());
+    view::set_label_text(time_l, tools::pda::format_hms(t, clock24).c_str());
     lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -4);
 
     auto* foot = lv_label_create(body_);
     lv_obj_set_style_text_font(foot, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(foot, tok.ink_dim, 0);
-    lv_label_set_text_fmt(foot, "%s  [] face", c.name);
+    lv_label_set_text(foot, sfmt(tr("%s  [] face"), c.name).c_str());
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -2);
 }
 

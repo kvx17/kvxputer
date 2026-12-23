@@ -1,5 +1,7 @@
 #include "wifi_scan.h"
 
+#include "i18n.h"
+
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -144,9 +146,9 @@ bool mac_at(const std::string& s, size_t i) {
 
 const char* wifi_pmf_label(WifiPmf pmf) {
     switch (pmf) {
-    case WifiPmf::None: return "none";
-    case WifiPmf::Optional: return "optional";
-    case WifiPmf::Required: return "required";
+    case WifiPmf::None: return N_("none");
+    case WifiPmf::Optional: return N_("optional");
+    case WifiPmf::Required: return N_("required");
     default: return "";
     }
 }

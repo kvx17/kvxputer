@@ -1,4 +1,6 @@
 #include "rf_send_code_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "cap_detect.h"
@@ -14,7 +16,7 @@
 namespace screen {
 namespace {
 
-const char* kProtos[] = {"Princeton", "EV1527", "PT2262", "CAME", "Linear", "NICE_FLO", "Holtek"};
+const char* kProtos[] = {"Princeton", "EV1527", "PT2262", "CAME", "Linear", "NICE_FLO", "Holtek"}; // i18n-ignore: protocol names
 constexpr int kProtoCount = 7;
 
 int default_bits(int idx) {
@@ -40,7 +42,7 @@ RfSendCodeScreen::~RfSendCodeScreen() {
 void RfSendCodeScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Send Code");
+    make_header(root, tr("Send Code"));
     label_ = lv_label_create(root);
     lv_obj_set_pos(label_, 4, 20);
     lv_obj_set_width(label_, 312);
@@ -60,24 +62,22 @@ void RfSendCodeScreen::timer_cb(lv_timer_t* t) {
 
 void RfSendCodeScreen::refresh() {
     if (!label_) return;
-    char buf[400];
     if (editing_key_) {
-        std::snprintf(buf, sizeof(buf), "Key hex:\n%s_\nEnter accept  Esc cancel", key_buf_.c_str());
-        lv_label_set_text(label_, buf);
+        view::set_label_text(label_, sfmt(tr("Key hex:\n%s_\nEnter accept  Esc cancel"), key_buf_.c_str()).c_str());
         return;
     }
-    auto mark = [&](Field f) { return field_ == f ? ">" : " "; };
-    std::snprintf(buf, sizeof(buf),
-                  "%sProto %s\n"
-                  "%sBits  %d\n"
-                  "%sKey   0x%llX\n"
-                  "%sFreq  %s MHz  %s\n"
-                  "F/X field  Z/C change  K edit key\nEnter TX  %s",
-                  mark(Field::Proto), kProtos[proto_idx_], mark(Field::Bits), bits_, mark(Field::Key),
-                  static_cast<unsigned long long>(key_), mark(Field::Freq),
-                  platform::rf_format_mhz(settings_.freq_hz).c_str(),
-                  settings_.region == platform::RfRegion::Us ? "US" : "EU", status_.c_str());
-    lv_label_set_text(label_, buf);
+    std::string text;
+    auto add = [&](Field f, const char* name, const std::string& value) {
+        text += std::string(field_ == f ? ">" : " ") + name + "  " + value + "\n";
+    };
+    add(Field::Proto, tr("Protocol"), kProtos[proto_idx_]);
+    add(Field::Bits, tr("Bits"), std::to_string(bits_));
+    add(Field::Key, tr("Key"), sfmt("0x%llX", static_cast<unsigned long long>(key_)));
+    add(Field::Freq, tr("Freq"), platform::rf_format_mhz(settings_.freq_hz) + " MHz  " +
+                                     (settings_.region == platform::RfRegion::Us ? "US" : "EU"));
+    // i18n: max 312 px at 11
+    text += std::string(tr("F/X field  Z/C change  K edit key\nEnter TX")) + "  " + tr(status_.c_str());
+    view::set_label_text(label_, text.c_str());
 }
 
 void RfSendCodeScreen::cycle_proto(int delta) {
@@ -113,12 +113,12 @@ void RfSendCodeScreen::start_tx() {
         return;
     }
     if (!platform::detect_cc1101().present) {
-        status_ = "Cap not present";
+        status_ = "Cap not present"; // i18n-ignore: error
         return;
     }
     cancel_ = false;
     tx_active_ = true;
-    status_ = "TX…";
+    status_ = N_("TX…");
     const uint32_t hz = settings_.freq_hz;
     const auto pa = platform::rf_clamp_pa(settings_.region, settings_.pa);
     worker_ = std::thread([this, hz, timings, pa]() {
@@ -131,7 +131,7 @@ void RfSendCodeScreen::start_tx() {
         }
         (void)radio.tx_raw_timings(hz, pa, timings, 1, 0, e, &cancel_);
         radio.close();
-        status_ = cancel_ ? "Stopped" : "Sent";
+        status_ = cancel_ ? N_("Stopped") : N_("Sent");
         tx_active_ = false;
     });
 }

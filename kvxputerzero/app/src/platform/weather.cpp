@@ -1,5 +1,7 @@
 #include "weather.h"
 
+#include "i18n.h"
+
 #include "http_get.h"
 #include "user_paths.h"
 
@@ -339,34 +341,34 @@ std::vector<WxGeoResult> wx_offline_search(const std::string& dataset_path, cons
 
 const char* wx_condition_text(int code) {
     switch (code) {
-    case 0: return "Clear";
-    case 1: return "Mostly clear";
-    case 2: return "Partly cloudy";
-    case 3: return "Overcast";
+    case 0: return NC_("weather", "Clear");
+    case 1: return NC_("weather", "Mostly clear");
+    case 2: return NC_("weather", "Partly cloudy");
+    case 3: return NC_("weather", "Overcast");
     case 45:
-    case 48: return "Fog";
+    case 48: return NC_("weather", "Fog");
     case 51:
     case 53:
-    case 55: return "Drizzle";
+    case 55: return NC_("weather", "Drizzle");
     case 56:
-    case 57: return "Freezing drizzle";
+    case 57: return NC_("weather", "Freezing drizzle");
     case 61:
-    case 63: return "Rain";
-    case 65: return "Heavy rain";
+    case 63: return NC_("weather", "Rain");
+    case 65: return NC_("weather", "Heavy rain");
     case 66:
-    case 67: return "Freezing rain";
+    case 67: return NC_("weather", "Freezing rain");
     case 71:
-    case 73: return "Snow";
-    case 75: return "Heavy snow";
-    case 77: return "Snow grains";
+    case 73: return NC_("weather", "Snow");
+    case 75: return NC_("weather", "Heavy snow");
+    case 77: return NC_("weather", "Snow grains");
     case 80:
-    case 81: return "Showers";
-    case 82: return "Heavy showers";
+    case 81: return NC_("weather", "Showers");
+    case 82: return NC_("weather", "Heavy showers");
     case 85:
-    case 86: return "Snow showers";
-    case 95: return "Thunderstorm";
+    case 86: return NC_("weather", "Snow showers");
+    case 95: return NC_("weather", "Thunderstorm");
     case 96:
-    case 99: return "Thunder + hail";
+    case 99: return NC_("weather", "Thunder + hail");
     default: return "--";
     }
 }

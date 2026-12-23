@@ -16,6 +16,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
@@ -28,6 +29,7 @@ private:
     void rebuild_guides();
     void update_fit(int frame_w, int frame_h);
     void cycle_guide();
+    template <class... A> void say(const char* text, A... args); // set the status line
     void adjust_brightness(float delta);
     void take_photo();
     void capture_now();
@@ -92,7 +94,7 @@ private:
     lv_obj_t* timer_modal_icon_{nullptr};
     lv_obj_t* timer_modal_lbl_{nullptr};
     GuideMode guide_{GuideMode::Off};
-    std::string last_msg_;
+    std::string last_msg_, shown_msg_; // English and translated
     bool chrome_on_{true};
     bool help_open_{false};
     lv_obj_t* help_{nullptr};

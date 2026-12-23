@@ -1,6 +1,7 @@
 #include "camera_session.h"
 
 #include "camera_settings.h"
+#include "i18n.h"
 #include "photo_footer.h"
 
 #include <jpeglib.h>
@@ -394,14 +395,14 @@ struct WbPreset {
 // Software white-balance presets (red/blue gain, green = 1.0). Index 0 "Auto"
 // is special: gains are computed per frame (gray-world), not from this table.
 constexpr WbPreset kWbPresets[] = {
-    {"Auto", 1.00f, 1.00f},
-    {"Neutral", 1.00f, 1.00f},
-    {"Daylight", 1.05f, 0.97f},
-    {"Cloudy", 1.12f, 0.92f},
-    {"Tungsten", 0.82f, 1.22f},
-    {"Fluorescent", 0.98f, 1.10f},
-    {"Warm", 1.18f, 0.88f},
-    {"Cool", 0.88f, 1.18f},
+    {NC_("white balance", "Auto"), 1.00f, 1.00f},
+    {NC_("white balance", "Neutral"), 1.00f, 1.00f},
+    {NC_("white balance", "Daylight"), 1.05f, 0.97f},
+    {NC_("white balance", "Cloudy"), 1.12f, 0.92f},
+    {NC_("white balance", "Tungsten"), 0.82f, 1.22f},
+    {NC_("white balance", "Fluorescent"), 0.98f, 1.10f},
+    {NC_("white balance", "Warm"), 1.18f, 0.88f},
+    {NC_("white balance", "Cool"), 0.88f, 1.18f},
 };
 constexpr int kWbCount = static_cast<int>(sizeof(kWbPresets) / sizeof(kWbPresets[0]));
 constexpr int kWbNeutral = 1;

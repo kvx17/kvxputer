@@ -1,5 +1,7 @@
 #include "radio_player.h"
 
+#include "i18n.h"
+
 #include "device_status.h"
 #include "sandbox.h"
 
@@ -641,15 +643,15 @@ void RadioPlayer::poll() {
 const char* radio_play_state_text(RadioPlayState s) {
     switch (s) {
     case RadioPlayState::Stopped:
-        return "Stopped";
+        return N_("Stopped");
     case RadioPlayState::Connecting:
-        return "Connecting";
+        return N_("Connecting");
     case RadioPlayState::Playing:
-        return "Playing";
+        return N_("Playing");
     case RadioPlayState::Paused:
-        return "Paused";
+        return N_("Paused");
     case RadioPlayState::Error:
-        return "Error";
+        return "Error"; // i18n-ignore: error
     }
     return "";
 }

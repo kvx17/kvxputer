@@ -45,6 +45,7 @@ std::vector<std::pair<std::string, std::string>> element_fields(const Element& e
 // Semantic cell color (0xRRGGBB) for a category, and the legend for the help screen.
 // These are data colors, not theme chrome, so the categories stay distinguishable.
 uint32_t element_color(const std::string& category);
+std::string category_name(const std::string& category); // as in the legend
 std::vector<std::pair<std::string, uint32_t>> category_legend();
 
 } // namespace tools

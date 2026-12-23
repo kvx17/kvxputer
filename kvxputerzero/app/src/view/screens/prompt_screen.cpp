@@ -24,7 +24,7 @@ void PromptScreen::build() {
     const lv_font_t* font = assets().load_standard_font(12);
     const lv_font_t* use_font = font ? font : &lv_font_montserrat_12;
     auto* hint = lv_label_create(content());
-    lv_label_set_text(hint, hint_.c_str());
+    view::set_label_text(hint, hint_.c_str());
     lv_obj_set_style_text_color(hint, tok.ink, 0);
     lv_obj_set_style_text_font(hint, use_font, 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -52,6 +52,7 @@ void PromptScreen::confirm() {
 }
 
 const char* PromptScreen::typing_hint() const {
+    // i18n: max 264 px at 11
     return secret_ ? tr("Password · Enter confirm · Esc back") : tr("Type · Enter confirm · Esc back");
 }
 

@@ -1,5 +1,7 @@
 #include "eng_calc_form.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -8,31 +10,35 @@ namespace tools::engcalc {
 namespace {
 
 // ---- Field tables ----
-const FieldDef kIpPfx[] = {{"ip", "IP", AutoFormat::Ipv4}, {"extra", "extra"}};
-const FieldDef kMask[] = {{"ip", "IP", AutoFormat::Ipv4}, {"mask", "mask", AutoFormat::Ipv4}};
-const FieldDef kSplit[] = {{"net", "net", AutoFormat::Ipv4}, {"pfx", "pfx"}, {"n", "N"}, {"i", "i"}};
-const FieldDef kHosts[] = {{"net", "net", AutoFormat::Ipv4}, {"pfx", "pfx"}, {"h", "hosts"}, {"i", "i"}};
-const FieldDef kV6[] = {{"addr", "addr"}, {"pfx", "pfx"}};
+const FieldDef kIpPfx[] = {{"ip", "IP", AutoFormat::Ipv4}, {"extra", NC_("calculator", "extra")}};
+const FieldDef kMask[] = {{"ip", "IP", AutoFormat::Ipv4}, {"mask", NC_("calculator", "mask"), AutoFormat::Ipv4}};
+const FieldDef kSplit[] = {{"net", NC_("calculator", "net"), AutoFormat::Ipv4}, {"pfx", NC_("calculator", "pfx")}, {"n", "N"}, {"i", "i"}};
+const FieldDef kHosts[] = {{"net", NC_("calculator", "net"), AutoFormat::Ipv4}, {"pfx", NC_("calculator", "pfx")}, {"h", NC_("calculator", "hosts")}, {"i", "i"}};
+const FieldDef kV6[] = {{"addr", NC_("calculator", "addr")}, {"pfx", NC_("calculator", "pfx")}};
 const ModeDef kSubnetModes[] = {
     {"", "cidr", kIpPfx, 2},
-    {"mask", "mask", kMask, 2},
-    {"split", "split", kSplit, 4},
-    {"hosts", "hosts", kHosts, 4},
+    {"mask", NC_("calculator", "mask"), kMask, 2},
+    {"split", NC_("calculator", "split"), kSplit, 4},
+    {"hosts", NC_("calculator", "hosts"), kHosts, 4},
     {"v6", "v6", kV6, 2},
 };
 
 const char kBaseChoices[] = "16:HEX|10:DEC|2:BIN|8:OCT";
-const char kBaseToChoices[] = "10:DEC|16:HEX|2:BIN|8:OCT|all:ALL";
-const FieldDef kBase[] = {{"val", "value", AutoFormat::None, nullptr, /*alpha=*/true},
-                          {"from", "from", AutoFormat::None, kBaseChoices},
-                          {"to", "to", AutoFormat::None, kBaseToChoices},
-                          {"w", "bits"}};
-const FieldDef kBytes[] = {{"n", "count"}, {"u", "unit"}};
+const char kBaseToChoices[] = "10:DEC|16:HEX|2:BIN|8:OCT|all:" NC_("calculator", "ALL");
+const FieldDef kBase[] = {{"val", NC_("calculator", "value"), AutoFormat::None, nullptr, /*alpha=*/true},
+                          {"from", NC_("calculator", "from"), AutoFormat::None, kBaseChoices},
+                          {"to", NC_("calculator", "to"), AutoFormat::None, kBaseToChoices},
+                          {"w", NC_("calculator", "bits")}};
+const FieldDef kBytes[] = {{"n", NC_("calculator", "count")}, {"u", NC_("calculator", "unit")}};
 // Resistor colour-band picker: each band is a colour chip (choice field with a
 // colour swatch). The calc reads bare colour names in order, inferring 4/5/6-band
 // from the count, so the mode tokens are empty.
 const char kDigitCol[] =
-    "black:Blk|brown:Brn|red:Red|orange:Org|yellow:Yel|green:Grn|blue:Blu|violet:Vio|grey:Gry|white:Wht";
+    "black:" NC_("calculator", "Blk") "|brown:" NC_("calculator", "Brn")
+    "|red:" NC_("calculator", "Red") "|orange:" NC_("calculator", "Org")
+    "|yellow:" NC_("calculator", "Yel") "|green:" NC_("calculator", "Grn")
+    "|blue:" NC_("calculator", "Blu") "|violet:" NC_("calculator", "Vio")
+    "|grey:" NC_("calculator", "Gry") "|white:" NC_("calculator", "Wht");
 const char kMultCol[] =
     "black:x1|brown:x10|red:x100|orange:1k|yellow:10k|green:100k|blue:1M|violet:10M|gold:x.1|silver:x.01";
 const char kTolCol[] =
@@ -51,105 +57,105 @@ const FieldDef kBand6[] = {DIG("d1", "1"), DIG("d2", "2"), DIG("d3", "3"),
                            {"tc", "tc", AutoFormat::None, kTcCol, false, true}};
 #undef DIG
 const ModeDef kResistorModes[] = {
-    {"", "4-band", kBand4, 4},
-    {"", "5-band", kBand5, 5},
-    {"", "6-band", kBand6, 6},
+    {"", NC_("calculator", "4-band"), kBand4, 4},
+    {"", NC_("calculator", "5-band"), kBand5, 5},
+    {"", NC_("calculator", "6-band"), kBand6, 6},
 };
 const FieldDef kLed[] = {{"vs", "Vs"}, {"vf", "Vf"}, {"ma", "mA"}};
 const FieldDef kDiv[] = {{"r1", "R1"}, {"r2", "R2"}, {"vin", "Vin"}};
 const FieldDef kDesign[] = {{"vin", "Vin"}, {"vout", "Vout"}, {"r1", "R1"}};
-const FieldDef kRatio[] = {{"r", "ratio"}};
+const FieldDef kRatio[] = {{"r", NC_("calculator", "ratio")}};
 const ModeDef kDividerModes[] = {
-    {"", "div", kDiv, 3},
-    {"design", "design", kDesign, 3},
-    {"ratio", "ratio", kRatio, 1},
+    {"", NC_("calculator", "div"), kDiv, 3},
+    {"design", NC_("calculator", "design"), kDesign, 3},
+    {"ratio", NC_("calculator", "ratio"), kRatio, 1},
 };
 
-const FieldDef kBaud[] = {{"baud", "baud"}, {"bits", "bits/frm"}};
-const FieldDef kDbm[] = {{"v", "value"}, {"u", "unit"}, {"g", "gain"}};
-const FieldDef kEpochS[] = {{"s", "seconds"}};
-const FieldDef kEpochMs[] = {{"ms", "millis"}};
+const FieldDef kBaud[] = {{"baud", "baud"}, {"bits", NC_("calculator", "bits/frm")}};
+const FieldDef kDbm[] = {{"v", NC_("calculator", "value")}, {"u", NC_("calculator", "unit")}, {"g", NC_("calculator", "gain")}};
+const FieldDef kEpochS[] = {{"s", NC_("calculator", "seconds")}};
+const FieldDef kEpochMs[] = {{"ms", NC_("calculator", "millis")}};
 const FieldDef kEpochDate[] = {{"d", "YYYY-MM-DD", AutoFormat::IsoDate},
                                {"t", "HH:MM:SS", AutoFormat::IsoTime}};
 const ModeDef kEpochModes[] = {
-    {"", "secs", kEpochS, 1},
+    {"", NC_("calculator", "secs"), kEpochS, 1},
     {"ms", "ms", kEpochMs, 1},
-    {"date", "date", kEpochDate, 2},
+    {"date", NC_("calculator", "date"), kEpochDate, 2},
 };
 
-const FieldDef kTemp[] = {{"v", "value"}, {"u", "unit"}};
-const FieldDef kLen[] = {{"v", "value"}, {"u", "unit"}};
+const FieldDef kTemp[] = {{"v", NC_("calculator", "value")}, {"u", NC_("calculator", "unit")}};
+const FieldDef kLen[] = {{"v", NC_("calculator", "value")}, {"u", NC_("calculator", "unit")}};
 const FieldDef kAwg[] = {{"n", "AWG/dia"}};
 const ModeDef kMeasureModes[] = {
-    {"temp", "temp", kTemp, 2},
-    {"len", "len", kLen, 2},
+    {"temp", NC_("calculator", "temp"), kTemp, 2},
+    {"len", NC_("calculator", "len"), kLen, 2},
     {"awg", "awg", kAwg, 1},
 };
 
-const FieldDef kBits[] = {{"w", "width"}, {"bits", "bits"}};
-const FieldDef kHexMask[] = {{"w", "width"}, {"hex", "hex"}};
+const FieldDef kBits[] = {{"w", NC_("calculator", "width")}, {"bits", NC_("calculator", "bits")}};
+const FieldDef kHexMask[] = {{"w", NC_("calculator", "width")}, {"hex", "hex"}};
 const ModeDef kBitmaskModes[] = {
-    {"bits", "bits", kBits, 2},
+    {"bits", NC_("calculator", "bits"), kBits, 2},
     {"hex", "hex", kHexMask, 2},
 };
 
-const FieldDef kCrcPaste[] = {{"data", "data"}};
+const FieldDef kCrcPaste[] = {{"data", NC_("calculator", "data")}};
 const ModeDef kCrcModes[] = {
     {"crc32", "crc32", kCrcPaste, 1},
     {"ccitt", "ccitt", kCrcPaste, 1},
     {"modbus", "modbus", kCrcPaste, 1},
-    {"all", "all", kCrcPaste, 1},
-    {"text", "text", kCrcPaste, 1},
+    {"all", NC_("calculator", "all"), kCrcPaste, 1},
+    {"text", NC_("calculator", "text"), kCrcPaste, 1},
 };
 
-const FieldDef kUnits[] = {{"v", "value"}, {"from", "from"}, {"to", "to"}};
+const FieldDef kUnits[] = {{"v", NC_("calculator", "value")}, {"from", NC_("calculator", "from")}, {"to", NC_("calculator", "to")}};
 const FieldDef kOhm[] = {{"v", "V"}, {"i", "I"}, {"r", "R"}, {"w", "W"}};
-const FieldDef kVdrop[] = {{"m", "metal"}, {"len", "length"}, {"a", "amps"}, {"v", "volts"}, {"awg", "AWG"}};
-const FieldDef kMotor[] = {{"hp", "hp"}, {"tq", "torque"}, {"rpm", "rpm"}, {"eff", "eff%"}};
+const FieldDef kVdrop[] = {{"m", NC_("calculator", "metal")}, {"len", NC_("calculator", "length")}, {"a", NC_("calculator", "amps")}, {"v", NC_("calculator", "volts")}, {"awg", "AWG"}};
+const FieldDef kMotor[] = {{"hp", "hp"}, {"tq", NC_("calculator", "torque")}, {"rpm", "rpm"}, {"eff", NC_("calculator", "eff%")}};
 const FieldDef kBoyle[] = {{"p1", "P1"}, {"v1", "V1"}, {"p2", "P2"}, {"v2", "V2"}};
 const FieldDef kIdeal[] = {{"p", "P"}, {"t", "T"}, {"v", "V"}};
 const FieldDef kAir[] = {{"t", "t"}};
 const ModeDef kGasModes[] = {
     {"boyle", "boyle", kBoyle, 4},
-    {"ideal", "ideal", kIdeal, 3},
-    {"air", "air", kAir, 1},
+    {"ideal", NC_("calculator", "ideal"), kIdeal, 3},
+    {"air", NC_("calculator", "air"), kAir, 1},
 };
 
-const FieldDef kFlowQ[] = {{"id", "ID"}, {"vel", "vel"}};
-const FieldDef kFlowDv[] = {{"q", "Q"}, {"id", "ID"}, {"vel", "vel"}};
-const FieldDef kFlowVol[] = {{"id", "ID"}, {"len", "len"}};
-const FieldDef kFlowDarcy[] = {{"id", "ID"}, {"len", "len"}, {"q", "Q"}, {"r", "rough"}};
+const FieldDef kFlowQ[] = {{"id", "ID"}, {"vel", NC_("calculator", "vel")}};
+const FieldDef kFlowDv[] = {{"q", "Q"}, {"id", "ID"}, {"vel", NC_("calculator", "vel")}};
+const FieldDef kFlowVol[] = {{"id", "ID"}, {"len", NC_("calculator", "len")}};
+const FieldDef kFlowDarcy[] = {{"id", "ID"}, {"len", NC_("calculator", "len")}, {"q", "Q"}, {"r", NC_("calculator", "rough")}};
 const ModeDef kFlowModes[] = {
     {"q", "q", kFlowQ, 2},
     {"dv", "dv", kFlowDv, 3},
-    {"vol", "vol", kFlowVol, 2},
+    {"vol", NC_("calculator", "vol"), kFlowVol, 2},
     {"darcy", "darcy", kFlowDarcy, 4},
 };
 
 const FieldDef kRc[] = {{"r", "R"}, {"c", "C"}, {"pct", "%"}};
 const FieldDef kBatt[] = {{"mah", "mAh"}, {"ma", "mA"}};
 const FieldDef kFreq[] = {{"v", "Hz/t/wave"}, {"vf", "vf"}};
-const FieldDef kPwm[] = {{"f", "freq"}, {"d", "duty/hi"}};
-const FieldDef kPctOf[] = {{"p", "%"}, {"y", "of"}};
-const FieldDef kPctCh[] = {{"old", "old"}, {"neu", "new"}};
-const FieldDef kPctRatio[] = {{"part", "part"}, {"whole", "whole"}};
+const FieldDef kPwm[] = {{"f", NC_("calculator", "freq")}, {"d", NC_("calculator", "duty/hi")}};
+const FieldDef kPctOf[] = {{"p", "%"}, {"y", NC_("calculator", "of")}};
+const FieldDef kPctCh[] = {{"old", NC_("calculator", "old")}, {"neu", NC_("calculator", "new")}};
+const FieldDef kPctRatio[] = {{"part", NC_("calculator", "part")}, {"whole", NC_("calculator", "whole")}};
 const ModeDef kPctModes[] = {
-    {"", "of", kPctOf, 2},
-    {"change", "chg", kPctCh, 2},
-    {"ratio", "ratio", kPctRatio, 2},
+    {"", NC_("calculator", "of"), kPctOf, 2},
+    {"change", NC_("calculator", "chg"), kPctCh, 2},
+    {"ratio", NC_("calculator", "ratio"), kPctRatio, 2},
 };
 
-const FieldDef kDateDiff[] = {{"a", "date A", AutoFormat::IsoDate},
-                              {"b", "date B", AutoFormat::IsoDate}};
-const FieldDef kDateAdd[] = {{"d", "date", AutoFormat::IsoDate}, {"n", "days"}};
+const FieldDef kDateDiff[] = {{"a", NC_("calculator", "date A"), AutoFormat::IsoDate},
+                              {"b", NC_("calculator", "date B"), AutoFormat::IsoDate}};
+const FieldDef kDateAdd[] = {{"d", NC_("calculator", "date"), AutoFormat::IsoDate}, {"n", NC_("calculator", "days")}};
 const ModeDef kDateModes[] = {
-    {"", "diff", kDateDiff, 2},
-    {"add", "add", kDateAdd, 2},
+    {"", NC_("calculator", "diff"), kDateDiff, 2},
+    {"add", NC_("calculator", "add"), kDateAdd, 2},
 };
 
-const FieldDef kTime[] = {{"a", "time A", AutoFormat::IsoTime},
-                          {"b", "time B", AutoFormat::IsoTime}};
-const FieldDef kTip[] = {{"bill", "bill"}, {"tip", "tip%"}, {"n", "people"}};
+const FieldDef kTime[] = {{"a", NC_("calculator", "time A"), AutoFormat::IsoTime},
+                          {"b", NC_("calculator", "time B"), AutoFormat::IsoTime}};
+const FieldDef kTip[] = {{"bill", NC_("calculator", "bill")}, {"tip", NC_("calculator", "tip%")}, {"n", NC_("calculator", "people")}};
 const FieldDef kDist[] = {{"lat1", "lat1", AutoFormat::GeoDec},
                           {"lon1", "lon1", AutoFormat::GeoDec},
                           {"lat2", "lat2", AutoFormat::GeoDec},
@@ -168,22 +174,22 @@ const ModeDef kReactModes[] = {
 const FieldDef k555a[] = {{"ra", "Ra"}, {"rb", "Rb"}, {"c", "C"}};
 const FieldDef k555m[] = {{"r", "R"}, {"c", "C"}};
 const ModeDef k555Modes[] = {
-    {"", "astable", k555a, 3},
-    {"mono", "mono", k555m, 2},
+    {"", NC_("calculator", "astable"), k555a, 3},
+    {"mono", NC_("calculator", "mono"), k555m, 2},
 };
 
-const FieldDef kPaste[] = {{"text", "input"}};
+const FieldDef kPaste[] = {{"text", NC_("calculator", "input")}};
 const FieldDef kOui[] = {{"mac", "MAC", AutoFormat::Mac}};
-const FieldDef kFspl[] = {{"f", "freq"}, {"d", "dist"}};
-const FieldDef kLink[] = {{"tx", "tx_dBm"}, {"gtx", "tx_dB"}, {"grx", "rx_dB"}, {"f", "freq"}, {"d", "dist"}};
+const FieldDef kFspl[] = {{"f", NC_("calculator", "freq")}, {"d", NC_("calculator", "dist")}};
+const FieldDef kLink[] = {{"tx", "tx_dBm"}, {"gtx", "tx_dB"}, {"grx", "rx_dB"}, {"f", NC_("calculator", "freq")}, {"d", NC_("calculator", "dist")}};
 const ModeDef kFsplModes[] = {
-    {"", "loss", kFspl, 2},
-    {"link", "link", kLink, 5},
+    {"", NC_("calculator", "loss"), kFspl, 2},
+    {"link", NC_("calculator", "link"), kLink, 5},
 };
-const FieldDef kXfer[] = {{"size", "size"}, {"rate", "rate"}};
-const FieldDef kKwh[] = {{"w", "W/kWh"}, {"h", "hours"}, {"p", "price"}};
+const FieldDef kXfer[] = {{"size", NC_("calculator", "size")}, {"rate", NC_("calculator", "rate")}};
+const FieldDef kKwh[] = {{"w", "W/kWh"}, {"h", NC_("calculator", "hours")}, {"p", NC_("calculator", "price")}};
 const FieldDef kCoord[] = {{"lat", "lat", AutoFormat::GeoDec}, {"lon", "lon", AutoFormat::GeoDec}};
-const FieldDef kListItem[] = {{"v", "value"}};
+const FieldDef kListItem[] = {{"v", NC_("calculator", "value")}};
 const FieldDef kCidrItem[] = {{"v", "CIDR", AutoFormat::Ipv4}};
 
 const OpSchema kSchemas[] = {

@@ -20,6 +20,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
@@ -34,7 +35,7 @@ private:
     void stop_tx();
     void bind_favourite_slot(size_t slot);
     void play_favourite_slot(size_t slot);
-    void import_subs_from_dir(const std::string& dir);
+    int import_subs_from_dir(const std::string& dir);
     static void timer_cb(lv_timer_t* t);
 
     bool library_mode_{false};

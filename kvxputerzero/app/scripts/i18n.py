@@ -51,18 +51,34 @@ LINTED = """
 src/app/app.cpp src/app/screen_manager.cpp src/view/favorites_actions.cpp
 src/model/tool_registry.h src/model/channel_registry.h src/model/launch_catalog.cpp
 src/view/screens/{about,channel_grid,doc,home_layout,home_layout_table,info,kvx,options_list,prompt,result_list,run,search,shortcut_capture,shortcut_pick,work}_screen.cpp
+src/view/date_text.h src/view/screens/{chronometer,clock_face,clock_world,counter,csv_sheet,life_counter,timer}_screen.cpp
+src/view/screens/{pda_calendar,pda_edit,pda_hub,pda_list,pda_view,pda_world_clock,weather,weather_settings}_screen.cpp
+src/view/screens/{audio,audio_bypass,camera,camera_settings,dtmf_dialer,file_share,file_text,gallery,guitar_chords,mass_storage,metronome,qr_scan,radio,sam,world_radio}_screen.cpp
+src/view/screens/audio_screen.h src/tools/guitar_chords_lib.cpp
+src/view/screens/ai_{chat,code,editor,models,project,run,vision}_screen.cpp
+src/view/screens/{calculator,cvss_calc,elements_table,eng_calc,flashlight,level,passgen,totp_show}_screen.cpp
+src/view/screens/dictionary_{entry,flashcards,languages,lookup,manage}_screen.cpp
+src/app/gps_screens.cpp src/view/screens/{map,wardrive}_screen.cpp
+src/view/screens/{net_analyzer_screen,net_instrument,wifi_analyzer_screen}.cpp
+src/view/screens/hid_remote_screen.cpp
+src/view/screens/{jam_detect,rf_listen,rf_record,rf_replay,rf_send_code,rf_send_test,rf_settings,rf_spectrum}_screen.cpp
 src/view/widgets/{action_bar,calc_help_modal,context_menu,help_popup,home_control_panel,navbar,titlebar,toast}.cpp
 """.split()
 
 # Literals that are not UI text: ids, paths, file and log formats, key and product names.
 NOT_TEXT = re.compile(
     r"""^(?:[a-z0-9_:.\-+/=]*          # ids, stages, option names
-        |/.*|.*\.(?:h|ttf|png|conf|json|mo|uiscript)
-        |(?:%[-\d.]*l*[a-zA-Z]|[\W\d_])*      # only placeholders and punctuation
-        |__\w+__|KVX_\w+|[A-Z][A-Z_]{3,}=
-        |Esc|ESC|\^v|B\ V\ N\ R|F\ X\ Z\ C|F\ /\ X|Z/Left|C/Right|GitHub|Language|\ /\ Language
+        |/.*|.*\.(?:h|ttf|png|conf|json|mo|uiscript|csv|CSV|gpx)
+        |(?:%[-\d.]*[lz]*[a-zA-Z]|[\W\d_])*      # only placeholders and punctuation
+        |__\w+__\|*|CSV|hPa|\[x\]\ |\ v|KVX_\w+|[A-Z][A-Z_]{3,}=
+        |A|IP|URL|SSIDs|BSSIDs|Ping|Dig|Curl-lite|WireGuard|MQTT
+        |[A-Z]|F\d+|PgUp|PgDn|SPC|Spc|Enter|OK|Vol[+-]|\\b  # keys
+        |Esc|ESC|\^v|B\ V\ N\ R|F\ X\ Z\ C|F\ /\ X|Z/Left|C/Right|DEG|RAD|GitHub|Language|\ /\ Language
         |XDG_CONFIG_HOME|HOME|model\ name|Processor|Hardware|Model|PMF|could\ not|Y  # compared or read, not shown
-        |[KMG]iB|Mem\w+:.*
+        |SSID|BSSID|MAC|RSSI|GPS|HDOP|UTC|UART|CVE|BLE|FLAG|WIFI|Wi-Fi|WEP|WPA\d?|[MG]Hz|dBm  # names and units
+        |%[-\d.]*[lz]*[a-z]\ (?:m|km|ft|mi|ms|dBm)
+        |US|EU|PA|RX\ BW|OOK\d*|2-FSK|FSK|RAW|\ *DEMO|%u\ Hz|%\.0f\ kHz|%\+d\ dB|0x%\w+|\ MHz\ *  # radio regions, modulations and units
+        |[KMG]iB|Mem\w+:.*|%[\d.]*[lz]*[duf]\ ?[KMG]?B?  # sizes
         |kvxputerzero.*|(?:github|buymeacoffee)\.com/.*
         )$""",
     re.X,
@@ -82,7 +98,7 @@ def write_pot(out):
     files = sorted(str(p.relative_to(ROOT)) for ext in ("cpp", "h") for p in (ROOT / "src").rglob(f"*.{ext}")
                    if "third_party" not in p.parts and "i18n" not in p.parts and "helpers" not in p.parts)
     run("xgettext", "--language=C++", "--from-code=UTF-8", "--keyword", "--keyword=tr", "--keyword=trc:1c,2",
-        "--keyword=trn:1,2", "--keyword=N_", "--flag=tr:1:pass-c-format", "--add-comments=i18n:",
+        "--keyword=trn:1,2", "--keyword=N_", "--keyword=NC_:1c,2", "--flag=tr:1:pass-c-format", "--add-comments=i18n:",
         "--package-name=kvxputerzero", "--sort-by-file", "-o", out, "-f", "-", input="\n".join(files))
     text = out.read_text()
     out.write_text(re.sub(r'"POT-Creation-Date:.*\n', "", text))  # same input, same file
@@ -97,9 +113,14 @@ def extract():
 def direction_marks(text):
     """Keep placeholders, numbers and Latin words in order inside right-to-left text (LVGL's bidi is simple)."""
     core = r"(?:%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z%]|[A-Za-z0-9])"
-    token = re.compile(rf"([#~+-]?{core}(?:[^\s\"()\u0600-\u06ff]*{core})*)")
-    return "".join(LRM + part + LRM if i % 2 else re.sub(r"[^\s\w.,;'\"`!?\\()\[\]{}<>@&$|،؛؟]", ALM + r"\g<0>" + ALM, part)
-                   for i, part in enumerate(token.split(text)))
+    token = re.compile(rf"((?:\+/-|[#~+-])?{core}(?:[^\s\"()\u0600-\u06ff]*{core})*°?|\+/-)")
+    # Between two marked values: other signs, and the wide gaps that separate the parts of a hint.
+    apart = re.compile(r"[^\s\w.,;'\"`!?\\()\[\]{}<>@&$|،؛؟]| {2,}")
+    words = lambda part: "".join(LRM + t + LRM if i % 2 else apart.sub(ALM + r"\g<0>" + ALM, t)
+                                 for i, t in enumerate(token.split(part)))
+    mark = lambda line: "`".join(LRM + part + LRM if i % 2 else words(part) for i, part in enumerate(line.split("`")))
+    # DocScreen reads "# " and "- " at the start of a line.
+    return "\n".join(m[1] + mark(m[2]) for m in (re.match(r"(# |- |)(.*)", line) for line in text.split("\n")))
 
 
 def quote(text):
@@ -336,6 +357,8 @@ def check():
                 if e["plural"] and len(e["texts"]) != forms:
                     errors.append(f"{where}: needs {forms} plural forms")
                 limit = next((re.search(r"max (\d+) px at (\d+)", c) for c in e["comments"] if "max" in c), None)
+                if e["ctx"] == "calculator":  # field labels and mode tabs
+                    limit = (None, 64, 10)
                 for text in e["texts"]:
                     drawn = baked(lang).text(text) if lang in SHAPED else text
                     if e["id"].endswith("?") and not text.endswith(QUESTION):
@@ -347,7 +370,10 @@ def check():
                         errors.append(f"{where}: vowel marks or non-European digits: {' '.join(marks)}")
                     if lost:
                         errors.append(f"{where}: fonts lack {' '.join(sorted(lost))}")
-                    if limit and not lost and (px := width(drawn, int(limit[2]), script)) > int(limit[1]):
+                    words = next((re.search(r"(\d+) words", c) for c in e["comments"] if "words" in c), None)
+                    if words and len(text.split(" ")) != int(words[1]):
+                        errors.append(f"{where}: needs {words[1]} words, separated by one space")
+                    if limit and not lost and (px := max(width(line, int(limit[2]), script) for line in drawn.split("\n"))) > int(limit[1]):
                         errors.append(f"{where}: {text!r} is {px:.0f} px, limit {limit[1]}")
             for e in entries(fresh):
                 if (e["ctx"], e["id"]) not in have:
@@ -365,14 +391,14 @@ def lint():
             code = re.sub(r"/\*.*?\*/", lambda c: re.sub(r"[^\n]", " ", c[0]), code, flags=re.S)
             code = re.sub(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*', lambda c: c[1] or "", code)
             # Blank out translated calls (including multi-line literals) and log lines.
-            code = re.sub(r'\b(?:trc?|trn|N_)\(\s*(?:"(?:[^"\\\n]|\\.)*"[\s,]*)+',
+            code = re.sub(r'\b(?:trc?|trn|N_|NC_)\(\s*(?:"(?:[^"\\\n]|\\.)*"[\s,]*)+',
                           lambda c: re.sub(r"[^\n]", " ", c[0]), code)
             code = re.sub(r"LOG_\w+\(.*?\);", lambda c: re.sub(r"[^\n]", " ", c[0]), code, flags=re.S)
             for n, line in enumerate(code.splitlines(), 1):
-                if line.lstrip().startswith("#") or "i18n-ignore" in (ROOT / name).read_text().splitlines()[n - 1]:
+                if re.search(r"^\s*#|\b(?:out|stats|gpx) <<", line) or "i18n-ignore" in (ROOT / name).read_text().splitlines()[n - 1]:
                     continue
                 for lit in LITERAL.finditer(line):
-                    if not NOT_TEXT.match(re.sub(r"\\u[0-9A-Fa-f]{4}", "", lit[1])):
+                    if not NOT_TEXT.match(re.sub(r"\\(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[nt])", "", lit[1])):
                         print(f"{name}:{n}: {lit[0]}")
                         found += 1
     print(f"i18n lint: {found} untranslatable strings" if found else "i18n lint: ok")
@@ -394,7 +420,8 @@ def pseudo(out):
 
     def fake(text):
         body = "".join(p if i % 2 else p.translate(accents) for i, p in enumerate(fmt.split(text)))
-        return "[!" + body + "~" * (len(text) // 3) + "!]" + ("?" if text.endswith("?") else "")
+        start = "\n" if text.startswith("\n") else ""  # msgfmt wants both texts to start alike
+        return start + "[!" + body.removeprefix(start) + "~" * (len(text) // 3) + "!]" + ("?" if text.endswith("?") else "")
 
     lines = ['msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\nPlural-Forms: nplurals=2; plural=n != 1;\\n"\n']
     for e in entries(POT):
