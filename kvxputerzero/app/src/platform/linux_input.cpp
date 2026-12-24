@@ -73,8 +73,8 @@ bool nav_repeat_key(uint32_t key) {
     return key == LV_KEY_UP || key == LV_KEY_DOWN || key == LV_KEY_LEFT || key == LV_KEY_RIGHT;
 }
 
-// HackberryPi keyboard: bare W/A/S/D move like the arrows, but only when the screen did not
-// use the letter itself (map pan, D delete, S save...) and no text is being typed.
+// HackberryPi keyboard: bare W/A/S/D move like the arrows whenever no text is being typed.
+// The arrow goes first; the letter reaches the screen only if nothing used the arrow.
 uint32_t wasd_arrow(uint32_t key) {
 #if KVX_UI_LARGE
     if (text_entry_mode) return 0;
@@ -240,15 +240,14 @@ void route_key_state(uint32_t key, bool pressed) {
         long_press_sent = false;
         system_repeat_at = 0;
         pressed_alias = 0;
-        pressed_key_consumed = emit_global_key(key, false);
         ensure_long_press_timer();
-        if (!pressed_key_consumed) {
-            if (const uint32_t arrow = wasd_arrow(key)) {
-                pressed_alias = arrow;
-                pressed_key_consumed = emit_global_key(arrow, false);
-            } else {
-                dispatch_nav_key(key);
-            }
+        if (const uint32_t arrow = wasd_arrow(key)) {
+            pressed_key_consumed = emit_global_key(arrow, false);
+            if (pressed_key_consumed) pressed_alias = arrow;
+            else pressed_key_consumed = emit_global_key(key, false);
+        } else {
+            pressed_key_consumed = emit_global_key(key, false);
+            if (!pressed_key_consumed) dispatch_nav_key(key);
         }
     }
     else if (!pressed && last_key_pressed && pressed_key == key) {

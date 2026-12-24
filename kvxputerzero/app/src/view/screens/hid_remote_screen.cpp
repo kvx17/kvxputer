@@ -866,7 +866,7 @@ void HidRemoteScreen::build_hosts_grid() {
     }
     auto* hint = lv_label_create(body_);
     // i18n: max 308 px at 10
-    view::set_label_text(hint, tr("1-6 pick  hold=options  Enter go  S settings  Esc back"));
+    view::set_label_text(hint, (ui::kLarge ? tr("1-6 pick  hold=options  Enter go  Shift+S settings  Esc back") : tr("1-6 pick  hold=options  Enter go  S settings  Esc back")));
     lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(1));
@@ -1431,11 +1431,11 @@ void HidRemoteScreen::build_mode_ui() {
         text_block(8, 2, view::kScreenWidth - 16);
         state_label(8, 64);
         // i18n: max 308 px at 10
-        if (mode_ == Mode::Clicker) hint(tr("Space start/stop  Z/C delay  B button  Esc back"));
+        if (mode_ == Mode::Clicker) hint(view::device_key_hint(tr("Space start/stop  Z/C delay  B button  Esc back")));
         // i18n: max 308 px at 10
-        else if (mode_ == Mode::Jiggler) hint(tr("Space start/stop  Z/C interval  F/X amount  D dir  Esc back"));
+        else if (mode_ == Mode::Jiggler) hint(view::device_key_hint(tr("Space start/stop  Z/C interval  F/X amount  D dir  Esc back")));
         // i18n: max 308 px at 10
-        else hint(tr("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back"));
+        else hint(view::device_key_hint(tr("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back")));
         break;
     }
     case Mode::PushToTalk: {

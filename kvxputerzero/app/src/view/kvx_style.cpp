@@ -9,6 +9,8 @@
 #include "src/misc/lv_text_ap.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -38,6 +40,7 @@ constexpr uintptr_t kRoleIcon   = 1;
 constexpr uintptr_t kRoleSwatch = 2;
 constexpr uintptr_t kRoleLabel  = 3;
 constexpr uintptr_t kRoleLabelStatic = 4;  // label apply_row_state must not recolor
+constexpr uintptr_t kRoleSubtitle = 5;     // add_row_subtitle line
 
 } // namespace
 
@@ -100,6 +103,19 @@ const char* device_key_hint(const char* text) {
     auto replace_all = [&](const std::string& from, const std::string& to) {
         for (size_t p = s.find(from); p != std::string::npos; p = s.find(from, p + to.size())) s.replace(p, from.size(), to);
     };
+    // Cardputer arrow keys (bare F/X/Z/C) are plain letters here: name the arrows.
+    // "+F/X" (a chord such as Fn+F/X) is a real letter shortcut and stays.
+    auto replace_keys = [&](const std::string& from, const std::string& to) {
+        for (size_t p = s.find(from); p != std::string::npos; p = s.find(from, p + 1)) {
+            if (p > 0 && s[p - 1] == '+') continue;
+            s.replace(p, from.size(), to);
+        }
+    };
+    replace_keys("F/X/Z/C arrows", "Arrows move");
+    replace_keys("F/X/Z/C", "Arrows");
+    replace_keys("Z/C", "Left/Right");
+    replace_keys("F/X", "Up/Down");
+    replace_all("Fn + key types", "Type on the keyboard");
     replace_all("Fn+", "Alt+");
     replace_all("Sym+S", ":");
     // Drop "Sym=…" parts; these hints separate their parts with two spaces.
@@ -123,6 +139,25 @@ void set_label_text(lv_obj_t* label, const char* text) {
         if (lv_obj_get_style_text_align(label, LV_PART_MAIN) == LV_TEXT_ALIGN_AUTO) {
             const bool mirrored = is_rtl(lv_obj_get_parent(label));
             lv_obj_set_style_text_align(label, mirrored ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+        }
+    }
+    if (ui::kLarge && text) {
+        // Desktop Linux: show paths under $HOME as "~/..." so long ones fit the row.
+        static const std::string home = [] {
+            const char* h = std::getenv("HOME");
+            std::string s = h ? h : "";
+            while (s.size() > 1 && s.back() == '/') s.pop_back();
+            return s == "/" ? std::string() : s;
+        }();
+        if (!home.empty() && std::strstr(text, home.c_str())) {
+            std::string t = text;
+            for (size_t p = t.find(home); p != std::string::npos; p = t.find(home, p + 1)) {
+                const char next = p + home.size() < t.size() ? t[p + home.size()] : '\0';
+                // Only the whole folder name: /home/kvx or /home/kvx/..., not /home/kvxother.
+                if (next == '/' || next == '\0' || next == ' ' || next == '\n' || next == ')') t.replace(p, home.size(), "~");
+            }
+            lv_label_set_text(label, t.c_str());
+            return;
         }
     }
     lv_label_set_text(label, text);
@@ -267,7 +302,7 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* detail_font) {
     auto* row = lv_obj_create(list);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, kScreenWidth - ui::px(12), ui::px(22));
+    lv_obj_set_size(row, kScreenWidth - ui::px(12), kListRowH);
     lv_obj_set_style_radius(row, ui::px(5), 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
@@ -334,6 +369,22 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     return row;
 }
 
+void add_row_subtitle(lv_obj_t* row, const char* text, const lv_font_t* font, const KvxTokens& tokens) {
+    if (!row || !text || !text[0]) return;
+    constexpr int kSubH = 26;
+    lv_obj_set_height(row, kListRowH + kSubH);
+    lv_obj_set_style_pad_bottom(row, kSubH, 0); // the flex row centres the title in the top part
+    auto* sub = lv_label_create(row);
+    lv_obj_add_flag(sub, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_user_data(sub, reinterpret_cast<void*>(kRoleSubtitle));
+    if (font) lv_obj_set_style_text_font(sub, font, 0);
+    lv_obj_set_style_text_color(sub, tokens.ink_dim, 0);
+    lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(sub, lv_pct(96));
+    set_label_text(sub, text);
+    lv_obj_align(sub, LV_ALIGN_BOTTOM_LEFT, 0, kSubH - 8);
+}
+
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
     if (!row) return;
     if (selected) lv_obj_add_state(row, LV_STATE_CHECKED); // lets a tap find the selected row
@@ -350,8 +401,11 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
         const uint32_t n = lv_obj_get_child_count(row);
         for (uint32_t i = 0; i < n; ++i) {
             auto* child = lv_obj_get_child(row, i);
-            if (reinterpret_cast<uintptr_t>(lv_obj_get_user_data(child)) == kRoleIcon) {
+            const auto role = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(child));
+            if (role == kRoleIcon) {
                 lv_obj_set_style_text_color(child, selected ? tokens.icon_sel : tokens.icon_idle, 0);
+            } else if (role == kRoleSubtitle) {
+                lv_obj_set_style_text_color(child, selected ? tokens.ink : tokens.ink_dim, 0);
             }
         }
     }
@@ -587,7 +641,7 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     const lv_font_t* use = font ? font : KVX_FONT(12);
     // CJK faces report a tall em box. ASCII entry fits Montserrat, and the
     // glyphs stay inside a single row on this panel.
-    if (lv_font_get_line_height(use) > 16) {
+    if (lv_font_get_line_height(use) > (ui::kLarge ? 48 : 16)) {
         use = KVX_FONT(12);
     }
     const int line = lv_font_get_line_height(use);
@@ -618,6 +672,14 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     // Theme cursor border is DPI-scaled and taller than this row.
     lv_obj_set_style_border_width(ta, ui::px(1), LV_PART_CURSOR);
     lv_obj_set_style_pad_all(ta, 0, LV_PART_CURSOR);
+    if (ui::kLarge) {
+        // A thin bar, not a block: a block hides the character (or placeholder letter) under it.
+        lv_obj_set_style_bg_opa(ta, LV_OPA_TRANSP, LV_PART_CURSOR);
+        lv_obj_set_style_bg_opa(ta, LV_OPA_TRANSP, LV_PART_CURSOR | LV_STATE_FOCUSED);
+        lv_obj_set_style_border_side(ta, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
+        lv_obj_set_style_border_width(ta, 3, LV_PART_CURSOR);
+        lv_obj_set_style_border_color(ta, tokens.accent, LV_PART_CURSOR);
+    }
 
     // one_line replaces any height with LV_SIZE_CONTENT. Set the row height after.
     // The inner row must stay at least one font tall. If it is shorter, LVGL

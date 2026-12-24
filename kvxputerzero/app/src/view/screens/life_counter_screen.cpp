@@ -166,7 +166,7 @@ void LifeCounterScreen::refresh() {
         line = sfmt(tr("step %d    1=100  2=500  3=1000  H half  R reset"), step_);
     } else if (game_ == LifeGame::Magic) {
         line = poison_mode_ // i18n: max 304 px at 11
-                   ? tr("POISON    F/X +/-    P life")
+                   ? view::device_key_hint(tr("POISON    F/X +/-    P life"))
                    // i18n: max 304 px at 11
                    : sfmt(tr("step %d   start %d    1/5 step  S 20/40  P poison"), step_, origin_);
     } else {
@@ -178,7 +178,7 @@ void LifeCounterScreen::refresh() {
 
 const char* LifeCounterScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Tab help | Enter run | F/X fields | Esc");
+    return view::device_key_hint(tr("Tab help | Enter run | F/X fields | Esc"));
 }
 
 std::array<view::widgets::ActionSlot, 5> LifeCounterScreen::nav_actions() {

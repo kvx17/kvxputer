@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "ui_profile.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +70,12 @@ void apply_tile_state(lv_obj_t* tile,
                       const KvxTokens& tokens);
 
 lv_obj_t* make_list(lv_obj_t* parent, int top);
+
+// Height of a make_list_row row: finger-sized on the large (CM5) UI.
+constexpr int kListRowH = ui::kLarge ? 60 : ui::px(22);
+
+// Large UI: a dim second line under a make_list_row row's text (the row grows to fit it).
+void add_row_subtitle(lv_obj_t* row, const char* text, const lv_font_t* font, const KvxTokens& tokens);
 
 lv_obj_t* make_list_row(lv_obj_t* list,
                         const char* text,

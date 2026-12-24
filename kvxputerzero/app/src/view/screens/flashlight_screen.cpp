@@ -85,7 +85,7 @@ void FlashlightScreen::build() {
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(6));
     lv_obj_set_style_base_dir(hint_, view::language_dir(), 0);
     // i18n: max 312 px at 11
-    lv_label_set_text(hint_, tr("F/X change color   Esc exit"));
+    lv_label_set_text(hint_, view::device_key_hint(tr("F/X change color   Esc exit")));
 
     apply_color();
     (void)platform::write_brightness_percent(100);

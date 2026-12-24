@@ -66,6 +66,10 @@ private:
     std::array<lv_obj_t*, kSlots> day_lbl_{};
     std::array<lv_obj_t*, kSlots> day_icon_{};
     std::array<lv_obj_t*, kSlots> day_val_{};
+    // Large profile: a "NOW" details grid (humidity, rain, UV, pressure, sunrise, sunset).
+    static constexpr int kDetails = 6;
+    std::array<lv_obj_t*, kDetails> detail_lbl_{};
+    std::array<lv_obj_t*, kDetails> detail_val_{};
     void fill_day_row(bool visible);
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};

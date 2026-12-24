@@ -16,9 +16,12 @@
 namespace view::widgets {
 namespace {
 
-constexpr int kPanelW = ui::px(292);
-constexpr int kPanelH = ui::px(128);
-constexpr int kRowH = ui::px(17);
+// Large (CM5): full-width panel with finger-sized rows; compact keeps the 134px-body fit.
+constexpr int kPanelW = ui::kLarge ? 680 : ui::px(292);
+constexpr int kRowH = ui::kLarge ? 60 : ui::px(17);
+constexpr int kTop = ui::kLarge ? 8 : ui::px(2);
+constexpr int kGap = ui::kLarge ? 6 : ui::px(1);
+constexpr int kPanelH = ui::kLarge ? kTop + 5 * (kRowH + kGap) + 40 : ui::px(128);
 constexpr int kBarTrackH = ui::px(6);
 constexpr int kPctReserve = ui::px(36); // room for "100%" / "Mute"
 constexpr int kPlusW = ui::px(16);
@@ -63,6 +66,7 @@ lv_obj_t* HomeControlPanel::make_focus_row(int y, int h) {
     lv_obj_set_size(row, kPanelW - ui::px(8), h);
     lv_obj_set_pos(row, ui::px(4), y);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    add_pointer(row);
     return row;
 }
 
@@ -72,6 +76,7 @@ lv_obj_t* HomeControlPanel::make_half_row(int x, int y, int w, int h) {
     lv_obj_set_size(row, w, h);
     lv_obj_set_pos(row, x, y);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    add_pointer(row);
     return row;
 }
 
@@ -139,6 +144,16 @@ void HomeControlPanel::open(const view::KvxTokens& tokens) {
         lv_obj_set_style_bg_color(backdrop_, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(backdrop_, LV_OPA_60, 0);
         lv_obj_clear_flag(backdrop_, LV_OBJ_FLAG_SCROLLABLE);
+        if (ui::kLarge) {
+            // Tap outside the panel closes it.
+            lv_obj_add_event_cb(
+                backdrop_,
+                [](lv_event_t* e) {
+                    auto* self = static_cast<HomeControlPanel*>(lv_event_get_user_data(e));
+                    if (lv_event_get_target(e) == self->backdrop_) self->close();
+                },
+                LV_EVENT_CLICKED, this);
+        }
 
         panel_ = lv_obj_create(backdrop_);
         lv_obj_remove_style_all(panel_);
@@ -172,8 +187,8 @@ void HomeControlPanel::rebuild() {
     lv_obj_set_style_bg_opa(panel_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel_, tokens_.accent, 0);
 
-    auto* f10 = assets_.load_standard_font(10);
-    auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", 14);
+    auto* f10 = assets_.load_standard_font(ui::kLarge ? 11 : 10);
+    auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", ui::kLarge ? 13 : 14);
     const lv_font_t* font = f10 ? f10 : KVX_FONT(12);
 
     const bool wifi_on = platform::wifi_radio_is_on();
@@ -184,10 +199,10 @@ void HomeControlPanel::rebuild() {
     const lv_color_t amber = rgb(0xf0a020);
     const lv_color_t grey = rgb(0x9aa0a6);
 
-    const int half = (kPanelW - 12) / 2;
+    const int half = (kPanelW - 3 * ui::px(4)) / 2;
 
     // Row 0: Wi-Fi | BLE power toggles
-    wifi_row_ = make_half_row(ui::px(4), ui::px(2), half, kRowH);
+    wifi_row_ = make_half_row(ui::px(4), kTop, half, kRowH);
     wifi_icon_ = lv_label_create(wifi_row_);
     wifi_text_ = lv_label_create(wifi_row_);
     if (icon_font) lv_obj_set_style_text_font(wifi_icon_, icon_font, 0);
@@ -199,7 +214,7 @@ void HomeControlPanel::rebuild() {
     lv_obj_align(wifi_icon_, LV_ALIGN_LEFT_MID, ui::px(4), 0);
     lv_obj_align(wifi_text_, LV_ALIGN_LEFT_MID, ui::px(22), 0);
 
-    ble_row_ = make_half_row(ui::px(4) + half + ui::px(4), ui::px(2), half, kRowH);
+    ble_row_ = make_half_row(ui::px(4) + half + ui::px(4), kTop, half, kRowH);
     ble_icon_ = lv_label_create(ble_row_);
     ble_text_ = lv_label_create(ble_row_);
     if (icon_font) lv_obj_set_style_text_font(ble_icon_, icon_font, 0);
@@ -212,7 +227,7 @@ void HomeControlPanel::rebuild() {
     lv_obj_align(ble_text_, LV_ALIGN_LEFT_MID, ui::px(22), 0);
 
     // Row 1: Wi-Fi Settings | BLE Settings (under the radio icons)
-    wifi_settings_row_ = make_half_row(ui::px(4), ui::px(2) + kRowH + ui::px(1), half, kRowH);
+    wifi_settings_row_ = make_half_row(ui::px(4), kTop + kRowH + kGap, half, kRowH);
     {
         auto* gear = lv_label_create(wifi_settings_row_);
         auto* st = lv_label_create(wifi_settings_row_);
@@ -226,7 +241,7 @@ void HomeControlPanel::rebuild() {
         lv_obj_align(st, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
-    ble_settings_row_ = make_half_row(ui::px(4) + half + ui::px(4), ui::px(2) + kRowH + ui::px(1), half, kRowH);
+    ble_settings_row_ = make_half_row(ui::px(4) + half + ui::px(4), kTop + kRowH + kGap, half, kRowH);
     {
         auto* gear = lv_label_create(ble_settings_row_);
         auto* st = lv_label_create(ble_settings_row_);
@@ -240,15 +255,15 @@ void HomeControlPanel::rebuild() {
         lv_obj_align(st, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
-    const int slider_y0 = 2 + 2 * (kRowH + 1);
+    const int slider_y0 = kTop + 2 * (kRowH + kGap);
     bright_row_ = make_focus_row(slider_y0, kRowH);
     build_slider_row(bright_row_, bright_fill_, bright_val_, view::ICON_SUN_BRIGHT, amber, font,
                      icon_font);
 
-    vol_row_ = make_focus_row(slider_y0 + kRowH + ui::px(1), kRowH);
+    vol_row_ = make_focus_row(slider_y0 + kRowH + kGap, kRowH);
     build_slider_row(vol_row_, vol_fill_, vol_val_, view::ICON_SPEAKER, grey, font, icon_font);
 
-    const int action_y = slider_y0 + 2 * (kRowH + ui::px(1));
+    const int action_y = slider_y0 + 2 * (kRowH + kGap);
     settings_row_ = make_half_row(ui::px(4), action_y, half, kRowH);
     {
         auto* gear = lv_label_create(settings_row_);
@@ -282,7 +297,8 @@ void HomeControlPanel::rebuild() {
     auto* hint = lv_label_create(panel_);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_obj_set_style_text_color(hint, tokens_.ink_dim, 0);
-    lv_label_set_text(hint, tr("OK toggle/open/mute  Z/C slide  Esc close"));
+    lv_label_set_text(hint, ui::kLarge ? tr("Enter toggle/open/mute  Left/Right slide  Esc close")
+                                       : tr("OK toggle/open/mute  Z/C slide  Esc close"));
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
 
     update_bars();
@@ -309,6 +325,70 @@ void HomeControlPanel::update_bars() {
 void HomeControlPanel::refresh_radios() {
     if (!open_ || !panel_) return;
     rebuild();
+}
+
+void HomeControlPanel::add_pointer(lv_obj_t* row) {
+    if (!ui::kLarge) return;
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    for (auto code : {LV_EVENT_HOVER_OVER, LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_CLICKED})
+        lv_obj_add_event_cb(row, on_row_pointer, code, this);
+}
+
+HomeControlPanel::Focus HomeControlPanel::focus_of(const lv_obj_t* row) const {
+    const lv_obj_t* rows[] = {wifi_row_, ble_row_, wifi_settings_row_, ble_settings_row_,
+                              bright_row_, vol_row_, settings_row_, customize_row_};
+    for (int i = 0; i < static_cast<int>(Focus::Count); ++i)
+        if (rows[i] == row) return static_cast<Focus>(i);
+    return Focus::Count;
+}
+
+void HomeControlPanel::on_row_pointer(lv_event_t* e) {
+    auto* self = static_cast<HomeControlPanel*>(lv_event_get_user_data(e));
+    auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    const Focus f = self->focus_of(row);
+    if (f == Focus::Count || !self->open_) return;
+    const auto code = lv_event_get_code(e);
+    if (self->focus_ != f && code != LV_EVENT_RELEASED) {
+        self->focus_ = f;
+        self->paint_focus();
+    }
+    const bool slider = f == Focus::Brightness || f == Focus::Volume;
+    if (slider) {
+        if (code == LV_EVENT_HOVER_OVER || code == LV_EVENT_CLICKED) return;
+        lv_point_t p{};
+        lv_indev_get_point(lv_indev_active(), &p);
+        lv_area_t a{};
+        lv_obj_get_coords(row, &a);
+        const int x = p.x - a.x1;
+        const int track_end = kBarLeft + self->bar_track_w_;
+        if (code == LV_EVENT_PRESSED && (x < kBarLeft || x > track_end)) {
+            // The - / + icons step by 10, and the value text toggles mute (volume).
+            if (x > track_end + kPlusW + 4) {
+                if (f == Focus::Volume) self->toggle_mute();
+            } else {
+                self->nudge_slider(x < kBarLeft ? -10 : 10);
+            }
+            self->drag_slider_ = false;
+            return;
+        }
+        if (code == LV_EVENT_PRESSED) self->drag_slider_ = true;
+        if (!self->drag_slider_) return;
+        const int pct = std::clamp((x - kBarLeft) * 100 / std::max(1, self->bar_track_w_), 0, 100);
+        if (f == Focus::Brightness) {
+            self->set_brightness(pct);
+        } else if (code == LV_EVENT_RELEASED) {
+            self->set_volume(pct); // one mixer call per drag, not per frame
+            self->drag_slider_ = false;
+        } else {
+            self->volume_ = pct;
+            self->muted_ = false;
+            self->update_bars();
+        }
+        return;
+    }
+    // Activation may rebuild the panel and delete this row: run it after the event.
+    if (code == LV_EVENT_CLICKED)
+        lv_async_call([](void* p) { static_cast<HomeControlPanel*>(p)->activate(); }, self);
 }
 
 void HomeControlPanel::paint_focus() {

@@ -507,10 +507,38 @@ void WorldRadioScreen::build_home() {
         {tr("Favorites"), view::ICON_BADGE_STAR, "fav"},
         {tr("Settings"), view::ICON_CH_CONFIG, "settings"},
     };
+    const char* blurbs[] = {tr("Stations by name, place or tag"), tr("Pick a country on the globe"),
+                            tr("Saved and recent stations"), tr("Player, volume and data")};
     rows_.clear();
+    const lv_font_t* big_icon = ui::kLarge ? assets().load_font("Phosphor-Fill.ttf", 36) : nullptr;
+    const lv_font_t* tile_font = ui::kLarge ? assets().load_standard_font(16) : nullptr;
+    const lv_font_t* blurb_font = ui::kLarge ? assets().load_standard_font(11) : nullptr;
+    if (ui::kLarge) {
+        // Large: the same rows (keys and taps unchanged) laid out as a 2x2 grid of big tiles.
+        lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_column(list_, 8, 0);
+        lv_obj_set_style_pad_row(list_, 8, 0);
+        lv_obj_update_layout(list_);
+    }
+    const int cw = lv_obj_get_content_width(list_), ch = lv_obj_get_content_height(list_);
+    int n = 0;
     for (const auto& it : items) {
-        auto* row = view::make_list_row(list_, it.label, it.icon, font_, icon_font_, tok);
+        auto* row = view::make_list_row(list_, it.label, it.icon, ui::kLarge && tile_font ? tile_font : font_,
+                                        ui::kLarge && big_icon ? big_icon : icon_font_, tok);
+        if (ui::kLarge) {
+            lv_obj_set_size(row, (cw - 8) / 2, (ch - 8) / 2);
+            lv_obj_set_flex_flow(row, LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+            lv_obj_set_style_pad_row(row, 10, 0);
+            lv_obj_set_style_pad_left(row, 0, 0);
+            auto* blurb = lv_label_create(row);
+            if (blurb_font) lv_obj_set_style_text_font(blurb, blurb_font, 0);
+            lv_obj_set_style_text_color(blurb, tok.ink, 0); // readable on idle and selected tiles
+            lv_obj_set_style_text_opa(blurb, LV_OPA_70, 0);
+            lv_label_set_text(blurb, blurbs[n]);
+        }
         rows_.push_back(row);
+        ++n;
     }
     selected_ = 0;
     refresh_list_selection();

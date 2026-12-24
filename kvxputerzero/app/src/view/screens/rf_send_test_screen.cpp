@@ -56,7 +56,7 @@ void RfSendTestScreen::refresh() {
     if (!label_) return;
     // i18n: max 308 px at 12
     const std::string text =
-        sfmt(tr("Bench / antenna test only\nFreq %s MHz  PA %d  max %d ms  %s\nZ/C freq  F/X duration  P PA\nEnter TX  any key stops"),
+        sfmt(view::device_key_hint(tr("Bench / antenna test only\nFreq %s MHz  PA %d  max %d ms  %s\nZ/C freq  F/X duration  P PA\nEnter TX  any key stops")),
                   platform::rf_format_mhz(settings_.freq_hz).c_str(), static_cast<int>(settings_.pa),
                   std::min(2000, settings_.tx_duration_ms),
                   settings_.region == platform::RfRegion::Us ? "US" : "EU");

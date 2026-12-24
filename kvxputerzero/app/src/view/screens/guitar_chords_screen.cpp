@@ -176,7 +176,7 @@ void GuitarChordsScreen::build() {
     lv_obj_clear_flag(board_, LV_OBJ_FLAG_SCROLLABLE);
 
     // i18n: max 312 px at 11
-    view::widgets::make_hint_bar(root, tr("Z/C root  F/X type  Enter strum  Tab menu  H help"), small_font_, tok);
+    view::widgets::make_hint_bar(root, view::device_key_hint(tr("Z/C root  F/X type  Enter strum  Tab menu  H help")), small_font_, tok);
 
     build_help();
     recompute();

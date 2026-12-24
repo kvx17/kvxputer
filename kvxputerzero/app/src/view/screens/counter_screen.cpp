@@ -77,7 +77,7 @@ void CounterScreen::build() {
     hint_ = view::widgets::make_hint_bar(
         // i18n: max 316 px at 12
         root,
-        ui::kLarge ? tr("Tap: pick, again +1  Up/Enter +1  Down -1  Z/C players  R reset")
+        ui::kLarge ? view::device_key_hint(tr("Tap pick/+1  Up +1  Down -1  Z/C players  R reset"))
                    : tr("1-8 pick  Up/Enter +1  Down -1  Z/C players  R reset"),
         label_font_, tok);
 

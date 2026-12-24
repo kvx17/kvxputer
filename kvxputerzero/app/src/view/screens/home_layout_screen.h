@@ -40,6 +40,7 @@ private:
     void reset_layout();
 
     Focus focus_ = Focus::Cols;
+    int tap_step_ = 0; // large: -1/+1 for a tap on a value row, 0 to activate
     lv_obj_t* cols_lbl_ = nullptr;
     lv_obj_t* rows_lbl_ = nullptr;
     lv_obj_t* dens_lbl_ = nullptr;

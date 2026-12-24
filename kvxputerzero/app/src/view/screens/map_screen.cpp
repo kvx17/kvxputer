@@ -2810,7 +2810,7 @@ void MapScreen::rebuild_panel_ui() {
             add_line(buf, y);
             y += ui::px(16);
         }
-        if (order.empty()) add_line(tr("(no places — S on map)"), ui::px(22));
+        if (order.empty()) add_line(ui::kLarge ? tr("(no places — Tab on map: Save place here)") : tr("(no places — S on map)"), ui::px(22));
         return;
     }
     if (panel_ == Panel::PlaceDetail && detail_place_ >= 0 &&

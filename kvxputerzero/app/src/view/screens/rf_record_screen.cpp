@@ -172,7 +172,7 @@ void RfRecordScreen::refresh() {
     if (!label_) return;
     if (help_on_) {
         // i18n: max 312 px at 11
-        view::set_label_text(label_, tr("Enter arm/save  Esc back\nZ/C trim  [ ] threshold  ?=help"));
+        view::set_label_text(label_, view::device_key_hint(tr("Enter arm/save  Esc back\nZ/C trim  [ ] threshold  ?=help")));
         if (footer_lbl_) view::set_label_text(footer_lbl_, tr("Soft: Back  Trim-  Arm/Save  Trim+  Home"));
         return;
     }

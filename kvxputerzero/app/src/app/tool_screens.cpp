@@ -6698,6 +6698,13 @@ std::string tool_help(ToolId id) {
         return "iBeacon\n\nAdvertises an Apple iBeacon frame (sample UUID) from the controller.\n\n"
                "Controls: Esc stops advertising.\nNeeds: root + btmgmt (bluez).";
     case ToolId::GpsMap:
+        if (ui::kLarge)
+            return "Offline Map\n\nMap from Protomaps vector tiles.\n\n"
+                   "Arrows/WASD or drag pan  +/- wheel or pinch zoom  double-tap zoom in\n"
+                   "P places  G GPS  N go to  M measure  L layers  Enter select point\n"
+                   "Tab menu: search, save place here, map packs, track.\n\n"
+                   "Map packs lists continents/countries — Enter downloads that region (not the planet).\n"
+                   "Attribution: © OpenStreetMap © Protomaps.";
         return "Offline Map\n\nKeyboard map from Protomaps vector tiles.\n\n"
                "F/X/Z/C pan  5/7 zoom  6 follow  S save place  D maps  P places  G GPS\n"
                "N go to  M measure  L layers  W wardrive  Enter select point  Tab menu\n\n"
@@ -7638,7 +7645,13 @@ screen::InfoScreen::WorkerFn ble_status_info_worker(const char* name_sub, const 
         }
         int i = 0;
         for (const auto& line : r.lines) {
-            fields.push_back({i == 0 ? "device" : ("#" + std::to_string(i)), line});
+            const auto colon = line.find(": ");
+            if (ui::kLarge && i > 0 && colon != std::string::npos && colon < 12) {
+                // "name: Foo" lines read better as their own label than as "#1  name: Foo".
+                fields.push_back({line.substr(0, colon), line.substr(colon + 2)});
+            } else {
+                fields.push_back({i == 0 ? "device" : ("#" + std::to_string(i)), line});
+            }
             ++i;
         }
         status = "ok";

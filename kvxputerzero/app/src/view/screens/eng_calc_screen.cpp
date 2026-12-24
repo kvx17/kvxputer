@@ -14,7 +14,7 @@ namespace screen {
 namespace {
 
 constexpr int kLineScroll = ui::px(12);
-constexpr int kFieldH = ui::px(18);
+constexpr int kFieldH = ui::kLarge ? 50 : ui::px(18); // large: finger-sized boxes
 
 lv_obj_t* make_small_ta(lv_obj_t* parent, const view::KvxTokens& tok, const lv_font_t* font, int w) {
     auto* ta = lv_textarea_create(parent);
@@ -198,7 +198,7 @@ void EngCalcScreen::layout_below_fields() {
 
 void EngCalcScreen::rebuild_fields() {
     const auto tok = tokens();
-    const lv_font_t* font10 = assets().load_standard_font(10);
+    const lv_font_t* font10 = assets().load_standard_font(ui::kLarge ? 13 : 10);
     if (!font10) font10 = KVX_FONT(12);
     const auto& sch = tools::engcalc::schema_for(op_);
 
@@ -232,7 +232,7 @@ void EngCalcScreen::rebuild_fields() {
     for (int i = 0; i < n; ++i) {
         lv_point_t size{};
         lv_text_get_size(&size, field_label(i), font10, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        label_w = std::clamp(static_cast<int>(size.x) + 3, label_w, 72);
+        label_w = std::clamp(static_cast<int>(size.x) + 3, label_w, ui::kLarge ? 170 : 72);
     }
     for (int i = 0; i < n; ++i) {
         auto* cell = lv_obj_create(fields_row_);

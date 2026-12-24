@@ -431,7 +431,7 @@ void NetInstrument::build_ping() {
     lv_obj_set_style_text_color(tgt, tok.ink, 0);
     lv_label_set_long_mode(tgt, LV_LABEL_LONG_DOT);
     lv_obj_set_width(tgt, kHeadW);
-    view::set_label_text(tgt, sfmt(tr("%s  E edit  S run/stop  R restart  C clear"),
+    view::set_label_text(tgt, sfmt((ui::kLarge ? tr("%s  E edit  Shift+S run/stop  R restart  C clear") : tr("%s  E edit  S run/stop  R restart  C clear")),
                                    host_.empty() ? "-" : host_.c_str()).c_str());
 
     ping_w_ = view::kScreenWidth - ui::px(16);
@@ -505,8 +505,8 @@ void NetInstrument::build_port() {
     lv_obj_set_style_text_color(tgt, tok.accent, 0);
     lv_label_set_long_mode(tgt, LV_LABEL_LONG_DOT);
     lv_obj_set_width(tgt, kHeadW);
-    view::set_label_text(tgt, port_edit_ ? tr("Edit ports: Enter edit  D del  P done")
-                                         : sfmt(tr("%s   S scan  Enter open  P ports"),
+    view::set_label_text(tgt, port_edit_ ? (ui::kLarge ? tr("Edit ports: Enter edit  Shift+D del  P done") : tr("Edit ports: Enter edit  D del  P done"))
+                                         : sfmt((ui::kLarge ? tr("%s   Shift+S scan  Enter open  P ports") : tr("%s   S scan  Enter open  P ports")),
                                                 host_.empty() ? "-" : host_.c_str()).c_str());
 
     auto* grid = lv_obj_create(body_);
@@ -624,7 +624,7 @@ void NetInstrument::build_net() {
         return;
     }
     res_sel_ = 0;
-    make_result_table(sfmt(tr("Target %s   E edit  S run  Enter open"), host_.empty() ? "-" : host_.c_str()).c_str(),
+    make_result_table(sfmt((ui::kLarge ? tr("Target %s   E edit  Shift+S run  Enter open") : tr("Target %s   E edit  S run  Enter open")), host_.empty() ? "-" : host_.c_str()).c_str(),
                       tr("Kind"), tr("Value"), tr("Extra"), tr("Note"));
     flush_probe();
 }
@@ -833,7 +833,7 @@ void NetInstrument::build_dhcp() {
     if (!platform::net_helpers_ready())
         h = tr("DHCP discover   K to enable (needs root)");
     else
-        h = tr("DHCP discover   S scan  Enter open");
+        h = (ui::kLarge ? tr("DHCP discover   Shift+S scan  Enter open") : tr("DHCP discover   S scan  Enter open"));
     make_result_table(h, tr("Server"), tr("Offer IP"), tr("Gateway"), "DNS"); // i18n-ignore: name
     flush_probe();
 }
@@ -848,7 +848,7 @@ void NetInstrument::build_arp() {
     if (!platform::net_helpers_ready())
         h = tr("ARP sweep   K to enable (needs root)");
     else if (!stat_.ipv4.empty())
-        h = sfmt(tr("ARP %s/24   S scan  Enter open"), stat_.ipv4.c_str());
+        h = sfmt((ui::kLarge ? tr("ARP %s/24   Shift+S scan  Enter open") : tr("ARP %s/24   S scan  Enter open")), stat_.ipv4.c_str());
     else
         h = cfg_.link == Link::WifiSta ? tr("ARP sweep   (no IP on Wi-Fi)") : tr("ARP sweep   (no IP on wired port)");
     // Freeze IP; double-width MAC/vendor. Last column = known-exploited CVE count for the vendor.

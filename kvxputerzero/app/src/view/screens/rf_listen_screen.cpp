@@ -320,7 +320,7 @@ void RfListenScreen::refresh_labels() {
 
     if (help_on_) {
         // i18n: max 312 px at 12
-        view::set_label_text(tuned_lbl_, tr("Z/C fine tune   F/X coarse"));
+        view::set_label_text(tuned_lbl_, view::device_key_hint(tr("Z/C fine tune   F/X coarse")));
         // i18n: max 312 px at 10
         view::set_label_text(signal_lbl_, tr("G geiger sound   V favourite   O mod   ?=help"));
         // i18n: max 312 px at 10

@@ -97,7 +97,7 @@ void RfReplayScreen::refresh() {
         return;
     }
     if (editing_) {
-        text = sfmt(tr("Pulse editor: %zu pairs\nZ/C add mark/space  Del remove last\nEnter save as custom.sub  Esc cancel"),
+        text = sfmt(view::device_key_hint(tr("Pulse editor: %zu pairs\nZ/C add mark/space  Del remove last\nEnter save as custom.sub  Esc cancel")),
                     edit_timings_.size()) + "\n" + tr(status_.c_str());
         view::set_label_text(label_, text.c_str());
         return;
@@ -120,7 +120,7 @@ void RfReplayScreen::refresh() {
            sfmt(tr("rep %d delay %dms"), repeats_, delay_ms_) + " " +
            (override_freq_ ? sfmt(tr("override %s"), platform::rf_format_mhz(override_hz_).c_str()) : std::string()) + "  " +
            sfmt(tr("%s duty %dms"), settings_.region == platform::RfRegion::Us ? "US" : "EU", duty_left) + "\n" +
-           (library_mode_ ? tr("F/X select  Enter decode  R rename") : tr("F/X select  Enter TX  R rename")) + "\n" +
+           (library_mode_ ? view::device_key_hint(tr("F/X select  Enter decode  R rename")) : view::device_key_hint(tr("F/X select  Enter TX  R rename"))) + "\n" +
            tr(status_.c_str());
     view::set_label_text(label_, text.c_str());
 }

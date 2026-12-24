@@ -1215,7 +1215,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
 
             while (!cancel) {
                 if (ctrls->show_help.exchange(false)) {
-                    status(N_("H help  P pause  X wifi  F flag  S mute  B blank  Tab=GPS  Esc"));
+                    status(ui::kLarge ? N_("H help  P pause  X wifi  F flag  Shift+S mute  B blank  Tab=GPS  Esc")
+                                       : N_("H help  P pause  X wifi  F flag  S mute  B blank  Tab=GPS  Esc"));
                 }
                 if (ctrls->reconnect_gps.exchange(false)) {
                     session.stop();

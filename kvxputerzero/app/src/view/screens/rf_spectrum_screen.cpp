@@ -460,9 +460,9 @@ void RfSpectrumScreen::update_header() {
     if (!peak_lbl_ || !view_lbl_) return;
     if (help_on_) {
         // i18n: max 312 px at 11
-        view::set_label_text(peak_lbl_, tr("Keys: F/X pan   Z/C zoom   # type MHz"));
+        view::set_label_text(peak_lbl_, view::device_key_hint(tr("Keys: F/X pan   Z/C zoom   # type MHz")));
         // i18n: max 312 px at 10
-        view::set_label_text(view_lbl_, tr("H line/waterfall  Enter Listen  S find  ?=help"));
+        view::set_label_text(view_lbl_, (ui::kLarge ? tr("H line/waterfall  Enter Listen  Shift+S find  ?=help") : tr("H line/waterfall  Enter Listen  S find  ?=help")));
         return;
     }
     if (entering_freq_) {

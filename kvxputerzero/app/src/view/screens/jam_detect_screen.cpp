@@ -236,7 +236,8 @@ void JamDetectScreen::start_worker() {
                 alert_msg_.clear();
             } else {
                 platform::wifi_analyzer_default_24_bins(state_);
-                status_msg_ = want_monitor ? ("mon fail: " + err) : tr("onboard (need USB mon for airtime)"); // i18n-ignore: error
+                status_msg_ = want_monitor ? ("mon fail: " + err) // i18n-ignore: error
+                                           : (ui::kLarge ? tr("onboard: no airtime") : tr("onboard (need USB mon for airtime)"));
                 alert_msg_.clear();
             }
             data_ready_ = true;
@@ -460,7 +461,7 @@ void JamDetectScreen::update_footer() {
         view::set_label_text(footer_lbl_, alert.c_str());
     } else {
         // i18n: max 304 px at 10
-        view::set_label_text(footer_lbl_, sfmt(tr("thr=%u%%  Z/C threshold  Esc=back"), static_cast<unsigned>(thr)).c_str());
+        view::set_label_text(footer_lbl_, sfmt(view::device_key_hint(tr("thr=%u%%  Z/C threshold  Esc=back")), static_cast<unsigned>(thr)).c_str());
     }
     if (status_lbl_) {
         view::set_label_text(status_lbl_, status.empty() ? "…" : status.c_str());

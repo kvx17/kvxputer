@@ -34,15 +34,18 @@ HomeLayoutScreen::HomeLayoutScreen(viewmodel::BaseViewModel& view_model, app::As
 void HomeLayoutScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    auto* font = assets().load_standard_font(11);
+    auto* font = assets().load_standard_font(ui::kLarge ? 13 : 11);
     const lv_font_t* f = font ? font : KVX_FONT(12);
+    // Large: 44px rows on a 48px pitch (finger-sized); compact keeps 16px rows on 18px.
+    constexpr int kH = ui::kLarge ? 44 : ui::px(16);
+    const auto line_y = [](int i) { return ui::kLarge ? 44 + i * 48 : ui::px(20 + 18 * i); };
 
     make_header(root, tr("Home layout"));
 
     auto make_line = [&](int y, const char* title, lv_obj_t** value_out) {
         auto* row = lv_obj_create(root);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), ui::px(16));
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kH);
         lv_obj_set_pos(row, ui::px(4), y);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         auto* t = lv_label_create(row);
@@ -59,15 +62,15 @@ void HomeLayoutScreen::build() {
         return row;
     };
 
-    make_line(ui::px(20), tr("Columns"), &cols_lbl_);
-    make_line(ui::px(38), tr("Rows"), &rows_lbl_);
-    make_line(ui::px(56), tr("Density"), &dens_lbl_);
-    make_line(ui::px(74), tr("Boot page"), &boot_lbl_);
+    make_line(line_y(0), tr("Columns"), &cols_lbl_);
+    make_line(line_y(1), tr("Rows"), &rows_lbl_);
+    make_line(line_y(2), tr("Density"), &dens_lbl_);
+    make_line(line_y(3), tr("Boot page"), &boot_lbl_);
 
     table_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(table_btn_);
-    lv_obj_set_size(table_btn_, view::kScreenWidth - ui::px(8), ui::px(16));
-    lv_obj_set_pos(table_btn_, ui::px(4), ui::px(92));
+    lv_obj_set_size(table_btn_, view::kScreenWidth - ui::px(8), kH);
+    lv_obj_set_pos(table_btn_, ui::px(4), line_y(4));
     auto* tl = lv_label_create(table_btn_);
     lv_obj_set_style_text_font(tl, f, 0);
     lv_obj_set_style_text_color(tl, tok.ink, 0);
@@ -78,8 +81,8 @@ void HomeLayoutScreen::build() {
     confirm_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(confirm_btn_);
     const int btn_w = ui::kLarge ? (view::kScreenWidth - ui::px(12)) / 2 : ui::px(150);
-    lv_obj_set_size(confirm_btn_, btn_w, ui::px(16));
-    lv_obj_set_pos(confirm_btn_, ui::px(4), ui::px(110));
+    lv_obj_set_size(confirm_btn_, btn_w, kH);
+    lv_obj_set_pos(confirm_btn_, ui::px(4), line_y(5));
     auto* cl = lv_label_create(confirm_btn_);
     lv_obj_set_style_text_font(cl, f, 0);
     lv_obj_set_style_text_color(cl, tok.ink, 0);
@@ -89,14 +92,46 @@ void HomeLayoutScreen::build() {
 
     reset_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(reset_btn_);
-    lv_obj_set_size(reset_btn_, btn_w, ui::px(16));
-    lv_obj_set_pos(reset_btn_, ui::kLarge ? ui::px(8) + btn_w : ui::px(166), ui::px(110));
+    lv_obj_set_size(reset_btn_, btn_w, kH);
+    lv_obj_set_pos(reset_btn_, ui::kLarge ? ui::px(8) + btn_w : ui::px(166), line_y(5));
     auto* rl = lv_label_create(reset_btn_);
     lv_obj_set_style_text_font(rl, f, 0);
     lv_obj_set_style_text_color(rl, tok.ink, 0);
     lv_label_set_text(rl, tr("Reset layout"));
     lv_obj_center(rl);
     focus_objs_.push_back(reset_btn_);
+
+    if (ui::kLarge) {
+        // Touch / mouse: hover focuses a row; a tap on a value row steps it (left half -,
+        // right half +); a tap on a button presses it. Runs after the event (it may redraw).
+        for (size_t i = 0; i < focus_objs_.size(); ++i) {
+            auto* o = focus_objs_[i];
+            lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_user_data(o, reinterpret_cast<void*>(i));
+            const auto cb = [](lv_event_t* e) {
+                auto* self = static_cast<HomeLayoutScreen*>(lv_event_get_user_data(e));
+                auto* obj = lv_event_get_current_target_obj(e);
+                const int idx = static_cast<int>(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(obj)));
+                self->focus_ = static_cast<Focus>(idx);
+                self->paint_focus();
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                lv_point_t p{};
+                lv_indev_get_point(lv_indev_active(), &p);
+                lv_area_t a{};
+                lv_obj_get_coords(obj, &a);
+                self->tap_step_ = idx < 4 ? (p.x < (a.x1 + a.x2) / 2 ? -1 : 1) : 0;
+                lv_async_call(
+                    [](void* s) {
+                        auto* me = static_cast<HomeLayoutScreen*>(s);
+                        if (me->tap_step_ != 0) me->nudge(me->tap_step_);
+                        else me->activate();
+                    },
+                    self);
+            };
+            lv_obj_add_event_cb(o, cb, LV_EVENT_HOVER_OVER, this);
+            lv_obj_add_event_cb(o, cb, LV_EVENT_CLICKED, this);
+        }
+    }
 
     // Preview sits under steppers — but we only have 134px. Put a compact preview
     // between boot and table by shrinking: actually place preview at y=20 right side? 
@@ -111,7 +146,7 @@ void HomeLayoutScreen::build() {
     if (ui::kLarge) {
         // Room to spare: a big preview under the buttons, in the home grid's own aspect.
         const int full_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
-        preview_y = ui::px(130);
+        preview_y = line_y(6) + 4;
         preview_h_ = view::kContentHeight - preview_y - ui::px(6);
         preview_w_ = std::min(view::kScreenWidth - ui::px(8), preview_h_ * view::kScreenWidth / full_h);
         preview_x = (view::kScreenWidth - preview_w_) / 2;

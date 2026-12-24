@@ -34,9 +34,9 @@ ChronometerScreen::~ChronometerScreen() {
 void ChronometerScreen::update_hint() {
     if (!hint_) return;
     // i18n: max 312 px at 10
-    const char* hide = tr("Enter start/stop  Space lap  Up/Dn  S hide ms");
+    const char* hide = (ui::kLarge ? tr("Enter start/stop  Space lap  Up/Dn  Shift+S hide ms") : tr("Enter start/stop  Space lap  Up/Dn  S hide ms"));
     // i18n: max 312 px at 10
-    const char* show = tr("Enter start/stop  Space lap  Up/Dn  S show ms");
+    const char* show = (ui::kLarge ? tr("Enter start/stop  Space lap  Up/Dn  Shift+S show ms") : tr("Enter start/stop  Space lap  Up/Dn  S show ms"));
     lv_label_set_text(hint_, show_ms_ ? hide : show);
 }
 

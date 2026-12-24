@@ -791,12 +791,12 @@ void RokuScreen::rebuild_overlay() {
     if (overlay_ == Overlay::Help) {
         view::set_label_text(title, tr("Roku help"));
         // i18n: max 276 px at 10
-        view::set_label_text(body, tr("F/X/Z/C arrows  OK Enter  Bksp Back\n"
+        view::set_label_text(body, view::device_key_hint(tr("F/X/Z/C arrows  OK Enter  Bksp Back\n"
                                       "4 Vol-  5 Rew  6 Play  7 FF  8 Vol+\n"
                                       "Q Home  S Search  M Mute  I Info  G Replay\n"
                                       "A Apps  B Audio  P Power  R Find  D Devices\n"
                                       "Esc tap Remote/Keyboard\n"
-                                      "Hold Esc exit  H Help"));
+                                      "Hold Esc exit  H Help")));
     } else if (overlay_ == Overlay::Audio) {
         view::set_label_text(title, tr("Audio"));
         std::ostringstream ss;

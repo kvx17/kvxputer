@@ -1,6 +1,7 @@
 #include "context_menu.h"
 
 #include "asset_manager.h"
+#include "kvx_style.h"
 #include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -10,10 +11,12 @@
 namespace view::widgets {
 
 namespace {
-constexpr int kPanelW = ui::px(214);
-constexpr int kRowH = ui::px(28);
+constexpr int kPanelW = ui::kLarge ? 520 : ui::px(214);
+constexpr int kRowGap = ui::px(3);
+// Compact keeps its fixed 28px pitch; large uses the real row height so every row fits.
+constexpr int kRowH = ui::kLarge ? view::kListRowH + kRowGap : ui::px(28);
 constexpr int kTitleH = ui::px(20);
-constexpr int kMaxPanelH = ui::px(150);
+constexpr int kMaxPanelH = ui::kLarge ? view::kContentHeight - 40 : ui::px(150);
 } // namespace
 
 std::unordered_map<std::string, std::pair<int, int>> ContextMenu::s_cursor_by_title_;
@@ -72,9 +75,9 @@ void ContextMenu::open(const std::string& title, std::vector<ContextAction> acti
         lv_obj_set_width(list_, kPanelW - ui::px(12));
         lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 0, kTitleH);
         lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(list_, ui::px(3), 0);
+        lv_obj_set_style_pad_row(list_, kRowGap, 0);
         lv_obj_set_scroll_dir(list_, LV_DIR_VER);
-        lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
+        lv_obj_set_scrollbar_mode(list_, ui::kLarge ? LV_SCROLLBAR_MODE_AUTO : LV_SCROLLBAR_MODE_OFF);
     }
 
     open_ = true;
@@ -95,7 +98,7 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
     auto* row_font = assets_.load_standard_font(14);
     auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", 14);
 
-    lv_label_set_text(title_lbl_, "");
+    lv_label_set_text(title_lbl_, ui::kLarge ? title_.c_str() : "");
     lv_obj_set_style_text_font(title_lbl_, title_font ? title_font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(title_lbl_, tokens.ink_dim, 0);
 
@@ -115,6 +118,7 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
                                         row_font ? row_font : KVX_FONT(14), icon_font, tokens,
                                         swatch);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        if (ui::kLarge) lv_obj_set_width(row, lv_pct(100));
         lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(rows_.size())));
         lv_obj_add_event_cb(row, row_clicked_cb, LV_EVENT_CLICKED, this);
         rows_.push_back(row);

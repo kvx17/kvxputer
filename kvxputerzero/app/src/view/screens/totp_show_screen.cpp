@@ -92,7 +92,7 @@ void TotpShowScreen::refresh() {
     }
     lv_label_set_text(code_, code.c_str());
     lv_obj_set_style_text_color(code_, remaining <= 5 ? tok.main : tok.accent, 0);
-    lv_label_set_text(meta_, sfmt(tr("%ds remaining   Z/C account"), remaining).c_str());
+    lv_label_set_text(meta_, sfmt(view::device_key_hint(tr("%ds remaining   Z/C account")), remaining).c_str());
 }
 
 bool TotpShowScreen::handle_key(uint32_t key) {

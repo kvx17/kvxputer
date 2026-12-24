@@ -76,7 +76,7 @@ void RfSendCodeScreen::refresh() {
     add(Field::Freq, tr("Freq"), platform::rf_format_mhz(settings_.freq_hz) + " MHz  " +
                                      (settings_.region == platform::RfRegion::Us ? "US" : "EU"));
     // i18n: max 312 px at 11
-    text += std::string(tr("F/X field  Z/C change  K edit key\nEnter TX")) + "  " + tr(status_.c_str());
+    text += std::string(view::device_key_hint(tr("F/X field  Z/C change  K edit key\nEnter TX"))) + "  " + tr(status_.c_str());
     view::set_label_text(label_, text.c_str());
 }
 

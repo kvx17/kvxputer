@@ -27,7 +27,7 @@ void AiCodeScreen::build() {
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
     lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(18));
-    view::set_label_text(status_, tr("Enter open · N new · D delete"));
+    view::set_label_text(status_, (ui::kLarge ? tr("Enter open · N new · Shift+D delete") : tr("Enter open · N new · D delete")));
 
     list_ = view::make_list(content(), ui::px(34));
     name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
@@ -87,7 +87,7 @@ void AiCodeScreen::rebuild_list() {
         view::apply_row_state(rows_[static_cast<size_t>(i)], i == selected_, tok);
     }
     if (status_ && !naming_) {
-        view::set_label_text(status_, projects_.empty() ? tr("No projects — press N") : tr("Enter open · N new · D delete"));
+        view::set_label_text(status_, projects_.empty() ? tr("No projects — press N") : (ui::kLarge ? tr("Enter open · N new · Shift+D delete") : tr("Enter open · N new · D delete")));
     }
 }
 

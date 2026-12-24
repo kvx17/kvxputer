@@ -89,6 +89,10 @@ void PdaListScreen::reload() {
     labels_.clear();
     rows_.clear();
     lv_obj_clean(list_);
+    if (empty_card_) {
+        lv_obj_delete(empty_card_);
+        empty_card_ = nullptr;
+    }
 
     std::string error;
     auto& model = view_model().model();
@@ -153,6 +157,7 @@ void PdaListScreen::reload() {
 
     const auto tok = tokens();
     auto* font = assets().load_standard_font(14);
+    auto* small = assets().load_standard_font(11);
     const bool dated = ui::kLarge && !empty_ && model.pda_kind() == model::PdaKind::Notes;
     for (size_t i = 0; i < labels_.size(); ++i) {
         std::string when; // HackberryPi: last edit date on the right
@@ -173,9 +178,56 @@ void PdaListScreen::reload() {
                                         font ? font : KVX_FONT(14),
                                         nullptr,
                                         tok, 0, when.empty() ? nullptr : when.c_str(), font);
+        if (ui::kLarge && !empty_) view::add_row_subtitle(row, subtitle(i).c_str(), small, tok);
         rows_.push_back(row);
     }
+    if (ui::kLarge && empty_) {
+        empty_card_ = lv_label_create(content());
+        lv_obj_set_style_text_font(empty_card_, font ? font : KVX_FONT(14), 0);
+        lv_obj_set_style_text_color(empty_card_, tok.ink_dim, 0);
+        lv_obj_set_style_text_align(empty_card_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(empty_card_, tr("Nothing here yet.\nPress Enter or tap the row above to add one."));
+        lv_obj_center(empty_card_);
+    }
     refresh();
+}
+
+std::string PdaListScreen::subtitle(size_t i) {
+    // Second row line on the large UI: what the title alone does not show.
+    const auto kind = view_model().model().pda_kind();
+    std::string s;
+    if (kind == model::PdaKind::Notes && i < notes_.size()) {
+        std::string body, err;
+        if (!tools::pda::read_note(notes_[i].path, body, err)) return {};
+        // Skip a first line that only repeats the title ("Route notes" for route-notes.txt).
+        const auto squash = [](std::string v) {
+            std::string o;
+            for (char c : v)
+                if (std::isalnum(static_cast<unsigned char>(c))) o += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return o;
+        };
+        size_t start = 0;
+        const size_t eol = body.find('\n');
+        if (squash(body.substr(0, eol)) == squash(notes_[i].title)) start = eol == std::string::npos ? body.size() : eol + 1;
+        for (size_t k = start; k < body.size() && s.size() < 140; ++k) {
+            const char c = body[k];
+            if (c == '\n' || c == '\r' || c == '\t') {
+                if (!s.empty() && s.back() != ' ') s += ' ';
+            } else {
+                s += c;
+            }
+        }
+        while (!s.empty() && s.front() == ' ') s.erase(s.begin());
+    } else if (kind == model::PdaKind::Contacts) {
+        // labels_ follows the filtered order, so find the contact by its label.
+        for (const auto& c : contacts_) {
+            if (i < labels_.size() && labels_[i].rfind(c.name, 0) == 0) {
+                s = c.address;
+                break;
+            }
+        }
+    }
+    return s;
 }
 
 void PdaListScreen::refresh() {

@@ -21,8 +21,10 @@ PromptScreen::PromptScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 void PromptScreen::build() {
     make_header(content(), title_.c_str());
     const auto tok = tokens();
-    const lv_font_t* font = assets().load_standard_font(12);
+    const lv_font_t* font = assets().load_standard_font(ui::kLarge ? 14 : 12);
     const lv_font_t* use_font = font ? font : KVX_FONT(12);
+    // Large: a bigger field to read and tap; compact keeps the 12px font.
+    const lv_font_t* in_font = ui::kLarge ? assets().load_standard_font(16) : nullptr;
     auto* hint = lv_label_create(content());
     view::set_label_text(hint, hint_.c_str());
     lv_obj_set_style_text_color(hint, tok.ink, 0);
@@ -31,7 +33,7 @@ void PromptScreen::build() {
     lv_obj_set_width(hint, view::kScreenWidth - ui::px(8));
     lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(22));
 
-    input_ta_ = view::make_line_input(content(), tok, use_font, view::kScreenWidth - ui::px(16));
+    input_ta_ = view::make_line_input(content(), tok, in_font ? in_font : use_font, view::kScreenWidth - ui::px(16));
     if (secret_) {
         lv_textarea_set_password_mode(input_ta_, true);
         lv_textarea_set_password_show_time(input_ta_, 0);
@@ -41,6 +43,18 @@ void PromptScreen::build() {
     }
     lv_textarea_set_text(input_ta_, initial_.c_str());
     lv_obj_align_to(input_ta_, hint, LV_ALIGN_OUT_BOTTOM_LEFT, 0, secret_ ? ui::px(10) : ui::px(6));
+    if (ui::kLarge) {
+        auto* help = lv_label_create(content());
+        lv_obj_set_style_text_color(help, tok.ink_dim, 0);
+        lv_obj_set_style_text_font(help, use_font, 0);
+        lv_label_set_long_mode(help, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(help, view::kScreenWidth - ui::px(16));
+        std::string text;
+        if (!secret_ && !initial_.empty()) text = sfmt(tr("Current: %s"), initial_.c_str()) + "\n\n";
+        text += tr("Enter saves  ·  Esc cancels\nBackspace / Delete erase  ·  Left/Right move the cursor");
+        view::set_label_text(help, text.c_str());
+        lv_obj_align_to(help, input_ta_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, ui::px(10));
+    }
     // Typing is handled in handle_key (no LVGL keypad group — avoids stale focus after leave).
 }
 

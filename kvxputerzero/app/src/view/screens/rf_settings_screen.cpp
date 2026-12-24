@@ -61,7 +61,7 @@ void RfSettingsScreen::refresh() {
     add(Row::Ref, tr("Reference level"), sfmt("%d dBm", settings_.ref_level_dbm));
     add(Row::RssiCal, tr("RSSI correction"), sfmt("%+d dB", settings_.rssi_cal_db));
     add(Row::RecordMax, tr("Record"), sfmt("%d ms", settings_.record_max_ms));
-    text += tr("F/X row  Z/C change  Enter save");
+    text += view::device_key_hint(tr("F/X row  Z/C change  Enter save"));
     view::set_label_text(label_, text.c_str());
 }
 

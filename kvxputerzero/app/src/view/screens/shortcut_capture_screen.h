@@ -1,5 +1,7 @@
 #pragma once
 
+#include "linux_input.h"
+
 #include "kvx_screen.h"
 
 namespace screen {
@@ -11,6 +13,8 @@ public:
 protected:
     bool mirrors() const override { return true; }
     void build() override;
+    // Every key is data here: W/A/S/D must not turn into arrows.
+    void on_shown() override { platform::set_text_entry(true); }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 

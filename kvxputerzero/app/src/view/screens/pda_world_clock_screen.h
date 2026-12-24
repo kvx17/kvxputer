@@ -21,6 +21,8 @@ protected:
 private:
     static void on_tick(lv_timer_t* timer);
     void redraw(bool full);
+    void draw_city_cards(bool clock24);
+    int tapped_city_ = 0;
     void draw_cities(bool full);
     void draw_charge();
     void draw_digital();

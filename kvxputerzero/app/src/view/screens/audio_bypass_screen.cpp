@@ -144,7 +144,7 @@ void AudioBypassScreen::build() {
     }
 
     // i18n: max 312 px at 11
-    view::widgets::make_hint_bar(root, tr("Q play  W/E prev/next  A mute  S/D vol  Tab menu"), small_font_, tok);
+    view::widgets::make_hint_bar(root, (ui::kLarge ? tr("Q play  Shift+W/E prev/next  Shift+A mute  Shift+S/D vol  Tab menu") : tr("Q play  W/E prev/next  A mute  S/D vol  Tab menu")), small_font_, tok);
 
     build_pair_modal();
     build_pw_modal();

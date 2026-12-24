@@ -301,7 +301,7 @@ const char* AiCodeProjectScreen::typing_hint() const {
     // i18n: max 264 px at 11
     if (focus_ == Pane::Chat) return tr("Tab files · type here · Enter send");
     // i18n: max 264 px at 11
-    return tr("Tab chat · Enter edit · R run · N new · D del");
+    return (ui::kLarge ? tr("Tab chat · Enter edit · R run · N new · Shift+D del") : tr("Tab chat · Enter edit · R run · N new · D del"));
 }
 
 void AiCodeProjectScreen::refresh_focus_borders() {

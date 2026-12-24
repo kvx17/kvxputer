@@ -53,6 +53,9 @@ private:
     bool focus_pair_swap(int dir);
     Focus focus_vertical(Focus cur, int dir) const;
 
+    void add_pointer(lv_obj_t* row);
+    Focus focus_of(const lv_obj_t* row) const;
+    static void on_row_pointer(lv_event_t* e);
     lv_obj_t* make_focus_row(int y, int h);
     lv_obj_t* make_half_row(int x, int y, int w, int h);
     void build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t*& val, const char* icon,
@@ -92,6 +95,7 @@ private:
     int brightness_ = 70;
     int volume_ = 70;
     bool muted_ = false;
+    bool drag_slider_ = false;
     std::string customize_label_ = "Customize Main Menu";
 
     Action on_settings_;
