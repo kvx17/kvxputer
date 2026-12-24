@@ -35,6 +35,23 @@ struct TileState {
 
 KvxTokens make_tokens(uint32_t main_rgb, uint32_t accent_rgb, uint32_t bg_rgb);
 
+// Right-to-left support. LVGL mirrors positions itself; these cover what it does not.
+lv_base_dir_t language_dir();
+bool is_rtl(const lv_obj_t* obj);
+// lv_obj_align() for right-aligned objects: LVGL flips the side but not a negative offset.
+void align(lv_obj_t* obj, lv_align_t align, int32_t x, int32_t y);
+// Padding on the side where text starts.
+void set_pad_start(lv_obj_t* obj, int32_t pad);
+// Text field hint. LVGL joins Arabic letters in labels but not here.
+void set_placeholder(lv_obj_t* textarea, const char* text);
+// Label text in reading order. Values and names ("12:30", "50%") keep their own order. The text stays on the side
+// where its parent starts, so screens that are never mirrored can use it too.
+void set_label_text(lv_obj_t* label, const char* text);
+// Width of the longest word: a label column at least this wide never breaks inside a word.
+int widest_word(const char* text, const lv_font_t* font);
+// Left/Right (and Z/C) as seen on screen when `obj` is mirrored.
+uint32_t mirror_key(const lv_obj_t* obj, uint32_t key);
+
 void style_bar(lv_obj_t* obj, const KvxTokens& tokens);
 void style_tile(lv_obj_t* obj, int radius);
 

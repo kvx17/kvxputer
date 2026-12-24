@@ -228,6 +228,7 @@ void BaseViewModel::go_back() {
         break;
     case model::AppPage::Brightness:
     case model::AppPage::DimTime:
+    case model::AppPage::Language:
     case model::AppPage::SoundMenu:
     case model::AppPage::PowerMenu:
         show_page(model::AppPage::ConfigMenu);
@@ -1253,7 +1254,7 @@ void BaseViewModel::open_calculator() {
 
 void BaseViewModel::open_dictionary() {
     const std::string key =
-        "page:" + std::to_string(static_cast<int>(model::AppPage::DictionaryHub)) + ":Dictionary";
+        "page:" + std::to_string(static_cast<int>(model::AppPage::DictionaryHub)) + ":" + tr("Dictionary");
     set_menu_cursor(key, 0); // Search Word autoselected
     show_page(model::AppPage::DictionaryHub);
 }

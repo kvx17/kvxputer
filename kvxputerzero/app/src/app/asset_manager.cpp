@@ -6,6 +6,7 @@
 
 #include "asset_manager.h"
 
+#include "i18n.h"
 #include "logger.h"
 
 #if LV_USE_FREETYPE
@@ -40,6 +41,13 @@ constexpr const char* kNotoSansCjkBold =
 // Latin + Latin Extended-A (Slovak, Spanish, …). Bundled under assets/fonts/.
 constexpr const char* kNotoSansRegular = "NotoSans-Regular.ttf";
 constexpr const char* kNotoSansBold = "NotoSans-Bold.ttf";
+// Made by scripts/i18n.py fonts.
+constexpr const char* kLanguageNamesFonts[] = {"i18n/names.otf", "i18n/names-ar.otf", "i18n/names-hi.otf"};
+// Chinese strokes, Arabic dots and Hindi vowel signs merge below this size, so 8-11 px text draws them at 12.
+constexpr uint32_t kMinScriptPx = 12;
+
+bool is_script_font(const std::filesystem::path& file) { return file.parent_path().filename() == "i18n"; }
+bool is_text_font(const std::filesystem::path& file) { return file.filename().string().starts_with("NotoSans"); }
 
 bool path_exists(const std::filesystem::path& path) {
     std::error_code ec;
@@ -153,7 +161,7 @@ lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint3
 
     lv_font_t* font = lv_freetype_font_create(path.string().c_str(),
                                               LV_FREETYPE_FONT_RENDER_MODE_BITMAP,
-                                              size,
+                                              is_script_font(path) ? std::max(size, kMinScriptPx) : size,
                                               LV_FREETYPE_FONT_STYLE_NORMAL);
     if (!font) {
         LOG_WARN("failed to load freetype font: {}", path.string());
@@ -162,6 +170,7 @@ lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint3
 
     loaded_fonts_.push_back(std::make_unique<LoadedFont>(LoadedFont{path, size, font}));
     LOG_INFO("loaded freetype font: {} ({})", path.string(), size);
+    if (is_text_font(path)) link_fallbacks(font, size);
     return font;
 #else
     LV_UNUSED(file_name);
@@ -169,6 +178,39 @@ lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint3
     LOG_WARN("FreeType font loading requested but LV_USE_FREETYPE is disabled");
     return nullptr;
 #endif
+}
+
+void AssetManager::load_language(const std::string& code) {
+    const auto path = code == "en" ? std::filesystem::path{} : resolve("i18n/" + code + ".mo");
+    if ((code != "en" && path.empty()) || !i18n::load(path.string())) {
+        i18n::load("");
+        LOG_WARN("no usable catalog for language {}; using English", code);
+    }
+
+    script_font_ = "i18n/" + code + ".otf";
+    if (resolve_font(script_font_).empty()) script_font_.clear();
+    std::vector<std::pair<lv_font_t*, uint32_t>> text_fonts; // linking adds to loaded_fonts_
+    for (const auto& f : loaded_fonts_) {
+        if (is_text_font(f->path)) text_fonts.emplace_back(f->font, f->size);
+    }
+    for (const auto& [font, size] : text_fonts) link_fallbacks(font, size);
+}
+
+void AssetManager::link_fallbacks(lv_font_t* font, uint32_t size) {
+#if USE_DESKTOP
+    const lv_font_t* next = nullptr;
+#else
+    const lv_font_t* next = fallback_font(size);
+#endif
+    std::vector<std::string> files(std::begin(kLanguageNamesFonts), std::end(kLanguageNamesFonts));
+    if (!script_font_.empty()) files.push_back(script_font_);
+    for (const auto& file : files) {
+        if (auto* extra = load_font(file, size)) {
+            extra->fallback = next;
+            next = extra;
+        }
+    }
+    font->fallback = next;
 }
 
 lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight weight) {
@@ -201,11 +243,11 @@ lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight we
                 if (font) {
                     loaded_fonts_.push_back(
                         std::make_unique<LoadedFont>(LoadedFont{path, size, font}));
+                    link_fallbacks(font, size);
                 }
             }
         }
     }
-    if (font) font->fallback = fallback_font(size);
 #else
     LV_UNUSED(weight);
 #endif

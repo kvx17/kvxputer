@@ -19,6 +19,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
@@ -35,7 +36,7 @@ private:
     int proto_idx_{0};
     int bits_{24};
     uint64_t key_{0x55AAAA};
-    std::string status_{"Enter TX"};
+    std::string status_;
     bool tx_active_{false};
     bool editing_key_{false};
     std::string key_buf_;

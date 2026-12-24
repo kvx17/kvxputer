@@ -42,6 +42,8 @@ void KvxScreen::init() {
     root_ = lv_obj_create(nullptr);
     lv_obj_remove_style_all(root_);
     lv_obj_set_size(root_, view::kScreenWidth, view::kScreenHeight);
+    lv_obj_set_style_base_dir(root_, mirrors() ? view::language_dir() : LV_BASE_DIR_LTR, 0);
+    lv_obj_set_style_base_dir(lv_layer_top(), view::language_dir(), 0); // popups; a language switch rebuilds the screen
     lv_obj_clear_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(root_, tok.bg, 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
@@ -139,6 +141,7 @@ void KvxScreen::show_toast(const std::string& text, uint32_t duration_ms) {
         lv_obj_set_width(toast_, view::kScreenWidth - 24);
         lv_obj_set_style_text_align(toast_, LV_TEXT_ALIGN_CENTER, 0);
     }
+    lv_obj_set_style_base_dir(toast_, i18n::has_rtl_letters(text) ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
     lv_label_set_text(toast_, text.c_str());
     lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -34);
     lv_obj_clear_flag(toast_, LV_OBJ_FLAG_HIDDEN);
@@ -182,7 +185,7 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
 
     const lv_font_t* icon_font = assets_.load_font("Phosphor-Fill.ttf", 12);
     auto* caret = lv_label_create(bar);
-    lv_label_set_text(caret, view::ICON_CARET_LEFT);
+    lv_label_set_text(caret, view::is_rtl(bar) ? view::ICON_CARET_RIGHT : view::ICON_CARET_LEFT);
     if (icon_font) {
         lv_obj_set_style_text_font(caret, icon_font, 0);
     }
@@ -190,10 +193,13 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
     lv_obj_align(caret, LV_ALIGN_LEFT_MID, 4, -1);
 
     auto* label = lv_label_create(bar);
-    lv_label_set_text(label, title ? title : "");
+    view::set_label_text(label, title ? title : "");
     lv_obj_set_style_text_color(label, tok.ink, 0);
     auto* font = assets_.load_standard_font(12);
     lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(label, view::kScreenWidth - 18 - 40, // caret on the left, Esc badge on the right
+                    lv_font_get_line_height(font ? font : &lv_font_montserrat_14));
     lv_obj_align(label, LV_ALIGN_LEFT_MID, 18, -1);
 
     auto* esc = lv_label_create(bar);
@@ -207,7 +213,7 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
     lv_obj_set_style_border_width(esc, 1, 0);
     lv_obj_set_style_border_color(esc, tok.rule, 0);
     lv_obj_set_style_border_opa(esc, LV_OPA_COVER, 0);
-    lv_obj_align(esc, LV_ALIGN_RIGHT_MID, -6, -1);
+    view::align(esc, LV_ALIGN_RIGHT_MID, -6, -1);
     lv_obj_add_flag(esc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(
         esc,

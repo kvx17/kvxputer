@@ -1,6 +1,7 @@
 #include "audio_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "dsp_fft.h"
 #include "linux_input.h"
@@ -35,8 +36,8 @@ void vline(uint8_t* data, int stride, int w, int h, int x, int y0, int y1, uint1
     for (int y = y0; y <= y1; ++y) put_px(data, stride, w, h, x, y, c);
 }
 
-const char* kNoteNames[12] = {"C",  "C#", "D",  "D#", "E",  "F",
-                              "F#", "G",  "G#", "A",  "A#", "B"};
+const char* kNoteNames[12] = {"C",  "C#", "D",  "D#", "E",  "F", // i18n-ignore: note names
+                              "F#", "G",  "G#", "A",  "A#", "B"}; // i18n-ignore: note names
 
 void note_for_freq(float hz, std::string& name, int& cents) {
     name = "--";
@@ -71,7 +72,7 @@ AudioScreen::~AudioScreen() {
 void AudioScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Audio");
+    make_header(root, tr("Audio"));
 
     header_ = lv_label_create(root);
     auto* font = assets().load_standard_font(11);
@@ -103,7 +104,8 @@ void AudioScreen::build() {
     lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
     lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -4);
-    lv_label_set_text(hint_, "Tab mode   Enter rec   Esc back");
+    // i18n: max 312 px at 11
+    lv_label_set_text(hint_, tr("Tab mode   Enter rec   Esc back"));
 
     update_header();
     draw();
@@ -192,27 +194,27 @@ void AudioScreen::on_timer() {
 
 void AudioScreen::update_header() {
     if (!header_) return;
-    char buf[160];
-    const char* src = have_audio_ ? "" : "  (no input)";
+    std::string text;
+    const char* src = have_audio_ ? "" : "  (no input)"; // i18n-ignore: error
     switch (mode_) {
         case Mode::Meter: {
             float db = level_ > 1e-5f ? 20.f * std::log10(level_) : -99.f;
-            std::snprintf(buf, sizeof(buf), "Meter / Waveform   %.0f dBFS%s", db, src);
+            text = sfmt(tr("Meter / Waveform   %.0f dBFS"), db) + src;
             break;
         }
         case Mode::Spectrum:
-            std::snprintf(buf, sizeof(buf), "Spectrum  32-band%s", src);
+            text = std::string(tr("Spectrum  32-band")) + src;
             break;
         case Mode::Tuner:
-            std::snprintf(buf, sizeof(buf), "Tuner   %.1f Hz%s", dom_hz_, src);
+            text = sfmt(tr("Tuner   %.1f Hz"), dom_hz_) + src;
             break;
         case Mode::Recorder: {
             std::lock_guard<std::mutex> lock(rec_mu_);
-            std::snprintf(buf, sizeof(buf), "Recorder   %s", rec_status_.c_str());
+            text = sfmt(tr("Recorder   %s"), tr(rec_status_.c_str()));
             break;
         }
     }
-    lv_label_set_text(header_, buf);
+    view::set_label_text(header_, text.c_str());
 
     if (note_) {
         if (mode_ == Mode::Tuner) {
@@ -220,7 +222,7 @@ void AudioScreen::update_header() {
             std::string name;
             int cents = 0;
             note_for_freq(dom_hz_, name, cents);
-            lv_label_set_text_fmt(note_, "%s  %+d", name.c_str(), cents);
+            view::set_label_text(note_, sfmt("%s  %+d", name.c_str(), cents).c_str()); // i18n-ignore: note
         } else {
             lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
         }
@@ -308,7 +310,7 @@ void AudioScreen::start_record() {
     if (!recording_.compare_exchange_strong(expected, true)) return;
     {
         std::lock_guard<std::mutex> lock(rec_mu_);
-        rec_status_ = "Recording 3s...";
+        rec_status_ = N_("Recording 3s...");
     }
     std::thread([this]() {
         std::vector<int16_t> pcm;
@@ -323,10 +325,10 @@ void AudioScreen::start_record() {
             char name[64];
             std::snprintf(name, sizeof(name), "/rec_%ld.wav", static_cast<long>(std::time(nullptr)));
             const std::string path = dir + name;
-            if (platform::write_wav(path, pcm, 44100, err)) status = std::string("Saved ") + (name + 1);
-            else status = "Write failed: " + err;
+            if (platform::write_wav(path, pcm, 44100, err)) status = sfmt(tr("Saved %s"), name + 1);
+            else status = "Write failed: " + err; // i18n-ignore: error
         } else {
-            status = "Capture failed: " + (err.empty() ? std::string("no input") : err);
+            status = "Capture failed: " + (err.empty() ? std::string("no input") : err); // i18n-ignore: error
         }
         {
             std::lock_guard<std::mutex> lock(rec_mu_);

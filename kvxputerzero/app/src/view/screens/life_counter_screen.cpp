@@ -1,5 +1,6 @@
 #include "life_counter_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "eng_calc_help.h"
 #include "kvx_style.h"
@@ -18,10 +19,10 @@ int clamp_score(int value, int lo, int hi) {
 }
 
 std::string truco_chant(int score, int target) {
-    if (score >= target) return "GANO";
+    if (score >= target) return "GANO"; // i18n-ignore: Truco words are Spanish
     if (target <= 15) return std::to_string(score);
-    if (score <= 15) return std::to_string(score) + " malas";
-    return std::to_string(score - 15) + " buenas";
+    if (score <= 15) return std::to_string(score) + " malas"; // i18n-ignore: Truco words are Spanish
+    return std::to_string(score - 15) + " buenas"; // i18n-ignore: Truco words are Spanish
 }
 
 } // namespace
@@ -39,16 +40,16 @@ LifeCounterScreen::LifeCounterScreen(viewmodel::BaseViewModel& view_model,
 
 const char* LifeCounterScreen::title() const {
     switch (game_) {
-        case LifeGame::Magic: return "Magic";
-        case LifeGame::Truco: return "Truco";
+        case LifeGame::Magic: return "Magic"; // i18n-ignore: name
+        case LifeGame::Truco: return "Truco"; // i18n-ignore: name
         case LifeGame::Yugioh: break;
     }
-    return "Yu-Gi-Oh";
+    return "Yu-Gi-Oh"; // i18n-ignore: name
 }
 
 const char* LifeCounterScreen::side_name(int index) const {
-    if (game_ == LifeGame::Truco) return index == 0 ? "Nos" : "Ellos";
-    return index == 0 ? "You" : "Opp";
+    if (game_ == LifeGame::Truco) return index == 0 ? "Nos" : "Ellos"; // i18n-ignore: Truco words are Spanish
+    return index == 0 ? tr("You") : tr("Opp");
 }
 
 void LifeCounterScreen::reset_scores() {
@@ -142,7 +143,7 @@ void LifeCounterScreen::refresh() {
             lv_obj_set_style_text_color(name_[i], ink, 0);
         }
         if (score_[i]) {
-            lv_label_set_text(score_[i], std::to_string(scores_[i]).c_str());
+            view::set_label_text(score_[i], std::to_string(scores_[i]).c_str());
             const bool winner = game_ == LifeGame::Truco && scores_[i] >= target_ && scores_[i] > 0;
             lv_obj_set_style_text_color(score_[i], winner ? tok.main : ink, 0);
         }
@@ -151,31 +152,33 @@ void LifeCounterScreen::refresh() {
         if (game_ == LifeGame::Truco) {
             sub = truco_chant(scores_[i], target_);
         } else if (game_ == LifeGame::Magic) {
-            sub = "poison " + std::to_string(poison_[i]);
+            sub = sfmt(tr("poison %d"), poison_[i]);
         } else if (scores_[i] == 0) {
-            sub = "out";
+            sub = trc("player", "out");
         }
-        lv_label_set_text(sub_[i], sub.c_str());
+        view::set_label_text(sub_[i], sub.c_str());
         lv_obj_set_style_text_color(sub_[i], selected ? tok.accent : tok.ink_dim, 0);
     }
     if (!status_) return;
     std::string line;
     if (game_ == LifeGame::Yugioh) {
-        line = "step " + std::to_string(step_) + "    1=100  2=500  3=1000  H half  R reset";
+        // i18n: max 304 px at 11
+        line = sfmt(tr("step %d    1=100  2=500  3=1000  H half  R reset"), step_);
     } else if (game_ == LifeGame::Magic) {
-        line = poison_mode_ ? "POISON    F/X +/-    P life"
-                            : "step " + std::to_string(step_) + "   start " + std::to_string(origin_) +
-                                  "    1/5 step  S 20/40  P poison";
+        line = poison_mode_ // i18n: max 304 px at 11
+                   ? tr("POISON    F/X +/-    P life")
+                   // i18n: max 304 px at 11
+                   : sfmt(tr("step %d   start %d    1/5 step  S 20/40  P poison"), step_, origin_);
     } else {
         const int left = std::max(0, target_ - std::max(scores_[0], scores_[1]));
-        line = "a " + std::to_string(target_) + "    faltan " + std::to_string(left) +
-               "    1/2/3 suma  X -1  T 15/30";
+        line = sfmt("a %d    faltan %d    1/2/3 suma  X -1  T 15/30", target_, left); // i18n-ignore: Truco words are Spanish
     }
-    lv_label_set_text(status_, line.c_str());
+    view::set_label_text(status_, line.c_str());
 }
 
 const char* LifeCounterScreen::typing_hint() const {
-    return "Tab help | Enter run | F/X fields | Esc";
+    // i18n: max 264 px at 11
+    return tr("Tab help | Enter run | F/X fields | Esc");
 }
 
 std::array<view::widgets::ActionSlot, 5> LifeCounterScreen::nav_actions() {
@@ -194,11 +197,12 @@ void LifeCounterScreen::open_help() {
         help_.hide();
         return;
     }
-    help_.show(title(), tools::engcalc::life_help_text(static_cast<int>(game_)));
+    help_.show(title(), tr(tools::engcalc::life_help_text(static_cast<int>(game_))));
 }
 
 bool LifeCounterScreen::handle_key(uint32_t key) {
     if (help_.visible()) return help_.handle_key(key);
+    key = view::mirror_key(root(), key);
     if (key == platform::kKeyTab) {
         open_help();
         return true;

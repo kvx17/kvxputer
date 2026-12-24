@@ -28,6 +28,18 @@ https://scripts.sil.org/OFL
 These cover Latin + Latin Extended-A used by dictionary packs
 (Slovak, Spanish, Czech, Polish, …).
 
+i18n/zh-*.otf, i18n/ja.otf, i18n/names.otf — subsets of Noto Sans CJK Medium (made by scripts/i18n.py fonts)
+Copyright 2014-2021 Adobe (http://www.adobe.com/). Noto is a trademark of Google Inc.
+Licensed under the SIL Open Font License, Version 1.1.
+
+i18n/ar.otf, i18n/names-ar.otf — subsets of Noto Sans Arabic UI Medium (made by the same script)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+Licensed under the SIL Open Font License, Version 1.1.
+
+i18n/hi.otf, i18n/names-hi.otf — glyphs of Noto Sans Devanagari UI Medium, combined into syllables (made by the same script)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+Licensed under the SIL Open Font License, Version 1.1.
+
 ------------------------------------------------------------
 3. Phosphor Icons
 ------------------------------------------------------------

@@ -90,6 +90,10 @@
  *====================*/
 
 #define LV_USE_FREETYPE                    1
+
+/* Right-to-left text (Arabic, Persian) */
+#define LV_USE_BIDI                        1
+#define LV_USE_ARABIC_PERSIAN_CHARS        1
 #define LV_USE_SNAPSHOT                    1
 #define LV_FREETYPE_CACHE_FT_GLYPH_CNT     256
 

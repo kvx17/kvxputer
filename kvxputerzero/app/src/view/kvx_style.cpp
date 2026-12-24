@@ -1,7 +1,15 @@
 #include "kvx_style.h"
 
+#include "i18n.h"
+
 #include "theme.h"
 #include "ui_const.h"
+
+#include "src/misc/lv_text_ap.h"
+
+#include <algorithm>
+#include <sstream>
+#include <string>
 
 namespace view {
 namespace {
@@ -55,6 +63,62 @@ KvxTokens make_tokens(uint32_t main_rgb, uint32_t accent_rgb, uint32_t bg_rgb) {
     const int accent_delta = luminance(t.accent) - luminance(t.surface_sel);
     t.icon_sel = (accent_delta > 70 || accent_delta < -70) ? t.accent : t.ink;
     return t;
+}
+
+lv_base_dir_t language_dir() {
+    return i18n::is_rtl() ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR;
+}
+
+bool is_rtl(const lv_obj_t* obj) {
+    return obj && lv_obj_get_style_base_dir(obj, LV_PART_MAIN) == LV_BASE_DIR_RTL;
+}
+
+void align(lv_obj_t* obj, lv_align_t align, int32_t x, int32_t y) {
+    const bool right = align == LV_ALIGN_TOP_RIGHT || align == LV_ALIGN_RIGHT_MID || align == LV_ALIGN_BOTTOM_RIGHT;
+    lv_obj_align(obj, align, right && is_rtl(lv_obj_get_parent(obj)) ? -x : x, y);
+}
+
+void set_pad_start(lv_obj_t* obj, int32_t pad) {
+    if (is_rtl(obj)) lv_obj_set_style_pad_right(obj, pad, 0);
+    else lv_obj_set_style_pad_left(obj, pad, 0);
+}
+
+void set_placeholder(lv_obj_t* textarea, const char* text) {
+    std::string joined(lv_text_ap_calc_bytes_count(text) + 1, '\0');
+    lv_text_ap_proc(text, joined.data());
+    lv_textarea_set_placeholder_text(textarea, joined.c_str());
+}
+
+void set_label_text(lv_obj_t* label, const char* text) {
+    if (i18n::is_rtl()) {
+        const bool rtl = i18n::has_rtl_letters(text);
+        lv_obj_set_style_base_dir(label, rtl ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+        if (lv_obj_get_style_text_align(label, LV_PART_MAIN) == LV_TEXT_ALIGN_AUTO) {
+            const bool mirrored = is_rtl(lv_obj_get_parent(label));
+            lv_obj_set_style_text_align(label, mirrored ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+        }
+    }
+    lv_label_set_text(label, text);
+}
+
+int widest_word(const char* text, const lv_font_t* font) {
+    int widest = 0;
+    std::istringstream words(text);
+    for (std::string word; words >> word;) {
+        lv_point_t size{};
+        lv_text_get_size(&size, word.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        widest = std::max(widest, static_cast<int>(size.x));
+    }
+    return widest;
+}
+
+uint32_t mirror_key(const lv_obj_t* obj, uint32_t key) {
+    if (!is_rtl(obj)) return key;
+    switch (key) {
+    case LV_KEY_LEFT: case 'z': case 'Z': return LV_KEY_RIGHT;
+    case LV_KEY_RIGHT: case 'c': case 'C': return LV_KEY_LEFT;
+    default: return key;
+    }
 }
 
 void style_bar(lv_obj_t* obj, const KvxTokens& tokens) {
@@ -149,7 +213,7 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     lv_obj_set_style_radius(row, 5, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_left(row, 8, 0);
+    set_pad_start(row, 8);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, 6, 0);
@@ -177,18 +241,19 @@ lv_obj_t* make_list_row(lv_obj_t* list,
 
     const bool has_detail = detail && detail[0] != '\0';
     auto* label = lv_label_create(row);
-    lv_label_set_text(label, text ? text : "");
+    set_label_text(label, text ? text : "");
     // With a detail suffix, the main text is the accent-coloured name and must
     // survive selection recolouring, so tag it static.
     lv_obj_set_user_data(label, reinterpret_cast<void*>(has_detail ? kRoleLabelStatic : kRoleLabel));
-    lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT); // apply_row_state scrolls the selected row
     lv_obj_set_flex_grow(label, 1);
+    lv_obj_set_height(label, lv_font_get_line_height(font ? font : &lv_font_montserrat_14));
     lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(label, has_detail ? tokens.accent : tokens.ink_dim, 0);
 
     if (has_detail) {
         auto* det = lv_label_create(row);
-        lv_label_set_text(det, detail);
+        set_label_text(det, detail);
         lv_obj_set_user_data(det, reinterpret_cast<void*>(kRoleLabelStatic));
         lv_label_set_long_mode(det, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_font(det, detail_font ? detail_font : (font ? font : &lv_font_montserrat_14), 0);
@@ -220,6 +285,11 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
     }
     if (auto* label = row_child_by_role(row, kRoleLabel)) {
         lv_obj_set_style_text_color(label, selected ? tokens.ink : tokens.ink_dim, 0);
+        const auto mode = lv_label_get_long_mode(label);
+        if (mode == LV_LABEL_LONG_DOT || mode == LV_LABEL_LONG_SCROLL_CIRCULAR) {
+            const auto want = selected ? LV_LABEL_LONG_SCROLL_CIRCULAR : LV_LABEL_LONG_DOT;
+            if (mode != want) lv_label_set_long_mode(label, want);
+        }
     }
 }
 
@@ -336,6 +406,7 @@ lv_obj_t* make_doc_body(lv_obj_t* panel, const lv_font_t* font, const KvxTokens&
     auto* label = lv_label_create(panel);
     lv_label_set_text(label, "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_base_dir(label, LV_BASE_DIR_AUTO, 0); // translated or English
     lv_obj_set_width(label, kScreenWidth - 24);
     lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(label, tokens.ink, 0);
@@ -369,7 +440,7 @@ lv_obj_t* make_kv_row(lv_obj_t* parent,
     lv_label_set_long_mode(key, LV_LABEL_LONG_WRAP);
 
     auto* val = lv_label_create(row);
-    lv_label_set_text(val, value ? value : "");
+    set_label_text(val, value ? value : "");
     lv_obj_set_user_data(val, reinterpret_cast<void*>(kRoleLabel));
     lv_obj_set_style_text_font(val, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(val, tokens.ink, 0);
@@ -451,6 +522,7 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
 
     auto* ta = lv_textarea_create(parent);
     lv_obj_set_width(ta, width);
+    lv_obj_set_style_base_dir(ta, LV_BASE_DIR_LTR, 0); // the keyboard types Latin letters
     lv_obj_set_style_text_font(ta, use, LV_PART_MAIN);
     lv_obj_set_style_text_font(ta, use, LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_pad_top(ta, kPadV, LV_PART_MAIN);

@@ -1,6 +1,7 @@
 #include "metronome_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "instrument.h"
 #include "linux_input.h"
@@ -50,6 +51,11 @@ void disc(uint8_t* d, int st, int w, int h, int cx, int cy, int r, uint16_t c) {
         for (int x = -r; x <= r; ++x)
             if (x * x + y * y <= r * r) put_px(d, st, w, h, cx + x, cy + y, c);
 }
+std::string beat_text(long beat, bool middle) {
+    // i18n: max 200 px at 12
+    return sfmt(middle ? tr("beat %ld   click: middle") : tr("beat %ld   click: sides"), beat);
+}
+
 } // namespace
 
 MetronomeScreen::MetronomeScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
@@ -66,12 +72,12 @@ MetronomeScreen::~MetronomeScreen() {
 void MetronomeScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Metronome");
+    make_header(root, tr("Metronome"));
 
     auto* font = assets().load_standard_font(12);
     auto* big = assets().load_standard_font(36);
 
-    chip_ = view::widgets::make_status_chip(root, "STOPPED", view::StatusPillKind::Idle, font, tok);
+    chip_ = view::widgets::make_status_chip(root, tr("STOPPED"), view::StatusPillKind::Idle, font, tok);
 
     bpm_lbl_ = view::widgets::make_readout(root, big, tok);
     lv_obj_align(bpm_lbl_, LV_ALIGN_TOP_MID, 0, 20);
@@ -91,7 +97,8 @@ void MetronomeScreen::build() {
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
-    hint_ = view::widgets::make_hint_bar(root, "Enter run   Up/Down tempo   Tab click", font, tok);
+    // i18n: max 312 px at 12
+    hint_ = view::widgets::make_hint_bar(root, tr("Enter run   Up/Down tempo   Tab click"), font, tok);
 
     refresh();
     draw(kMaxAngle);  // resting at an extreme
@@ -100,13 +107,12 @@ void MetronomeScreen::build() {
 }
 
 void MetronomeScreen::refresh() {
-    if (bpm_lbl_) lv_label_set_text_fmt(bpm_lbl_, "%d BPM", bpm_);
+    if (bpm_lbl_) view::set_label_text(bpm_lbl_, sfmt("%d BPM", bpm_).c_str()); // i18n-ignore: unit
     if (beat_cap_)
-        lv_label_set_text_fmt(beat_cap_, "beat %ld   click: %s", beat_count_,
-                              click_at_ == ClickAt::Middle ? "middle" : "sides");
+        lv_label_set_text(beat_cap_, beat_text(beat_count_, click_at_ == ClickAt::Middle).c_str());
     const auto tok = tokens();
     if (chip_)
-        view::set_status_pill(chip_, running_ ? "RUNNING" : "STOPPED",
+        view::set_status_pill(chip_, running_ ? tr("RUNNING") : tr("STOPPED"),
                               running_ ? view::StatusPillKind::Ok : view::StatusPillKind::Idle, tok);
 }
 
@@ -130,8 +136,7 @@ void MetronomeScreen::on_anim() {
         ++beat_count_;
         click_async();
         if (beat_cap_)
-            lv_label_set_text_fmt(beat_cap_, "beat %ld   click: %s", beat_count_,
-                                  click_at_ == ClickAt::Middle ? "middle" : "sides");
+            lv_label_set_text(beat_cap_, beat_text(beat_count_, click_at_ == ClickAt::Middle).c_str());
     }
 
     draw(kMaxAngle * static_cast<float>(std::cos(phase_ * kPi)));

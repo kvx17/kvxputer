@@ -38,6 +38,8 @@ public:
     std::filesystem::path resolve_font(const std::filesystem::path& file_name) const;
 
     lv_font_t* load_font(const std::filesystem::path& file_name, uint32_t size);
+    // Switch the UI language (i18n::kLanguages code). Screens built afterwards use it.
+    void load_language(const std::string& code);
     lv_font_t* load_standard_font(uint32_t size,
                                   StandardFontWeight weight = StandardFontWeight::Bold);
 
@@ -45,9 +47,12 @@ private:
     struct LoadedFont;
 
     void add_root_if_valid(std::filesystem::path path);
+    // Characters Noto Sans lacks come from the active language's font, then the language names' font.
+    void link_fallbacks(lv_font_t* font, uint32_t size);
 
     std::vector<std::filesystem::path> roots_;
     std::vector<std::unique_ptr<LoadedFont>> loaded_fonts_;
+    std::string script_font_; // "i18n/<code>.otf", empty when Noto Sans covers the language
 };
 
 } // namespace app

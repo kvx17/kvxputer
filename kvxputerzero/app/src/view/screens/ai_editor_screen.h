@@ -13,6 +13,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     void on_shown() override;
     bool handle_key(uint32_t key) override;
     const char* typing_hint() const override;

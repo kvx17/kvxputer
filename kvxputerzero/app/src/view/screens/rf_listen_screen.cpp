@@ -1,4 +1,6 @@
 #include "rf_listen_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "audio.h"
@@ -99,7 +101,7 @@ RfListenScreen::~RfListenScreen() {
 void RfListenScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "RF Listen");
+    make_header(root, tr("RF Listen"));
 
     auto* font = assets().load_standard_font(12);
     auto* font_sm = assets().load_standard_font(10);
@@ -125,7 +127,7 @@ void RfListenScreen::build() {
     lv_obj_set_width(bar_scale_, 312);
     lv_obj_set_style_text_font(bar_scale_, use_sm, 0);
     lv_obj_set_style_text_color(bar_scale_, tok.ink_dim, 0);
-    lv_label_set_text(bar_scale_, "RSSI  weak                         strong");
+    view::set_label_text(bar_scale_, sfmt("RSSI  %s                         %s", tr("weak"), tr("strong")).c_str()); // i18n-ignore: signal scale, words translated separately
 
     bar_bg_ = lv_obj_create(root);
     lv_obj_remove_style_all(bar_bg_);
@@ -317,30 +319,31 @@ void RfListenScreen::refresh_labels() {
     if (!tuned_lbl_ || !signal_lbl_ || !footer_lbl_) return;
 
     if (help_on_) {
-        lv_label_set_text(tuned_lbl_, "Z/C fine tune   F/X coarse");
-        lv_label_set_text(signal_lbl_, "G geiger sound   V favourite   O mod   ?=help");
-        lv_label_set_text(footer_lbl_, "Soft: Back  -step  Fav  +step  Home");
+        // i18n: max 312 px at 12
+        view::set_label_text(tuned_lbl_, tr("Z/C fine tune   F/X coarse"));
+        // i18n: max 312 px at 10
+        view::set_label_text(signal_lbl_, tr("G geiger sound   V favourite   O mod   ?=help"));
+        // i18n: max 312 px at 10
+        view::set_label_text(footer_lbl_, tr("Soft: Back  -step  Fav  +step  Home"));
         return;
     }
 
-    char tuned[80];
-    std::snprintf(tuned, sizeof(tuned), "Tuned  %s MHz%s%s",
-                  platform::rf_format_mhz(settings_.freq_hz).c_str(), demo_ ? "  DEMO" : "",
-                  is_favourite() ? "  ★" : "");
-    lv_label_set_text(tuned_lbl_, tuned);
+    const std::string tuned = sfmt(tr("Tuned  %s MHz"), platform::rf_format_mhz(settings_.freq_hz).c_str()) +
+                              (demo_ ? "  DEMO" : "") + (is_favourite() ? "  ★" : "");
+    view::set_label_text(tuned_lbl_, tuned.c_str());
 
     // Plain-language activity instead of "FSK/carrier?"
-    const char* strength = "weak";
-    if (rssi_dbm_ >= settings_.threshold_dbm) strength = "strong";
-    else if (rssi_dbm_ >= settings_.threshold_dbm - 15) strength = "medium";
+    const char* strength = tr("weak");
+    if (rssi_dbm_ >= settings_.threshold_dbm) strength = tr("strong");
+    else if (rssi_dbm_ >= settings_.threshold_dbm - 15) strength = tr("medium");
 
-    char sig[120];
-    std::snprintf(sig, sizeof(sig), "Signal  %d dBm (%s)  %s   near peak %d   step %u kHz%s", rssi_dbm_,
-                  strength, activity_.c_str(), peak_local_, static_cast<unsigned>(settings_.step_hz / 1000),
-                  geiger_on_ ? "  GEIGER" : "");
-    lv_label_set_text(signal_lbl_, sig);
+    const std::string sig = sfmt(tr("Signal  %d dBm (%s)  %s   near peak %d   step %u kHz"), rssi_dbm_, strength,
+                                 tr(activity_.c_str()), peak_local_, static_cast<unsigned>(settings_.step_hz / 1000)) +
+                            (geiger_on_ ? "  GEIGER" : ""); // i18n-ignore: mode code
+    view::set_label_text(signal_lbl_, sig.c_str());
 
-    lv_label_set_text(footer_lbl_, "Green line = tuned freq    Enter opens Record");
+    // i18n: max 312 px at 10
+    view::set_label_text(footer_lbl_, tr("Green line = tuned freq    Enter opens Record"));
 }
 
 void RfListenScreen::retune(int delta_steps) {
@@ -415,9 +418,9 @@ void RfListenScreen::start_worker() {
                 }
                 if (samples > 10) {
                     const float duty = static_cast<float>(high) / samples;
-                    if (duty > 0.05f && duty < 0.95f) activity_ = "pulses";
-                    else if (duty >= 0.95f) activity_ = "carrier";
-                    else activity_ = "quiet";
+                    if (duty > 0.05f && duty < 0.95f) activity_ = N_("pulses");
+                    else if (duty >= 0.95f) activity_ = N_("carrier");
+                    else activity_ = N_("quiet");
                 }
             } else {
                 static float ph = 0;
@@ -429,7 +432,7 @@ void RfListenScreen::start_worker() {
                     freqs[i] = settings_.freq_hz - 16 * settings_.step_hz + i * settings_.step_hz;
                     mini[i] = -90 + static_cast<int>(15 * std::sin(ph + i * 0.3f));
                 }
-                activity_ = "demo";
+                activity_ = N_("demo");
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
             {

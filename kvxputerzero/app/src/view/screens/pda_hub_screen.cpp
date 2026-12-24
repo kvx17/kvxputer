@@ -1,5 +1,6 @@
 #include "pda_hub_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -50,23 +51,23 @@ const char* pda_icon(int id) {
 const char* short_label(int id) {
     switch (id) {
     case 0:
-        return "Notes";
+        return N_("Notes");
     case 1:
-        return "Memos";
+        return N_("Memos");
     case 2:
-        return "To-Do";
+        return N_("To-Do");
     case 3:
-        return "Calendar";
+        return N_("Calendar");
     case 4:
-        return "Contacts";
+        return N_("Contacts");
     case 5:
-        return "Alarms";
+        return N_("Alarms");
     case 6:
-        return "World";
+        return N_("World");
     case 7:
-        return "Calc";
+        return N_("Calc");
     default:
-        return "PDA";
+        return N_("PDA");
     }
 }
 
@@ -81,7 +82,7 @@ PdaHubScreen::PdaHubScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 void PdaHubScreen::build() {
     std::string error;
     tools::pda::ensure_dirs(error);
-    make_header(content(), "PDA");
+    make_header(content(), tr("PDA"));
 
     const auto tok = tokens();
     constexpr int margin = 6;
@@ -132,7 +133,7 @@ void PdaHubScreen::build() {
         lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 8);
 
         auto* label = lv_label_create(tile);
-        lv_label_set_text(label, short_label(id));
+        lv_label_set_text(label, tr(short_label(id)));
         lv_obj_set_style_text_font(label, font11 ? font11 : &lv_font_montserrat_12, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
         lv_obj_set_width(label, cell_w - 6);
@@ -176,8 +177,8 @@ void PdaHubScreen::refresh() {
         }
     }
     if (footer_) {
-        lv_label_set_text_fmt(footer_, "%s  1-8 open  9 bind",
-                              tools::pda::channel_label(static_cast<tools::pda::Channel>(selected_)));
+        const char* name = tools::pda::channel_label(static_cast<tools::pda::Channel>(selected_));
+        lv_label_set_text(footer_, sfmt(tr("%s  1-8 open  9 bind"), tr(name)).c_str());
         lv_obj_set_style_text_color(footer_, tok.ink_dim, 0);
     }
 }
@@ -213,8 +214,8 @@ const char* PdaHubScreen::typing_hint() const {
 void PdaHubScreen::open_vault_menu() {
     if (vault_prompt_ != VaultPrompt::None) return;
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Encrypted vault", view::ICON_PDA_NOTES, [this]() { begin_vault_prompt(); }});
-    open_context_menu("PDA", std::move(acts));
+    acts.push_back({tr("Encrypted vault"), view::ICON_PDA_NOTES, [this]() { begin_vault_prompt(); }});
+    open_context_menu(tr("PDA"), std::move(acts));
 }
 
 void PdaHubScreen::ensure_vault_modal() {
@@ -267,24 +268,27 @@ void PdaHubScreen::ensure_vault_modal() {
     auto* keys = lv_label_create(panel);
     lv_obj_set_style_text_font(keys, small, 0);
     lv_obj_set_style_text_color(keys, tok.ink, 0);
-    lv_label_set_text(keys, "Enter = OK     Esc = Cancel");
+    lv_label_set_text(keys, tr("Enter = OK     Esc = Cancel"));
     lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
 
 void PdaHubScreen::update_vault_modal_copy() {
     if (!vault_title_ || !vault_note_ || !unlock_ta_) return;
     if (vault_prompt_ == VaultPrompt::Create1) {
-        lv_label_set_text(vault_title_, "Create vault");
-        lv_label_set_text(vault_note_, "Choose a passphrase. You will confirm it next.");
-        lv_textarea_set_placeholder_text(unlock_ta_, "new passphrase");
+        lv_label_set_text(vault_title_, tr("Create vault"));
+        // i18n: max 268 px at 11
+        lv_label_set_text(vault_note_, tr("Choose a passphrase. You will confirm it next."));
+        view::set_placeholder(unlock_ta_, tr("new passphrase"));
     } else if (vault_prompt_ == VaultPrompt::Create2) {
-        lv_label_set_text(vault_title_, "Confirm passphrase");
-        lv_label_set_text(vault_note_, "Type the same passphrase again.");
-        lv_textarea_set_placeholder_text(unlock_ta_, "confirm passphrase");
+        lv_label_set_text(vault_title_, tr("Confirm passphrase"));
+        // i18n: max 268 px at 11
+        lv_label_set_text(vault_note_, tr("Type the same passphrase again."));
+        view::set_placeholder(unlock_ta_, tr("confirm passphrase"));
     } else {
-        lv_label_set_text(vault_title_, "Unlock vault");
-        lv_label_set_text(vault_note_, "Enter the vault passphrase.");
-        lv_textarea_set_placeholder_text(unlock_ta_, "vault passphrase");
+        lv_label_set_text(vault_title_, tr("Unlock vault"));
+        // i18n: max 268 px at 11
+        lv_label_set_text(vault_note_, tr("Enter the vault passphrase."));
+        view::set_placeholder(unlock_ta_, tr("vault passphrase"));
     }
 }
 
@@ -330,7 +334,7 @@ void PdaHubScreen::finish_vault_prompt() {
 
     if (vault_prompt_ == VaultPrompt::Create1) {
         if (pass.empty()) {
-            show_toast("Passphrase required");
+            show_toast("Passphrase required"); // i18n-ignore: error
             return;
         }
         pending_pass_ = pass;
@@ -343,7 +347,7 @@ void PdaHubScreen::finish_vault_prompt() {
 
     if (vault_prompt_ == VaultPrompt::Create2) {
         if (pass != pending_pass_) {
-            show_toast("Passphrases do not match");
+            show_toast("Passphrases do not match"); // i18n-ignore: error
             pending_pass_.clear();
             vault_prompt_ = VaultPrompt::Create1;
             lv_textarea_set_text(unlock_ta_, "");
@@ -352,7 +356,7 @@ void PdaHubScreen::finish_vault_prompt() {
             return;
         }
         if (!tools::vault::create(pass, error)) {
-            show_toast(error.empty() ? "Create failed" : error);
+            show_toast(error.empty() ? "Create failed" : error); // i18n-ignore: error
             lv_textarea_set_text(unlock_ta_, "");
             return;
         }
@@ -363,7 +367,7 @@ void PdaHubScreen::finish_vault_prompt() {
     }
 
     if (!tools::vault::unlock(pass, error)) {
-        show_toast(error.empty() ? "Unlock failed" : error);
+        show_toast(error.empty() ? "Unlock failed" : error); // i18n-ignore: error
         if (unlock_ta_) lv_textarea_set_text(unlock_ta_, "");
         return;
     }
@@ -405,6 +409,7 @@ bool PdaHubScreen::handle_key(uint32_t key) {
         }
         return true;
     }
+    key = view::mirror_key(root(), key);
     if (key == platform::kKeyTab || key == LV_KEY_NEXT) {
         open_vault_menu();
         return true;

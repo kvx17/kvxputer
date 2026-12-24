@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "backlight.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "linux_input.h"
 #include "menu_icons.h"
@@ -181,13 +182,13 @@ void WardriveScreen::rebuild_columns() {
         if (show_pmf) break;
     }
     if (show_pmf) col_defs_.push_back({ColId::Pmf, "PMF", {}});
-    col_defs_.push_back({ColId::Device, mark_header_.empty() ? "Device" : mark_header_, {}});
+    col_defs_.push_back({ColId::Device, mark_header_.empty() ? N_("Device") : mark_header_, {}});
     if (show_channel_) {
-        col_defs_.push_back({ColId::Channel, channel_header_.empty() ? "CH" : channel_header_, {}});
+        col_defs_.push_back({ColId::Channel, channel_header_.empty() ? N_("CH") : channel_header_, {}});
     }
     if (show_band_) col_defs_.push_back({ColId::Band, "GHz", {}});
-    col_defs_.push_back({ColId::Confidence, "Vendor", {}});
-    col_defs_.push_back({ColId::Vendor, "Vendor name", {}});
+    col_defs_.push_back({ColId::Confidence, N_("Vendor"), {}});
+    col_defs_.push_back({ColId::Vendor, N_("Vendor name"), {}});
 
     // Extra capture fields (first-seen order), excluding ones already shown.
     std::unordered_set<std::string> seen;
@@ -220,7 +221,7 @@ void WardriveScreen::rebuild_col_widths() {
         if (need > col_widths_[static_cast<size_t>(col)]) col_widths_[static_cast<size_t>(col)] = need;
     };
     for (int c = 0; c < n; ++c) {
-        grow(c, col_defs_[static_cast<size_t>(c)].header, col_defs_[static_cast<size_t>(c)].id == ColId::Method, 0);
+        grow(c, cell_text(c, nullptr), col_defs_[static_cast<size_t>(c)].id == ColId::Method, 0);
     }
     for (const auto& row : rows_) {
         for (int c = 0; c < n; ++c) {
@@ -253,18 +254,18 @@ void WardriveScreen::ensure_col_visible() {
 std::string WardriveScreen::cell_text(int col, const WardriveRow* row) const {
     if (col < 0 || col >= col_count()) return {};
     const ColDef& def = col_defs_[static_cast<size_t>(col)];
-    if (!row) return def.header;
+    if (!row) return view::detail_label(def.header);
     switch (def.id) {
     case ColId::Method:
         if (row->radio == "wifi") return view::ICON_CH_WIFI;
         if (row->radio == "ble") return view::ICON_CH_BLE;
         return {};
-    case ColId::Name: return row->name;
+    case ColId::Name: return row->name == "(hidden)" ? tr("(hidden)") : row->name; // i18n-ignore: stored value
     case ColId::Mac: return row->mac;
     case ColId::Rssi: return row->rssi;
     case ColId::Pmf:
         for (const auto& kv : row->details) {
-            if (kv.first == "PMF") return kv.second;
+            if (kv.first == "PMF") return view::detail_value(kv.first, kv.second);
         }
         return {};
     case ColId::Device: return row->mark;
@@ -274,7 +275,7 @@ std::string WardriveScreen::cell_text(int col, const WardriveRow* row) const {
     case ColId::Vendor: return row->vendor;
     case ColId::Extra:
         for (const auto& kv : row->details) {
-            if (kv.first == def.extra_key) return kv.second;
+            if (kv.first == def.extra_key) return view::detail_value(kv.first, kv.second);
         }
         return {};
     }
@@ -328,7 +329,7 @@ void WardriveScreen::build() {
     lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
 
     status_label_ = lv_label_create(content());
-    lv_label_set_text(status_label_, "starting...");
+    view::set_label_text(status_label_, tr("starting..."));
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(status_label_, font_, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
@@ -342,12 +343,13 @@ void WardriveScreen::build() {
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     empty_label_ = lv_label_create(content());
-    lv_label_set_text(empty_label_, "Scanning\xE2\x80\xA6");
+    view::set_label_text(empty_label_, tr("Scanning…"));
     lv_obj_set_style_text_font(empty_label_, font_, 0);
     lv_obj_set_style_text_color(empty_label_, tok.ink_dim, 0);
     lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, 8, kListTop + kRowH + 6);
 
     detail_ = view::make_panel(content(), kHeaderY, tok);
+    lv_obj_set_style_base_dir(detail_, view::language_dir(), 0);
     lv_obj_set_style_pad_top(detail_, 2, 0);
     lv_obj_set_style_pad_bottom(detail_, 2, 0);
     lv_obj_set_style_pad_row(detail_, 1, 0);
@@ -361,7 +363,7 @@ void WardriveScreen::build() {
     lv_obj_set_style_bg_opa(blank_cover_, LV_OPA_COVER, 0);
     lv_obj_add_flag(blank_cover_, LV_OBJ_FLAG_HIDDEN);
     auto* blank_label = lv_label_create(blank_cover_);
-    lv_label_set_text(blank_label, "Display off    any key");
+    view::set_label_text(blank_label, tr("Display off    any key"));
     lv_obj_set_style_text_font(blank_label, font_, 0);
     lv_obj_set_style_text_color(blank_label, tok.ink_dim, 0);
     lv_obj_align(blank_label, LV_ALIGN_CENTER, 0, 0);
@@ -388,7 +390,7 @@ void WardriveScreen::build() {
         if (worker_) worker_(cancel_, set_rows, set_status);
         std::lock_guard<std::mutex> lock(mu_);
         worker_done_ = true;
-        if (status_.empty() || status_ == "starting...") status_ = cancel_ ? "cancelled" : "done";
+        if (status_.empty() || status_ == "starting...") status_ = cancel_ ? N_("cancelled") : N_("done");
     });
 }
 
@@ -480,7 +482,7 @@ void WardriveScreen::refresh_table() {
             text_w = std::max(1, w - 18);
         }
         auto* label = lv_label_create(box);
-        lv_label_set_text(label, text.c_str());
+        view::set_label_text(label, text.c_str());
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
         lv_obj_set_width(label, text_w);
         const bool icon_col = col_defs_[static_cast<size_t>(col)].id == ColId::Method;
@@ -565,13 +567,19 @@ void WardriveScreen::rebuild_detail() {
         }
     }
     if (!row || row->details.empty()) {
-        auto* made = view::make_kv_row(detail_, "—", "network left range", font_, tok);
+        auto* made = view::make_kv_row(detail_, "—", tr("network left range"), font_, tok);
         detail_labels_.push_back("—");
         detail_values_.push_back(lv_obj_get_child(made, 1));
         return;
     }
+    int label_w = 64;
     for (const auto& field : row->details) {
-        auto* made = view::make_kv_row(detail_, field.first.c_str(), field.second.c_str(), font_, tok);
+        label_w = std::clamp(view::widest_word(view::detail_label(field.first), font_), label_w, 116);
+    }
+    for (const auto& field : row->details) {
+        auto* made = view::make_kv_row(detail_, view::detail_label(field.first),
+                                       view::detail_value(field.first, field.second).c_str(), font_, tok);
+        lv_obj_set_width(lv_obj_get_child(made, 0), label_w);
         lv_obj_t* val = lv_obj_get_child(made, 1);
         if (val && field.first == "PMF" && field.second == "none")
             lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
@@ -668,7 +676,8 @@ void WardriveScreen::flush_pending() {
                 const auto tok = tokens();
                 for (size_t i = 0; i < detail_values_.size() && row && i < row->details.size(); ++i) {
                     if (!detail_values_[i]) continue;
-                    lv_label_set_text(detail_values_[i], row->details[i].second.c_str());
+                    view::set_label_text(detail_values_[i],
+                                         view::detail_value(row->details[i].first, row->details[i].second).c_str());
                     if (row->details[i].first == "PMF") {
                         const bool vuln = row->details[i].second == "none";
                         lv_obj_set_style_text_color(detail_values_[i], vuln ? lv_color_hex(0xFF1744) : tok.ink, 0);
@@ -750,35 +759,42 @@ void WardriveScreen::apply_status_line(const std::string& status) {
         return false;
     };
     lv_color_t gps_color = tok.ink_dim;
-    if (take("no fix") || take("no GPS")) {
+    if (take(N_("no fix")) || take(N_("no GPS"))) {
         gps_color = lv_color_hex(0xFF3B30); // red
-    } else if (take("fix")) {
+    } else if (take(N_("fix"))) {
         gps_color = lv_color_hex(0x34A853); // green
-    } else if (take("weak")) {
+    } else if (take(N_("weak"))) {
         gps_color = lv_color_hex(0xF0B429); // amber
     }
 
+    // Arabic starts at the right edge; a fixed width would cut the start of a long line, not its end.
+    const bool rtl = i18n::is_rtl();
+    auto place = [&](lv_obj_t* label, int x) {
+        lv_obj_align(label, rtl ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, rtl ? -x : x, kStatusY);
+    };
+    auto place_status = [&](int x) {
+        lv_obj_set_width(status_label_, rtl ? LV_SIZE_CONTENT : std::max(40, view::kScreenWidth - x - 4));
+        place(status_label_, x);
+    };
     if (gps_label_) {
         if (gps.empty()) {
             lv_label_set_text(gps_label_, "");
             lv_obj_add_flag(gps_label_, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_width(status_label_, view::kScreenWidth - 8);
-            lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
-            lv_label_set_text(status_label_, rest.c_str());
+            place_status(4);
+            view::set_label_text(status_label_, tr(rest.c_str()));
         } else {
             lv_obj_clear_flag(gps_label_, LV_OBJ_FLAG_HIDDEN);
-            lv_label_set_text(gps_label_, gps.c_str());
+            view::set_label_text(gps_label_, tr(gps.c_str()));
             lv_obj_set_style_text_color(gps_label_, gps_color, 0);
-            lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+            place(gps_label_, 4);
             lv_obj_update_layout(gps_label_);
             const lv_coord_t gps_w = lv_obj_get_width(gps_label_);
             const int rest_x = 4 + static_cast<int>(gps_w) + 6;
-            lv_obj_set_width(status_label_, std::max(40, view::kScreenWidth - rest_x - 4));
-            lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, rest_x, kStatusY);
-            lv_label_set_text(status_label_, rest.c_str());
+            place_status(rest_x);
+            view::set_label_text(status_label_, tr(rest.c_str()));
         }
     } else {
-        lv_label_set_text(status_label_, status.c_str());
+        view::set_label_text(status_label_, tr(status.c_str()));
     }
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
 }
@@ -802,6 +818,7 @@ void WardriveScreen::ensure_stats_overlay() {
     constexpr int kPanelH = view::kScreenHeight - 8;
     stats_panel_ = lv_obj_create(stats_backdrop_);
     lv_obj_remove_style_all(stats_panel_);
+    lv_obj_set_style_base_dir(stats_panel_, view::language_dir(), 0);
     lv_obj_set_size(stats_panel_, kPanelW, kPanelH);
     lv_obj_center(stats_panel_);
     lv_obj_set_style_radius(stats_panel_, 6, 0);
@@ -845,7 +862,7 @@ void WardriveScreen::show_stats_grid(std::string title,
     lv_obj_set_style_bg_color(stats_panel_, tok.surface, 0);
     lv_obj_set_style_border_color(stats_panel_, tok.accent, 0);
     lv_obj_set_style_text_color(stats_title_, tok.ink_dim, 0);
-    lv_label_set_text(stats_title_, title.empty() ? "Stats" : title.c_str());
+    view::set_label_text(stats_title_, title.empty() ? tr("Stats") : title.c_str());
     lv_obj_clean(stats_grid_);
     // One full-width row per field. The old two-line cells were shrunk to ~14px,
     // which clipped the value and also disabled scrolling.
@@ -866,7 +883,7 @@ void WardriveScreen::show_stats_grid(std::string title,
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
         auto* key = lv_label_create(row);
-        lv_label_set_text(key, f.first.c_str());
+        view::set_label_text(key, view::detail_label(f.first));
         lv_obj_set_style_text_font(key, body_font, 0);
         lv_obj_set_style_text_color(key, tok.ink_dim, 0);
         lv_label_set_long_mode(key, LV_LABEL_LONG_CLIP);
@@ -874,7 +891,7 @@ void WardriveScreen::show_stats_grid(std::string title,
         lv_obj_align(key, LV_ALIGN_LEFT_MID, 0, 0);
 
         auto* val = lv_label_create(row);
-        lv_label_set_text(val, f.second.empty() ? "—" : f.second.c_str());
+        view::set_label_text(val, f.second.empty() ? "—" : f.second.c_str());
         lv_obj_set_style_text_font(val, body_font, 0);
         lv_obj_set_style_text_color(val, tok.ink, 0);
         lv_label_set_long_mode(val, LV_LABEL_LONG_DOT);
@@ -930,14 +947,17 @@ void WardriveScreen::request_exit(bool home) {
     // Offer to keep the captured rows before leaving (when a save slug is set).
     if (!save_slug_.empty() && !rows_.empty()) {
         std::vector<view::widgets::ContextAction> acts;
-        acts.push_back({"Save to CSV & exit", view::ICON_CHECK,
+        // i18n: max 168 px at 14
+        acts.push_back({tr("Save to CSV & exit"), view::ICON_CHECK,
                         [this, home]() {
                             save_csv();
                             do_exit(home);
                         }});
-        acts.push_back({"Discard & exit", view::ICON_MINUS, [this, home]() { do_exit(home); }, true});
-        acts.push_back({"Keep scanning", view::ICON_ARROW_BACK, []() {}});
-        open_context_menu("Save scan results?", std::move(acts));
+        // i18n: max 150 px at 14
+        acts.push_back({tr("Discard & exit"), view::ICON_MINUS, [this, home]() { do_exit(home); }, true});
+        // i18n: max 168 px at 14
+        acts.push_back({tr("Keep scanning"), view::ICON_ARROW_BACK, []() {}});
+        open_context_menu(tr("Save scan results?"), std::move(acts));
         return;
     }
     do_exit(home);
@@ -969,10 +989,10 @@ void WardriveScreen::save_csv() {
     for (const auto& r : rows_)
         for (const auto& kv : r.details) add_key(kv.first);
     const bool use_base = keys.empty();
-    if (use_base) keys = {"Name", "MAC", "Vendor", "Confidence", "Type", "Radio", "Channel", "RSSI"};
+    if (use_base) keys = {"Name", "MAC", "Vendor", "Confidence", "Type", "Radio", "Channel", "RSSI"}; // i18n-ignore: CSV header
 
     auto esc = [](const std::string& v) {
-        if (v.find_first_of(",\"\n\r") == std::string::npos) return v;
+        if (v.find_first_of(",\"\n\r") == std::string::npos) return v; // i18n-ignore: CSV header
         std::string out = "\"";
         for (char c : v) {
             if (c == '"') out += "\"\"";
@@ -995,7 +1015,7 @@ void WardriveScreen::save_csv() {
 
     std::ofstream out(path, std::ios::trunc);
     if (!out) {
-        apply_status_line("save failed");
+        apply_status_line("save failed"); // i18n-ignore: error
         return;
     }
     for (size_t i = 0; i < keys.size(); ++i) out << (i ? "," : "") << esc(keys[i]);
@@ -1006,14 +1026,14 @@ void WardriveScreen::save_csv() {
             std::string val;
             if (use_base) {
                 const std::string& k = keys[i];
-                if (k == "Name") val = r.name;
-                else if (k == "MAC") val = r.mac;
-                else if (k == "Vendor") val = r.vendor;
-                else if (k == "Confidence") val = r.confidence;
-                else if (k == "Type") val = r.mark;
-                else if (k == "Radio") val = r.radio;
-                else if (k == "Channel") val = r.channel;
-                else if (k == "RSSI") val = r.rssi;
+                if (k == "Name") val = r.name; // i18n-ignore: CSV header
+                else if (k == "MAC") val = r.mac; // i18n-ignore: CSV header
+                else if (k == "Vendor") val = r.vendor; // i18n-ignore: CSV header
+                else if (k == "Confidence") val = r.confidence; // i18n-ignore: CSV header
+                else if (k == "Type") val = r.mark; // i18n-ignore: CSV header
+                else if (k == "Radio") val = r.radio; // i18n-ignore: CSV header
+                else if (k == "Channel") val = r.channel; // i18n-ignore: CSV header
+                else if (k == "RSSI") val = r.rssi; // i18n-ignore: CSV header
             } else {
                 for (const auto& kv : r.details) {
                     if (kv.first == keys[i]) {
@@ -1027,7 +1047,7 @@ void WardriveScreen::save_csv() {
         out << "\n";
     }
     out.flush();
-    apply_status_line("Saved " + path);
+    apply_status_line(sfmt(tr("Saved %s"), path.c_str()));
 }
 
 bool WardriveScreen::handle_key(uint32_t key) {
@@ -1057,7 +1077,7 @@ bool WardriveScreen::handle_key(uint32_t key) {
         if (tab_menu_) {
             auto acts = tab_menu_();
             if (!acts.empty()) {
-                open_context_menu("Options", std::move(acts));
+                open_context_menu(tr("Options"), std::move(acts));
                 return true;
             }
         }

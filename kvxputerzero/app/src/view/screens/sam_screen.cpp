@@ -1,6 +1,7 @@
 #include "sam_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -17,12 +18,12 @@ namespace screen {
 namespace {
 
 constexpr const char* kSaveFile = "text2sam_last.txt";
-constexpr const char* kDefaultText = "kvxputer rules!";
+constexpr const char* kDefaultText = "kvxputer rules!"; // i18n-ignore: SAM speaks English
 
 const tools::SamPreset& preset_at(std::size_t i) {
     const auto& presets = tools::sam_presets();
     if (presets.empty()) {
-        static const tools::SamPreset fallback{"Sam", {}};
+        static const tools::SamPreset fallback{"Sam", {}}; // i18n-ignore: voice name
         return fallback;
     }
     return presets[i % presets.size()];
@@ -56,10 +57,10 @@ void SamScreen::build() {
     const lv_font_t* loaded = assets().load_standard_font(12);
     const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
 
-    make_header(content(), "Text to SAM");
+    make_header(content(), tr("Text to SAM"));
 
     auto* hint = lv_label_create(content());
-    lv_label_set_text(hint, "Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice.");
+    lv_label_set_text(hint, tr("Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice."));
     lv_obj_set_style_text_color(hint, tok.ink, 0);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -72,6 +73,7 @@ void SamScreen::build() {
     voice_label_ = lv_label_create(content());
     lv_obj_set_style_text_font(voice_label_, font, 0);
     lv_obj_set_style_text_color(voice_label_, tok.accent, 0);
+    lv_obj_set_width(voice_label_, view::kScreenWidth - 16);
     lv_obj_align_to(voice_label_, input_ta_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 10);
 
     status_label_ = lv_label_create(content());
@@ -80,7 +82,7 @@ void SamScreen::build() {
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(status_label_, view::kScreenWidth - 8);
     lv_obj_align_to(status_label_, voice_label_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 6);
-    lv_label_set_text(status_label_, "ready");
+    lv_label_set_text(status_label_, tr("ready"));
 
     load_saved_text();
     refresh_voice();
@@ -94,7 +96,8 @@ void SamScreen::on_shown() {
 }
 
 const char* SamScreen::typing_hint() const {
-    return "Type · Enter speak · Fn+F/X voice · Esc back";
+    // i18n: max 264 px at 11
+    return tr("Type · Enter speak · Fn+F/X voice · Esc back");
 }
 
 void SamScreen::load_saved_text() {
@@ -114,7 +117,7 @@ void SamScreen::save_text(const std::string& text) {
 
 void SamScreen::refresh_voice() {
     if (!voice_label_) return;
-    const std::string label = std::string("Voice: ") + preset_at(preset_).name;
+    const std::string label = sfmt(tr("Voice: %s"), preset_at(preset_).name);
     lv_label_set_text(voice_label_, label.c_str());
 }
 
@@ -134,7 +137,7 @@ void SamScreen::speak() {
     const char* raw = lv_textarea_get_text(input_ta_);
     std::string text = raw ? raw : "";
     if (text.empty()) {
-        set_status("type something first");
+        set_status(tr("type something first"));
         return;
     }
     view_model().set_work_input(text);
@@ -184,12 +187,12 @@ void SamScreen::player_main() {
         }
 
         const tools::SamPreset& voice = preset_at(preset);
-        set_status(std::string(voice.name) + ": rendering\xE2\x80\xA6");
+        set_status(sfmt(tr("%s: rendering…"), voice.name));
 
         std::vector<int16_t> pcm;
         std::string err;
         if (!tools::sam_render(text, voice.voice, pcm, err)) {
-            set_status(err.empty() ? "render failed" : err);
+            set_status(err.empty() ? "render failed" : err); // i18n-ignore: error
             continue;
         }
 
@@ -203,12 +206,12 @@ void SamScreen::player_main() {
         const std::string play = platform::raw_pcm_player(22050);
         FILE* pipe = popen(play.c_str(), "w");
         if (!pipe) {
-            set_status(platform::playback_uses_pulse() ? "audio unavailable (pacat)"
-                                                       : "audio unavailable (aplay)");
+            set_status(platform::playback_uses_pulse() ? "audio unavailable (pacat)" // i18n-ignore: error
+                                                       : "audio unavailable (aplay)"); // i18n-ignore: error
             continue;
         }
         setvbuf(pipe, nullptr, _IONBF, 0);
-        set_status(std::string(voice.name) + ": speaking\xE2\x80\xA6");
+        set_status(sfmt(tr("%s: speaking…"), voice.name));
 
         constexpr std::size_t kChunk = 4096;
         bool superseded = false;
@@ -239,9 +242,9 @@ void SamScreen::player_main() {
             if (my_gen != generation_ || has_pending_) continue;
         }
         if (failed) {
-            set_status("audio playback failed");
+            set_status("audio playback failed"); // i18n-ignore: error
         } else if (!superseded) {
-            set_status(std::string(voice.name) + ": ready");
+            set_status(sfmt(tr("%s: ready"), voice.name));
         }
     }
 }

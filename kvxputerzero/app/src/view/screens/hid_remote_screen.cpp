@@ -1,6 +1,7 @@
 #include "hid_remote_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "ducky.h"
 #include "elevate.h"
 #include "sandbox.h"
@@ -91,9 +92,9 @@ uint8_t special_usage(uint32_t k) {
     return 0;
 }
 
-std::string key_name(uint32_t k, const char* arrow = "Arrow") {
+std::string key_name(uint32_t k, const char* arrow = "Arrow") {  // i18n-ignore: key name
     if (k == 0) return arrow;
-    if (k == ' ') return "SPC";
+    if (k == ' ') return "SPC";  // i18n-ignore: key name
     return platform::describe_key(k);
 }
 
@@ -151,7 +152,7 @@ void HidRemoteScreen::build() {
     lv_obj_set_width(status_lbl_, view::kScreenWidth - 110);
     lv_obj_set_pos(status_lbl_, 6, kStatusY + 1);
 
-    pill_ = view::make_status_pill(content(), "Idle", view::StatusPillKind::Idle, f10, tok);
+    pill_ = view::make_status_pill(content(), tr("Idle"), view::StatusPillKind::Idle, f10, tok);
     lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
 
     body_ = lv_obj_create(content());
@@ -208,7 +209,7 @@ void HidRemoteScreen::rebuild_body() {
         const lv_font_t* f12 = assets().load_standard_font(12);
         const lv_font_t* f10 = assets().load_standard_font(10);
         auto* title = lv_label_create(body_);
-        lv_label_set_text(title, edit_title_.c_str());
+        view::set_label_text(title, edit_title_.c_str());
         lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(title, tok.ink, 0);
         lv_obj_set_pos(title, 8, 6);
@@ -226,8 +227,8 @@ void HidRemoteScreen::rebuild_body() {
         lv_obj_set_style_text_color(edit_lbl_, tok.ink, 0);
         lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, 6, 0);
         auto* hint = lv_label_create(body_);
-        lv_label_set_text(hint, edit_secret_ ? "Type your device administrator password.\nEnter confirms.  Esc cancels."
-                                            : "Enter save   Esc cancel   Bksp delete");
+        view::set_label_text(hint, edit_secret_ ? tr("Type your device administrator password.\nEnter confirms.  Esc cancels.")
+                                                 : tr("Enter save   Esc cancel   Bksp delete"));
         lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(hint, view::kScreenWidth - 16);
         lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
@@ -260,33 +261,35 @@ void HidRemoteScreen::refresh_status() {
         message_.clear();
         lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
         if (phase_ == Phase::Mode) {
-            left = mode_label(mode_);
+            left = tr(mode_label(mode_));
             const std::string host = session_ ? session_->transport().host_label() : "";
-            if (!host.empty()) left += "  |  " + host;
+            if (!host.empty()) left = i18n::join(left, "  |  ", host);
         } else if (session_) {
             left = session_->transport().detail();
         } else {
-            left = "Pick how to reach the host";
+            // i18n: max 210 px at 10
+            left = tr("Pick how to reach the host");
         }
     }
-    lv_label_set_text(status_lbl_, left.c_str());
+    view::set_label_text(status_lbl_, left.c_str());
 
-    std::string pill = session_ ? std::string(session_->transport().name()) + " " : std::string();
+    const char* name = session_ ? session_->transport().name() : "";
+    std::string pill;
     view::StatusPillKind kind = view::StatusPillKind::Idle;
     switch (st) {
     case LinkState::Ready:
-        pill += "linked";
+        pill = sfmt(tr("%s linked"), name);
         kind = view::StatusPillKind::Ok;
         break;
     case LinkState::Handshake:
-        pill += "pairing";
+        pill = sfmt(tr("%s pairing"), name);
         kind = view::StatusPillKind::Busy;
         break;
     case LinkState::Waiting:
-        pill += (session_ && session_->transport().pairing()) ? "open" : "waiting";
+        pill = sfmt((session_ && session_->transport().pairing()) ? tr("%s open") : tr("%s waiting"), name);
         kind = view::StatusPillKind::Busy;
         break;
-    default: pill = "offline"; break;
+    default: pill = trc("link", "offline"); break;
     }
     view::set_status_pill(pill_, pill.c_str(), kind, tok);
     lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
@@ -309,6 +312,7 @@ void HidRemoteScreen::build_list(const std::vector<Row>& rows, int sel) {
     lv_obj_set_style_pad_left(list_, 6, 0);
     lv_obj_set_style_pad_right(list_, 6, 0);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_base_dir(list_, view::language_dir(), 0);
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
     for (const auto& r : rows_) {
         list_rows_.push_back(view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok));
@@ -365,30 +369,30 @@ std::vector<HidRemoteScreen::Row> HidRemoteScreen::rows_for_phase() {
 
 std::vector<HidRemoteScreen::Row> HidRemoteScreen::transport_rows() {
     std::vector<Row> rows = {
-        {"USB cable  (switch on Slave)", [this]() { start_transport(TransportPref::Usb); }, nullptr},
-        {"Bluetooth LE", [this]() { start_transport(TransportPref::Ble); }, nullptr},
+        {tr("USB cable  (switch on Slave)"), [this]() { start_transport(TransportPref::Usb); }, nullptr},
+        {"Bluetooth LE", [this]() { start_transport(TransportPref::Ble); }, nullptr},  // i18n-ignore: name
     };
 #if USE_DESKTOP
-    rows.push_back({"Simulator (logs reports)", [this]() { start_transport(TransportPref::Sim); }, nullptr});
+    rows.push_back({tr("Simulator (logs reports)"), [this]() { start_transport(TransportPref::Sim); }, nullptr});
 #endif
-    rows.push_back({"Settings", [this]() { set_phase(Phase::Settings); }, nullptr});
+    rows.push_back({tr("Settings"), [this]() { set_phase(Phase::Settings); }, nullptr});
     return rows;
 }
 
 std::vector<HidRemoteScreen::Row> HidRemoteScreen::menu_rows() {
     std::vector<Row> rows;
     for (int i = 0; i < kModeCount; ++i) {
-        rows.push_back({mode_label(static_cast<Mode>(i)), [this, i]() { enter_mode(static_cast<Mode>(i)); }, nullptr});
+        rows.push_back({tr(mode_label(static_cast<Mode>(i))), [this, i]() { enter_mode(static_cast<Mode>(i)); }, nullptr});
     }
     if (session_ && session_->transport().has_hosts()) {
-        rows.push_back({"Hosts...", [this]() {
+        rows.push_back({tr("Hosts..."), [this]() {
                             auto_advance_ = false; // managing hosts: stay until Enter / Esc
                             set_phase(Phase::Hosts);
                         },
                         nullptr});
     }
-    rows.push_back({"Settings", [this]() { set_phase(Phase::Settings); }, nullptr});
-    rows.push_back({"Change transport", [this]() {
+    rows.push_back({tr("Settings"), [this]() { set_phase(Phase::Settings); }, nullptr});
+    rows.push_back({tr("Change transport"), [this]() {
                         stop_transport();
                         set_phase(Phase::Transport);
                     },
@@ -403,77 +407,74 @@ void HidRemoteScreen::adjust_setting(int& field, int delta, int lo, int hi) {
 std::vector<HidRemoteScreen::Row> HidRemoteScreen::settings_rows() {
     auto& s = settings_;
     std::vector<Row> rows;
-    auto num = [](const char* label, int v, const char* unit) {
-        return std::string(label) + ": " + std::to_string(v) + unit;
-    };
     auto save = [this]() {
         settings_.clamp();
         settings_.save();
     };
-    rows.push_back({"BLE name: " + s.ble_name,
+    rows.push_back({sfmt(tr("BLE name: %s"), s.ble_name.c_str()),
                     [this, save]() {
-                        begin_edit("Bluetooth name", settings_.ble_name, 20,
+                        begin_edit(tr("Bluetooth name"), settings_.ble_name, 20,
                                    [this, save](const std::string& v) {
                                        if (!v.empty()) settings_.ble_name = v;
                                        save();
-                                       show_message("Applies next time BLE starts");
+                                       show_message(tr("Applies next time BLE starts"));
                                    },
                                    Phase::Settings);
                     },
                     nullptr});
-    rows.push_back({num("Mouse sensitivity", s.mouse_sensitivity, ""),
+    rows.push_back({sfmt(tr("Mouse sensitivity: %d"), s.mouse_sensitivity),
                     [this, save]() {
                         settings_.mouse_sensitivity = settings_.mouse_sensitivity % 10 + 1;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.mouse_sensitivity, d, 1, 10); }});
-    rows.push_back({num("Jiggler interval", s.jiggler_interval, "s"),
+    rows.push_back({sfmt(tr("Jiggler interval: %d s"), s.jiggler_interval),
                     [this, save]() {
                         settings_.jiggler_interval += 5;
                         if (settings_.jiggler_interval > 600) settings_.jiggler_interval = 5;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.jiggler_interval, d * 5, 5, 600); }});
-    rows.push_back({num("Jiggler amount", s.jiggler_amount, "px"),
+    rows.push_back({sfmt(tr("Jiggler amount: %d px"), s.jiggler_amount),
                     [this, save]() {
                         settings_.jiggler_amount = settings_.jiggler_amount % 20 + 1;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.jiggler_amount, d, 1, 50); }});
-    rows.push_back({std::string("Jiggler direction: ") + jiggler_dir_label(s.jiggler_dir),
+    rows.push_back({sfmt(tr("Jiggler direction: %s"), tr(jiggler_dir_label(s.jiggler_dir))),
                     [this, save]() {
                         settings_.jiggler_dir = (settings_.jiggler_dir + 1) % 3;
                         save();
                     },
                     [this](int d) { settings_.jiggler_dir = (settings_.jiggler_dir + d + 3) % 3; }});
-    rows.push_back({num("Stealth min", s.stealth_min, "s"),
+    rows.push_back({sfmt(tr("Stealth min: %d s"), s.stealth_min),
                     [this, save]() {
                         settings_.stealth_min += 5;
                         if (settings_.stealth_min > 890) settings_.stealth_min = 10;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.stealth_min, d * 5, 10, 890); }});
-    rows.push_back({num("Stealth max", s.stealth_max, "s"),
+    rows.push_back({sfmt(tr("Stealth max: %d s"), s.stealth_max),
                     [this, save]() {
                         settings_.stealth_max += 10;
                         if (settings_.stealth_max > 900) settings_.stealth_max = settings_.stealth_min + 10;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.stealth_max, d * 10, settings_.stealth_min + 10, 900); }});
-    rows.push_back({num("Clicker delay", s.clicker_delay, "ms"),
+    rows.push_back({sfmt(tr("Clicker delay: %d ms"), s.clicker_delay),
                     [this, save]() {
                         settings_.clicker_delay += 50;
                         if (settings_.clicker_delay > 10000) settings_.clicker_delay = 10;
                         save();
                     },
                     [this](int d) { adjust_setting(settings_.clicker_delay, d * 50, 10, 10000); }});
-    rows.push_back({std::string("Clicker button: ") + clicker_button_label(s.clicker_button),
+    rows.push_back({sfmt(tr("Clicker button: %s"), trc("mouse button", clicker_button_label(s.clicker_button))),
                     [this, save]() {
                         settings_.clicker_button = (settings_.clicker_button + 1) % 3;
                         save();
                     },
                     [this](int d) { settings_.clicker_button = (settings_.clicker_button + d + 3) % 3; }});
-    rows.push_back({std::string("PTT key: ") + ptt_preset(s.ptt_preset).label,
+    rows.push_back({sfmt(tr("PTT key: %s"), tr(ptt_preset(s.ptt_preset).label)),
                     [this, save]() {
                         settings_.ptt_preset = (settings_.ptt_preset + 1) % kPttPresetCount;
                         save();
@@ -481,22 +482,22 @@ std::vector<HidRemoteScreen::Row> HidRemoteScreen::settings_rows() {
                     [this](int d) {
                         settings_.ptt_preset = (settings_.ptt_preset + d + kPttPresetCount) % kPttPresetCount;
                     }});
-    rows.push_back({"Shorts keys: " + key_name(s.shorts_up, "F") + " / " + key_name(s.shorts_down, "X") + "  (Enter resets)",
+    rows.push_back({sfmt(tr("Shorts keys: %s / %s  (Enter resets)"), key_name(s.shorts_up, "F").c_str(), key_name(s.shorts_down, "X").c_str()),
                     [this, save]() {
                         settings_.shorts_up = 0;
                         settings_.shorts_down = 0;
                         save();
                     },
                     nullptr});
-    rows.push_back({std::string("Alt key: ") + (s.alt_is_modifier ? "sends Alt to host" : "Sym layer (default)"),
+    rows.push_back({s.alt_is_modifier ? tr("Alt key: sends Alt to host") : tr("Alt key: Sym layer (default)"),
                     [this, save]() {
                         settings_.alt_is_modifier = !settings_.alt_is_modifier;
                         save();
-                        show_message(settings_.alt_is_modifier ? "If Sym now sends Alt, switch back"
-                                                               : "Alt acts as Sym again");
+                        show_message(settings_.alt_is_modifier ? tr("If Sym now sends Alt, switch back")
+                                                               : tr("Alt acts as Sym again"));
                     },
                     nullptr});
-    rows.push_back({forget_all_armed_ ? "Forget ALL BLE hosts? Enter again" : "Forget all BLE hosts",
+    rows.push_back({forget_all_armed_ ? tr("Forget ALL BLE hosts? Enter again") : tr("Forget all BLE hosts"),
                     [this]() {
                         if (!forget_all_armed_) {
                             forget_all_armed_ = true;
@@ -509,10 +510,10 @@ std::vector<HidRemoteScreen::Row> HidRemoteScreen::settings_rows() {
                         settings_.preferred_host.clear();
                         settings_.save();
                         sync_known_hosts();
-                        show_message(any ? "Forgot all hosts" : "Host slots cleared");
+                        show_message(any ? tr("Forgot all hosts") : tr("Host slots cleared"));
                     },
                     nullptr});
-    rows.push_back({"Back", [this]() { set_phase(session_ ? Phase::Menu : Phase::Transport); }, nullptr});
+    rows.push_back({tr("Back"), [this]() { set_phase(session_ ? Phase::Menu : Phase::Transport); }, nullptr});
     return rows;
 }
 
@@ -520,15 +521,15 @@ std::vector<HidRemoteScreen::Row> HidRemoteScreen::shortcut_rows() {
     std::vector<Row> rows;
     const auto& list = shortcuts();
     for (size_t i = 0; i < list.size(); ++i) {
-        rows.push_back({list[i].label,
+        rows.push_back({tr(list[i].label),
                         [this, i]() {
                             const auto& sc = shortcuts()[i];
                             if (session_) session_->tap(sc.mods, sc.usage, 40);
-                            show_message(std::string("Sent ") + sc.label);
+                            show_message(sfmt(tr("Sent %s"), tr(sc.label)));
                         },
                         nullptr});
     }
-    rows.push_back({"Back", [this]() {
+    rows.push_back({tr("Back"), [this]() {
                         if (shortcuts_back_ == Phase::Mode) set_phase(Phase::Mode);
                         else set_phase(Phase::Menu);
                     },
@@ -541,40 +542,40 @@ std::vector<HidRemoteScreen::Row> HidRemoteScreen::host_menu_rows() {
     const std::string addr = (slot >= 1 && slot <= kHostSlotCount) ? settings_.host_slots[slot - 1] : "";
     const bool live = !addr.empty() && connected_addr() == addr;
     return {
-        {"Slot " + std::to_string(slot) + ": " + slot_name(slot) + (live ? "  (connected)" : ""), nullptr, nullptr},
-        {"Connect / switch", [this, slot]() { select_slot(slot); }, nullptr},
-        {"Rename",
+        {sfmt(live ? tr("Slot %d: %s  (connected)") : tr("Slot %d: %s"), slot, slot_name(slot).c_str()), nullptr, nullptr},
+        {tr("Connect / switch"), [this, slot]() { select_slot(slot); }, nullptr},
+        {tr("Rename"),
          [this, addr]() {
-             begin_edit("Host name", slot_name(host_menu_slot_), 24,
+             begin_edit(tr("Host name"), slot_name(host_menu_slot_), 24,
                         [this, addr](const std::string& v) {
                             if (!v.empty() && session_) session_->transport().rename_host(addr, v);
                         },
                         Phase::HostMenu);
          },
          nullptr},
-        {"Disconnect",
+        {tr("Disconnect"),
          [this, live]() {
              if (!live) {
-                 show_message("Not connected to this host");
+                 show_message(tr("Not connected to this host"));
                  return;
              }
              session_->transport().set_selected_host("");
              session_->transport().disconnect_host();
-             show_message("Disconnected");
+             show_message(tr("Disconnected"));
          },
          nullptr},
-        {"Forget this host",
+        {tr("Forget this host"),
          [this, slot, addr]() {
              if (session_) session_->transport().forget_host(addr);
              settings_.host_slots[slot - 1].clear();
              if (settings_.preferred_host == addr) settings_.preferred_host.clear();
              settings_.save();
              sync_known_hosts();
-             show_message("Forgot slot " + std::to_string(slot));
+             show_message(sfmt(tr("Forgot slot %d"), slot));
              set_phase(Phase::Hosts);
          },
          nullptr},
-        {"Back", [this]() { set_phase(Phase::Hosts); }, nullptr},
+        {tr("Back"), [this]() { set_phase(Phase::Hosts); }, nullptr},
     };
 }
 
@@ -592,11 +593,11 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
             return;
         }
         begin_edit(
-            "Enter administrator password", "", 128,
+            tr("Enter administrator password"), "", 128,
             [this, pref](const std::string& pw) {
                 std::string err;
                 if (!platform::accept_root_password(pw, err)) {
-                    show_message(err.empty() ? "Password rejected" : err, true);
+                    show_message(err.empty() ? "Password rejected" : err, true);  // i18n-ignore: error
                     start_transport(pref);
                     return;
                 }
@@ -615,7 +616,7 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
     }
     if (pref == TransportPref::Ble) {
         // Unblock the radio, start bluetoothd, grant D-Bus access: no shell needed.
-        show_message("Preparing Bluetooth...");
+        show_message(tr("Preparing Bluetooth..."));
         lv_refr_now(nullptr);
         std::string note;
         if (!platform::hid::prepare_bluetooth(note)) {
@@ -623,7 +624,7 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
             return;
         }
     }
-    show_message(pref == TransportPref::Usb ? "Starting USB gadget..." : "Starting...");
+    show_message(pref == TransportPref::Usb ? tr("Starting USB gadget...") : tr("Starting..."));
     lv_refr_now(nullptr);
     session_ = std::make_unique<platform::hid::Session>(std::move(t));
     std::string err;
@@ -631,7 +632,7 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
         session_.reset();
         if (pref == TransportPref::Usb) {
             // Usually the switch is on Host: show the checklist and retry.
-            usb_error_ = err.empty() ? "USB gadget failed" : err;
+            usb_error_ = err.empty() ? "USB gadget failed" : err;  // i18n-ignore: error
             last_usb_retry_ = lv_tick_get();
             settings_.transport = pref;
             settings_.save();
@@ -639,7 +640,7 @@ void HidRemoteScreen::start_transport(TransportPref pref) {
             set_phase(Phase::UsbWait);
             return;
         }
-        show_message(err.empty() ? "Could not start" : err, true);
+        show_message(err.empty() ? "Could not start" : err, true);  // i18n-ignore: error
         return;
     }
     usb_error_.clear();
@@ -670,20 +671,20 @@ std::vector<HidRemoteScreen::Check> HidRemoteScreen::usb_checklist() {
     std::vector<Check> out;
     const bool host_side = platform::hid::usb_switch_on_host();
     out.push_back({host_side ? CheckState::Todo : CheckState::Ok,
-                   host_side ? "Slide the USB switch on the left side UP, to Slave"
-                             : "USB switch is on Slave"});
+                   host_side ? tr("Slide the USB switch on the left side UP, to Slave")
+                             : tr("USB switch is on Slave")});
     const LinkState st = link_state();
     out.push_back({st == LinkState::Ready || st == LinkState::Handshake ? CheckState::Ok : CheckState::Wait,
-                   "Cable from the RIGHT USB-C port (not USB-A) to the computer"});
+                   tr("Cable from the RIGHT USB-C port (not USB-A) to the computer")});
     if (!session_) {
         out.push_back({usb_error_.empty() || host_side ? CheckState::Wait : CheckState::Fail,
-                       usb_error_.empty() ? std::string("Starting USB...") : usb_error_});
+                       usb_error_.empty() ? std::string(tr("Starting USB...")) : usb_error_});
     } else if (st == LinkState::Ready) {
-        out.push_back({CheckState::Ok, "Computer sees the keyboard"});
+        out.push_back({CheckState::Ok, tr("Computer sees the keyboard")});
     } else if (st == LinkState::Handshake) {
-        out.push_back({CheckState::Wait, "Computer is setting up the keyboard..."});
+        out.push_back({CheckState::Wait, tr("Computer is setting up the keyboard...")});
     } else {
-        out.push_back({CheckState::Wait, "Waiting for the computer"});
+        out.push_back({CheckState::Wait, tr("Waiting for the computer")});
     }
     return out;
 }
@@ -707,7 +708,7 @@ void HidRemoteScreen::build_usb_checklist() {
         lv_obj_set_pos(mark, 8, y);
 
         auto* label = lv_label_create(body_);
-        lv_label_set_text_fmt(label, "%d. %s", n++, c.text.c_str());
+        view::set_label_text(label, sfmt("%d. %s", n++, c.text.c_str()).c_str()); // i18n-ignore: list number
         lv_obj_set_style_text_font(label, f12 ? f12 : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(label, c.state == CheckState::Ok ? tok.ink_dim : tok.ink, 0);
         lv_obj_set_width(label, view::kScreenWidth - 44);
@@ -717,7 +718,10 @@ void HidRemoteScreen::build_usb_checklist() {
         y += std::max(16, static_cast<int>(lv_obj_get_height(label))) + 6;
     }
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, session_ ? "Enter: continue without waiting   Esc: back" : "Retrying automatically   Esc: back");
+    // i18n: max 304 px at 10
+    view::set_label_text(hint, session_ ? tr("Enter: continue without waiting   Esc: back")
+                                        // i18n: max 304 px at 10
+                                        : tr("Retrying automatically   Esc: back"));
     lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
@@ -805,7 +809,7 @@ void HidRemoteScreen::sync_known_hosts() {
 std::string HidRemoteScreen::slot_name(int slot) {
     if (slot < 1 || slot > kHostSlotCount) return "";
     const std::string& addr = settings_.host_slots[slot - 1];
-    if (addr.empty()) return "empty";
+    if (addr.empty()) return tr("empty");
     if (session_) {
         for (const auto& h : session_->transport().hosts()) {
             if (h.addr == addr && !h.name.empty()) return h.name;
@@ -849,9 +853,10 @@ void HidRemoteScreen::build_hosts_grid() {
 
         auto* name = lv_label_create(tile);
         std::string text = slot_name(slot);
-        if (slot == pairing_slot_) text = "pairing...";
-        else if (slot == waiting_slot_) text = "waiting: " + text;
-        lv_label_set_text(name, text.c_str());
+        // i18n: max 126 px at 10
+        if (slot == pairing_slot_) text = tr("pairing...");
+        else if (slot == waiting_slot_) text = sfmt(tr("waiting: %s"), text.c_str());
+        view::set_label_text(name, text.c_str());
         lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
         lv_obj_set_width(name, w - 26);
         lv_obj_set_style_text_font(name, f10 ? f10 : &lv_font_montserrat_12, 0);
@@ -860,7 +865,8 @@ void HidRemoteScreen::build_hosts_grid() {
         slot_tiles_.push_back(tile);
     }
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, "1-6 pick  hold=options  Enter go  S settings  Esc back");
+    // i18n: max 308 px at 10
+    view::set_label_text(hint, tr("1-6 pick  hold=options  Enter go  S settings  Esc back"));
     lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -1);
@@ -886,7 +892,7 @@ void HidRemoteScreen::select_slot(int slot) {
     }
     waiting_slot_ = slot;
     auto_advance_ = true;
-    show_message("Waiting for " + slot_name(slot) + " - open its Bluetooth menu");
+    show_message(sfmt(tr("Waiting for %s - open its Bluetooth menu"), slot_name(slot).c_str()));
     if (phase_ != Phase::Hosts) set_phase(Phase::Hosts);
     else rebuild_body();
 }
@@ -896,9 +902,9 @@ void HidRemoteScreen::pair_into_slot(int slot) {
     auto& t = session_->transport();
     waiting_slot_ = 0;
     pairing_slot_ = slot;
-    t.set_selected_host("*new*"); // only a host that is not already bonded
+    t.set_selected_host("*new*"); // only a host that is not already bonded // i18n-ignore: stored value
     t.set_pairing(true);
-    show_message("Pair \"" + settings_.ble_name + "\" from the host");
+    show_message(sfmt(tr("Pair \"%s\" from the host"), settings_.ble_name.c_str()));
     if (phase_ != Phase::Hosts) set_phase(Phase::Hosts);
     else rebuild_body();
 }
@@ -937,7 +943,7 @@ void HidRemoteScreen::poll_hosts() {
             sync_known_hosts();
             t.set_pairing(false);
             t.set_selected_host(h.addr);
-            show_message("Slot " + std::to_string(pairing_slot_) + ": " + h.name);
+            show_message(sfmt(tr("Slot %d: %s"), pairing_slot_, h.name.c_str()));
             pairing_slot_ = 0;
             auto_advance_ = true;
             if (phase_ == Phase::Hosts) rebuild_body();
@@ -990,9 +996,9 @@ void HidRemoteScreen::begin_edit(const std::string& title, const std::string& in
 void HidRemoteScreen::refresh_edit() {
     if (!edit_lbl_) return;
     std::string shown;
-    if (edit_secret_ && edit_buf_.empty()) shown = "type password_";
+    if (edit_secret_ && edit_buf_.empty()) shown = std::string(tr("type password")) + "_";
     else shown = (edit_secret_ ? std::string(edit_buf_.size(), '*') : edit_buf_) + "_";
-    lv_label_set_text(edit_lbl_, shown.c_str());
+    view::set_label_text(edit_lbl_, shown.c_str());
     if (edit_lbl_) {
         const auto tok = tokens();
         lv_obj_set_style_text_color(edit_lbl_, (edit_secret_ && edit_buf_.empty()) ? tok.ink_dim : tok.ink, 0);
@@ -1118,14 +1124,14 @@ void HidRemoteScreen::badusb_run(const std::string& path) {
     if (!session_ || ducky_running_) return;
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-        show_message("Cannot open payload", true);
+        show_message("Cannot open payload", true);  // i18n-ignore: error
         return;
     }
     std::stringstream ss;
     ss << in.rdbuf();
     auto actions = tools::ducky::parse(ss.str());
     if (actions.empty()) {
-        show_message("Empty payload", true);
+        show_message("Empty payload", true);  // i18n-ignore: error
         return;
     }
     ducky_cancel_ = false;
@@ -1134,7 +1140,7 @@ void HidRemoteScreen::badusb_run(const std::string& path) {
     ducky_total_ = static_cast<int>(actions.size());
     {
         std::lock_guard<std::mutex> lk(ducky_mu_);
-        ducky_status_ = "Running...\n0 / " + std::to_string(actions.size());
+        ducky_status_ = std::string(tr("Running...")) + "\n" + i18n::ltr("0 / " + std::to_string(actions.size()));
     }
     ducky_running_ = true;
     refresh_mode_labels();
@@ -1189,12 +1195,12 @@ void HidRemoteScreen::badusb_worker(std::vector<tools::ducky::Action> actions) {
         ducky_pos_ = done;
         if (default_delay > 0 && a.kind != Kind::Delay) nap(default_delay);
         std::lock_guard<std::mutex> lk(ducky_mu_);
-        ducky_status_ = std::string(ducky_cancel_.load() ? "Stopping...\n" : "Running...\n") +
-                        std::to_string(done) + " / " + std::to_string(total);
+        ducky_status_ = std::string(ducky_cancel_.load() ? tr("Stopping...") : tr("Running...")) + "\n" +
+                        i18n::ltr(std::to_string(done) + " / " + std::to_string(total));
     }
     std::lock_guard<std::mutex> lk(ducky_mu_);
-    ducky_status_ = (ducky_cancel_.load() ? "Stopped at " : "Finished - ") + std::to_string(done) +
-                    " / " + std::to_string(total) + (ducky_cancel_.load() ? "" : "\n(any key: back to list)");
+    ducky_status_ = sfmt(ducky_cancel_.load() ? tr("Stopped at %d / %d") : tr("Finished - %d / %d\n(any key: back to list)"),
+                         done, total);
     ducky_done_ = true;
 }
 
@@ -1214,12 +1220,12 @@ lv_obj_t* HidRemoteScreen::make_cell(int id, int x, int y, int w, int h, const c
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     const bool two_line = desc && desc[0] && h >= 26;
     auto* k = lv_label_create(box);
-    lv_label_set_text(k, key ? key : "");
+    view::set_label_text(k, key ? key : "");
     lv_obj_set_style_text_font(k, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(k, tok.accent, 0);
     if (desc && desc[0]) {
         auto* d = lv_label_create(box);
-        lv_label_set_text(d, desc);
+        view::set_label_text(d, desc);
         lv_obj_set_style_text_font(d, f10 ? f10 : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(d, tok.ink_dim, 0);
         if (two_line) {
@@ -1258,7 +1264,7 @@ void HidRemoteScreen::build_mode_ui() {
     const lv_font_t* f12 = assets().load_standard_font(12);
     auto hint = [&](const char* text) {
         mode_hint_ = lv_label_create(body_);
-        lv_label_set_text(mode_hint_, text);
+        view::set_label_text(mode_hint_, text);
         lv_obj_set_style_text_font(mode_hint_, f10 ? f10 : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(mode_hint_, tok.ink_dim, 0);
         lv_obj_set_width(mode_hint_, view::kScreenWidth - 12);
@@ -1294,17 +1300,29 @@ void HidRemoteScreen::build_mode_ui() {
     case Mode::PresenterVertical: {
         const bool v = mode_ == Mode::PresenterVertical;
         // Vertical: device turned 90° clockwise, so the keys rotate with it.
-        static const char* const kH[5] = {"F  Up", "X  Down", "Z  Left", "C  Right", "P"};
-        static const char* const kV[5] = {"C  Up", "Z  Down", "F  Left", "X  Right", "P"};
-        dpad(6, 2, 52, 22, v ? kV : kH);
+        const char* const letters = v ? "CZFX" : "FXZC";  // i18n-ignore: key letters
+        // i18n: max 38 px at 12
+        const char* const up = trc("arrow key", "Up");
+        // i18n: max 38 px at 12
+        const char* const down = trc("arrow key", "Down");
+        // i18n: max 38 px at 12
+        const char* const left = trc("arrow key", "Left");
+        // i18n: max 38 px at 12
+        const char* const right = trc("arrow key", "Right");
+        std::array<std::string, 4> text{up, down, left, right};
+        for (size_t i = 0; i < text.size(); ++i) text[i] = std::string(1, letters[i]) + "  " + text[i];
+        const char* const labels[5] = {text[0].c_str(), text[1].c_str(), text[2].c_str(), text[3].c_str(), "P"};
+        dpad(6, 2, 52, 22, labels);
         const int x0 = 172, w = 70, h = 22;
         make_cell(5, x0, 2, w, h, "B", "PgUp");
         make_cell(6, x0 + w + 2, 2, w, h, "N", "PgDn");
-        make_cell(7, x0, 26, w, h, "H", "Home");
-        make_cell(8, x0 + w + 2, 26, w, h, "E", "End");
-        make_cell(9, x0, 50, w, h, "Spc", "Space");
+        make_cell(7, x0, 26, w, h, "H", "Home");  // i18n-ignore: key name
+        make_cell(8, x0 + w + 2, 26, w, h, "E", "End");  // i18n-ignore: key name
+        // i18n: max 38 px at 10
+        make_cell(9, x0, 50, w, h, "Spc", tr("Space"));
         make_cell(10, x0 + w + 2, 50, w, h, "5", "F5");
-        hint("Enter next  Bksp prev  P play  7 Esc  Esc back");
+        // i18n: max 308 px at 10
+        hint(tr("Enter next  Bksp prev  P play  7 Esc  Esc back"));
         break;
     }
     case Mode::Keyboard: {
@@ -1324,8 +1342,11 @@ void HidRemoteScreen::build_mode_ui() {
         lv_obj_set_width(mode_text_, view::kScreenWidth - 24);
         lv_label_set_long_mode(mode_text_, LV_LABEL_LONG_WRAP);
         lv_obj_align(mode_text_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
-        hint(settings_.alt_is_modifier ? "Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back"
-                                       : "Ctrl chords   hold Tab: shortcuts   Fn+Esc: back");
+        hint(settings_.alt_is_modifier
+                 // i18n: max 308 px at 10
+                 ? tr("Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back")
+                 // i18n: max 308 px at 10
+                 : tr("Ctrl chords   hold Tab: shortcuts   Fn+Esc: back"));
         break;
     }
     case Mode::Media:
@@ -1336,41 +1357,70 @@ void HidRemoteScreen::build_mode_ui() {
             const char* k;
             const char* d;
         };
-        static const C cells[] = {
-            {13, "SPC", "Play"}, {0, "F", "Vol+"},  {1, "X", "Vol-"},  {2, "M", "Mute"},
-            {3, "Z", "Prev"},    {4, "C", "Next"},  {5, "S", "Stop"},  {6, "K", "Mic"},
-            {7, "V", "Mix"},     {8, "A", "Act"},   {9, "D", "Disp"}, {10, "W", "Desk"},
-            {11, "B", "-5s"},    {12, "N", "+5s"},  {14, "O", "F11"},
+        const C cells[] = {
+            // i18n: max 38 px at 10
+            {13, "SPC", trc("media key", "Play")},
+            {0, "F", "Vol+"},
+            {1, "X", "Vol-"},
+            // i18n: max 52 px at 10
+            {2, "M", trc("media key", "Mute")},
+            // i18n: max 54 px at 10
+            {3, "Z", trc("media key", "Prev")},
+            // i18n: max 54 px at 10
+            {4, "C", trc("media key", "Next")},
+            // i18n: max 54 px at 10
+            {5, "S", trc("media key", "Stop")},
+            // i18n: max 54 px at 10
+            {6, "K", trc("media key", "Mic")},
+            // i18n: max 54 px at 10
+            {7, "V", trc("media key", "Mix")},
+            // i18n: max 54 px at 10
+            {8, "A", trc("media key", "Act")},
+            // i18n: max 54 px at 10
+            {9, "D", trc("media key", "Disp")},
+            // i18n: max 50 px at 10
+            {10, "W", trc("media key", "Desk")},
+            {11, "B", "-5s"},
+            {12, "N", "+5s"},
+            {14, "O", "F11"},
         };
         const int cols = 4, gap = 2, w = (view::kScreenWidth - 12 - gap * (cols - 1)) / cols, h = 19;
         for (size_t i = 0; i < sizeof(cells) / sizeof(cells[0]); ++i) {
             make_cell(cells[i].id, 6 + static_cast<int>(i % cols) * (w + gap), 1 + static_cast<int>(i / cols) * (h + gap),
                       w, h, cells[i].k, cells[i].d);
         }
-        hint("Fn media keys go to the host too   Esc back");
+        // i18n: max 308 px at 10
+        hint(tr("Fn media keys go to the host too   Esc back"));
         break;
     }
     case Mode::Mouse: {
         static const char* const kLabels[5] = {"F", "X", "Z", "C", nullptr};
         dpad(6, 2, 40, 22, kLabels);
         const int x0 = 138, w = 57, h = 30;
-        make_cell(5, x0, 2, w, h, "L", "Left");
-        make_cell(6, x0 + w + 2, 2, w, h, "M", "Middle");
-        make_cell(7, x0 + 2 * (w + 2), 2, w, h, "R", "Right");
-        make_cell(8, x0, 36, w, h, "W", "Wheel up");
-        make_cell(9, x0 + w + 2, 36, w, h, "S", "Wheel dn");
+        // i18n: max 53 px at 10
+        make_cell(5, x0, 2, w, h, "L", trc("mouse button", "Left"));
+        // i18n: max 53 px at 10
+        make_cell(6, x0 + w + 2, 2, w, h, "M", trc("mouse button", "Middle"));
+        // i18n: max 53 px at 10
+        make_cell(7, x0 + 2 * (w + 2), 2, w, h, "R", trc("mouse button", "Right"));
+        // i18n: max 53 px at 10
+        make_cell(8, x0, 36, w, h, "W", tr("Wheel up"));
+        // i18n: max 53 px at 10
+        make_cell(9, x0 + w + 2, 36, w, h, "S", tr("Wheel dn"));
         state_label(x0 + 2 * (w + 2) + 4, 44);
-        hint("Enter click  1/2 speed  hold an arrow to go faster");
+        // i18n: max 308 px at 10
+        hint(tr("Enter click  1/2 speed  hold an arrow to go faster"));
         break;
     }
     case Mode::Shorts: {
         const int w = (view::kScreenWidth - 12 - 4) / 3, h = 34;
-        make_cell(0, 6, 4, w, h, key_name(settings_.shorts_up, "F").c_str(), "Up");
-        make_cell(2, 6 + w + 2, 4, w, h, "SPC", "Play");
-        make_cell(1, 6 + 2 * (w + 2), 4, w, h, key_name(settings_.shorts_down, "X").c_str(), "Down");
-        make_cell(3, 6, 44, view::kScreenWidth - 12, 22, "Enter", "Remap up/down keys");
+        make_cell(0, 6, 4, w, h, key_name(settings_.shorts_up, "F").c_str(), trc("arrow key", "Up"));
+        make_cell(2, 6 + w + 2, 4, w, h, "SPC", trc("media key", "Play"));
+        make_cell(1, 6 + 2 * (w + 2), 4, w, h, key_name(settings_.shorts_down, "X").c_str(), trc("arrow key", "Down"));
+        make_cell(3, 6, 44, view::kScreenWidth - 12, 22, "Enter", tr("Remap up/down keys"));
         state_label(6, 70);
-        hint("Esc back");
+        // i18n: max 308 px at 10
+        hint(tr("Esc back"));
         break;
     }
     case Mode::Clicker:
@@ -1378,20 +1428,25 @@ void HidRemoteScreen::build_mode_ui() {
     case Mode::StealthJiggler: {
         text_block(8, 2, view::kScreenWidth - 16);
         state_label(8, 64);
-        if (mode_ == Mode::Clicker) hint("Space start/stop  Z/C delay  B button  Esc back");
-        else if (mode_ == Mode::Jiggler) hint("Space start/stop  Z/C interval  F/X amount  D dir  Esc back");
-        else hint("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back");
+        // i18n: max 308 px at 10
+        if (mode_ == Mode::Clicker) hint(tr("Space start/stop  Z/C delay  B button  Esc back"));
+        // i18n: max 308 px at 10
+        else if (mode_ == Mode::Jiggler) hint(tr("Space start/stop  Z/C interval  F/X amount  D dir  Esc back"));
+        // i18n: max 308 px at 10
+        else hint(tr("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back"));
         break;
     }
     case Mode::PushToTalk: {
         state_label(0, 18);
         text_block(8, 52, view::kScreenWidth - 16);
-        hint("Hold Space to talk  Enter latch  P preset  Esc back");
+        // i18n: max 308 px at 10
+        hint(tr("Hold Space to talk  Enter latch  P preset  Esc back"));
         break;
     }
     case Mode::BadUsb: {
         text_block(8, 2, view::kScreenWidth - 16);
-        hint("Up/Down pick  Enter run  Esc stop/back");
+        // i18n: max 308 px at 10
+        hint(tr("Up/Down pick  Enter run  Esc stop/back"));
         break;
     }
     default: break;
@@ -1402,32 +1457,30 @@ void HidRemoteScreen::build_mode_ui() {
 void HidRemoteScreen::refresh_mode_labels() {
     if (phase_ != Phase::Mode) return;
     const auto tok = tokens();
-    char buf[200];
     switch (mode_) {
     case Mode::Keyboard:
         if (mode_text_) lv_label_set_text(mode_text_, mirror_.empty() ? "_" : (mirror_ + "_").c_str());
         break;
     case Mode::Mouse:
         if (mode_state_) {
-            std::snprintf(buf, sizeof(buf), "Speed %d", settings_.mouse_sensitivity);
-            lv_label_set_text(mode_state_, buf);
+            // i18n: max 58 px at 12
+            view::set_label_text(mode_state_, sfmt(tr("Speed %d"), settings_.mouse_sensitivity).c_str());
             lv_obj_set_style_text_color(mode_state_, tok.ink_dim, 0);
         }
         break;
     case Mode::Shorts:
         if (mode_state_) {
-            const char* p = shorts_remap_ == 1 ? "Press the key for UP"
-                            : shorts_remap_ == 2 ? "Press the key for DOWN"
+            const char* p = shorts_remap_ == 1 ? tr("Press the key for UP")
+                            : shorts_remap_ == 2 ? tr("Press the key for DOWN")
                                                  : "";
-            lv_label_set_text(mode_state_, p);
+            view::set_label_text(mode_state_, p);
             lv_obj_set_style_text_color(mode_state_, tok.accent, 0);
         }
         break;
     case Mode::Clicker:
         if (mode_text_) {
-            std::snprintf(buf, sizeof(buf), "Delay      %d ms\nButton     %s\nClicks     %lu",
-                          settings_.clicker_delay, clicker_button_label(settings_.clicker_button), clicks_);
-            lv_label_set_text(mode_text_, buf);
+            view::set_label_text(mode_text_, sfmt(tr("Delay: %d ms\nButton: %s\nClicks: %lu"), settings_.clicker_delay,
+                                                  trc("mouse button", clicker_button_label(settings_.clicker_button)), clicks_).c_str());
         }
         break;
     case Mode::Jiggler:
@@ -1435,23 +1488,19 @@ void HidRemoteScreen::refresh_mode_labels() {
         if (mode_text_) {
             const uint32_t now = lv_tick_get();
             const int next_s = running_ && next_action_ms_ > now ? static_cast<int>((next_action_ms_ - now) / 1000) : 0;
-            if (mode_ == Mode::Jiggler) {
-                std::snprintf(buf, sizeof(buf), "Interval   %d s\nAmount     %d px\nDirection  %s\nMoves %lu   next in %d s",
-                              settings_.jiggler_interval, settings_.jiggler_amount,
-                              jiggler_dir_label(settings_.jiggler_dir), moves_, next_s);
-            } else {
-                std::snprintf(buf, sizeof(buf), "Random     %d - %d s\nAmount     %d px\nDirection  %s\nMoves %lu   next in %d s",
-                              settings_.stealth_min, settings_.stealth_max, settings_.jiggler_amount,
-                              jiggler_dir_label(settings_.jiggler_dir), moves_, next_s);
-            }
-            lv_label_set_text(mode_text_, buf);
+            std::string text = mode_ == Mode::Jiggler
+                                   ? sfmt(tr("Interval: %d s"), settings_.jiggler_interval)
+                                   : sfmt(tr("Random: %d - %d s"), settings_.stealth_min, settings_.stealth_max);
+            text += "\n" + sfmt(tr("Amount: %d px\nDirection: %s\nMoves: %lu   next in %d s"), settings_.jiggler_amount,
+                                tr(jiggler_dir_label(settings_.jiggler_dir)), moves_, next_s);
+            view::set_label_text(mode_text_, text.c_str());
         }
         break;
     case Mode::PushToTalk:
         if (mode_text_) {
-            std::snprintf(buf, sizeof(buf), "Key: %s%s", ptt_preset(settings_.ptt_preset).label,
-                          ptt_latched_ ? "\nLatched (Enter to release)" : "");
-            lv_label_set_text(mode_text_, buf);
+            std::string text = sfmt(tr("Key: %s"), tr(ptt_preset(settings_.ptt_preset).label));
+            if (ptt_latched_) text += std::string("\n") + tr("Latched (Enter to release)");
+            view::set_label_text(mode_text_, text.c_str());
         }
         break;
     case Mode::BadUsb:
@@ -1461,28 +1510,29 @@ void HidRemoteScreen::refresh_mode_labels() {
                 std::lock_guard<std::mutex> lk(ducky_mu_);
                 body = ducky_status_;
             } else if (ducky_files_.empty()) {
-                body = "No scripts found.\nDrop .txt DuckyScript files in:\n" + tools::data_dir("badusb");
+                body = std::string(tr("No scripts found.\nDrop .txt DuckyScript files in:")) + "\n" + tools::data_dir("badusb");
             } else {
-                body = "Payloads (" + std::to_string(ducky_files_.size()) + "):";
+                body = sfmt(tr("Payloads (%zu):"), ducky_files_.size());
                 for (int i = 0; i < static_cast<int>(ducky_files_.size()) && i < 7; ++i) {
                     body += '\n';
                     body += (i == ducky_sel_ ? "> " : "  ");
                     body += ducky_files_[i];
                 }
             }
-            lv_label_set_text(mode_text_, body.c_str());
+            view::set_label_text(mode_text_, body.c_str());
             lv_obj_set_style_text_color(mode_text_, tok.ink, 0);
         }
         break;
     default: break;
     }
     if (mode_state_ && (mode_ == Mode::Clicker || mode_ == Mode::Jiggler || mode_ == Mode::StealthJiggler)) {
-        const char* t = mode_ == Mode::Clicker ? (running_ ? "RUNNING" : "STOPPED") : (running_ ? "ACTIVE" : "PAUSED");
-        lv_label_set_text(mode_state_, t);
+        const char* t = mode_ == Mode::Clicker ? (running_ ? tr("RUNNING") : tr("STOPPED"))
+                                                : (running_ ? tr("ACTIVE") : tr("PAUSED"));
+        view::set_label_text(mode_state_, t);
         lv_obj_set_style_text_color(mode_state_, running_ ? tok.accent : tok.ink_dim, 0);
     }
     if (mode_state_ && mode_ == Mode::PushToTalk) {
-        lv_label_set_text(mode_state_, talking_ ? "TALKING" : "MUTED");
+        view::set_label_text(mode_state_, talking_ ? tr("TALKING") : tr("MUTED"));
         lv_obj_set_width(mode_state_, view::kScreenWidth);
         lv_obj_set_style_text_align(mode_state_, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(mode_state_, talking_ ? tok.accent : lv_color_hex(0xE05050), 0);
@@ -1784,7 +1834,7 @@ void HidRemoteScreen::tick_hold(HoldKey& h, bool is_esc, uint32_t now) {
             s.mods = static_cast<uint8_t>((h.mods.ctrl ? kModCtrl : 0) | (h.mods.alt ? kModAlt : 0) |
                                           (h.mods.shift ? kModShift : 0));
             session_->tap(s.mods, s.usage, 25);
-            mirror_append(s.mods ? stroke_tag(s) : (is_esc ? "[Esc]" : "[Tab]"));
+            mirror_append(s.mods ? stroke_tag(s) : (is_esc ? "[Esc]" : "[Tab]"));  // i18n-ignore: key name
             refresh_mode_labels();
         }
         h = {};
@@ -1817,7 +1867,7 @@ bool HidRemoteScreen::handle_key(uint32_t key) {
                 session_->transport().set_pairing(false);
                 session_->transport().set_selected_host(settings_.preferred_host);
                 pairing_slot_ = waiting_slot_ = 0;
-                show_message("Cancelled");
+                show_message(tr("Cancelled"));
                 rebuild_body();
                 return true;
             }
@@ -2152,14 +2202,19 @@ bool HidRemoteScreen::handle_ptt_key(uint32_t key) {
 
 const char* HidRemoteScreen::typing_hint() const {
     if (phase_ == Phase::Edit) {
-        return edit_secret_ ? "Password  Enter confirm  Esc cancel" : "Type a name  Enter save  Esc cancel";
+        // i18n: max 264 px at 11
+        return edit_secret_ ? tr("Password  Enter confirm  Esc cancel")
+                            // i18n: max 264 px at 11
+                            : tr("Type a name  Enter save  Esc cancel");
     }
     // While linked, show a real action bar (back / check / home) instead of a hint strip.
     if (phase_ == Phase::Hosts) {
         if (last_hosts_ready_) return nullptr;
-        return "1-6 host slot  |  Enter continue";
+        // i18n: max 264 px at 11
+        return tr("1-6 host slot  |  Enter continue");
     }
-    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return "Typing to the host  |  Fn+Esc or hold Esc: back";
+    // i18n: max 264 px at 11
+    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return tr("Typing to the host  |  Fn+Esc or hold Esc: back");
     return nullptr;
 }
 

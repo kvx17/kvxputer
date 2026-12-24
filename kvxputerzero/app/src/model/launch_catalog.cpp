@@ -58,7 +58,7 @@ std::vector<LaunchTarget> build_targets() {
         LaunchTarget t;
         t.id = std::string("ch:") + kChannels[i].id;
         t.label = kChannels[i].label ? kChannels[i].label : kChannels[i].id;
-        t.group = "Menu";
+        t.group = N_("Menu");
         t.kind = LaunchKind::Channel;
         t.channel_index = static_cast<int>(i);
         index_target(t);
@@ -70,52 +70,53 @@ std::vector<LaunchTarget> build_targets() {
     const int clock = channel_index_of("clock");
 
     // First-level Tools entries that are screens rather than ToolId rows.
-    add_page(out, "page:codec", "Codec / Hash", tools, AppPage::CodecMenu);
-    add_page(out, "page:engcalc", "Calculators", tools, AppPage::EngCalcMenu);
+    add_page(out, "page:codec", N_("Codec / Hash"), tools, AppPage::CodecMenu);
+    add_page(out, "page:engcalc", N_("Calculators"), tools, AppPage::EngCalcMenu);
     // aux matches tools::engcalc::Op::Oui (keep in sync with eng_calc_lib.h).
     constexpr int kOpOui = 35;
-    add_page(out, "page:mac_vendor", "Vendor MAC Search", tools, AppPage::EngCalcWork, kOpOui);
-    add_page(out, "page:passgen", "Passgen", tools, AppPage::Passgen);
-    add_page(out, "page:totp", "TOTP", tools, AppPage::TotpMenu);
-    add_page(out, "page:combo", "Combo", tools, AppPage::ComboMenu);
-    add_page(out, "page:qr", "QRCodes", tools, AppPage::QrMenu);
-    add_page(out, "page:barcode", "Barcode", tools, AppPage::BarcodeMenu);
-    add_page(out, "page:pda", "PDA", tools, AppPage::PdaHub);
-    add_page(out, "page:timer", "Timer", clock >= 0 ? clock : tools, AppPage::Timer);
-    add_page(out, "page:chronometer", "Chronometer", clock >= 0 ? clock : tools, AppPage::Chronometer);
-    add_page(out, "page:matrix", "Matrix", tools, AppPage::Matrix);
-    add_page(out, "page:counter", "Counter", tools, AppPage::Counter);
-    add_page(out, "page:flashlight", "Flashlight", tools, AppPage::Flashlight);
-    add_page(out, "page:keys", "Keys", tools, AppPage::Keys);
-    add_page(out, "page:qr_scan", "QR Scan", tools, AppPage::QrScan);
-    add_page(out, "page:level", "Level", tools, AppPage::Level);
-    add_page(out, "page:motion", "Motion", tools, AppPage::Motion);
-    add_page(out, "page:system", "System", tools, AppPage::SystemInfo);
+    add_page(out, "page:mac_vendor", N_("Vendor MAC Search"), tools, AppPage::EngCalcWork, kOpOui);
+    add_page(out, "page:passgen", N_("Passgen"), tools, AppPage::Passgen);
+    add_page(out, "page:totp", N_("TOTP"), tools, AppPage::TotpMenu);
+    add_page(out, "page:combo", N_("Combo"), tools, AppPage::ComboMenu);
+    add_page(out, "page:qr", N_("QRCodes"), tools, AppPage::QrMenu);
+    add_page(out, "page:barcode", N_("Barcode"), tools, AppPage::BarcodeMenu);
+    add_page(out, "page:pda", N_("PDA"), tools, AppPage::PdaHub);
+    add_page(out, "page:timer", N_("Timer"), clock >= 0 ? clock : tools, AppPage::Timer);
+    add_page(out, "page:chronometer", N_("Chronometer"), clock >= 0 ? clock : tools, AppPage::Chronometer);
+    add_page(out, "page:matrix", N_("Matrix"), tools, AppPage::Matrix);
+    add_page(out, "page:counter", N_("Counter"), tools, AppPage::Counter);
+    add_page(out, "page:flashlight", N_("Flashlight"), tools, AppPage::Flashlight);
+    add_page(out, "page:keys", N_("Keys"), tools, AppPage::Keys);
+    add_page(out, "page:qr_scan", N_("QR Scan"), tools, AppPage::QrScan);
+    add_page(out, "page:level", N_("Level"), tools, AppPage::Level);
+    add_page(out, "page:motion", N_("Motion"), tools, AppPage::Motion);
+    add_page(out, "page:system", N_("System"), tools, AppPage::SystemInfo);
     const int multimedia = channel_index_of("multimedia");
     const int mm = multimedia >= 0 ? multimedia : tools;
-    add_page(out, "page:guitar", "Guitar Chords", mm, AppPage::GuitarChords);
-    add_page(out, "page:audio_bypass", "Audio Bypass", mm, AppPage::AudioBypass);
-    add_page(out, "page:metronome", "Metronome", mm, AppPage::Metronome);
-    add_page(out, "page:audio_analyzer", "Audio Analyzer", mm, AppPage::AudioAnalyzer);
+    add_page(out, "page:guitar", N_("Guitar Chords"), mm, AppPage::GuitarChords);
+    add_page(out, "page:audio_bypass", N_("Audio Bypass"), mm, AppPage::AudioBypass);
+    add_page(out, "page:metronome", N_("Metronome"), mm, AppPage::Metronome);
+    add_page(out, "page:audio_analyzer", N_("Audio Analyzer"), mm, AppPage::AudioAnalyzer);
 
     const int ai = channel_index_of("ai");
     const int ai_ch = ai >= 0 ? ai : tools;
-    add_page(out, "page:ai_code", "Code", ai_ch, AppPage::AiCode);
-    add_page(out, "page:ai_chat", "Chat", ai_ch, AppPage::AiChat);
-    add_page(out, "page:ai_vision", "Vision", ai_ch, AppPage::AiVision);
-    add_page(out, "page:ai_models", "Models", ai_ch, AppPage::AiModels);
-    add_page(out, "page:ai_settings", "AI Settings", ai_ch, AppPage::AiSettings);
+    add_page(out, "page:ai_code", N_("Code"), ai_ch, AppPage::AiCode);
+    add_page(out, "page:ai_chat", N_("Chat"), ai_ch, AppPage::AiChat);
+    add_page(out, "page:ai_vision", N_("Vision"), ai_ch, AppPage::AiVision);
+    add_page(out, "page:ai_models", N_("Models"), ai_ch, AppPage::AiModels);
+    add_page(out, "page:ai_settings", N_("AI Settings"), ai_ch, AppPage::AiSettings);
 
-    add_page(out, "page:color_main", "Main color", config, AppPage::ColorPicker, 0);
-    add_page(out, "page:color_accent", "Accent color", config, AppPage::ColorPicker, 1);
-    add_page(out, "page:color_bg", "Background", config, AppPage::ColorPicker, 2);
-    add_page(out, "page:brightness", "Brightness", config, AppPage::Brightness);
-    add_page(out, "page:dim", "Dim time", config, AppPage::DimTime);
-    add_page(out, "page:sound", "Sound", config, AppPage::SoundMenu);
-    add_page(out, "page:power", "Power", config, AppPage::PowerMenu);
-    add_page(out, "page:about", "About", config, AppPage::About);
-    add_page(out, "page:shortcuts", "Shortcuts", config, AppPage::ShortcutMenu);
-    add_page(out, "page:home_layout", "Home layout", config, AppPage::HomeLayout);
+    add_page(out, "page:color_main", N_("Main color"), config, AppPage::ColorPicker, 0);
+    add_page(out, "page:color_accent", N_("Accent color"), config, AppPage::ColorPicker, 1);
+    add_page(out, "page:color_bg", N_("Background"), config, AppPage::ColorPicker, 2);
+    add_page(out, "page:brightness", N_("Brightness"), config, AppPage::Brightness);
+    add_page(out, "page:dim", N_("Dim time"), config, AppPage::DimTime);
+    add_page(out, "page:sound", N_("Sound"), config, AppPage::SoundMenu);
+    add_page(out, "page:power", N_("Power"), config, AppPage::PowerMenu);
+    add_page(out, "page:language", N_("Language"), config, AppPage::Language);
+    add_page(out, "page:about", N_("About"), config, AppPage::About);
+    add_page(out, "page:shortcuts", N_("Shortcuts"), config, AppPage::ShortcutMenu);
+    add_page(out, "page:home_layout", N_("Home layout"), config, AppPage::HomeLayout);
 
     for (const auto* tool : all_unique_tools()) {
         if (!tool || !tool->key || tool->id == ToolId::None) continue;
@@ -173,7 +174,13 @@ std::vector<const LaunchTarget*> search_launch_targets(const std::string& query)
     std::vector<Ranked> ranked;
     size_t order = 0;
     for (const auto& t : launch_targets()) {
-        const int rank = match_rank(t, q);
+        // shortcut: only A-Z is case-folded and accents must be typed, fold them if users ask;
+        // the English name always matches too.
+        int rank = match_rank(t, q);
+        const auto shown = lower_copy(tr(t.label.c_str()));
+        if (const size_t at = shown.find(q); at != std::string::npos) {
+            rank = std::min(rank, shown == q ? 0 : at == 0 ? 1 : 2);
+        }
         if (rank < 100) ranked.push_back({&t, rank, order});
         ++order;
     }
@@ -192,50 +199,50 @@ const std::vector<DiscoveryEntry>& discovery_entries() {
     static const std::vector<DiscoveryEntry> entries = {
         // Shown immediately after Recon (prepended in make_discovery_screen).
         // Discovery UI appends BLE+WiFi Phosphor glyphs after this label.
-        {ToolId::GpsScanBoth, "Wardriver"},
-        {ToolId::MyNetworks, "My Networks"},
-        {ToolId::DiscoveredNetworks, "Discovered Networks"},
-        {ToolId::DiscoveredDevices, "Discovered Devices"},
-        {ToolId::BleScan, "BLE Scan"},
-        {ToolId::BleHunter, "BLE Hunter"},
-        {ToolId::WallOfFlipper, "Wall Of Flipper"},
-        {ToolId::WallOfAirtag, "Wall Of Airtag"},
-        {ToolId::SkimmerDetector, "Skimmer Detector"},
-        {ToolId::WifiAnalyzer, "WiFi Analyzer"},
-        {ToolId::WifiJamDetect, "Jam Detect"},
-        {ToolId::WifiDeauthIds, "Deauth IDS"},
-        {ToolId::PineapHunter, "PineAP Hunter"},
-        {ToolId::LanWatch, "LAN Watch"},
-        {ToolId::ScanHosts, "Scan Hosts"},
-        {ToolId::OpenNetworks, "Open networks"},
-        {ToolId::Roku, "Roku Remote"},
-        {ToolId::BadUsbHunter, "BadUSB Hunter"},
-        {ToolId::RfSpectrum, "RF Spectrum"},
-        {ToolId::Nrf24Spectrum, "NRF Spectrum"},
-        {ToolId::GpsSiteSurvey, "Site Survey"},
-        {ToolId::GpsWdMaster, "Wardriving Master"},
-        {ToolId::UpnpList, "UPnP Tools"},
-        {ToolId::NetResponder, "Responder"},
-        {ToolId::NetReverseShell, "Reverse Shell"},
-        {ToolId::NetEapSniff, "EAP Identity Sniff"},
-        {ToolId::NetSsdpPoison, "SSDP Poisoner"},
-        {ToolId::NetSmbEnum, "SMB Enum"},
-        {ToolId::NetSwitchDns, "Switch DNS"},
-        {ToolId::NetArpMitm, "Network Hijack"},
-        {ToolId::NetReverseTunnel, "Reverse Tunnel"},
-        {ToolId::NetRogueDhcp, "Rogue DHCP"},
-        {ToolId::NetIpv6RaMitm, "IPv6-RA MITM"},
-        {ToolId::WifiChangeMac, "Change MAC"},
-        {ToolId::WifiSniffer, "Sniffer"},
-        {ToolId::WifiHandshake, "Handshake / PMKID"},
-        {ToolId::WifiEvilPortal, "Evil Portal"},
-        {ToolId::WifiPassRecovery, "Pass Recovery"},
-        {ToolId::WifiProbes, "Probes"},
-        {ToolId::WifiKvxgotchi, "Kvxgotchi"},
-        {ToolId::BleIBeacon, "iBeacon"},
-        {ToolId::UsbBadUsb, "BadUSB"},
-        {ToolId::BleBadBle, "BadUSB BLE"},
-        {ToolId::InstallTools, "Install Tools"},
+        {ToolId::GpsScanBoth, N_("Wardriver")},
+        {ToolId::MyNetworks, N_("My Networks")},
+        {ToolId::DiscoveredNetworks, N_("Discovered Networks")},
+        {ToolId::DiscoveredDevices, N_("Discovered Devices")},
+        {ToolId::BleScan, N_("BLE Scan")},
+        {ToolId::BleHunter, N_("BLE Hunter")},
+        {ToolId::WallOfFlipper, N_("Wall Of Flipper")},
+        {ToolId::WallOfAirtag, N_("Wall Of Airtag")},
+        {ToolId::SkimmerDetector, N_("Skimmer Detector")},
+        {ToolId::WifiAnalyzer, N_("WiFi Analyzer")},
+        {ToolId::WifiJamDetect, N_("Jam Detect")},
+        {ToolId::WifiDeauthIds, N_("Deauth IDS")},
+        {ToolId::PineapHunter, N_("PineAP Hunter")},
+        {ToolId::LanWatch, N_("LAN Watch")},
+        {ToolId::ScanHosts, N_("Scan Hosts")},
+        {ToolId::OpenNetworks, N_("Open networks")},
+        {ToolId::Roku, N_("Roku Remote")},
+        {ToolId::BadUsbHunter, N_("BadUSB Hunter")},
+        {ToolId::RfSpectrum, N_("RF Spectrum")},
+        {ToolId::Nrf24Spectrum, N_("NRF Spectrum")},
+        {ToolId::GpsSiteSurvey, N_("Site Survey")},
+        {ToolId::GpsWdMaster, N_("Wardriving Master")},
+        {ToolId::UpnpList, N_("UPnP Tools")},
+        {ToolId::NetResponder, N_("Responder")},
+        {ToolId::NetReverseShell, N_("Reverse Shell")},
+        {ToolId::NetEapSniff, N_("EAP Identity Sniff")},
+        {ToolId::NetSsdpPoison, N_("SSDP Poisoner")},
+        {ToolId::NetSmbEnum, N_("SMB Enum")},
+        {ToolId::NetSwitchDns, N_("Switch DNS")},
+        {ToolId::NetArpMitm, N_("Network Hijack")},
+        {ToolId::NetReverseTunnel, N_("Reverse Tunnel")},
+        {ToolId::NetRogueDhcp, N_("Rogue DHCP")},
+        {ToolId::NetIpv6RaMitm, N_("IPv6-RA MITM")},
+        {ToolId::WifiChangeMac, N_("Change MAC")},
+        {ToolId::WifiSniffer, N_("Sniffer")},
+        {ToolId::WifiHandshake, N_("Handshake / PMKID")},
+        {ToolId::WifiEvilPortal, N_("Evil Portal")},
+        {ToolId::WifiPassRecovery, N_("Pass Recovery")},
+        {ToolId::WifiProbes, N_("Probes")},
+        {ToolId::WifiKvxgotchi, N_("Kvxgotchi")},
+        {ToolId::BleIBeacon, N_("iBeacon")},
+        {ToolId::UsbBadUsb, N_("BadUSB")},
+        {ToolId::BleBadBle, N_("BadUSB BLE")},
+        {ToolId::InstallTools, N_("Install Tools")},
     };
     return entries;
 }

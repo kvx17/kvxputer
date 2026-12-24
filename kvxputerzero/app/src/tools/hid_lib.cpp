@@ -1,5 +1,7 @@
 #include "hid_lib.h"
 
+#include "i18n.h"
+
 #include "user_paths.h"
 
 #include <algorithm>
@@ -145,9 +147,9 @@ std::string stroke_tag(const Stroke& s) {
 
 const char* mode_label(Mode m) {
     static const char* const kLabels[kModeCount] = {
-        "Presenter",     "Presenter Vertical", "Keyboard",       "Media",        "Apple Music",
-        "Movie",         "Mouse",              "Shorts",         "Mouse Clicker", "Mouse Jiggler",
-        "Stealth Jiggler", "Push-to-Talk",     "System Shortcuts", "BadUSB Script",
+        N_("Presenter"),     N_("Presenter Vertical"), N_("Keyboard"),       N_("Media keys"),        "Apple Music",
+        N_("Movie"),         N_("Mouse"),              "Shorts",         N_("Mouse Clicker"), N_("Mouse Jiggler"),
+        N_("Stealth Jiggler"), "Push-to-Talk",     N_("System Shortcuts"), "BadUSB Script",
     };
     const int i = static_cast<int>(m);
     if (i < 0 || i >= kModeCount) return kLabels[0];
@@ -162,41 +164,41 @@ const std::vector<Shortcut>& shortcuts() {
         {"Win/Cmd+Tab", G, key::Tab},
         {"Ctrl+Shift+Esc", static_cast<uint8_t>(C | S), key::Esc},
         {"Ctrl+Alt+Del", static_cast<uint8_t>(C | A), key::Delete},
-        {"Alt+F4 close", A, key::function(4)},
+        {N_("Alt+F4 close"), A, key::function(4)},
         {"Ctrl+Alt+Shift+V", static_cast<uint8_t>(C | A | S), k('v')},
-        {"Ctrl+C copy", C, k('c')},
-        {"Ctrl+V paste", C, k('v')},
-        {"Ctrl+X cut", C, k('x')},
-        {"Ctrl+A select all", C, k('a')},
-        {"Ctrl+Z undo", C, k('z')},
-        {"Ctrl+Y redo", C, k('y')},
-        {"Ctrl+S save", C, k('s')},
-        {"Ctrl+F find", C, k('f')},
-        {"Win/Cmd+D desktop", G, k('d')},
-        {"Win/Cmd+L lock", G, k('l')},
-        {"Win/Cmd+E files", G, k('e')},
-        {"Win/Cmd+R run", G, k('r')},
-        {"Win/Cmd+V clipboard", G, k('v')},
-        {"Win/Cmd+Shift+S snip", static_cast<uint8_t>(G | S), k('s')},
+        {N_("Ctrl+C copy"), C, k('c')},
+        {N_("Ctrl+V paste"), C, k('v')},
+        {N_("Ctrl+X cut"), C, k('x')},
+        {N_("Ctrl+A select all"), C, k('a')},
+        {N_("Ctrl+Z undo"), C, k('z')},
+        {N_("Ctrl+Y redo"), C, k('y')},
+        {N_("Ctrl+S save"), C, k('s')},
+        {N_("Ctrl+F find"), C, k('f')},
+        {N_("Win/Cmd+D desktop"), G, k('d')},
+        {N_("Win/Cmd+L lock"), G, k('l')},
+        {N_("Win/Cmd+E files"), G, k('e')},
+        {N_("Win/Cmd+R run"), G, k('r')},
+        {N_("Win/Cmd+V clipboard"), G, k('v')},
+        {N_("Win/Cmd+Shift+S snip"), static_cast<uint8_t>(G | S), k('s')},
         {"Print Screen", 0, key::PrintScreen},
         {"Alt+PrtSc", A, key::PrintScreen},
-        {"Ctrl+T new tab", C, k('t')},
-        {"Ctrl+W close tab", C, k('w')},
-        {"Ctrl+Shift+T reopen", static_cast<uint8_t>(C | S), k('t')},
-        {"Ctrl+L address", C, k('l')},
-        {"Alt+Left back", A, key::Left},
-        {"Alt+Right forward", A, key::Right},
-        {"Ctrl+Alt+T terminal", static_cast<uint8_t>(C | A), k('t')},
-        {"Cmd/Ctrl+Q quit", G, k('q')},
-        {"Cmd/Ctrl+Space spotlight", G, key::Space},
-        {"Cmd+Opt+Esc force quit", static_cast<uint8_t>(G | A), key::Esc},
+        {N_("Ctrl+T new tab"), C, k('t')},
+        {N_("Ctrl+W close tab"), C, k('w')},
+        {N_("Ctrl+Shift+T reopen"), static_cast<uint8_t>(C | S), k('t')},
+        {N_("Ctrl+L address"), C, k('l')},
+        {N_("Alt+Left back"), A, key::Left},
+        {N_("Alt+Right forward"), A, key::Right},
+        {N_("Ctrl+Alt+T terminal"), static_cast<uint8_t>(C | A), k('t')},
+        {N_("Cmd/Ctrl+Q quit"), G, k('q')},
+        {N_("Cmd/Ctrl+Space spotlight"), G, key::Space},
+        {N_("Cmd+Opt+Esc force quit"), static_cast<uint8_t>(G | A), key::Esc},
         // Keyboard-mode FN overlay keys the Zero Fn layer does not print.
         {"Pause / Break", 0, key::Pause},
         {"Num Lock", 0, key::NumLock},
         {"Scroll Lock", 0, key::ScrollLock},
-        {"Menu (App) key", 0, key::Menu},
+        {N_("Menu (App) key"), 0, key::Menu},
         {"Caps Lock", 0, key::CapsLock},
-        {"Win/Cmd key", G, 0},
+        {N_("Win/Cmd key"), G, 0},
     };
     return list;
 }
@@ -204,9 +206,9 @@ const std::vector<Shortcut>& shortcuts() {
 const PttPreset& ptt_preset(int index) {
     static const PttPreset kPresets[kPttPresetCount] = {
         {"Ctrl+Shift+M (Teams)", static_cast<uint8_t>(kModCtrl | kModShift), base_usage('m')},
-        {"Space (Zoom hold)", 0, key::Space},
+        {N_("Space (Zoom hold)"), 0, key::Space},
         {"Ctrl+D (Meet)", kModCtrl, base_usage('d')},
-        {"F13 (custom bind)", 0, key::F13},
+        {N_("F13 (custom bind)"), 0, key::F13},
         {"Cmd+Shift+A (Zoom Mac)", static_cast<uint8_t>(kModGui | kModShift), base_usage('a')},
     };
     if (index < 0 || index >= kPttPresetCount) index = 0;
@@ -214,15 +216,15 @@ const PttPreset& ptt_preset(int index) {
 }
 
 const char* jiggler_dir_label(int dir) {
-    if (dir == 1) return "Up-Down";
-    if (dir == 2) return "Random";
-    return "Left-Right";
+    if (dir == 1) return N_("Up-Down");
+    if (dir == 2) return N_("Random");
+    return N_("Left-Right");
 }
 
 const char* clicker_button_label(int b) {
-    if (b == 1) return "Right";
-    if (b == 2) return "Middle";
-    return "Left";
+    if (b == 1) return NC_("mouse button", "Right");
+    if (b == 2) return NC_("mouse button", "Middle");
+    return NC_("mouse button", "Left");
 }
 
 uint8_t clicker_button_mask(int b) {

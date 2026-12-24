@@ -1,4 +1,5 @@
 #include "cap_screens.h"
+#include "i18n.h"
 
 #include "nfc_screens.h"
 #include "cap_detect.h"
@@ -86,7 +87,7 @@ void nav(VM& vm, ToolId id, const std::string& stage, const std::string& arg = {
 }
 
 Screen make_options(VM& vm, AssetManager& assets, const std::string& title, std::vector<MenuEntry> entries) {
-    if (entries.empty()) entries.push_back({"(empty)", [&vm]() { vm.go_back(); }});
+    if (entries.empty()) entries.push_back({tr("(empty)"), [&vm]() { vm.go_back(); }});
     return std::make_unique<screen::OptionsListScreen>(vm, assets, title, std::move(entries));
 }
 
@@ -176,14 +177,14 @@ std::vector<uint8_t> parse_hex_bytes(const std::string& s) {
 // --- Cap Probe ---------------------------------------------------------------------------
 
 Screen make_cap_probe(VM& vm, AssetManager& assets) {
-    return make_info_card(vm, assets, "Cap Probe", [](Cancel& cancel, screen::InfoScreen::Fields& fields,
+    return make_info_card(vm, assets, tr("Cap Probe"), [](Cancel& cancel, screen::InfoScreen::Fields& fields,
                                                       std::string& status, view::StatusPillKind& kind) {
         for (const auto& line : platform::query_cap_power_status().lines) {
-            fields.push_back({"power", line});
+            fields.push_back({N_("power"), line});
         }
         std::string err;
         if (!platform::enable_cap_power(platform::CapKindHint::Generic, err, &cancel) && !err.empty()) {
-            fields.push_back({"power", err});
+            fields.push_back({N_("power"), err});
         }
         int present = 0;
         for (const auto& c : platform::detect_all_caps()) {
@@ -191,14 +192,14 @@ Screen make_cap_probe(VM& vm, AssetManager& assets) {
                 ++present;
                 fields.push_back({c.name, c.path + (c.detail.empty() ? "" : "  " + c.detail)});
             } else {
-                fields.push_back({c.name, c.error.empty() ? "missing" : c.error});
+                fields.push_back({c.name, c.error.empty() ? tr("missing") : c.error});
             }
         }
         const auto spis = platform::list_spidev();
-        if (spis.empty()) fields.push_back({"spidev", "none"});
+        if (spis.empty()) fields.push_back({"spidev", tr("none")});
         for (const auto& p : spis) fields.push_back({"spidev", p});
         platform::release_cap_power(true);
-        status = present > 0 ? (std::to_string(present) + " present") : "none found";
+        status = present > 0 ? sfmt(trn("%d present", "%d present", present), present) : N_("none found");
         kind = present > 0 ? view::StatusPillKind::Ok : view::StatusPillKind::Missing;
     });
 }
@@ -208,21 +209,21 @@ Screen make_cap_probe(VM& vm, AssetManager& assets) {
 Screen make_rf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     (void)st;
     if (id == ToolId::RfStatus) {
-        return make_info_card(vm, assets, "Cap Status", [](Cancel&, screen::InfoScreen::Fields& fields,
+        return make_info_card(vm, assets, tr("Cap Status"), [](Cancel&, screen::InfoScreen::Fields& fields,
                                                        std::string& status, view::StatusPillKind& kind) {
             const auto c = platform::detect_cc1101();
             auto settings = platform::load_rf_settings();
             if (!c.present) {
-                fields.push_back({"chip", "CC1101"});
-                fields.push_back({"status", c.error.empty() ? "not present" : c.error});
-                fields.push_back({"region", settings.region == platform::RfRegion::Us ? "US" : "EU"});
-                status = "missing";
+                fields.push_back({N_("chip"), "CC1101"});
+                fields.push_back({N_("status"), c.error.empty() ? tr("not present") : c.error});
+                fields.push_back({N_("region"), settings.region == platform::RfRegion::Us ? "US" : "EU"});
+                status = N_("missing");
                 kind = view::StatusPillKind::Missing;
                 return;
             }
-            fields.push_back({"chip", "CC1101"});
+            fields.push_back({N_("chip"), "CC1101"});
             fields.push_back({"spidev", c.path});
-            if (!c.detail.empty()) fields.push_back({"detail", c.detail});
+            if (!c.detail.empty()) fields.push_back({N_("detail"), c.detail});
             uint8_t part = 0, ver = 0;
             {
                 platform::Cc1101Session radio;
@@ -232,20 +233,20 @@ Screen make_rf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                     std::snprintf(idbuf, sizeof(idbuf), "0x%02X / 0x%02X", part, ver);
                     fields.push_back({"PART/VER", idbuf});
                     const bool genuine = (part == 0x00 && ver == 0x14) || ver == 0x04 || ver == 0x14;
-                    fields.push_back({"id", genuine ? "CC1101 OK" : "unexpected"});
+                    fields.push_back({N_("id"), genuine ? "CC1101 OK" : tr("unexpected")});
                 }
                 radio.close();
             }
             bool sw0 = false, sw1 = false;
             platform::cc1101_rf_switch_levels(settings.freq_hz, sw0, sw1);
-            fields.push_back({"freq", platform::rf_format_mhz(settings.freq_hz) + " MHz"});
+            fields.push_back({N_("freq"), platform::rf_format_mhz(settings.freq_hz) + " MHz"});
             fields.push_back({"RF_SW", std::string("SW0=") + (sw0 ? "1" : "0") + " SW1=" + (sw1 ? "1" : "0")});
-            const char* ant = "868 MHz antenna (covers 915)";
-            if (settings.freq_hz < 350000000u) ant = "315 MHz antenna";
-            else if (settings.freq_hz < 500000000u) ant = "433 MHz antenna";
-            fields.push_back({"antenna", ant});
-            fields.push_back({"region", settings.region == platform::RfRegion::Us ? "US" : "EU"});
-            fields.push_back({"step", std::to_string(settings.step_hz) + " Hz"});
+            const char* ant = tr("868 MHz antenna (covers 915)");
+            if (settings.freq_hz < 350000000u) ant = tr("315 MHz antenna");
+            else if (settings.freq_hz < 500000000u) ant = tr("433 MHz antenna");
+            fields.push_back({N_("antenna"), ant});
+            fields.push_back({N_("region"), settings.region == platform::RfRegion::Us ? "US" : "EU"});
+            fields.push_back({N_("step"), std::to_string(settings.step_hz) + " Hz"});
             status = "OK";
             kind = view::StatusPillKind::Ok;
         });
@@ -284,35 +285,35 @@ Screen make_rf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
 Screen make_nrf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     if (id == ToolId::Nrf24Info) {
         return make_info(vm, assets, "NRF24",
-                         "Study-only disclaimer.\nNeeds nRF24L01+ on SPI.\nMouseJack / jammer stay out.");
+                         tr("Study-only disclaimer.\nNeeds nRF24L01+ on SPI.\nMouseJack / jammer stay out."));
     }
     if (id == ToolId::Nrf24Status) {
-        return make_info_card(vm, assets, "nRF24 Status", [](Cancel&, screen::InfoScreen::Fields& fields,
+        return make_info_card(vm, assets, tr("nRF24 Status"), [](Cancel&, screen::InfoScreen::Fields& fields,
                                                              std::string& status, view::StatusPillKind& kind) {
             const auto c = platform::detect_nrf24();
             if (!c.present) {
-                fields.push_back({"chip", "nRF24"});
-                fields.push_back({"status", c.error.empty() ? "not present" : c.error});
-                status = "missing";
+                fields.push_back({N_("chip"), "nRF24"});
+                fields.push_back({N_("status"), c.error.empty() ? tr("not present") : c.error});
+                status = N_("missing");
                 kind = view::StatusPillKind::Missing;
                 return;
             }
             fields.push_back({"name", c.name});
             fields.push_back({"path", c.path});
-            if (!c.detail.empty()) fields.push_back({"detail", c.detail});
+            if (!c.detail.empty()) fields.push_back({N_("detail"), c.detail});
             status = "OK";
             kind = view::StatusPillKind::Ok;
         });
     }
     if (id == ToolId::Nrf24Spectrum) {
-        return make_run(vm, assets, "nRF24 Spectrum", [](Cancel& cancel, const Log& log, const Status& status) {
+        return make_run(vm, assets, tr("nRF24 Spectrum"), [](Cancel& cancel, const Log& log, const Status& status) {
             platform::Nrf24Session s;
             std::string err;
             if (!s.open({}, err)) {
                 log(err);
                 return;
             }
-            status("RPD scan");
+            status(N_("RPD scan"));
             std::vector<std::string> lines;
             if (!s.spectrum_rpd(40, lines, err, cancel_ptr(cancel))) {
                 log(err);
@@ -323,14 +324,14 @@ Screen make_nrf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
         });
     }
     if (id == ToolId::Nrf24Listen) {
-        return make_run(vm, assets, "nRF24 Listen", [](Cancel& cancel, const Log& log, const Status& status) {
+        return make_run(vm, assets, tr("nRF24 Listen"), [](Cancel& cancel, const Log& log, const Status& status) {
             platform::Nrf24Session s;
             std::string err;
             if (!s.open({}, err)) {
                 log(err);
                 return;
             }
-            status("listening 8s");
+            status(N_("listening 8s"));
             std::vector<std::string> lines;
             if (!s.listen_payloads(8, lines, err, cancel_ptr(cancel))) {
                 log(err);
@@ -342,7 +343,7 @@ Screen make_nrf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     }
     if (id == ToolId::Nrf24Send) {
         if (st.name == "run") {
-            return make_run(vm, assets, "nRF24 Send", [hex = st.arg](Cancel&, const Log& log, const Status&) {
+            return make_run(vm, assets, tr("nRF24 Send"), [hex = st.arg](Cancel&, const Log& log, const Status&) {
                 platform::Nrf24Session s;
                 std::string err;
                 if (!s.open({}, err)) {
@@ -359,7 +360,7 @@ Screen make_nrf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                 s.close();
             });
         }
-        return make_prompt(vm, assets, "Send Payload", "hex bytes", "010203",
+        return make_prompt(vm, assets, tr("Send Payload"), tr("hex bytes"), "010203",
                            [&vm](const std::string& v) { nav(vm, ToolId::Nrf24Send, "run", trim(v)); });
     }
     return nullptr;
@@ -369,27 +370,27 @@ Screen make_nrf_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
 
 Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     if (id == ToolId::LoraStatus) {
-        return make_info_card(vm, assets, "Cap Status", [](Cancel&, screen::InfoScreen::Fields& fields,
+        return make_info_card(vm, assets, tr("Cap Status"), [](Cancel&, screen::InfoScreen::Fields& fields,
                                                           std::string& status, view::StatusPillKind& kind) {
             const auto c = platform::detect_sx1262();
             if (!c.present) {
-                fields.push_back({"chip", "SX1262"});
-                fields.push_back({"status", c.error.empty() ? "not present" : c.error});
-                status = "missing";
+                fields.push_back({N_("chip"), "SX1262"});
+                fields.push_back({N_("status"), c.error.empty() ? tr("not present") : c.error});
+                status = N_("missing");
                 kind = view::StatusPillKind::Missing;
                 return;
             }
             fields.push_back({"name", c.name});
             fields.push_back({"path", c.path});
-            if (!c.detail.empty()) fields.push_back({"detail", c.detail});
-            fields.push_back({"freq", read_config_value("lora_freq_mhz.txt", "868") + " MHz"});
+            if (!c.detail.empty()) fields.push_back({N_("detail"), c.detail});
+            fields.push_back({N_("freq"), read_config_value("lora_freq_mhz.txt", "868") + " MHz"});
             fields.push_back({"user", read_config_value("lora_user.txt", "kvx")});
             status = "OK";
             kind = view::StatusPillKind::Ok;
         });
     }
     if (id == ToolId::LoraAntenna) {
-        return make_run(vm, assets, "Antenna Check", [](Cancel&, const Log& log, const Status&) {
+        return make_run(vm, assets, tr("Antenna Check"), [](Cancel&, const Log& log, const Status&) {
             platform::Sx1262Session s;
             std::string err;
             if (!s.open({}, err)) {
@@ -414,7 +415,7 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                     log(err);
                     return;
                 }
-                status("RX 15s");
+                status(N_("RX 15s"));
                 std::string out;
                 if (!s.receive_text(15000, out, err, cancel_ptr(cancel))) log(err);
                 else log("RX: " + out);
@@ -436,52 +437,52 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
             });
         }
         if (st.name == "ask") {
-            return make_prompt(vm, assets, "LoRa Chat", "message", "",
+            return make_prompt(vm, assets, tr("LoRa Chat"), tr("message"), "",
                                [&vm](const std::string& v) { nav(vm, ToolId::LoraChat, "tx", trim(v)); });
         }
         std::vector<MenuEntry> e;
-        e.push_back(stage_entry(vm, id, "Send...", "ask"));
-        e.push_back(stage_entry(vm, id, "Receive 15s", "rx"));
-        return make_options(vm, assets, "LoRa Chat", std::move(e));
+        e.push_back(stage_entry(vm, id, tr("Send..."), "ask"));
+        e.push_back(stage_entry(vm, id, tr("Receive 15s"), "rx"));
+        return make_options(vm, assets, tr("LoRa Chat"), std::move(e));
     }
     if (id == ToolId::LoraFreq) {
         if (st.name == "set") {
             write_config_value("lora_freq_mhz.txt", st.arg);
-            return make_info(vm, assets, "Frequency", "Saved " + st.arg + " MHz");
+            return make_info(vm, assets, tr("Frequency"), sfmt(tr("Saved %s MHz"), st.arg.c_str()));
         }
-        return make_prompt(vm, assets, "LoRa Frequency", "MHz", read_config_value("lora_freq_mhz.txt", "868"),
+        return make_prompt(vm, assets, tr("LoRa Frequency"), "MHz", read_config_value("lora_freq_mhz.txt", "868"),
                            [&vm](const std::string& v) { nav(vm, ToolId::LoraFreq, "set", trim(v)); });
     }
     if (id == ToolId::LoraUser) {
         if (st.name == "set") {
             write_config_value("lora_user.txt", st.arg);
-            return make_info(vm, assets, "Username", "Saved " + st.arg);
+            return make_info(vm, assets, tr("Username"), sfmt(tr("Saved %s"), st.arg.c_str()));
         }
-        return make_prompt(vm, assets, "LoRa Username", "callsign", read_config_value("lora_user.txt", "kvx"),
+        return make_prompt(vm, assets, tr("LoRa Username"), tr("callsign"), read_config_value("lora_user.txt", "kvx"),
                            [&vm](const std::string& v) { nav(vm, ToolId::LoraUser, "set", trim(v)); });
     }
     if (id == ToolId::LoraMeshHint) {
         if (st.name == "menu") {
             std::vector<MenuEntry> e;
-            e.push_back(stage_entry(vm, id, "Nodes", "nodes"));
-            e.push_back(stage_entry(vm, id, "Chat", "chat"));
-            e.push_back(stage_entry(vm, id, "Port", "port"));
+            e.push_back(stage_entry(vm, id, tr("Nodes"), "nodes"));
+            e.push_back(stage_entry(vm, id, tr("Chat"), "chat"));
+            e.push_back(stage_entry(vm, id, tr("Port"), "port"));
             return make_options(vm, assets, "Meshtastic", std::move(e));
         }
         if (st.name == "portset") {
             ensure_subdir("lora");
             write_config_value("lora/mesh_port.txt", st.arg);
-            return make_info(vm, assets, "Meshtastic Port",
-                             st.arg.empty() ? "Cleared mesh_port.txt" : ("Saved " + st.arg));
+            return make_info(vm, assets, tr("Meshtastic Port"),
+                             st.arg.empty() ? tr("Cleared mesh_port.txt") : sfmt(tr("Saved %s"), st.arg.c_str()));
         }
         if (st.name == "port") {
-            return make_prompt(vm, assets, "Mesh Port", "/dev/ttyACM0 or empty",
+            return make_prompt(vm, assets, tr("Mesh Port"), sfmt(tr("%s or empty"), i18n::ltr("/dev/ttyACM0").c_str()),
                                read_config_value("lora/mesh_port.txt", ""),
                                [&vm](const std::string& v) { nav(vm, ToolId::LoraMeshHint, "portset", trim(v)); });
         }
         if (st.name == "nodes") {
             auto scr = std::make_unique<screen::WardriveScreen>(
-                vm, assets, "Mesh Nodes", "Node",
+                vm, assets, tr("Mesh Nodes"), N_("Node"),
                 [](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
                    const screen::WardriveScreen::StatusFn& status) {
                     const auto info = platform::probe_meshtastic_serial(&cancel);
@@ -497,7 +498,7 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                     }
                     status(info.path);
                     if (info.mode == platform::MeshSerialMode::Text) {
-                        status("TEXTMSG has no node table");
+                        status(N_("TEXTMSG has no node table"));
                         mesh.close();
                         return;
                     }
@@ -518,20 +519,20 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                         if (n.has_rssi) row.rssi = std::to_string(n.rssi);
                         row.mark = "MESH";
                         row.details.push_back({"ID", id});
-                        if (!n.long_name.empty()) row.details.push_back({"Long name", n.long_name});
+                        if (!n.long_name.empty()) row.details.push_back({N_("Long name"), n.long_name});
                         if (n.has_snr) {
                             char snr[16];
                             std::snprintf(snr, sizeof(snr), "%.1f", static_cast<double>(n.snr));
                             row.details.push_back({"SNR", snr});
                         }
                         if (n.last_heard != 0) {
-                            row.details.push_back({"Last heard", std::to_string(n.last_heard)});
+                            row.details.push_back({N_("Last heard"), std::to_string(n.last_heard)});
                         }
                         rows.push_back(std::move(row));
                     }
                     set_rows(std::move(rows));
-                    status(nodes.empty() ? "(no nodes yet)"
-                                         : (std::to_string(nodes.size()) + " nodes"));
+                    status(nodes.empty() ? N_("(no nodes yet)")
+                                         : sfmt(trn("%zu node", "%zu nodes", nodes.size()), nodes.size()));
                     mesh.close();
                 });
             scr->set_show_channel(false);
@@ -539,12 +540,12 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
         }
         if (st.name == "chat") {
             std::vector<MenuEntry> e;
-            e.push_back(stage_entry(vm, id, "Send...", "chatask"));
-            e.push_back(stage_entry(vm, id, "Listen", "chatrx"));
-            return make_options(vm, assets, "Mesh Chat", std::move(e));
+            e.push_back(stage_entry(vm, id, tr("Send..."), "chatask"));
+            e.push_back(stage_entry(vm, id, tr("Listen"), "chatrx"));
+            return make_options(vm, assets, tr("Mesh Chat"), std::move(e));
         }
         if (st.name == "chatask") {
-            return make_prompt(vm, assets, "Mesh Chat", "message", "",
+            return make_prompt(vm, assets, tr("Mesh Chat"), tr("message"), "",
                                [&vm](const std::string& v) { nav(vm, ToolId::LoraMeshHint, "chattx", trim(v)); });
         }
         if (st.name == "chattx") {
@@ -579,7 +580,7 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
                     log(err);
                     return;
                 }
-                status(info.path + "  Esc stop");
+                status(info.path + "  " + tr("Esc stop"));
                 log("Listening...");
                 mesh.listen_chat(
                     [&log](const platform::MeshChatLine& m) { log(mesh_chat_line(m)); }, err, cancel);
@@ -618,17 +619,17 @@ Screen make_lora_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) 
 
 Screen make_fm_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     if (id == ToolId::FmInfo) {
-        return make_info(vm, assets, "FM", "Needs Si4713 on I2C.\nTA hijack stays out.");
+        return make_info(vm, assets, "FM", tr("Needs Si4713 on I2C.\nTA hijack stays out."));
     }
     if (id == ToolId::FmStatus) {
-        return make_info_card(vm, assets, "FM Status", [](Cancel&, screen::InfoScreen::Fields& fields,
+        return make_info_card(vm, assets, tr("FM Status"), [](Cancel&, screen::InfoScreen::Fields& fields,
                                                           std::string& status, view::StatusPillKind& kind) {
             platform::Si4713Session s;
             std::string err;
             if (!s.open(-1, err)) {
-                fields.push_back({"chip", "Si4713"});
-                fields.push_back({"status", err.empty() ? "not present" : err});
-                status = "missing";
+                fields.push_back({N_("chip"), "Si4713"});
+                fields.push_back({N_("status"), err.empty() ? tr("not present") : err});
+                status = N_("missing");
                 kind = view::StatusPillKind::Missing;
                 return;
             }
@@ -639,7 +640,7 @@ Screen make_fm_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                 fields.push_back({i == 0 ? "status" : ("#" + std::to_string(i)), l});
                 ++i;
             }
-            if (fields.empty()) fields.push_back({"chip", "Si4713"});
+            if (fields.empty()) fields.push_back({N_("chip"), "Si4713"});
             s.close();
             status = "OK";
             kind = view::StatusPillKind::Ok;
@@ -647,7 +648,7 @@ Screen make_fm_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     }
     if (id == ToolId::FmBroadcast) {
         if (st.name == "run") {
-            return make_run(vm, assets, "FM Broadcast", [freq = st.arg](Cancel&, const Log& log, const Status&) {
+            return make_run(vm, assets, tr("FM Broadcast"), [freq = st.arg](Cancel&, const Log& log, const Status&) {
                 platform::Si4713Session s;
                 std::string err;
                 if (!s.open(-1, err)) {
@@ -660,11 +661,11 @@ Screen make_fm_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                 s.close();
             });
         }
-        return make_prompt(vm, assets, "FM Broadcast", "freq 10kHz units (8810=88.10)", "8810",
+        return make_prompt(vm, assets, tr("FM Broadcast"), tr("freq 10kHz units (8810=88.10)"), "8810",
                            [&vm](const std::string& v) { nav(vm, ToolId::FmBroadcast, "run", trim(v)); });
     }
     if (id == ToolId::FmStop) {
-        return make_run(vm, assets, "FM Stop", [](Cancel&, const Log& log, const Status&) {
+        return make_run(vm, assets, tr("FM Stop"), [](Cancel&, const Log& log, const Status&) {
             platform::Si4713Session s;
             std::string err;
             if (!s.open(-1, err)) {
@@ -677,7 +678,7 @@ Screen make_fm_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
         });
     }
     if (id == ToolId::FmSpectrum) {
-        return make_run(vm, assets, "FM Spectrum", [](Cancel&, const Log& log, const Status&) {
+        return make_run(vm, assets, tr("FM Spectrum"), [](Cancel&, const Log& log, const Status&) {
             platform::Si4713Session s;
             std::string err;
             if (!s.open(-1, err)) {
@@ -705,38 +706,38 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
     const std::string dir = tools::data_dir("rfid");
 
     if (id == ToolId::RfidStatus) {
-        return make_info_card(vm, assets, "RFID Status", [](Cancel&, screen::InfoScreen::Fields& fields,
+        return make_info_card(vm, assets, tr("RFID Status"), [](Cancel&, screen::InfoScreen::Fields& fields,
                                                             std::string& status, view::StatusPillKind& kind) {
             const auto st25 = platform::detect_st25r3916();
             if (st25.present) {
-                fields.push_back({"chip", "ST25R3916"});
+                fields.push_back({N_("chip"), "ST25R3916"});
                 if (!st25.path.empty()) fields.push_back({"path", st25.path});
-                if (!st25.detail.empty()) fields.push_back({"detail", st25.detail});
-                fields.push_back({"bus", "SPI + GPIO22 soft-CS (mode 1)"});
+                if (!st25.detail.empty()) fields.push_back({N_("detail"), st25.detail});
+                fields.push_back({N_("bus"), "SPI + GPIO22 soft-CS (mode 1)"});
                 status = "OK";
                 kind = view::StatusPillKind::Ok;
                 return;
             }
             const auto c = platform::detect_pn532();
             if (!c.present) {
-                fields.push_back({"chip", "ST25R3916 / PN532"});
-                fields.push_back({"ST25", st25.error.empty() ? "not present" : st25.error});
-                fields.push_back({"PN532", c.error.empty() ? "not present" : c.error});
-                fields.push_back({"hint", "Cap-CC1101 NFC is ST25R3916 on SPI; PN532 is I2C 0x24"});
-                status = "missing";
+                fields.push_back({N_("chip"), "ST25R3916 / PN532"});
+                fields.push_back({"ST25", st25.error.empty() ? tr("not present") : st25.error});
+                fields.push_back({"PN532", c.error.empty() ? tr("not present") : c.error});
+                fields.push_back({N_("hint"), tr("Cap-CC1101 NFC is ST25R3916 on SPI; PN532 is I2C 0x24")});
+                status = N_("missing");
                 kind = view::StatusPillKind::Missing;
                 return;
             }
             platform::Pn532Session s;
             std::string err;
             if (!s.open(-1, err)) {
-                fields.push_back({"chip", "PN532"});
-                fields.push_back({"status", err});
+                fields.push_back({N_("chip"), "PN532"});
+                fields.push_back({N_("status"), err});
                 status = "error";
                 kind = view::StatusPillKind::Error;
                 return;
             }
-            fields.push_back({"chip", "PN532"});
+            fields.push_back({N_("chip"), "PN532"});
             if (!c.path.empty()) fields.push_back({"path", c.path});
             std::string fw;
             if (s.get_firmware(fw, err)) fields.push_back({"firmware", fw});
@@ -747,12 +748,12 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
         });
     }
     if (id == ToolId::RfidRead || id == ToolId::RfidScan) {
-        return make_run(vm, assets, "Read tag", [dir](Cancel& cancel, const Log& log, const Status& status) {
+        return make_run(vm, assets, tr("Read tag"), [dir](Cancel& cancel, const Log& log, const Status& status) {
             std::string err;
             {
                 platform::St25Session st25;
                 if (st25.open({}, err)) {
-                    status("ST25 present tag...");
+                    status(N_("ST25 present tag..."));
                     std::string uid;
                     if (st25.read_uid(uid, err, cancel_ptr(cancel))) {
                         log(uid);
@@ -775,7 +776,7 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                 log(err);
                 return;
             }
-            status("present tag...");
+            status(N_("present tag..."));
             std::string uid;
             if (!s.read_uid(uid, err, cancel_ptr(cancel), 10000)) {
                 log(err);
@@ -800,11 +801,11 @@ Screen make_tag_tool(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
                              if (vm.current_page() == model::AppPage::ToolRun) vm.show_page(model::AppPage::ToolPrompt);
                          }});
         }
-        if (e.empty()) e.push_back({"(no dumps)", [&vm]() { vm.go_back(); }});
-        return make_options(vm, assets, "Load", std::move(e));
+        if (e.empty()) e.push_back({tr("(no dumps)"), [&vm]() { vm.go_back(); }});
+        return make_options(vm, assets, tr("Load"), std::move(e));
     }
     if (id == ToolId::RfidSave) {
-        return make_info(vm, assets, "Save", "Read/Scan auto-saves UID dumps under " + dir);
+        return make_info(vm, assets, tr("Save"), sfmt(tr("Read/Scan auto-saves UID dumps under %s"), dir.c_str()));
     }
     return nullptr;
 }
@@ -818,10 +819,10 @@ Screen make_companion_bins(VM& vm, AssetManager& assets) {
     fs::create_directories(dir, ec);
     std::vector<std::string> lines;
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) {
-        lines.push_back("Create ~/kvxputer/companions/");
-        lines.push_back("Put .bin files there.");
-        lines.push_back("Flash from a PC (pio companion-*).");
-        return make_results(vm, assets, "Companion bins", std::move(lines));
+        lines.push_back(tr("Create ~/kvxputer/companions/"));
+        lines.push_back(tr("Put .bin files there."));
+        lines.push_back(tr("Flash from a PC (pio companion-*)."));
+        return make_results(vm, assets, tr("Companion bins"), std::move(lines));
     }
     for (const auto& ent : fs::directory_iterator(dir, ec)) {
         if (ec) break;
@@ -829,18 +830,18 @@ Screen make_companion_bins(VM& vm, AssetManager& assets) {
         const auto name = ent.path().filename().string();
         if (name.size() < 5 || name.substr(name.size() - 4) != ".bin") continue;
         const auto sz = ent.file_size(ec);
-        lines.push_back(name + "  " + std::to_string(static_cast<unsigned long long>(sz)) + " bytes");
+        lines.push_back(name + "  " + std::to_string(static_cast<unsigned long long>(sz)) + " B");
     }
     if (lines.empty()) {
-        lines.push_back("No .bin in");
+        lines.push_back(tr("No .bin files in:"));
         lines.push_back(dir.string());
-        lines.push_back("Flash from a PC:");
+        lines.push_back(tr("Flash from a PC:"));
         lines.push_back("pio companion-*");
     } else {
         lines.push_back("---");
-        lines.push_back("Flash from a PC (do not flash on Zero).");
+        lines.push_back(tr("Flash from a PC (do not flash on Zero)."));
     }
-    return make_results(vm, assets, "Companion bins", std::move(lines));
+    return make_results(vm, assets, tr("Companion bins"), std::move(lines));
 }
 
 Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& st) {
@@ -848,10 +849,10 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
     if (id == ToolId::CompanionBins) return make_companion_bins(vm, assets);
     if (id == ToolId::PahubScan) {
         auto scr = std::make_unique<screen::WardriveScreen>(
-            vm, assets, "PaHub Scan", "Channel",
+            vm, assets, tr("PaHub Scan"), N_("Channel"),
             [](Cancel&, const screen::WardriveScreen::RowsFn& set_rows,
                const screen::WardriveScreen::StatusFn& status) {
-                status("scanning");
+                status(N_("scanning"));
                 std::vector<platform::PahubChannelHit> hits;
                 std::string err;
                 if (!platform::pahub_scan(1, 0x70, hits, err)) {
@@ -867,7 +868,7 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                     row.name = ch;
                     row.channel = ch;
                     if (h.addresses.empty()) {
-                        row.mark = "empty";
+                        row.mark = tr("empty");
                     } else {
                         row.mark = std::to_string(h.addresses.size());
                         std::string addrs;
@@ -877,12 +878,12 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                             if (!addrs.empty()) addrs += " ";
                             addrs += b;
                         }
-                        row.details.push_back({"Addresses", addrs});
+                        row.details.push_back({N_("Addresses"), addrs});
                     }
                     rows.push_back(std::move(row));
                 }
                 set_rows(std::move(rows));
-                status(std::to_string(hits.size()) + " channels");
+                status(sfmt(trn("%zu channel", "%zu channels", hits.size()), hits.size()));
             });
         scr->set_show_rssi(false);
         return scr;
@@ -895,7 +896,7 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                 std::string err;
                 const auto devs = platform::list_w1_devices(err);
                 if (devs.empty()) {
-                    status(err.empty() ? "no 1-Wire devices" : err);
+                    status(err.empty() ? N_("no 1-Wire devices") : err);
                     return;
                 }
                 std::vector<screen::WardriveRow> rows;
@@ -909,12 +910,12 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                     row.name = rom.empty() ? d.id : rom;
                     row.mark = "1WIRE";
                     row.details.push_back({"Sysfs", d.id});
-                    row.details.push_back({"Saved", path});
+                    row.details.push_back({N_("Saved"), path});
                     rows.push_back(std::move(row));
                 }
                 set_rows(std::move(rows));
-                status(rows.empty() ? (err.empty() ? "no 1-Wire devices" : err)
-                                    : (std::to_string(rows.size()) + " devices"));
+                status(rows.empty() ? (err.empty() ? N_("no 1-Wire devices") : err)
+                                    : sfmt(trn("%zu device", "%zu devices", rows.size()), rows.size()));
             });
         scr->set_show_channel(false);
         scr->set_show_rssi(false);
@@ -975,7 +976,7 @@ Screen make_modules_extra(VM& vm, AssetManager& assets, ToolId id, const Stage& 
                 uart.close();
             });
         }
-        return make_prompt(vm, assets, "UART LLM", "baud [prompt]", "115200 hello",
+        return make_prompt(vm, assets, "UART LLM", tr("baud [prompt]"), "115200 hello",
                            [&vm](const std::string& v) { nav(vm, ToolId::UartLlm, "run", trim(v)); });
     }
     return nullptr;

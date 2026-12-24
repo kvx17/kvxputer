@@ -1,0 +1,48 @@
+# AI chat, code projects, models and vision. Run by scripts/ui_lang.sh without network or camera.
+wait 200
+launch page:ai_chat
+wait 250
+shot achat_1
+wait 2800
+shot achat_2
+up tab
+key tab
+wait 150
+shot achat_3
+home
+launch page:ai_code
+wait 250
+shot acode_1
+up down
+key down
+type n
+wait 150
+shot acode_2
+key esc
+wait 100
+key enter
+wait 300
+shot aproj_1
+wait 2500
+shot aproj_2
+up down
+key down
+type r
+wait 150
+shot aproj_3
+key enter
+wait 250
+shot arun_1
+home
+launch page:ai_models
+wait 250
+shot amodel_1
+up tab
+key tab
+wait 150
+shot amodel_2
+home
+launch page:ai_vision
+wait 300
+shot avis_1
+quit

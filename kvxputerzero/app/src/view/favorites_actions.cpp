@@ -1,5 +1,6 @@
 #include "favorites_actions.h"
 
+#include "i18n.h"
 #include "home_layout.h"
 #include "launch_catalog.h"
 #include "ui_const.h"
@@ -17,13 +18,15 @@ view::widgets::ContextAction favorite_context_action(viewmodel::BaseViewModel& v
     const int cap = cols * rows;
 
     if (launch_id.empty() || !model::find_launch_target(launch_id)) {
-        act.label = "Add to Favorites";
+        // i18n: max 174 px at 14
+        act.label = tr("Add to Favorites");
         act.enabled = false;
         return act;
     }
 
     if (layout.is_favorite(launch_id)) {
-        act.label = "Remove from Favorites";
+        // i18n: max 174 px at 14
+        act.label = tr("Remove from Favorites");
         act.enabled = true;
         act.on_select = [&vm, launch_id]() {
             vm.home_layout().remove_favorite(launch_id);
@@ -34,12 +37,13 @@ view::widgets::ContextAction favorite_context_action(viewmodel::BaseViewModel& v
     }
 
     if (static_cast<int>(layout.favorites.size()) >= cap) {
-        act.label = "Add to Favorites (full " + std::to_string(cols) + "x" + std::to_string(rows) + ")";
+        // i18n: max 195 px at 14 (174 on screen: digits are narrower than the placeholders)
+        act.label = sfmt(tr("Add to Favorites (full %dx%d)"), cols, rows);
         act.enabled = false;
         return act;
     }
 
-    act.label = "Add to Favorites";
+    act.label = tr("Add to Favorites");
     act.enabled = true;
     act.on_select = [&vm, launch_id]() {
         auto& L = vm.home_layout();

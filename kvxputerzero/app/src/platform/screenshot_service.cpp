@@ -137,9 +137,9 @@ bool write_png(const std::filesystem::path& path,
 
 } // namespace
 
-CaptureResult capture_active_screen() {
+CaptureResult capture_active_screen(lv_obj_t* target) {
     CaptureResult result;
-    auto* screen = lv_screen_active();
+    auto* screen = target ? target : lv_screen_active();
     if (!screen) {
         result.error = "No active screen";
         return result;

@@ -1,6 +1,7 @@
 #include "audio_bypass_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "clipboard.h"
 #include "elevate.h"
@@ -36,7 +37,7 @@ AudioBypassScreen::AudioBypassScreen(viewmodel::BaseViewModel& view_model, app::
     available_ = platform::btsink::available();
     if (available_) {
         std::string err;
-        platform::btsink::start("Audio Bypass", err);
+        platform::btsink::start("Audio Bypass", err); // i18n-ignore: the Bluetooth name
     }
     platform::OutputLevel lvl;
     if (platform::get_output_volume(lvl)) {
@@ -67,7 +68,7 @@ AudioBypassScreen::~AudioBypassScreen() {
 void AudioBypassScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Audio Bypass");
+    make_header(root, tr("Audio Bypass"));
 
     big_font_ = assets().load_standard_font(20);
     font_ = assets().load_standard_font(14);
@@ -85,7 +86,7 @@ void AudioBypassScreen::build() {
     if (small_font_) lv_obj_set_style_text_font(vol_, small_font_, 0);
     lv_obj_set_style_text_color(vol_, tok.main, 0);
     lv_obj_set_width(vol_, 80);
-    lv_obj_set_style_text_align(vol_, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_align(vol_, view::is_rtl(root) ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(vol_, view::kScreenWidth - 90, 92);
 
     // Row 2: track title (big).
@@ -142,8 +143,8 @@ void AudioBypassScreen::build() {
         viz_[static_cast<size_t>(i)] = b;
     }
 
-    view::widgets::make_hint_bar(
-        root, "Q play  W/E prev/next  A mute  S/D vol  Tab menu", small_font_, tok);
+    // i18n: max 312 px at 11
+    view::widgets::make_hint_bar(root, tr("Q play  W/E prev/next  A mute  S/D vol  Tab menu"), small_font_, tok);
 
     build_pair_modal();
     build_pw_modal();
@@ -226,49 +227,50 @@ void AudioBypassScreen::refresh() {
     show(bar_bg_, connected && np_.duration_s > 0);
     for (auto* b : viz_) show(b, connected);
 
-    char vbuf[24];
-    std::snprintf(vbuf, sizeof(vbuf), muted_ ? "Muted" : "Vol %d%%", volume_);
-    lv_label_set_text(vol_, vbuf);
+    // i18n: max 80 px at 11
+    view::set_label_text(vol_, muted_ ? tr("Muted") : sfmt(tr("Vol %d%%"), volume_).c_str());
     show(vol_, available_);  // volume is meaningful whenever audio can play
 
     if (!available_) {
         lv_label_set_text(status_, "");
-        lv_label_set_text(title_, "Not available");
+        view::set_label_text(title_, "Not available"); // i18n-ignore: error
         lv_obj_set_style_text_color(sub_, tok.ink_dim, 0);
-        lv_label_set_text(sub_, "Needs BlueZ + PipeWire (bluez5).");
+        view::set_label_text(sub_, "Needs BlueZ + PipeWire (bluez5)."); // i18n-ignore: error
         lv_label_set_text(meta_, "");
         return;
     }
 
     if (!connected) {
         const bool pm = platform::btsink::pairing_mode();
-        lv_label_set_text(status_, "Bluetooth receiver");
-        lv_label_set_text(title_, pm ? "Ready to pair" : "Paused");
+        view::set_label_text(status_, tr("Bluetooth receiver"));
+        // i18n: max 300 px at 20
+        view::set_label_text(title_, pm ? tr("Ready to pair") : tr("Paused"));
         lv_obj_set_style_text_color(sub_, pm ? tok.accent : tok.ink_dim, 0);
-        lv_label_set_text(sub_, pm ? "Discoverable as 'Audio Bypass'" : "Pairing off");
+        // i18n: Audio Bypass is the Bluetooth name on the phone, keep it; max 300 px at 14
+        view::set_label_text(sub_, pm ? tr("Discoverable as 'Audio Bypass'") : tr("Pairing off"));
         const int n = static_cast<int>(platform::btsink::paired().size());
-        char mb[40];
-        std::snprintf(mb, sizeof(mb), "Paired: %d   connect a phone", n);
-        lv_label_set_text(meta_, mb);
+        // i18n: max 220 px at 11 (207 on screen: digits are narrower than the placeholder)
+        view::set_label_text(meta_, sfmt(tr("Paired: %d   connect a phone"), n).c_str());
         return;
     }
 
     // Connected view.
-    std::string head = np_.device.empty() ? "Connected" : np_.device;
+    std::string head = np_.device.empty() ? tr("Connected") : np_.device;
     if (!np_.codec.empty()) head += "  (" + np_.codec + ")";
-    lv_label_set_text(status_, head.c_str());
+    view::set_label_text(status_, head.c_str());
 
-    lv_label_set_text(title_, np_.title.empty() ? "(no track info)" : np_.title.c_str());
+    view::set_label_text(title_, np_.title.empty() ? tr("(no track info)") : np_.title.c_str());
     lv_obj_set_style_text_color(sub_, tok.accent, 0);
     std::string s = np_.artist;
     if (!np_.album.empty()) s += (s.empty() ? "" : " - ") + np_.album;
-    lv_label_set_text(sub_, s.c_str());
+    view::set_label_text(sub_, s.c_str());
 
-    std::string m = np_.status.empty() ? "connected" : np_.status;
+    [[maybe_unused]] static const char* const kStates[] = {N_("playing"), N_("paused"), N_("stopped")}; // from BlueZ
+    std::string m = np_.status.empty() ? tr("connected") : tr(np_.status.c_str());
     if (np_.duration_s > 0) {
-        m += "   " + fmt_time(np_.position_s) + " / " + fmt_time(np_.duration_s);
+        m += "   " + i18n::ltr(fmt_time(np_.position_s) + " / " + fmt_time(np_.duration_s));
     }
-    lv_label_set_text(meta_, m.c_str());
+    view::set_label_text(meta_, m.c_str());
 
     if (np_.duration_s > 0) {
         const int w = view::kScreenWidth - 20;
@@ -281,7 +283,7 @@ void AudioBypassScreen::refresh() {
 
 void AudioBypassScreen::toggle_pairing() {
     if (!available_) {
-        show_toast("Bluetooth not available");
+        show_toast("Bluetooth not available"); // i18n-ignore: error
         return;
     }
     platform::btsink::set_pairing_mode(!platform::btsink::pairing_mode());
@@ -337,7 +339,7 @@ void AudioBypassScreen::build_pair_modal() {
     auto* hdr = lv_label_create(panel);
     if (font_) lv_obj_set_style_text_font(hdr, font_, 0);
     lv_obj_set_style_text_color(hdr, tok.ink, 0);
-    lv_label_set_text(hdr, "Pairing request");
+    lv_label_set_text(hdr, tr("Pairing request"));
     lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
 
     pair_dev_ = lv_label_create(panel);
@@ -357,13 +359,13 @@ void AudioBypassScreen::build_pair_modal() {
     lv_obj_set_style_text_color(note, tok.ink_dim, 0);
     lv_obj_set_width(note, 256);
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(note, "Check it matches your phone, then accept on both.");
+    lv_label_set_text(note, tr("Check it matches your phone, then accept on both."));
     lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, 0, -20);
 
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
     lv_obj_set_style_text_color(keys, tok.ink, 0);
-    lv_label_set_text(keys, "Enter = Accept        Esc = Deny");
+    lv_label_set_text(keys, tr("Enter = Accept        Esc = Deny"));
     lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
 
@@ -371,9 +373,9 @@ void AudioBypassScreen::show_pair_modal(const platform::btsink::PairRequest& pr)
     pair_modal_ = true;
     if (pair_dev_)
         lv_label_set_text(pair_dev_,
-                          (pr.device.empty() ? std::string("A device") : pr.device).c_str());
+                          (pr.device.empty() ? std::string(tr("A device")) : pr.device).c_str());
     if (pair_pin_)
-        lv_label_set_text(pair_pin_, pr.passkey.empty() ? "Confirm?" : ("PIN " + pr.passkey).c_str());
+        lv_label_set_text(pair_pin_, pr.passkey.empty() ? tr("Confirm?") : ("PIN " + pr.passkey).c_str()); // i18n-ignore: PIN
     if (pair_overlay_) {
         lv_obj_clear_flag(pair_overlay_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(pair_overlay_);
@@ -389,7 +391,7 @@ void AudioBypassScreen::hide_pair_modal() {
 void AudioBypassScreen::begin_bluealsa_takeover() {
     if (!platform::sudo_available()) {
         ba_handled_ = true;  // nothing we can do without elevation
-        show_toast("Audio needs admin rights (sudo unavailable)", 2600);
+        show_toast("Audio needs admin rights (sudo unavailable)", 2600); // i18n-ignore: error
         return;
     }
     if (platform::root_session_ready()) {
@@ -411,10 +413,10 @@ void AudioBypassScreen::stop_bluealsa_service() {
     if (platform::sudo_exec({"systemctl", "stop", "bluealsa-aplay"}, out, err)) {
         ba_we_stopped_ = true;
         ba_handled_ = true;
-        show_toast("Routing audio to the speaker", 2000);
+        show_toast(tr("Routing audio to the speaker"), 2000);
     } else {
         ba_handled_ = true;  // don't nag every poll; retry via Options
-        show_toast(err.empty() ? "Could not enable audio output" : err, 2600);
+        show_toast(err.empty() ? "Could not enable audio output" : err, 2600); // i18n-ignore: error
     }
 }
 
@@ -443,7 +445,7 @@ void AudioBypassScreen::build_pw_modal() {
     auto* hdr = lv_label_create(panel);
     if (font_) lv_obj_set_style_text_font(hdr, font_, 0);
     lv_obj_set_style_text_color(hdr, tok.ink, 0);
-    lv_label_set_text(hdr, "Enable speaker output");
+    lv_label_set_text(hdr, tr("Enable speaker output"));
     lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
 
     pw_note_ = lv_label_create(panel);
@@ -451,7 +453,7 @@ void AudioBypassScreen::build_pw_modal() {
     lv_obj_set_style_text_color(pw_note_, tok.ink_dim, 0);
     lv_obj_set_width(pw_note_, 264);
     lv_label_set_long_mode(pw_note_, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
+    lv_label_set_text(pw_note_, tr("Enter the device password once to route Bluetooth audio."));
     lv_obj_align(pw_note_, LV_ALIGN_TOP_LEFT, 0, 22);
 
     pw_field_ = lv_label_create(panel);
@@ -462,7 +464,7 @@ void AudioBypassScreen::build_pw_modal() {
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
     lv_obj_set_style_text_color(keys, tok.ink, 0);
-    lv_label_set_text(keys, "Enter = OK     Esc = Cancel");
+    lv_label_set_text(keys, tr("Enter = OK     Esc = Cancel"));
     lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
 
@@ -472,7 +474,7 @@ void AudioBypassScreen::show_pw_modal() {
     pw_attempts_ = 0;
     pw_buf_.clear();
     if (pw_note_) {
-        lv_label_set_text(pw_note_, "Enter the device password once to route Bluetooth audio.");
+        lv_label_set_text(pw_note_, tr("Enter the device password once to route Bluetooth audio."));
         lv_obj_set_style_text_color(pw_note_, tokens().ink_dim, 0);
     }
     if (pw_field_) {
@@ -544,7 +546,7 @@ void AudioBypassScreen::build_dev_modal() {
     auto* hdr = lv_label_create(panel);
     if (font_) lv_obj_set_style_text_font(hdr, font_, 0);
     lv_obj_set_style_text_color(hdr, tok.ink, 0);
-    lv_label_set_text(hdr, "In development");
+    lv_label_set_text(hdr, tr("In development"));
     lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
 
     auto* note = lv_label_create(panel);
@@ -553,14 +555,14 @@ void AudioBypassScreen::build_dev_modal() {
     lv_obj_set_width(note, 264);
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     lv_label_set_text(note,
-                      "This app is still in development and may have issues "
-                      "(playback state, metadata and audio routing vary by phone).");
+                      tr("This app is still in development and may have issues "
+                         "(playback state, metadata and audio routing vary by phone)."));
     lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, 22);
 
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
     lv_obj_set_style_text_color(keys, tok.ink, 0);
-    lv_label_set_text(keys, "Enter = OK");
+    lv_label_set_text(keys, tr("Enter = OK"));
     lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
 
@@ -580,7 +582,7 @@ void AudioBypassScreen::hide_dev_modal() {
 void AudioBypassScreen::open_paired_menu() {
     auto devs = platform::btsink::paired();
     if (devs.empty()) {
-        show_toast("No paired devices");
+        show_toast(tr("No paired devices"));
         return;
     }
     std::vector<view::widgets::ContextAction> items;
@@ -588,7 +590,7 @@ void AudioBypassScreen::open_paired_menu() {
         const std::string addr = d.addr;
         const bool conn = d.connected;
         std::string label = d.name.empty() ? addr : d.name;
-        if (conn) label += "  (connected)";
+        if (conn) label = sfmt(tr("%s  (connected)"), label.c_str());
         items.push_back({label, conn ? view::ICON_CHECK : view::ICON_DOT, [this, addr, conn]() {
                              if (conn)
                                  platform::btsink::disconnect(addr);
@@ -596,13 +598,13 @@ void AudioBypassScreen::open_paired_menu() {
                                  platform::btsink::connect(addr);
                          }, false, true});
     }
-    open_context_menu("Paired devices", std::move(items));
+    open_context_menu(tr("Paired devices"), std::move(items));
 }
 
 void AudioBypassScreen::open_output_menu() {
     auto outs = platform::btsink::outputs();
     if (outs.empty()) {
-        show_toast("No audio outputs found");
+        show_toast(tr("No audio outputs found"));
         return;
     }
     std::vector<view::widgets::ContextAction> items;
@@ -613,19 +615,20 @@ void AudioBypassScreen::open_output_menu() {
         items.push_back({label, view::ICON_SPEAKER, [id]() { platform::btsink::set_output(id); }, false,
                          true});
     }
-    open_context_menu("Output", std::move(items));
+    open_context_menu(tr("Output"), std::move(items));
 }
 
 void AudioBypassScreen::open_options_menu() {
     std::vector<view::widgets::ContextAction> items;
     const bool pm = available_ && platform::btsink::pairing_mode();
-    items.push_back({std::string("Pairing mode: ") + (pm ? "on" : "off"), view::ICON_CH_BLE,
+    items.push_back({pm ? tr("Pairing mode: on") : tr("Pairing mode: off"), view::ICON_CH_BLE,
                      [this]() { toggle_pairing(); }, false, available_});
-    items.push_back({"Paired devices...", view::ICON_DOT, [this]() { open_paired_menu(); }, false,
+    // i18n: max 168 px at 14
+    items.push_back({tr("Paired devices..."), view::ICON_DOT, [this]() { open_paired_menu(); }, false,
                      available_});
-    items.push_back({"Output...", view::ICON_SPEAKER, [this]() { open_output_menu(); }, false, true});
+    items.push_back({tr("Output..."), view::ICON_SPEAKER, [this]() { open_output_menu(); }, false, true});
     if (available_ && platform::btsink::bluealsa_conflict()) {
-        items.push_back({"Enable speaker output", view::ICON_SPEAKER, [this]() {
+        items.push_back({tr("Enable speaker output"), view::ICON_SPEAKER, [this]() {
                              ba_handled_ = false;
                              begin_bluealsa_takeover();
                          }, false, true});
@@ -633,11 +636,11 @@ void AudioBypassScreen::open_options_menu() {
     if (available_ && np_.connected) {
         const std::string addr = np_.addr;
         items.push_back(
-            {"Disconnect", view::ICON_MINUS, [addr]() { platform::btsink::disconnect(addr); }, true,
+            {tr("Disconnect"), view::ICON_MINUS, [addr]() { platform::btsink::disconnect(addr); }, true,
              true});
     }
-    items.push_back({"Help", view::ICON_INFO, [this]() { set_help(true); }, false, true});
-    open_context_menu("Options", std::move(items));
+    items.push_back({tr("Help"), view::ICON_INFO, [this]() { set_help(true); }, false, true});
+    open_context_menu(tr("Options"), std::move(items));
 }
 
 bool AudioBypassScreen::handle_key(uint32_t key) {
@@ -657,7 +660,7 @@ bool AudioBypassScreen::handle_key(uint32_t key) {
                 const std::string t = platform::sandbox_root_copy_text();
                 if (!t.empty()) {
                     const bool os = tools::clipboard_set_system(t);
-                    show_toast(os ? "Copied. Paste in Terminal." : "Copied (paste in this app only)");
+                    show_toast(os ? tr("Copied. Paste in Terminal.") : tr("Copied (paste in this app only)"));
                 }
                 return true;
             }
@@ -675,7 +678,7 @@ bool AudioBypassScreen::handle_key(uint32_t key) {
             } else if (++pw_attempts_ >= 3) {
                 hide_pw_modal();
                 ba_handled_ = true;  // give up; retry later from Options
-                show_toast("Password rejected", 2400);
+                show_toast("Password rejected", 2400); // i18n-ignore: error
             } else {
                 // Wrong, but attempts remain: clear the field and tell the user.
                 pw_buf_.clear();
@@ -684,8 +687,8 @@ bool AudioBypassScreen::handle_key(uint32_t key) {
                     const int left = 3 - pw_attempts_;
                     lv_label_set_text(
                         pw_note_,
-                        (std::string("Wrong password. ") + std::to_string(left) +
-                         (left == 1 ? " try left." : " tries left."))
+                        (std::string("Wrong password. ") + std::to_string(left) + // i18n-ignore: error
+                         (left == 1 ? " try left." : " tries left.")) // i18n-ignore: error
                             .c_str());
                     lv_obj_set_style_text_color(pw_note_, tokens().accent, 0);
                 }
@@ -812,13 +815,13 @@ void AudioBypassScreen::build_help() {
     auto* title_font = assets().load_standard_font(14);
     auto* row_font = assets().load_standard_font(11);
     auto* title = lv_label_create(panel);
-    lv_label_set_text(title, "Audio Bypass");
+    lv_label_set_text(title, tr("Audio Bypass"));
     lv_obj_set_style_text_color(title, tok.ink, 0);
     if (title_font) lv_obj_set_style_text_font(title, title_font, 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
 
     auto* close = lv_label_create(panel);
-    lv_label_set_text(close, "H close");
+    lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
     lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
@@ -832,35 +835,31 @@ void AudioBypassScreen::build_help() {
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
-    static constexpr const char* kRows[] = {
-        "Turns the Cardputer into a Bluetooth",
-        "speaker: your phone streams audio and",
-        "it plays out the 3.5mm jack / speaker.",
-        "",
-        "Setup:",
-        "1. Press Enter to start pairing.",
-        "2. On your phone, pick 'Audio Bypass'.",
-        "3. Approve the new device when asked.",
-        "4. Play music — it comes out the jack.",
-        "",
-        "Q       Play / pause",
-        "W / E   Previous / next track",
-        "A       Mute",
-        "S / D   Volume down / up",
-        "Tab     Options (devices, output)",
-        "H       This help",
-        "",
-        "Output is chosen in Tab > Output.",
-        "Needs BlueZ + PipeWire on the device.",
-    };
-    for (const char* text : kRows) {
-        auto* row = lv_label_create(help_list_);
-        lv_label_set_text(row, text);
-        lv_obj_set_style_text_color(row, tok.ink, 0);
-        if (row_font) lv_obj_set_style_text_font(row, row_font, 0);
-        lv_obj_set_width(row, 276);
-        lv_label_set_long_mode(row, LV_LABEL_LONG_WRAP);
-    }
+    auto* text = lv_label_create(help_list_);
+    lv_label_set_text(text, tr("Turns the Cardputer into a Bluetooth\n"
+                               "speaker: your phone streams audio and\n"
+                               "it plays out the 3.5mm jack / speaker.\n"
+                               "\n"
+                               "Setup:\n"
+                               "1. Press Enter to start pairing.\n"
+                               "2. On your phone, pick 'Audio Bypass'.\n"
+                               "3. Approve the new device when asked.\n"
+                               "4. Play music — it comes out the jack.\n"
+                               "\n"
+                               "Q       Play / pause\n"
+                               "W / E   Previous / next track\n"
+                               "A       Mute\n"
+                               "S / D   Volume down / up\n"
+                               "Tab     Options (devices, output)\n"
+                               "H       This help\n"
+                               "\n"
+                               "Output is chosen in Tab > Output.\n"
+                               "Needs BlueZ + PipeWire on the device."));
+    lv_obj_set_style_text_color(text, tok.ink, 0);
+    if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
+    lv_obj_set_style_text_line_space(text, 1, 0);
+    lv_obj_set_width(text, 276);
+    lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 
 void AudioBypassScreen::set_help(bool open) {

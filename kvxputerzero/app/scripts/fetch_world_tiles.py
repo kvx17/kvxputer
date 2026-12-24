@@ -163,7 +163,7 @@ def locate_tile(url: str, hdr: dict, root: list[dict], leaf_cache: dict, z: int,
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="https://build.protomaps.com/20261215.pmtiles")
+    ap.add_argument("--url", default="https://build.protomaps.com/20260811.pmtiles")
     ap.add_argument("--date", default="20261215")
     ap.add_argument("--max-zoom", type=int, default=3)
     ap.add_argument("--out", required=True, help="tiles root (writes <date>/z/x/y.mvt)")
@@ -173,39 +173,34 @@ def main() -> int:
     out_root = Path(args.out) / args.date
     out_root.mkdir(parents=True, exist_ok=True)
 
-    print(f"fetching header from {args.url}", flush=True)
-    first = fetch_range(args.url, 0, 16383)
-    hdr = parse_header(first)
-    root_end = hdr["root_offset"] + hdr["root_length"]
-    if root_end > len(first):
-        root_bytes = fetch_range(args.url, hdr["root_offset"], root_end - 1)
-    else:
-        root_bytes = first[hdr["root_offset"] : root_end]
-    root = decode_directory(root_bytes)
-    leaf_cache: dict = {}
-
-    written = 0
-    bytes_total = 0
-    for z in range(0, args.max_zoom + 1):
-        n = 1 << z
-        for x in range(n):
-            for y in range(n):
-                dest = out_root / str(z) / str(x) / f"{y}.mvt"
-                if dest.exists() and dest.stat().st_size > 0:
-                    written += 1
-                    bytes_total += dest.stat().st_size
-                    continue
-                loc = locate_tile(args.url, hdr, root, leaf_cache, z, x, y)
-                if loc is None:
-                    print(f"missing {z}/{x}/{y}", file=sys.stderr)
-                    continue
-                off, length = loc
-                body = fetch_range(args.url, off, off + length - 1)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(body)
-                written += 1
-                bytes_total += len(body)
-                print(f"wrote {dest.relative_to(out_root)} ({len(body)} B)", flush=True)
+    tiles = [(z, x, y) for z in range(args.max_zoom + 1) for x in range(1 << z) for y in range(1 << z)]
+    path = lambda z, x, y: out_root / str(z) / str(x) / f"{y}.mvt"
+    have = lambda t: path(*t).exists() and path(*t).stat().st_size > 0
+    todo = [t for t in tiles if not have(t)]
+    if todo:  # the site deletes old archives, so only contact it when a tile is missing
+        print(f"fetching header from {args.url}", flush=True)
+        first = fetch_range(args.url, 0, 16383)
+        hdr = parse_header(first)
+        root_end = hdr["root_offset"] + hdr["root_length"]
+        if root_end > len(first):
+            root_bytes = fetch_range(args.url, hdr["root_offset"], root_end - 1)
+        else:
+            root_bytes = first[hdr["root_offset"] : root_end]
+        root = decode_directory(root_bytes)
+        leaf_cache: dict = {}
+    for z, x, y in todo:
+        loc = locate_tile(args.url, hdr, root, leaf_cache, z, x, y)
+        if loc is None:
+            print(f"missing {z}/{x}/{y}", file=sys.stderr)
+            continue
+        off, length = loc
+        dest = path(z, x, y)
+        body = fetch_range(args.url, off, off + length - 1)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(body)
+        print(f"wrote {dest.relative_to(out_root)} ({len(body)} B)", flush=True)
+    sizes = [path(*t).stat().st_size for t in tiles if have(t)]
+    written, bytes_total = len(sizes), sum(sizes)
 
     if args.packs_dir:
         packs = Path(args.packs_dir)

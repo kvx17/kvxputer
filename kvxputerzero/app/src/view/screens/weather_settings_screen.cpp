@@ -1,5 +1,6 @@
 #include "weather_settings_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "gps_fix.h"
 #include "instrument.h"
@@ -30,7 +31,7 @@ WeatherSettingsScreen::~WeatherSettingsScreen() {
 void WeatherSettingsScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Weather setup");
+    make_header(root, tr("Weather setup"));
 
     font_ = assets().load_standard_font(13);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 14);
@@ -76,9 +77,9 @@ void WeatherSettingsScreen::enter_mode(Mode m) {
         lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(search_hint_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(input_, LV_OBJ_FLAG_HIDDEN);
-        const char* hint = "Type a city name, then Enter to search.";
-        if (source_ == Source::Offline) hint = "Type a city (offline list), Enter to search.";
-        else if (source_ == Source::Coords) hint = "Enter latitude, longitude  (e.g. -34.6, -58.4)";
+        const char* hint = tr("Type a city name, then Enter to search.");
+        if (source_ == Source::Offline) hint = tr("Type a city (offline list), Enter to search.");
+        else if (source_ == Source::Coords) hint = tr("Enter latitude, longitude  (e.g. -34.6, -58.4)");
         lv_label_set_text(search_hint_, hint);
         lv_textarea_set_text(input_, "");
         view::set_status_pill(chip_, "", view::StatusPillKind::Idle, tokens());
@@ -96,38 +97,37 @@ void WeatherSettingsScreen::rebuild() {
     lv_obj_clean(list_);
     rows_.clear();
     const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
-    char buf[96];
+    std::string buf;
 
     if (mode_ == Mode::Menu) {
-        std::snprintf(buf, sizeof(buf), "Units:  %s", cfg_.celsius ? "Celsius (C)" : "Fahrenheit (F)");
-        rows_.push_back(view::make_list_row(list_, buf, view::ICON_INFO, f, icon_font_, tok));
+        buf = sfmt(tr("Units:  %s"), cfg_.celsius ? "Celsius (C)" : "Fahrenheit (F)"); // i18n-ignore: unit names
+        rows_.push_back(view::make_list_row(list_, buf.c_str(), view::ICON_INFO, f, icon_font_, tok));
         if (cfg_.refresh_min <= 0)
-            std::snprintf(buf, sizeof(buf), "Refresh:  off");
+            buf = tr("Refresh:  off");
         else
-            std::snprintf(buf, sizeof(buf), "Refresh:  every %d min", cfg_.refresh_min);
-        rows_.push_back(view::make_list_row(list_, buf, view::ICON_CH_CLOCK, f, icon_font_, tok));
+            buf = sfmt(tr("Refresh:  every %d min"), cfg_.refresh_min);
+        rows_.push_back(view::make_list_row(list_, buf.c_str(), view::ICON_CH_CLOCK, f, icon_font_, tok));
         for (size_t i = 0; i < cfg_.cities.size(); ++i) {
             const bool active = static_cast<int>(i) == cfg_.active;
-            std::snprintf(buf, sizeof(buf), "%s%s", cfg_.cities[i].name.c_str(),
-                          active ? "   (active)" : "");
-            rows_.push_back(view::make_list_row(list_, buf, view::ICON_WEATHER, f, icon_font_, tok));
+            buf = active ? sfmt(tr("%s   (active)"), cfg_.cities[i].name.c_str()) : cfg_.cities[i].name;
+            rows_.push_back(view::make_list_row(list_, buf.c_str(), view::ICON_WEATHER, f, icon_font_, tok));
         }
         if (static_cast<int>(cfg_.cities.size()) < kMaxCities) {
-            rows_.push_back(view::make_list_row(list_, "Add city", view::ICON_PLUS, f, icon_font_, tok));
+            rows_.push_back(view::make_list_row(list_, tr("Add city"), view::ICON_PLUS, f, icon_font_, tok));
         }
     } else if (mode_ == Mode::AddMenu) {
-        rows_.push_back(view::make_list_row(list_, "Search online", view::ICON_CH_WIFI, f, icon_font_, tok));
-        rows_.push_back(view::make_list_row(list_, "Search offline list", view::ICON_CH_FILES, f, icon_font_, tok));
-        rows_.push_back(view::make_list_row(list_, "Enter coordinates", view::ICON_COMPASS, f, icon_font_, tok));
-        rows_.push_back(view::make_list_row(list_, "Use GPS", view::ICON_CH_GPS, f, icon_font_, tok));
+        rows_.push_back(view::make_list_row(list_, tr("Search online"), view::ICON_CH_WIFI, f, icon_font_, tok));
+        rows_.push_back(view::make_list_row(list_, tr("Search offline list"), view::ICON_CH_FILES, f, icon_font_, tok));
+        rows_.push_back(view::make_list_row(list_, tr("Enter coordinates"), view::ICON_COMPASS, f, icon_font_, tok));
+        rows_.push_back(view::make_list_row(list_, tr("Use GPS"), view::ICON_CH_GPS, f, icon_font_, tok));
     } else if (mode_ == Mode::Results) {
         if (results_.empty()) {
-            rows_.push_back(view::make_list_row(list_, "No matches - Esc to retry", view::ICON_INFO, f,
+            rows_.push_back(view::make_list_row(list_, tr("No matches - Esc to retry"), view::ICON_INFO, f,
                                                 icon_font_, tok));
         } else {
             for (const auto& r : results_) {
-                std::snprintf(buf, sizeof(buf), "%s", r.name.c_str());
-                rows_.push_back(view::make_list_row(list_, buf, view::ICON_WEATHER, f, icon_font_, tok));
+                buf = r.name;
+                rows_.push_back(view::make_list_row(list_, buf.c_str(), view::ICON_WEATHER, f, icon_font_, tok));
             }
         }
     }
@@ -215,7 +215,7 @@ void WeatherSettingsScreen::delete_selected_city() {
 void WeatherSettingsScreen::begin_delete_confirm(int city_idx) {
     if (city_idx < 0 || city_idx >= static_cast<int>(cfg_.cities.size())) return;
     if (cfg_.cities.size() <= 1) {
-        view::set_status_pill(chip_, "keep 1 city", view::StatusPillKind::Missing, tokens());
+        view::set_status_pill(chip_, "keep 1 city", view::StatusPillKind::Missing, tokens()); // i18n-ignore: error
         return;  // never delete the last city
     }
     delete_idx_ = city_idx;
@@ -224,11 +224,10 @@ void WeatherSettingsScreen::begin_delete_confirm(int city_idx) {
     platform::set_text_entry(false);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(search_hint_, LV_OBJ_FLAG_HIDDEN);
-    char b[120];
-    std::snprintf(b, sizeof(b), "Delete \"%s\"?\n\nEnter = delete    Esc = cancel",
-                  cfg_.cities[static_cast<size_t>(city_idx)].name.c_str());
-    lv_label_set_text(search_hint_, b);
-    view::set_status_pill(chip_, "confirm", view::StatusPillKind::Error, tokens());
+    lv_label_set_text(search_hint_, sfmt(tr("Delete \"%s\"?\n\nEnter = delete    Esc = cancel"),
+                                         cfg_.cities[static_cast<size_t>(city_idx)].name.c_str())
+                                        .c_str());
+    view::set_status_pill(chip_, tr("confirm"), view::StatusPillKind::Error, tokens());
 }
 
 void WeatherSettingsScreen::confirm_delete() {
@@ -286,11 +285,11 @@ void WeatherSettingsScreen::commit_coords() {
     const double lat = std::strtod(s.c_str(), &end);
     const double lon = std::strtod(end, &end);
     if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 || (lat == 0.0 && lon == 0.0)) {
-        view::set_status_pill(chip_, "bad coords", view::StatusPillKind::Error, tokens());
+        view::set_status_pill(chip_, "bad coords", view::StatusPillKind::Error, tokens()); // i18n-ignore: error
         return;
     }
     char name[48];
-    std::snprintf(name, sizeof(name), "Pin %.3f, %.3f", lat, lon);
+    std::snprintf(name, sizeof(name), "Pin %.3f, %.3f", lat, lon); // i18n-ignore: saved name
     platform::WxGeoResult r;
     r.name = name;
     r.lat = static_cast<float>(lat);
@@ -306,7 +305,7 @@ void WeatherSettingsScreen::start_search() {
     cancel_ = false;
     pending_ready_ = false;
     searching_ = true;
-    view::set_status_pill(chip_, "searching", view::StatusPillKind::Busy, tokens());
+    view::set_status_pill(chip_, tr("searching"), view::StatusPillKind::Busy, tokens());
     const Source src = source_;
     const std::string path = cities_path_;
     worker_ = std::thread([this, query, src, path]() {
@@ -325,7 +324,7 @@ void WeatherSettingsScreen::start_gps() {
     gps_cancel_ = false;
     pending_ready_ = false;
     searching_ = true;
-    view::set_status_pill(chip_, "locating", view::StatusPillKind::Busy, tokens());
+    view::set_status_pill(chip_, tr("locating"), view::StatusPillKind::Busy, tokens());
     worker_ = std::thread([this]() {
         // Try the Cap LoRa onboard GNSS, then the Unit GPS v1.1 on Grove.
         platform::GpsFix f =
@@ -335,7 +334,7 @@ void WeatherSettingsScreen::start_gps() {
         std::vector<platform::WxGeoResult> res;
         if (f.valid) {
             char name[48];
-            std::snprintf(name, sizeof(name), "GPS  %.3f, %.3f", f.lat, f.lon);
+            std::snprintf(name, sizeof(name), "GPS  %.3f, %.3f", f.lat, f.lon); // i18n-ignore: saved name
             platform::WxGeoResult r;
             r.name = name;
             r.lat = static_cast<float>(f.lat);
@@ -344,7 +343,7 @@ void WeatherSettingsScreen::start_gps() {
         }
         std::lock_guard<std::mutex> lock(mu_);
         pending_ = std::move(res);
-        pending_err_ = f.valid ? "" : (f.error.empty() ? "no fix" : f.error);
+        pending_err_ = f.valid ? "" : (f.error.empty() ? "no fix" : f.error); // i18n-ignore: error
         pending_ready_ = true;
     });
 }
@@ -379,7 +378,7 @@ void WeatherSettingsScreen::on_poll() {
         searching_ = false;
         results_ = std::move(res);
         view::set_status_pill(chip_,
-                              results_.empty() ? (err.empty() ? "no match" : err.c_str()) : "pick one",
+                              results_.empty() ? tr(err.empty() ? N_("no match") : err.c_str()) : tr("pick one"),
                               results_.empty() ? view::StatusPillKind::Missing : view::StatusPillKind::Ok,
                               tokens());
         enter_mode(Mode::Results);
@@ -471,7 +470,8 @@ bool WeatherSettingsScreen::handle_long_key(uint32_t key) {
 }
 
 const char* WeatherSettingsScreen::typing_hint() const {
-    return mode_ == Mode::Input ? "Type - Enter confirm - Esc back" : nullptr;
+    // i18n: max 264 px at 11
+    return mode_ == Mode::Input ? tr("Type - Enter confirm - Esc back") : nullptr;
 }
 
 std::array<view::widgets::ActionSlot, 5> WeatherSettingsScreen::nav_actions() {

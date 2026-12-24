@@ -1,5 +1,6 @@
 #include "chronometer_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -32,12 +33,15 @@ ChronometerScreen::~ChronometerScreen() {
 
 void ChronometerScreen::update_hint() {
     if (!hint_) return;
-    lv_label_set_text(hint_, show_ms_ ? "Enter start/stop  Space lap  Up/Dn  S hide ms"
-                                      : "Enter start/stop  Space lap  Up/Dn  S show ms");
+    // i18n: max 312 px at 10
+    const char* hide = tr("Enter start/stop  Space lap  Up/Dn  S hide ms");
+    // i18n: max 312 px at 10
+    const char* show = tr("Enter start/stop  Space lap  Up/Dn  S show ms");
+    lv_label_set_text(hint_, show_ms_ ? hide : show);
 }
 
 void ChronometerScreen::build() {
-    make_header(content(), "Chronometer");
+    make_header(content(), tr("Chronometer"));
     const auto tok = tokens();
 
     const int body_h = view::kContentHeight - 20 - 14; // under header, above hint
@@ -109,13 +113,13 @@ void ChronometerScreen::format_time(char* buf, size_t n, uint32_t ms) const {
 void ChronometerScreen::refresh_label() {
     char buf[24];
     format_time(buf, sizeof(buf), elapsed_ms());
-    lv_label_set_text(label_, buf);
+    view::set_label_text(label_, buf);
 }
 
 void ChronometerScreen::refresh_laps() {
     if (!laps_label_) return;
     if (laps_.empty()) {
-        lv_label_set_text(laps_label_, "Laps");
+        view::set_label_text(laps_label_, tr("Laps"));
         lap_scroll_ = 0;
         return;
     }
@@ -134,7 +138,7 @@ void ChronometerScreen::refresh_laps() {
         if (!text.empty()) text += '\n';
         text += buf;
     }
-    lv_label_set_text(laps_label_, text.c_str());
+    view::set_label_text(laps_label_, text.c_str());
     if (laps_panel_) lv_obj_scroll_to_y(laps_panel_, 0, LV_ANIM_OFF);
 }
 

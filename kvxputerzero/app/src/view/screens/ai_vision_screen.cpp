@@ -1,5 +1,6 @@
 #include "ai_vision_screen.h"
 
+#include "i18n.h"
 #include "ai_catalog.h"
 #include "ai_code.h"
 #include "asset_manager.h"
@@ -82,8 +83,7 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_label_chip(uint8_t* data, int stride, int pw, int ph, int x, int y, const std::string& label, float conf,
                      uint16_t fg) {
     const uint16_t bg = kRgb565(0, 0, 0);
-    std::string short_label = label;
-    if (short_label.size() > 6) short_label.resize(6);
+    std::string short_label = i18n::clip(label, 6);
     char pct_buf[8];
     const int pct = std::max(0, std::min(99, static_cast<int>(conf * 100.f + 0.5f)));
     std::snprintf(pct_buf, sizeof(pct_buf), "%d", pct);
@@ -126,7 +126,7 @@ std::string timestamp_name(const char* ext) {
     std::tm tm{};
     localtime_r(&t, &tm);
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "ai-%04d%02d%02d-%02d%02d%02d%s", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+    std::snprintf(buf, sizeof(buf), "ai-%04d%02d%02d-%02d%02d%02d%s", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, // i18n-ignore: name
                   tm.tm_hour, tm.tm_min, tm.tm_sec, ext);
     return buf;
 }
@@ -136,8 +136,8 @@ std::string summarize_boxes(const std::vector<tools::AiVisionBox>& boxes) {
     for (const auto& b : boxes) counts[b.label]++;
     std::string line;
     for (const auto& [label, n] : counts) {
-        if (!line.empty()) line += " · ";
-        line += label + "×" + std::to_string(n);
+        const std::string item = label + "×" + std::to_string(n);
+        line = line.empty() ? item : i18n::join(line, " · ", item);
         if (line.size() > 100) break;
     }
     return line;
@@ -197,10 +197,10 @@ void AiVisionScreen::build() {
     flip_note_ = tools::ai_camera_flip();
     std::string err;
     if (!session_.start(err)) {
-        status_msg_ = err.empty() ? "camera unavailable" : err;
+        status_msg_ = err.empty() ? "camera unavailable" : err; // i18n-ignore: error
     } else {
         status_msg_ = session_.backend_name();
-        if (flip_note_) status_msg_ += " · flip in preview";
+        if (flip_note_) status_msg_ = i18n::join(status_msg_, " · ", tr("flip in preview"));
     }
 
     bind_escape_back();
@@ -215,7 +215,7 @@ void AiVisionScreen::on_shown() {
     } else if (!tools::ai_vision_onnxruntime_ready()) {
         status_msg_ = session_.backend_name();
         update_status();
-        show_toast("onnxruntime missing — reinstall package");
+        show_toast("onnxruntime missing — reinstall package"); // i18n-ignore: error
     }
 }
 
@@ -223,45 +223,40 @@ void AiVisionScreen::maybe_prompt_model() {
     if (tools::ai_vision_model_ready()) return;
     if (model_prompt_shown_) return;
     model_prompt_shown_ = true;
-    show_toast("Download yolox-nano for detection");
+    show_toast(tr("Download yolox-nano for detection"));
     std::vector<view::widgets::ContextAction> actions;
     actions.push_back(view::widgets::ContextAction{
-        .label = "Download yolox-nano (default)",
+        // i18n: max 168 px at 14
+        .label = tr("Download yolox-nano"),
         .on_select = [this]() { start_download_yolox(); },
     });
     actions.push_back(view::widgets::ContextAction{
-        .label = "Open Models",
+        .label = tr("Open Models"),
         .on_select = [this]() { view_model().show_page(model::AppPage::AiModels); },
     });
     actions.push_back(view::widgets::ContextAction{
-        .label = "Cancel",
+        .label = tr("Cancel"),
         .on_select = []() {},
     });
-    open_context_menu("Vision model needed", std::move(actions));
+    open_context_menu(tr("Vision model needed"), std::move(actions));
 }
 
 void AiVisionScreen::start_download_yolox() {
     if (worker_.joinable()) worker_.join();
     download_cancel_ = false;
-    status_msg_ = "Downloading yolox-nano…";
+    status_msg_ = tr("Downloading yolox-nano…");
     update_status();
     worker_ = std::thread([this]() {
         std::string err;
         const bool ok = tools::ai_download_model(
             "yolox-nano", [this]() { return download_cancel_.load(); },
             [this](std::uint64_t done, std::uint64_t total) {
-                char buf[72];
-                if (total > 0) {
-                    const int pct = static_cast<int>((done * 100) / total);
-                    std::snprintf(buf, sizeof(buf), "YOLOX download %d%%", pct);
-                } else {
-                    std::snprintf(buf, sizeof(buf), "YOLOX %llu KB",
-                                  static_cast<unsigned long long>(done / 1024));
-                }
-                status_msg_ = buf;
+                status_msg_ =
+                    total > 0 ? sfmt(tr("YOLOX download %d%%"), static_cast<int>((done * 100) / total))
+                              : sfmt("YOLOX %llu KB", static_cast<unsigned long long>(done / 1024)); // i18n-ignore: name
             },
             err);
-        status_msg_ = ok ? "YOLOX ready" : (err.empty() ? "YOLOX download failed" : err);
+        status_msg_ = ok ? tr("YOLOX ready") : (err.empty() ? "YOLOX download failed" : err); // i18n-ignore: error
     });
 }
 
@@ -275,12 +270,12 @@ void AiVisionScreen::update_status() {
                 std::lock_guard<std::mutex> lock(detect_mu_);
                 summary = detect_summary_;
             }
-            line += summary.empty() ? " · detecting" : (" · " + summary);
+            line = i18n::join(line, " · ", summary.empty() ? tr("detecting") : summary);
         } else {
-            line += " · onnxruntime missing — OCR/photo OK";
+            line = i18n::join(line, " · ", "onnxruntime missing — OCR/photo OK"); // i18n-ignore: error
         }
     }
-    lv_label_set_text(status_lbl_, line.c_str());
+    view::set_label_text(status_lbl_, line.c_str());
 }
 
 void AiVisionScreen::timer_cb(lv_timer_t* t) {
@@ -383,7 +378,7 @@ void AiVisionScreen::schedule_detect() {
                 detect_summary_ = summarize_boxes(detections_);
             } else {
                 detections_.clear();
-                detect_summary_ = err.empty() ? "detect failed" : err;
+                detect_summary_ = err.empty() ? "detect failed" : err; // i18n-ignore: error
             }
         }
         detect_busy_ = false;
@@ -407,7 +402,7 @@ void AiVisionScreen::do_ocr() {
         std::string err;
         std::vector<uint8_t> jpg;
         if (!session_.snapshot_jpeg(jpg, 640, 75)) {
-            status_msg_ = "frame capture failed";
+            status_msg_ = "frame capture failed"; // i18n-ignore: error
             busy_ = false;
             return;
         }
@@ -417,17 +412,17 @@ void AiVisionScreen::do_ocr() {
             out.write(reinterpret_cast<const char*>(jpg.data()), static_cast<std::streamsize>(jpg.size()));
         }
         std::string which;
-        const int t1 = platform::run_shell("command -v tesseract", which);
+        const int t1 = platform::run_shell("command -v tesseract", which); // i18n-ignore: command
         if (t1 != 0 || which.empty()) {
-            status_msg_ = "tesseract not installed";
+            status_msg_ = "tesseract not installed"; // i18n-ignore: error
             busy_ = false;
             return;
         }
         while (!which.empty() && (which.back() == '\n' || which.back() == ' ')) which.pop_back();
         std::string out;
-        const int rc = platform::run_shell(which + " " + tmp + " stdout 2>/dev/null", out);
+        const int rc = platform::run_shell(which + " " + tmp + " stdout 2>/dev/null", out); // i18n-ignore: command
         if (rc != 0 || out.empty()) {
-            status_msg_ = "OCR: no text";
+            status_msg_ = tr("OCR: no text");
         } else {
             while (!out.empty() && out.size() > 120) out.pop_back();
             status_msg_ = out;
@@ -444,7 +439,7 @@ void AiVisionScreen::do_detect(bool force_now) {
     if (!tools::ai_vision_onnxruntime_ready()) {
         status_msg_ = session_.backend_name();
         update_status();
-        show_toast("onnxruntime missing");
+        show_toast("onnxruntime missing"); // i18n-ignore: error
         return;
     }
     if (force_now) {
@@ -461,7 +456,7 @@ void AiVisionScreen::do_photo() {
     worker_ = std::thread([this]() {
         std::vector<uint8_t> jpg;
         if (!session_.snapshot_jpeg(jpg, 1280, 85)) {
-            status_msg_ = "photo failed";
+            status_msg_ = "photo failed"; // i18n-ignore: error
             busy_ = false;
             return;
         }
@@ -469,7 +464,7 @@ void AiVisionScreen::do_photo() {
         const std::string path = dir + "/" + timestamp_name(".jpg");
         std::ofstream out(path, std::ios::binary);
         out.write(reinterpret_cast<const char*>(jpg.data()), static_cast<std::streamsize>(jpg.size()));
-        status_msg_ = "saved " + std::filesystem::path(path).filename().string();
+        status_msg_ = sfmt(tr("saved %s"), std::filesystem::path(path).filename().c_str());
         busy_ = false;
     });
 }
@@ -489,7 +484,7 @@ void AiVisionScreen::do_clip_stub() {
             ++saved;
             std::this_thread::sleep_for(std::chrono::milliseconds(120));
         }
-        status_msg_ = std::to_string(saved) + " clip frames saved";
+        status_msg_ = sfmt(trn("%d clip frame saved", "%d clip frames saved", saved), saved);
         busy_ = false;
     });
 }

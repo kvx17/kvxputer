@@ -1,6 +1,7 @@
 #include "file_text_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "clipboard.h"
 #include "fs_root.h"
 #include "kvx_style.h"
@@ -35,7 +36,7 @@ FileTextScreen::FileTextScreen(viewmodel::BaseViewModel& view_model, app::AssetM
 }
 
 void FileTextScreen::build() {
-    header_bar_ = make_header(content(), "Edit");
+    header_bar_ = make_header(content(), tr("Edit"));
     refresh_header();
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(14);
@@ -45,6 +46,7 @@ void FileTextScreen::build() {
     lv_obj_set_size(input_ta_, view::kScreenWidth - 8, view::kContentHeight - 22);
     lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 20);
     lv_textarea_set_text(input_ta_, saved_text_.c_str());
+    lv_obj_set_style_base_dir(input_ta_, LV_BASE_DIR_AUTO, 0); // the file's own text
     lv_obj_set_style_pad_all(input_ta_, 4, LV_PART_MAIN);
     lv_obj_set_style_bg_color(input_ta_, tok.surface, 0);
     lv_obj_set_style_bg_opa(input_ta_, LV_OPA_COVER, 0);
@@ -65,8 +67,8 @@ void FileTextScreen::refresh_header() {
         lv_obj_t* child = lv_obj_get_child(header_bar_, i);
         if (!lv_obj_check_type(child, &lv_label_class)) continue;
         if (label_i == 1) {
-            const std::string text = rel_.empty() ? "Edit" : fs::path(rel_).filename().string();
-            lv_label_set_text(child, text.c_str());
+            const std::string text = rel_.empty() ? tr("Edit") : fs::path(rel_).filename().string();
+            view::set_label_text(child, text.c_str());
             return;
         }
         ++label_i;
@@ -74,8 +76,10 @@ void FileTextScreen::refresh_header() {
 }
 
 const char* FileTextScreen::typing_hint() const {
-    if (save_as_mode_) return "Name  Enter save  Esc cancel";
-    return "Type  6 Save  Tab/Esc menu";
+    // i18n: max 264 px at 11
+    if (save_as_mode_) return tr("Name  Enter save  Esc cancel");
+    // i18n: max 264 px at 11
+    return tr("Type  6 Save  Tab/Esc menu");
 }
 
 std::string FileTextScreen::current_text() const {
@@ -92,7 +96,7 @@ bool FileTextScreen::save_to_rel(const std::string& rel, const std::string& body
     std::string err;
     const std::string path = platform::resolve_under_root(root_, rel, err);
     if (path.empty() || !platform::path_is_under_root(root_, path)) {
-        show_toast(err.empty() ? "Path rejected" : err);
+        show_toast(err.empty() ? "Path rejected" : err); // i18n-ignore: error
         return false;
     }
 
@@ -101,14 +105,14 @@ bool FileTextScreen::save_to_rel(const std::string& rel, const std::string& body
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         if (!out) {
-            show_toast("Cannot write temp");
+            show_toast("Cannot write temp"); // i18n-ignore: error
             return false;
         }
         out.write(body.data(), static_cast<std::streamsize>(body.size()));
         if (!out) {
             std::error_code ec;
             fs::remove(tmp, ec);
-            show_toast("Write failed");
+            show_toast("Write failed"); // i18n-ignore: error
             return false;
         }
     }
@@ -117,7 +121,7 @@ bool FileTextScreen::save_to_rel(const std::string& rel, const std::string& body
     if (!platform::path_is_under_root(root_, tmp_s) || !platform::path_is_under_root(root_, path)) {
         std::error_code ec;
         fs::remove(tmp, ec);
-        show_toast("Path rejected");
+        show_toast("Path rejected"); // i18n-ignore: error
         return false;
     }
 
@@ -125,7 +129,7 @@ bool FileTextScreen::save_to_rel(const std::string& rel, const std::string& body
     fs::rename(tmp, dest, ec);
     if (ec) {
         fs::remove(tmp, ec);
-        show_toast("Save failed: " + ec.message());
+        show_toast("Save failed: " + ec.message()); // i18n-ignore: error
         return false;
     }
     return true;
@@ -136,7 +140,7 @@ bool FileTextScreen::save() {
     const std::string body = current_text();
     if (!save_to_rel(rel_, body)) return false;
     saved_text_ = body;
-    show_toast("Saved");
+    show_toast(tr("Saved"));
     return true;
 }
 
@@ -147,7 +151,7 @@ void FileTextScreen::begin_save_as() {
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
     save_as_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 16);
-    lv_textarea_set_placeholder_text(save_as_ta_, "new file name");
+    view::set_placeholder(save_as_ta_, tr("new file name"));
     lv_obj_align(save_as_ta_, LV_ALIGN_BOTTOM_MID, 0, -2);
     lv_obj_move_foreground(save_as_ta_);
     rebuild_action_bar();
@@ -168,7 +172,7 @@ void FileTextScreen::finish_save_as() {
     const char* raw = lv_textarea_get_text(save_as_ta_);
     const std::string name = raw ? raw : "";
     if (name_escapes_directory(name)) {
-        show_toast("Bad file name");
+        show_toast("Bad file name"); // i18n-ignore: error
         return;
     }
     const fs::path parent = fs::path(rel_).parent_path();
@@ -179,29 +183,29 @@ void FileTextScreen::finish_save_as() {
     saved_text_ = body;
     cancel_save_as();
     refresh_header();
-    show_toast("Saved as");
+    show_toast(tr("Saved as"));
 }
 
 void FileTextScreen::open_file_menu() {
     if (save_as_mode_) return;
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Save", view::ICON_CHECK, [this]() { save(); }});
-    acts.push_back({"Save as", view::ICON_PDA_NOTES, [this]() { begin_save_as(); }});
-    acts.push_back({"Copy all", nullptr, [this]() { tools::clipboard_set(current_text()); }});
-    acts.push_back({"Cut all", nullptr,
+    acts.push_back({tr("Save"), view::ICON_CHECK, [this]() { save(); }});
+    acts.push_back({tr("Save as"), view::ICON_PDA_NOTES, [this]() { begin_save_as(); }});
+    acts.push_back({tr("Copy all"), nullptr, [this]() { tools::clipboard_set(current_text()); }});
+    acts.push_back({tr("Cut all"), nullptr,
                     [this]() {
                         tools::clipboard_set(current_text());
                         if (input_ta_) lv_textarea_set_text(input_ta_, "");
                     },
                     true});
-    acts.push_back({"Paste", nullptr,
+    acts.push_back({tr("Paste"), nullptr,
                     [this]() {
                         if (input_ta_) lv_textarea_add_text(input_ta_, tools::clipboard_get().c_str());
                     },
                     false, tools::clipboard_has()});
-    acts.push_back({"Clear", nullptr, [this]() { if (input_ta_) lv_textarea_set_text(input_ta_, ""); }, true});
-    acts.push_back({"Close", view::ICON_ARROW_BACK, [this]() { request_leave(false); }});
-    open_context_menu("File", std::move(acts));
+    acts.push_back({tr("Clear"), nullptr, [this]() { if (input_ta_) lv_textarea_set_text(input_ta_, ""); }, true});
+    acts.push_back({tr("Close"), view::ICON_ARROW_BACK, [this]() { request_leave(false); }});
+    open_context_menu(tr("File"), std::move(acts));
 }
 
 void FileTextScreen::request_leave(bool home) {
@@ -214,11 +218,11 @@ void FileTextScreen::request_leave(bool home) {
         return;
     }
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Save", view::ICON_CHECK, [this, go]() {
+    acts.push_back({tr("Save"), view::ICON_CHECK, [this, go]() {
                         if (save()) go();
                     }});
-    acts.push_back({"Discard", view::ICON_MINUS, [go]() { go(); }, true});
-    open_context_menu("Save changes?", std::move(acts));
+    acts.push_back({tr("Discard"), view::ICON_MINUS, [go]() { go(); }, true});
+    open_context_menu(tr("Save changes?"), std::move(acts));
 }
 
 bool FileTextScreen::handle_key(uint32_t key) {

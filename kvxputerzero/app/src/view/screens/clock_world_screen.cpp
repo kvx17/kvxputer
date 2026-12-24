@@ -1,5 +1,6 @@
 #include "clock_world_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "pda_lib.h"
@@ -34,7 +35,7 @@ ClockWorldScreen::~ClockWorldScreen() {
 }
 
 void ClockWorldScreen::build() {
-    make_header(content(), "World time");
+    make_header(content(), tr("World time"));
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
     lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 18);
@@ -94,15 +95,15 @@ void ClockWorldScreen::redraw(bool full) {
     auto* local = lv_label_create(body_);
     lv_obj_set_style_text_font(local, font14 ? font14 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(local, tok.ink, 0);
-    lv_label_set_text_fmt(local, "Local  %s", tools::pda::format_hm(now, clock24).c_str());
+    lv_label_set_text(local, sfmt(tr("Local  %s"), tools::pda::format_hm(now, clock24).c_str()).c_str());
     lv_obj_align(local, LV_ALIGN_TOP_LEFT, 4, 0);
 
     auto* search = lv_label_create(body_);
     lv_obj_set_style_text_font(search, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(search, tok.ink_dim, 0);
-    if (query_.empty()) lv_label_set_text(search, "type to search");
+    if (query_.empty()) lv_label_set_text(search, tr("type to search"));
     else lv_label_set_text_fmt(search, "/%s", query_.c_str());
-    lv_obj_align(search, LV_ALIGN_TOP_RIGHT, -4, 2);
+    view::align(search, LV_ALIGN_TOP_RIGHT, -4, 2);
 
     constexpr int max_rows = 5;
     int start = selected_ - max_rows / 2;
@@ -114,16 +115,14 @@ void ClockWorldScreen::redraw(bool full) {
         auto* empty = lv_label_create(body_);
         lv_obj_set_style_text_font(empty, font ? font : &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(empty, tok.ink_dim, 0);
-        lv_label_set_text(empty, "no matching city");
+        lv_label_set_text(empty, tr("no matching city"));
         lv_obj_align(empty, LV_ALIGN_CENTER, 0, 4);
     } else {
         for (int i = 0; i < max_rows && start + i < static_cast<int>(filtered_.size()); ++i) {
             const int idx = filtered_[static_cast<size_t>(start + i)];
             const auto& c = tools::pda::cities()[idx];
             const auto t = tools::pda::city_tm(c.utc_offset);
-            char name[14];
-            std::snprintf(name, sizeof(name), "%.12s", c.name);
-            std::string line = std::string(name) + "  " + tools::pda::format_hm(t, clock24) + "  " +
+            std::string line = i18n::clip(c.name, 12) + "  " + tools::pda::format_hm(t, clock24) + "  " +
                                tools::pda::format_offset(c.utc_offset);
 
             auto* row = lv_obj_create(body_);
@@ -141,7 +140,7 @@ void ClockWorldScreen::redraw(bool full) {
                 lv_obj_set_style_border_width(row, 0, 0);
             }
             auto* lab = lv_label_create(row);
-            lv_label_set_text(lab, line.c_str());
+            view::set_label_text(lab, line.c_str());
             lv_label_set_long_mode(lab, LV_LABEL_LONG_DOT);
             lv_obj_set_width(lab, view::kScreenWidth - 20);
             lv_obj_set_style_text_font(lab, font ? font : &lv_font_montserrat_14, 0);
@@ -153,7 +152,8 @@ void ClockWorldScreen::redraw(bool full) {
     auto* foot = lv_label_create(body_);
     lv_obj_set_style_text_font(foot, font ? font : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(foot, tok.ink_dim, 0);
-    lv_label_set_text(foot, "U/D scroll  type filter  Bksp clear");
+    // i18n: max 316 px at 12
+    lv_label_set_text(foot, tr("U/D scroll  type filter  Bksp clear"));
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -1);
 }
 

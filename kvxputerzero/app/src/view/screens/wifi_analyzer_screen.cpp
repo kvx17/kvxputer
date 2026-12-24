@@ -2,8 +2,10 @@
 
 #include "asset_manager.h"
 #include "elevate.h"
+#include "i18n.h"
 #include "instrument.h"
 #include "linux_input.h"
+#include "menu_icons.h"
 #include "theme.h"
 #include "tool_registry.h"
 #include "ui_const.h"
@@ -164,7 +166,7 @@ void WifiAnalyzerScreen::build() {
     auto* root = content();
     const auto tok = tokens();
     // Adv title is "WiFi Analyz" — keep that chrome.
-    make_header(root, "WiFi Analyz");
+    make_header(root, tr("WiFi Analyz"));
 
     auto* font = assets().load_standard_font(10);
     const lv_font_t* small = assets().load_standard_font(11);
@@ -189,7 +191,7 @@ void WifiAnalyzerScreen::build() {
 
     // Tiny status tucked into the header area (right side) — Adv had no second status line.
     status_lbl_ = lv_label_create(root);
-    lv_label_set_text(status_lbl_, "scan…");
+    view::set_label_text(status_lbl_, trc("state", "scan"));
     lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
     lv_obj_set_pos(status_lbl_, 200, 2);
@@ -227,7 +229,7 @@ void WifiAnalyzerScreen::build() {
     lv_obj_set_scrollbar_mode(probe_body_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(probe_body_, LV_OBJ_FLAG_HIDDEN);
 
-    std::vector<const char*> labels = {"CH", "AP", "STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"};
+    std::vector<const char*> labels = {"CH", "AP", "STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"}; // i18n-ignore: name
     strip_ = std::make_unique<view::widgets::TabStrip>(root, labels, small, tok,
                                                        view::kContentHeight - kStripH);
 
@@ -246,7 +248,7 @@ void WifiAnalyzerScreen::build() {
     update_footer();
     start_worker();
     timer_ = lv_timer_create(timer_cb, 80, this);
-    show_scan_modal("Scanning…");
+    show_scan_modal(tr("Scanning…"));
     initial_scan_pending_ = true;
 }
 
@@ -362,7 +364,7 @@ void WifiAnalyzerScreen::start_worker() {
             } else {
                 std::lock_guard<std::mutex> lock(data_mu_);
                 error_msg_.clear();
-                status_msg_ = "monitor fail → scan: " + err;
+                status_msg_ = "monitor fail → scan: " + err; // i18n-ignore: never shown
             }
         }
 
@@ -374,10 +376,10 @@ void WifiAnalyzerScreen::start_worker() {
                 std::string bin_err;
                 (void)platform::wifi_analyzer_build_bins(state_, saved, bin_err);
                 error_msg_.clear();
-                status_msg_ = "monitor " + saved;
-            } else if (status_msg_.empty()) {
+                status_msg_ = "monitor " + saved; // i18n-ignore: never shown
+            } else if (status_msg_.empty()) { // i18n-ignore: never shown
                 platform::wifi_analyzer_default_24_bins(state_);
-                status_msg_ = "onboard scan";
+                status_msg_ = "onboard scan"; // i18n-ignore: never shown
             }
             data_ready_ = true;
         }
@@ -387,8 +389,8 @@ void WifiAnalyzerScreen::start_worker() {
             while (!cancel_) {
                 {
                     std::lock_guard<std::mutex> lock(data_mu_);
-                    if (status_msg_.find("APs") == std::string::npos) {
-                        status_msg_ = "scanning all channels";
+                    if (status_msg_.find("APs") == std::string::npos) { // i18n-ignore: never shown
+                        status_msg_ = "scanning all channels"; // i18n-ignore: never shown
                         data_ready_ = true;
                     }
                 }
@@ -403,15 +405,15 @@ void WifiAnalyzerScreen::start_worker() {
                     state_.lock_ch = state_.lock_freq ? platform::wifi_freq_to_channel(state_.lock_freq) : 0;
                     if (!scan_err.empty() && aps.empty()) {
                         error_msg_ = scan_err;
-                        status_msg_ = "onboard scan";
+                        status_msg_ = "onboard scan"; // i18n-ignore: never shown
                     } else {
                         error_msg_.clear();
                         platform::wifi_analyzer_apply_scan(state_, aps);
                         char buf[72];
-                        std::snprintf(buf, sizeof(buf), "scan  %d APs  dwell=%ums  %s", state_.ap_count,
+                        std::snprintf(buf, sizeof(buf), "scan  %d APs  dwell=%ums  %s", state_.ap_count, // i18n-ignore: never shown
                                       static_cast<unsigned>(state_.dwell_ms),
                                       state_.lock_freq ? "lock" : "hop");
-                        status_msg_ = buf;
+                        status_msg_ = buf; // i18n-ignore: never shown
                     }
                     data_ready_ = true;
                 }
@@ -476,7 +478,7 @@ void WifiAnalyzerScreen::start_worker() {
                 std::string rderr;
                 if (!session.read_frame(frame, 20, rderr)) {
                     if (!rderr.empty() &&
-                        (rderr.find("helper") != std::string::npos || rderr.find("EOF") != std::string::npos)) {
+                        (rderr.find("helper") != std::string::npos || rderr.find("EOF") != std::string::npos)) { // i18n-ignore: helper output
                         std::lock_guard<std::mutex> lock_g(data_mu_);
                         error_msg_ = rderr;
                         data_ready_ = true;
@@ -522,15 +524,15 @@ void WifiAnalyzerScreen::start_worker() {
                 platform::wifi_analyzer_finish_dwell(state_, bytes, pkts, peak_rssi, elapsed_ms);
                 char buf[80];
                 if (!tune_ok) {
-                    std::snprintf(buf, sizeof(buf), "tune fail %u  pkts=%u",
+                    std::snprintf(buf, sizeof(buf), "tune fail %u  pkts=%u", // i18n-ignore: never shown
                                   static_cast<unsigned>(local.sweep_freq),
                                   static_cast<unsigned>(pkts));
                 } else {
-                    std::snprintf(buf, sizeof(buf), "monitor %s  %uAPs  %s", saved.c_str(),
+                    std::snprintf(buf, sizeof(buf), "monitor %s  %uAPs  %s", saved.c_str(), // i18n-ignore: never shown
                                   static_cast<unsigned>(state_.ap_count),
                                   lock_f ? "lock" : "hop");
                 }
-                status_msg_ = buf;
+                status_msg_ = buf; // i18n-ignore: never shown
                 error_msg_.clear();
                 data_ready_ = true;
             }
@@ -623,7 +625,7 @@ void WifiAnalyzerScreen::update_footer() {
     {
         std::lock_guard<std::mutex> lock(data_mu_);
         st = state_;
-        mode = error_msg_.empty() ? status_msg_ : error_msg_;
+        mode = error_msg_.empty() ? status_msg_ : error_msg_; // i18n-ignore: never shown
     }
     int load = 0, peak = 0, rssi = 0;
     const int bi = platform::wifi_analyzer_bin_index(st, st.nav_freq);
@@ -632,17 +634,15 @@ void WifiAnalyzerScreen::update_footer() {
         peak = st.bins[bi].peak;
         rssi = st.bins[bi].rssi;
     }
-    char foot[88];
-    std::snprintf(foot, sizeof(foot), "%s Ch%u %u%% pk%u%% %ddBm Up/Dn=band",
-                  st.view_band == 5 ? "5G" : "2.4", static_cast<unsigned>(st.nav_ch),
-                  static_cast<unsigned>(load), static_cast<unsigned>(peak), rssi);
-    lv_label_set_text(footer_lbl_, foot);
+    view::set_label_text(footer_lbl_, sfmt(tr("%s Ch%u %u%% pk%u%% %ddBm Up/Dn=band"), st.view_band == 5 ? "5G" : "2.4", // i18n-ignore: name
+                                           static_cast<unsigned>(st.nav_ch), static_cast<unsigned>(load),
+                                           static_cast<unsigned>(peak), rssi).c_str());
     if (status_lbl_ && !mode.empty()) {
-        const char* tag = "scan";
-        if (mode.find("monitor") != std::string::npos) tag = "mon";
-        else if (mode.find("tune fail") != std::string::npos) tag = "tune!";
-        else if (mode.find("fail") != std::string::npos) tag = "scan!";
-        lv_label_set_text(status_lbl_, tag);
+        const char* tag = trc("state", "scan"); // the stored status_msg_ stays English: it is only searched here // i18n-ignore: never shown
+        if (mode.find("monitor") != std::string::npos) tag = "mon"; // i18n-ignore: mode name
+        else if (mode.find("tune fail") != std::string::npos) tag = "tune!"; // i18n-ignore: error
+        else if (mode.find("fail") != std::string::npos) tag = "scan!"; // i18n-ignore: error
+        view::set_label_text(status_lbl_, tag);
     }
 }
 
@@ -665,7 +665,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         st.aps[detail_ap_].used) {
         detail_scroll_ = nullptr;
         auto* hdr = lv_label_create(list_cont_);
-        lv_label_set_text(hdr, "AP detail   Up/Dn scroll  N=Actions");
+        view::set_label_text(hdr, tr("AP detail   Up/Dn scroll  N=Actions"));
         lv_obj_set_style_text_font(hdr, font10 ? font10 : font, 0);
         lv_obj_set_style_text_color(hdr, tok.ink, 0);
         lv_obj_set_pos(hdr, 4, 2);
@@ -683,12 +683,13 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         lv_obj_set_scroll_dir(detail_scroll_, LV_DIR_VER);
         lv_obj_add_flag(detail_scroll_, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scrollbar_mode(detail_scroll_, LV_SCROLLBAR_MODE_ACTIVE);
+        lv_obj_set_style_base_dir(detail_scroll_, view::language_dir(), 0);
 
         const auto fields = platform::wifi_ap_detail_fields(st.aps[detail_ap_]);
         for (const auto& f : fields) {
             if (f.second.empty()) continue;
-            auto* made = view::make_kv_row(detail_scroll_, f.first.c_str(), f.second.c_str(),
-                                           font10 ? font10 : font, tok);
+            auto* made = view::make_kv_row(detail_scroll_, view::detail_label(f.first),
+                                           view::detail_value(f.first, f.second).c_str(), font10 ? font10 : font, tok);
             if (f.first == "PMF" && f.second == "none") {
                 if (lv_obj_t* val = lv_obj_get_child(made, 1))
                     lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
@@ -696,12 +697,12 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         }
 
         auto* acts = lv_label_create(list_cont_);
-        lv_label_set_text(acts, "N / Check  →  Network Actions");
+        view::set_label_text(acts, tr("N / Check  >  Network Actions"));
         lv_obj_set_style_text_font(acts, font10 ? font10 : font, 0);
         lv_obj_set_style_text_color(acts, tok.accent, 0);
         lv_obj_set_pos(acts, 4, plot_h_ - 14);
         lv_obj_set_width(acts, 312);
-        if (footer_lbl_) lv_label_set_text(footer_lbl_, "Esc=list");
+        if (footer_lbl_) view::set_label_text(footer_lbl_, tr("Esc=list"));
         return;
     }
     detail_scroll_ = nullptr;
@@ -740,10 +741,12 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         if (header) {
             lv_label_set_text(radio, "");
             lv_label_set_text(name, "SSID");
-            lv_label_set_text(band, "Band");
-            lv_label_set_text(channel, "CH");
+            lv_label_set_text(band, "GHz");
+            // i18n: max 24 px at 12
+            view::set_label_text(channel, trc("column", "CH"));
             lv_label_set_text(rssi, "dBm");
-            lv_label_set_text(mark, "Sec");
+            // i18n: max 40 px at 12
+            view::set_label_text(mark, tr("Sec"));
             lv_label_set_text(pmf, "PMF");
             lv_obj_set_style_text_color(name, tok.ink_dim, 0);
             lv_obj_set_style_text_color(band, tok.ink_dim, 0);
@@ -767,7 +770,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
 
     if (count == 0) {
         auto* lbl = lv_label_create(list_cont_);
-        lv_label_set_text(lbl, "(no APs yet)");
+        view::set_label_text(lbl, tr("(no APs yet)"));
         lv_obj_set_style_text_font(lbl, font, 0);
         lv_obj_set_style_text_color(lbl, tok.ink_dim, 0);
         lv_obj_set_pos(lbl, 8, 22);
@@ -801,8 +804,8 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             const bool is5 = ap.channel >= 32;
             lv_label_set_text(radio, view::ICON_CH_WIFI);
             lv_obj_set_style_text_color(radio, is5 ? lv_color_hex(0x5AC8FA) : lv_color_hex(0xF0B429), 0);
-            const char* ssid = ap.ssid_len == 0 ? "<hidden>" : ap.ssid;
-            lv_label_set_text(name, ssid);
+            const char* ssid = ap.ssid_len == 0 ? tr("<hidden>") : ap.ssid;
+            view::set_label_text(name, ssid);
             lv_obj_set_style_text_color(name, ink, 0);
 
             lv_label_set_text(band, is5 ? "5" : "2.4");
@@ -839,16 +842,16 @@ void WifiAnalyzerScreen::refresh_list_ui() {
                                        0);
 
             std::string auth = platform::wifi_ap_auth_label(ap);
-            if (auth == "Open") auth = "OPN";
+            if (auth == "Open") auth = "OPN"; // i18n-ignore: stored value
             else if (auth.rfind("WEP", 0) == 0) auth = "WEP";
             lv_label_set_text(mark, auth.c_str());
             lv_color_t badge = ink;
-            if (auth == "OPN") badge = lv_color_hex(0xFF1744);
+            if (auth == "OPN") badge = lv_color_hex(0xFF1744); // i18n-ignore: stored value
             else if (auth == "WEP") badge = lv_color_hex(0xFFC400);
             lv_obj_set_style_text_color(mark, badge, 0);
 
             const char* pmf_txt = platform::wifi_pmf_label(ap.pmf);
-            lv_label_set_text(pmf, pmf_txt[0] ? pmf_txt : "—");
+            view::set_label_text(pmf, pmf_txt[0] ? tr(pmf_txt) : "—");
             lv_obj_set_style_text_color(pmf, ap.pmf == platform::WifiPmf::None ? lv_color_hex(0xFF1744) : ink, 0);
 
             lv_obj_set_style_bg_color(r, tok.surface_sel, 0);
@@ -861,9 +864,8 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         }
     }
     if (footer_lbl_) {
-        char f[48];
-        std::snprintf(f, sizeof(f), "%s  Ent=detail Esc=CH", list_filter_ ? "ch filter" : "all APs");
-        lv_label_set_text(footer_lbl_, f);
+        view::set_label_text(footer_lbl_, list_filter_ ? tr("ch filter  Ent=detail Esc=CH")
+                                                       : tr("all APs  Ent=detail Esc=CH"));
     }
 }
 
@@ -911,7 +913,7 @@ void WifiAnalyzerScreen::export_csv() {
         error_msg_ = err;
     } else {
         std::lock_guard<std::mutex> lock(data_mu_);
-        status_msg_ = "exported " + path;
+        status_msg_ = "exported " + path; // i18n-ignore: never shown
         error_msg_.clear();
     }
     data_ready_ = true;
@@ -1200,7 +1202,7 @@ void WifiAnalyzerScreen::build_scan_modal() {
 
     auto* font = assets().load_standard_font(13);
     scan_modal_lbl_ = lv_label_create(scan_modal_);
-    lv_label_set_text(scan_modal_lbl_, "Scanning…");
+    view::set_label_text(scan_modal_lbl_, tr("Scanning…"));
     if (font) lv_obj_set_style_text_font(scan_modal_lbl_, font, 0);
     lv_obj_set_style_text_color(scan_modal_lbl_, tok.ink, 0);
     lv_obj_align(scan_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -10);
@@ -1210,8 +1212,10 @@ void WifiAnalyzerScreen::scan_anim_cb(lv_timer_t* t) {
     auto* self = static_cast<WifiAnalyzerScreen*>(lv_timer_get_user_data(t));
     if (!self || !self->scan_modal_visible_) return;
     self->scan_anim_tick_ = (self->scan_anim_tick_ + 1) % 4;
-    static const char* frames[] = {"Scanning", "Scanning.", "Scanning..", "Scanning..."};
-    if (self->scan_modal_lbl_) lv_label_set_text(self->scan_modal_lbl_, frames[self->scan_anim_tick_]);
+    static const char* dots[] = {"", ".", "..", "..."};
+    // i18n: max 130 px at 13
+    if (self->scan_modal_lbl_)
+        view::set_label_text(self->scan_modal_lbl_, (std::string(tr("Scanning")) + dots[self->scan_anim_tick_]).c_str());
     if (self->scan_modal_icon_) {
         // Subtle opacity pulse on the icon.
         const lv_opa_t opa = (self->scan_anim_tick_ % 2 == 0) ? LV_OPA_COVER : LV_OPA_70;
@@ -1223,7 +1227,7 @@ void WifiAnalyzerScreen::show_scan_modal(const char* text) {
     if (!scan_modal_) return;
     scan_modal_visible_ = true;
     scan_anim_tick_ = 0;
-    if (scan_modal_lbl_) lv_label_set_text(scan_modal_lbl_, text ? text : "Scanning…");
+    if (scan_modal_lbl_) view::set_label_text(scan_modal_lbl_, text);
     lv_obj_clear_flag(scan_modal_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(scan_modal_);
     if (!scan_anim_timer_) {
@@ -1244,7 +1248,7 @@ void WifiAnalyzerScreen::hide_scan_modal() {
 void WifiAnalyzerScreen::set_scan_busy(bool busy) {
     if (busy) {
         initial_scan_pending_ = false;
-        show_scan_modal("Scanning…");
+        show_scan_modal(tr("Scanning…"));
     } else if (!initial_scan_pending_) {
         hide_scan_modal();
     }
@@ -1259,13 +1263,13 @@ void WifiAnalyzerScreen::select_monitor_iface(const std::string& ifname) {
     platform::save_monitor_iface(ifname);
     {
         std::lock_guard<std::mutex> lock(data_mu_);
-        status_msg_ = platform::monitor_iface_is_onboard(ifname) ? "onboard scan"
-                                                                : ("monitor " + ifname);
+        status_msg_ = platform::monitor_iface_is_onboard(ifname) ? "onboard scan" // i18n-ignore: never shown
+                                                                : ("monitor " + ifname); // i18n-ignore: never shown
         error_msg_.clear();
         data_ready_ = true;
     }
     start_worker();
-    show_scan_modal(platform::monitor_iface_is_onboard(ifname) ? "Scanning…" : "Monitor…");
+    show_scan_modal(platform::monitor_iface_is_onboard(ifname) ? tr("Scanning…") : tr("Monitor…"));
     initial_scan_pending_ = true;
 }
 
@@ -1274,7 +1278,8 @@ void WifiAnalyzerScreen::open_analyzer_menu() {
     const std::string saved = platform::load_monitor_iface();
     const bool onboard = platform::monitor_iface_is_onboard(saved);
 
-    acts.push_back({std::string(onboard ? "● " : "") + "Onboard Wi-Fi (nmcli scan)",
+    // i18n: max 158 px at 14
+    acts.push_back({std::string(onboard ? "* " : "") + tr("Onboard Wi-Fi (nmcli)"),
                     view::ICON_WIFI_HIGH, [this]() { select_monitor_iface("onboard"); }});
 
     std::string err;
@@ -1286,23 +1291,25 @@ void WifiAnalyzerScreen::open_analyzer_menu() {
         std::string label = row.ifname;
         if (!row.usb_product.empty()) label += "  " + row.usb_product;
         else if (!row.driver.empty()) label += "  [" + row.driver + "]";
-        if (!onboard && row.ifname == saved) label = "● " + label;
-        else label = "○ " + label;
+        if (!onboard && row.ifname == saved) label = "* " + label;
         const std::string ifname = row.ifname;
         acts.push_back({label, view::ICON_CH_USB,
                         [this, ifname]() { select_monitor_iface(ifname); }});
     }
     if (!any_usb) {
-        acts.push_back({err.empty() ? "No USB monitor stick found" : err, nullptr, []() {}, false,
+        // i18n: max 168 px at 14
+        acts.push_back({err.empty() ? tr("No USB monitor stick found") : err, nullptr, []() {}, false,
                         false});
     }
-    acts.push_back({"Restart capture", view::ICON_PLAY, [this]() {
+    // i18n: max 168 px at 14
+    acts.push_back({tr("Restart capture"), view::ICON_PLAY, [this]() {
                         start_worker();
-                        show_scan_modal("Restarting…");
+                        show_scan_modal(tr("Restarting…"));
                         initial_scan_pending_ = true;
                     }});
-    acts.push_back({"Export CSV", nullptr, [this]() { export_csv(); }});
-    open_context_menu("Monitor adapter", std::move(acts));
+    // i18n: max 168 px at 14
+    acts.push_back({tr("Export CSV"), nullptr, [this]() { export_csv(); }});
+    open_context_menu(tr("Monitor adapter"), std::move(acts));
 }
 
 void WifiAnalyzerScreen::open_network_actions_menu() {
@@ -1310,12 +1317,14 @@ void WifiAnalyzerScreen::open_network_actions_menu() {
     const platform::WifiLinkInfo link = platform::wifi_active_link();
     const bool associated = link.associated && !link.ssid.empty();
 
-    acts.push_back({"Connect…", view::ICON_WIFI_HIGH,
+    // i18n: max 168 px at 14
+    acts.push_back({tr("Connect…"), view::ICON_WIFI_HIGH,
                     [this]() { view_model().open_tool(model::ToolId::WifiConnect); }});
-    acts.push_back({"Disconnect", view::ICON_WIFI_OFF,
+    // i18n: max 168 px at 14
+    acts.push_back({tr("Disconnect"), view::ICON_WIFI_OFF,
                     [this]() {
                         if (!platform::wifi_active_link().associated) {
-                            show_toast("Not connected");
+                            show_toast(tr("Not connected"));
                             return;
                         }
                         view_model().open_tool(model::ToolId::WifiDisconnect, "now");
@@ -1331,11 +1340,11 @@ void WifiAnalyzerScreen::open_network_actions_menu() {
             st.aps[detail_ap_].ssid_len > 0) {
             const std::string ssid(st.aps[detail_ap_].ssid, st.aps[detail_ap_].ssid_len);
             const bool open_net =
-                platform::wifi_ap_auth_label(st.aps[detail_ap_]) == "Open";
+                platform::wifi_ap_auth_label(st.aps[detail_ap_]) == "Open"; // i18n-ignore: stored value
             const bool known =
                 !open_net && !platform::wifi_saved_connection_name(ssid).empty();
             acts.insert(acts.begin(),
-                        {"Connect to \"" + ssid + "\"", view::ICON_WIFI_HIGH,
+                        {sfmt(tr("Connect to \"%s\""), ssid.c_str()), view::ICON_WIFI_HIGH,
                          [this, ssid, open_net, known]() {
                              view_model().open_tool(
                                  model::ToolId::WifiConnect,
@@ -1343,14 +1352,14 @@ void WifiAnalyzerScreen::open_network_actions_menu() {
                          }});
             if (!open_net) {
                 acts.insert(acts.begin() + 1,
-                            {"Enter password for \"" + ssid + "\"…", view::ICON_MENU_PASSGEN,
+                            {sfmt(tr("Enter password for \"%s\"…"), ssid.c_str()), view::ICON_MENU_PASSGEN,
                              [this, ssid]() {
                                  view_model().open_tool(model::ToolId::WifiConnect, "psk:" + ssid);
                              }});
             }
         }
     }
-    open_context_menu("Network Actions", std::move(acts));
+    open_context_menu(tr("Network Actions"), std::move(acts));
 }
 
 } // namespace screen

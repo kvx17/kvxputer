@@ -8,7 +8,7 @@ namespace view::widgets {
 lv_obj_t* make_status_chip(lv_obj_t* body, const char* text, view::StatusPillKind kind,
                            const lv_font_t* font, const view::KvxTokens& tokens) {
     lv_obj_t* pill = view::make_status_pill(body, text, kind, font, tokens);
-    lv_obj_align(pill, LV_ALIGN_TOP_RIGHT, -4, 22);
+    view::align(pill, LV_ALIGN_TOP_RIGHT, -4, 22);
     return pill;
 }
 
@@ -56,7 +56,7 @@ void SectionTabs::build(lv_obj_t* body, int y, const std::vector<std::string>& n
     for (int i = 0; i < n; ++i) {
         lv_obj_t* lbl = lv_label_create(body);
         lv_obj_set_style_text_font(lbl, font ? font : &lv_font_montserrat_12, 0);
-        lv_label_set_text(lbl, names[i].c_str());
+        view::set_label_text(lbl, names[i].c_str());
         lv_obj_set_width(lbl, slot_w_);
         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_pos(lbl, i * slot_w_, y);

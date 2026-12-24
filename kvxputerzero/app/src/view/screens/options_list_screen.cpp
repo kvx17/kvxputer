@@ -1,5 +1,6 @@
 #include "options_list_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "favorites_actions.h"
 #include "kvx_style.h"
@@ -17,7 +18,7 @@ OptionsListScreen::OptionsListScreen(viewmodel::BaseViewModel& view_model,
     : KvxScreen(view_model, assets), title_(std::move(title)), entries_(std::move(entries)) {
     cursor_key_ = cursor_key();
     // Confirmations ("Delete?", "Reboot?") always open on the first row.
-    if (cursor_key_.empty() || title_.empty() || title_.back() == '?') selected_ = 0;
+    if (cursor_key_.empty() || title_.empty() || i18n::is_question(title_)) selected_ = 0;
     else selected_ = view_model.menu_cursor(cursor_key_);
     init();
     // Same gesture that opened this menu (Discovery → Recon, and every other list).
@@ -43,7 +44,7 @@ std::string OptionsListScreen::cursor_key() {
 }
 
 void OptionsListScreen::remember_selection() {
-    if (cursor_key_.empty() || title_.empty() || title_.back() == '?') return;
+    if (cursor_key_.empty() || title_.empty() || i18n::is_question(title_)) return;
     view_model().set_menu_cursor(cursor_key_, selected_);
 }
 
@@ -168,7 +169,7 @@ bool OptionsListScreen::handle_key(uint32_t key) {
         const auto& entry = entries_[static_cast<size_t>(selected_)];
         if (!entry.launch_id.empty()) {
             std::vector<view::widgets::ContextAction> acts;
-            acts.push_back({"Open", view::ICON_PLAY, entry.action});
+            acts.push_back({tr("Open"), view::ICON_PLAY, entry.action});
             acts.push_back(view::favorite_context_action(view_model(), entry.launch_id));
             open_context_menu(entry.label, std::move(acts));
             return true;

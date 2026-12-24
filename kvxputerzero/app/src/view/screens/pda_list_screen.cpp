@@ -1,5 +1,6 @@
 #include "pda_list_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -14,20 +15,20 @@ namespace screen {
 namespace {
 
 const char* title_for(model::PdaKind kind) {
-    if (kind == model::PdaKind::Notes && tools::vault::notes_mode()) return "Vault";
+    if (kind == model::PdaKind::Notes && tools::vault::notes_mode()) return tr("Vault");
     switch (kind) {
     case model::PdaKind::Notes:
-        return "Notes";
+        return tr("Notes");
     case model::PdaKind::Memos:
-        return "Memos";
+        return tr("Memos");
     case model::PdaKind::Todo:
-        return "To-Do";
+        return tr("To-Do");
     case model::PdaKind::Contacts:
-        return "Contacts";
+        return tr("Contacts");
     case model::PdaKind::Alarms:
-        return "Alarms";
+        return tr("Alarms");
     }
-    return "PDA";
+    return tr("PDA");
 }
 
 } // namespace
@@ -55,19 +56,19 @@ void PdaListScreen::maybe_offer_import() {
     if (import_prompted_ || !tools::vault::notes_mode() || !tools::vault::offer_import()) return;
     import_prompted_ = true;
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Import", view::ICON_CHECK, [this]() {
+    acts.push_back({tr("Import"), view::ICON_CHECK, [this]() {
                         std::string error;
                         if (!tools::vault::import_plaintext_secrets(error)) {
-                            show_toast(error.empty() ? "Import failed" : error);
+                            show_toast(error.empty() ? "Import failed" : error); // i18n-ignore: error
                         } else {
-                            show_toast("Imported");
+                            show_toast(tr("Imported"));
                         }
                     }});
-    acts.push_back({"Not now", nullptr, []() {
+    acts.push_back({tr("Not now"), nullptr, []() {
                         std::string error;
                         tools::vault::mark_import_done(error);
                     }});
-    open_context_menu("Import existing secrets?", std::move(acts));
+    open_context_menu(tr("Import existing secrets?"), std::move(acts));
 }
 
 void PdaListScreen::build() {
@@ -90,15 +91,18 @@ void PdaListScreen::reload() {
     case model::PdaKind::Notes:
         notes_.clear();
         tools::pda::list_notes(notes_, error);
-        for (const auto& n : notes_) labels_.push_back(n.title.empty() ? "(untitled)" : n.title);
+        for (const auto& n : notes_) {
+            // The vault stores "(untitled)" in English.
+            labels_.push_back(n.title.empty() || n.title == N_("(untitled)") ? tr("(untitled)") : n.title);
+        }
         break;
     case model::PdaKind::Memos:
         memos_.clear();
         tools::pda::load_memos(memos_, error);
         for (const auto& m : memos_) {
             std::string s = m;
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
-            labels_.push_back(s.empty() ? "(empty)" : s);
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
+            labels_.push_back(s.empty() ? tr("(empty)") : s);
         }
         break;
     case model::PdaKind::Todo:
@@ -107,8 +111,8 @@ void PdaListScreen::reload() {
         for (const auto& t : tasks_) {
             std::string s = t.done ? "[x] " : "[ ] ";
             s += t.text;
-            if (!t.due.empty()) s += " (" + t.due + ")";
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
+            if (!t.due.empty()) s += " (" + i18n::ltr(t.due) + ")";
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
             labels_.push_back(s);
         }
         break;
@@ -124,8 +128,8 @@ void PdaListScreen::reload() {
                 if (n.find(f) == std::string::npos) continue;
             }
             std::string s = c.name;
-            if (!c.phone.empty()) s += " " + c.phone;
-            if (s.size() > 36) s = s.substr(0, 36) + "...";
+            if (!c.phone.empty()) s += " " + i18n::ltr(c.phone);
+            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
             labels_.push_back(s);
         }
         break;
@@ -137,7 +141,8 @@ void PdaListScreen::reload() {
         break;
     }
 
-    if (labels_.empty()) labels_.push_back("(empty - key 8 New)");
+    empty_ = labels_.empty();
+    if (empty_) labels_.push_back(tr("(empty - key 8 New)"));
 
     const auto tok = tokens();
     auto* font = assets().load_standard_font(14);
@@ -204,8 +209,7 @@ void PdaListScreen::create_new() {
 
 void PdaListScreen::open_item_actions() {
     auto& model = view_model().model();
-    const bool empty_placeholder = labels_.size() == 1 && labels_[0].rfind("(empty", 0) == 0;
-    if (empty_placeholder) {
+    if (empty_) {
         create_new();
         return;
     }
@@ -327,8 +331,7 @@ bool PdaListScreen::handle_key(uint32_t key) {
     }
     if (key == 'e' || key == 'E') {
         auto& model = view_model().model();
-        const bool empty_placeholder = labels_.size() == 1 && labels_[0].rfind("(empty", 0) == 0;
-        if (empty_placeholder) return true;
+        if (empty_) return true;
         switch (model.pda_kind()) {
         case model::PdaKind::Notes:
             if (selected_ < static_cast<int>(notes_.size())) {
@@ -432,8 +435,8 @@ const char* PdaListScreen::typing_hint() const {
 void PdaListScreen::open_vault_menu() {
     if (pass_prompt_ != PassPrompt::None) return;
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Change password", view::ICON_PDA_NOTES, [this]() { begin_change_pass(); }});
-    open_context_menu("Vault", std::move(acts));
+    acts.push_back({tr("Change password"), view::ICON_PDA_NOTES, [this]() { begin_change_pass(); }});
+    open_context_menu(tr("Vault"), std::move(acts));
 }
 
 void PdaListScreen::ensure_pass_modal() {
@@ -486,20 +489,22 @@ void PdaListScreen::ensure_pass_modal() {
     auto* keys = lv_label_create(panel);
     lv_obj_set_style_text_font(keys, small, 0);
     lv_obj_set_style_text_color(keys, tok.ink, 0);
-    lv_label_set_text(keys, "Enter = OK     Esc = Cancel");
+    lv_label_set_text(keys, tr("Enter = OK     Esc = Cancel"));
     lv_obj_align(keys, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
 
 void PdaListScreen::update_pass_modal_copy() {
     if (!pass_title_ || !pass_note_ || !pass_ta_) return;
     if (pass_prompt_ == PassPrompt::New1) {
-        lv_label_set_text(pass_title_, "Change password");
-        lv_label_set_text(pass_note_, "Choose a new passphrase. Confirm it next.");
-        lv_textarea_set_placeholder_text(pass_ta_, "new passphrase");
+        lv_label_set_text(pass_title_, tr("Change password"));
+        // i18n: max 268 px at 11
+        lv_label_set_text(pass_note_, tr("Choose a new passphrase. Confirm it next."));
+        view::set_placeholder(pass_ta_, tr("new passphrase"));
     } else {
-        lv_label_set_text(pass_title_, "Confirm passphrase");
-        lv_label_set_text(pass_note_, "Type the same passphrase again.");
-        lv_textarea_set_placeholder_text(pass_ta_, "confirm passphrase");
+        lv_label_set_text(pass_title_, tr("Confirm passphrase"));
+        // i18n: max 268 px at 11
+        lv_label_set_text(pass_note_, tr("Type the same passphrase again."));
+        view::set_placeholder(pass_ta_, tr("confirm passphrase"));
     }
 }
 
@@ -541,7 +546,7 @@ void PdaListScreen::finish_change_pass() {
     const std::string pass = raw ? raw : "";
     if (pass_prompt_ == PassPrompt::New1) {
         if (pass.empty()) {
-            show_toast("Passphrase required");
+            show_toast("Passphrase required"); // i18n-ignore: error
             return;
         }
         pending_pass_ = pass;
@@ -552,7 +557,7 @@ void PdaListScreen::finish_change_pass() {
         return;
     }
     if (pass != pending_pass_) {
-        show_toast("Passphrases do not match");
+        show_toast("Passphrases do not match"); // i18n-ignore: error
         pending_pass_.clear();
         pass_prompt_ = PassPrompt::New1;
         lv_textarea_set_text(pass_ta_, "");
@@ -562,10 +567,10 @@ void PdaListScreen::finish_change_pass() {
     }
     std::string error;
     if (!tools::vault::change_passphrase(pass, error)) {
-        show_toast(error.empty() ? "Change failed" : error);
+        show_toast(error.empty() ? "Change failed" : error); // i18n-ignore: error
         return;
     }
-    show_toast("Password changed");
+    show_toast(tr("Password changed"));
     cancel_change_pass();
 }
 

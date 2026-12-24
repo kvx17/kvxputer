@@ -111,6 +111,7 @@ enum class AppPage {
     ShortcutList,
     HomeLayout,
     HomeLayoutTable,
+    Language,
 };
 
 enum class ColorTarget {
@@ -192,6 +193,8 @@ public:
     int sound_volume() const; // 0-100
     void set_sound_volume(int volume);
     bool status_meters() const; // title-bar CPU/RAM/disk
+    const std::string& language() const; // i18n::kLanguages code
+    void set_language(const std::string& code); // unknown code: English
     void set_status_meters(bool enabled);
 
     const std::string& work_input() const;
@@ -301,6 +304,7 @@ private:
     bool sound_enabled_ = true;
     int sound_volume_ = 70;
     bool status_meters_ = true;
+    std::string language_ = "en";
     std::string work_input_;
     std::string work_output_;
     int barcode_type_ = 0;

@@ -1,5 +1,6 @@
 #include "doc_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "clipboard.h"
 #include "kvx_style.h"
@@ -75,7 +76,7 @@ void DocScreen::build() {
     lv_label_set_text(scroll_hint_, "");
     lv_obj_set_style_text_font(scroll_hint_, font, 0);
     lv_obj_set_style_text_color(scroll_hint_, tok.ink_dim, 0);
-    lv_obj_align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
     update_scroll_hint();
 }
 
@@ -99,7 +100,7 @@ void DocScreen::update_scroll_hint() {
 void DocScreen::copy_to_clipboard() {
     if (copy_text_.empty()) return;
     const bool os = tools::clipboard_set_system(copy_text_);
-    show_toast(os ? "Copied. Paste in Terminal." : "Copied (paste in this app only)");
+    show_toast(os ? tr("Copied. Paste in Terminal.") : tr("Copied (paste in this app only)"));
 }
 
 void DocScreen::scroll_by(int px) {
@@ -111,8 +112,9 @@ void DocScreen::scroll_by(int px) {
 
 bool DocScreen::handle_key(uint32_t key) {
     if (!copy_text_.empty() && (key == platform::kKeyTab || key == LV_KEY_NEXT)) {
-        open_context_menu("Administrator",
-                          {{"Copy to clipboard", view::ICON_INFO, [this]() { copy_to_clipboard(); }}});
+        open_context_menu(tr("Administrator"),
+                          // i18n: max 174 px at 14
+                          {{tr("Copy to clipboard"), view::ICON_INFO, [this]() { copy_to_clipboard(); }}});
         return true;
     }
     if (key == LV_KEY_DOWN) {
@@ -138,7 +140,8 @@ bool DocScreen::handle_key(uint32_t key) {
 std::array<view::widgets::ActionSlot, 5> DocScreen::nav_actions() {
     view::widgets::ActionSlot copy_slot{};
     if (!copy_text_.empty()) {
-        copy_slot.label = "Copy";
+        // i18n: max 44 px at 10
+        copy_slot.label = trc("action bar", "Copy");
         copy_slot.on_press = [this]() { copy_to_clipboard(); };
     }
     return {{

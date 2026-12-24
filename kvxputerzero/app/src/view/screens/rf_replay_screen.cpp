@@ -1,4 +1,6 @@
 #include "rf_replay_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 #include "asset_manager.h"
 
 #include "cap_detect.h"
@@ -35,7 +37,7 @@ RfReplayScreen::~RfReplayScreen() {
 void RfReplayScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, library_mode_ ? "Protocol Library" : "Replay / Custom");
+    make_header(root, library_mode_ ? tr("Protocol Library") : tr("Replay / Custom"));
 
     label_ = lv_label_create(root);
     lv_obj_set_pos(label_, 4, 20);
@@ -78,51 +80,49 @@ void RfReplayScreen::reload() {
         }
     }
     if (index_ >= static_cast<int>(names_.size())) index_ = std::max(0, static_cast<int>(names_.size()) - 1);
-    status_ = names_.empty() ? "(no .sub in rf/)" : status_;
+    status_ = names_.empty() ? N_("(no .sub files in rf/)") : status_;
 }
 
 void RfReplayScreen::refresh() {
     if (!label_) return;
-    char buf[512];
+    std::string text;
     if (help_on_) {
-        std::snprintf(buf, sizeof(buf),
-                      "Enter TX/decode  R rename  D del\nN new  O override  G region\n1-3 fav  Shift+1-3 store\n?=help");
-        lv_label_set_text(label_, buf);
+        text = tr("Enter TX/decode  R rename  D del\nN new  O override  G region\n1-3 fav  Shift+1-3 store\n?=help");
+        view::set_label_text(label_, text.c_str());
         return;
     }
     if (renaming_) {
-        std::snprintf(buf, sizeof(buf), "Rename:\n%s_\nEnter confirm  Esc cancel", rename_buf_.c_str());
-        lv_label_set_text(label_, buf);
+        text = sfmt(tr("Rename:\n%s_\nEnter confirm  Esc cancel"), rename_buf_.c_str());
+        view::set_label_text(label_, text.c_str());
         return;
     }
     if (editing_) {
-        std::snprintf(buf, sizeof(buf), "Pulse editor: %zu pairs\nZ/C add mark/space  Del pop\nEnter save as custom.sub  Esc cancel\n%s",
-                      edit_timings_.size(), status_.c_str());
-        lv_label_set_text(label_, buf);
+        text = sfmt(tr("Pulse editor: %zu pairs\nZ/C add mark/space  Del remove last\nEnter save as custom.sub  Esc cancel"),
+                    edit_timings_.size()) + "\n" + tr(status_.c_str());
+        view::set_label_text(label_, text.c_str());
         return;
     }
     if (names_.empty()) {
-        std::snprintf(buf, sizeof(buf), "%s\nN=new pulses  / filter\n%s", status_.c_str(),
-                      library_mode_ ? "Enter=decode" : "Enter=replay");
-        lv_label_set_text(label_, buf);
+        text = std::string(tr(status_.c_str())) + "\n" + tr("N=new pulses  / filter") + "\n" +
+               (library_mode_ ? tr("Enter=decode") : tr("Enter=replay"));
+        view::set_label_text(label_, text.c_str());
         return;
     }
     const auto& m = meta_[static_cast<size_t>(index_)];
     const uint32_t hz = override_freq_ ? override_hz_ : (m.freq_hz ? m.freq_hz : settings_.freq_hz);
     const int duty_left = platform::rf_duty_remaining_ms(hz);
-    char meta_line[160];
-    std::snprintf(meta_line, sizeof(meta_line), "%s  %s  %s  %zu edges",
-                  platform::rf_format_mhz(m.freq_hz ? m.freq_hz : 0).c_str(),
+    const std::string meta_line =
+        sfmt(trn("%s  %s  %s  %zu edge", "%s  %s  %s  %zu edges", m.timings_us.size()),
+             platform::rf_format_mhz(m.freq_hz ? m.freq_hz : 0).c_str(),
                   m.protocol.empty() ? "?" : m.protocol.c_str(),
                   m.preset.empty() ? "-" : m.preset.c_str(), m.timings_us.size());
-    std::snprintf(buf, sizeof(buf),
-                  "[%d/%zu] %s\n%s\nrep %d delay %dms %s%s  %s duty %dms\nF/X select  Enter %s  R rename\n%s",
-                  index_ + 1, names_.size(), names_[static_cast<size_t>(index_)].c_str(), meta_line, repeats_,
-                  delay_ms_, override_freq_ ? "ovr " : "",
-                  override_freq_ ? platform::rf_format_mhz(override_hz_).c_str() : "",
-                  settings_.region == platform::RfRegion::Us ? "US" : "EU", duty_left,
-                  library_mode_ ? "decode" : "TX", status_.c_str());
-    lv_label_set_text(label_, buf);
+    text = sfmt("[%d/%zu] %s\n", index_ + 1, names_.size(), names_[static_cast<size_t>(index_)].c_str()) + meta_line + "\n" +
+           sfmt(tr("rep %d delay %dms"), repeats_, delay_ms_) + " " +
+           (override_freq_ ? sfmt(tr("override %s"), platform::rf_format_mhz(override_hz_).c_str()) : std::string()) + "  " +
+           sfmt(tr("%s duty %dms"), settings_.region == platform::RfRegion::Us ? "US" : "EU", duty_left) + "\n" +
+           (library_mode_ ? tr("F/X select  Enter decode  R rename") : tr("F/X select  Enter TX  R rename")) + "\n" +
+           tr(status_.c_str());
+    view::set_label_text(label_, text.c_str());
 }
 
 void RfReplayScreen::select_delta(int d) {
@@ -141,13 +141,13 @@ void RfReplayScreen::play_selected() {
     if (names_.empty() || tx_active_) return;
     const auto& m = meta_[static_cast<size_t>(index_)];
     if (m.timings_us.empty()) {
-        status_ = "No RAW_Data";
+        status_ = "No RAW_Data"; // i18n-ignore: error
         return;
     }
-    if (m.comment.find("not replayable") != std::string::npos ||
-        m.comment.find("RSSI archive") != std::string::npos ||
-        m.comment.find("Archive: RSSI") != std::string::npos) {
-        status_ = "RSSI archive — not replayable";
+    if (m.comment.find("not replayable") != std::string::npos || // i18n-ignore: file text
+        m.comment.find("RSSI archive") != std::string::npos || // i18n-ignore: file text
+        m.comment.find("Archive: RSSI") != std::string::npos) { // i18n-ignore: file text
+        status_ = N_("RSSI archive — not replayable");
         return;
     }
     uint32_t hz = override_freq_ ? override_hz_ : (m.freq_hz ? m.freq_hz : settings_.freq_hz);
@@ -158,7 +158,7 @@ void RfReplayScreen::play_selected() {
     }
     const auto dec = platform::decode_ook_timings(m.timings_us);
     if (dec.ok && dec.rolling) {
-        status_ = "Rolling-code: replay disabled";
+        status_ = N_("Rolling-code: replay disabled");
         return;
     }
     int on_air_ms = 0;
@@ -172,12 +172,12 @@ void RfReplayScreen::play_selected() {
     }
     const auto cap = platform::detect_cc1101();
     if (!cap.present) {
-        status_ = "Cap not present";
+        status_ = "Cap not present"; // i18n-ignore: error
         return;
     }
     cancel_ = false;
     tx_active_ = true;
-    status_ = "TX…";
+    status_ = N_("TX…");
     const auto timings = m.timings_us;
     const int reps = repeats_;
     const int delay = delay_ms_;
@@ -192,7 +192,7 @@ void RfReplayScreen::play_selected() {
         }
         (void)radio.tx_raw_timings(hz, pa, timings, reps, delay, err, &cancel_);
         radio.close();
-        status_ = cancel_ ? "Stopped" : "Sent";
+        status_ = cancel_ ? N_("Stopped") : N_("Sent");
         tx_active_ = false;
     });
 }
@@ -202,7 +202,7 @@ void RfReplayScreen::delete_selected() {
     const std::string path = platform::rf_dir() + "/" + names_[static_cast<size_t>(index_)];
     std::error_code ec;
     fs::remove(path, ec);
-    status_ = ec ? "Delete failed" : "Deleted";
+    status_ = ec ? "Delete failed" : N_("Deleted"); // i18n-ignore: error
     reload();
 }
 
@@ -212,14 +212,14 @@ void RfReplayScreen::rename_selected() {
     rename_buf_ = names_[static_cast<size_t>(index_)];
     const auto dot = rename_buf_.rfind('.');
     if (dot != std::string::npos) rename_buf_ = rename_buf_.substr(0, dot);
-    status_ = "Type new name";
+    status_ = N_("Type new name");
 }
 
-void RfReplayScreen::import_subs_from_dir(const std::string& dir) {
+int RfReplayScreen::import_subs_from_dir(const std::string& dir) {
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) {
-        status_ = "Import dir missing";
-        return;
+        status_ = "Import dir missing"; // i18n-ignore: error
+        return -1;
     }
     int n = 0;
     for (auto it = fs::recursive_directory_iterator(dir, ec); it != fs::recursive_directory_iterator(); ++it) {
@@ -235,8 +235,9 @@ void RfReplayScreen::import_subs_from_dir(const std::string& dir) {
         if (!ec) ++n;
         if (n >= 200) break;
     }
-    status_ = "Imported " + std::to_string(n) + " .sub";
+    status_ = sfmt(trn("Imported %d .sub file", "Imported %d .sub files", n), n);
     reload();
+    return n;
 }
 
 void RfReplayScreen::bind_favourite_slot(size_t slot) {
@@ -244,7 +245,7 @@ void RfReplayScreen::bind_favourite_slot(size_t slot) {
     while (settings_.favourite_paths.size() <= slot) settings_.favourite_paths.push_back({});
     settings_.favourite_paths[slot] = names_[static_cast<size_t>(index_)];
     platform::save_rf_settings(settings_);
-    status_ = "Fav " + std::to_string(slot + 1) + " = " + settings_.favourite_paths[slot];
+    status_ = sfmt(tr("Fav %zu = %s"), slot + 1, settings_.favourite_paths[slot].c_str());
 }
 
 void RfReplayScreen::play_favourite_slot(size_t slot) {
@@ -258,7 +259,7 @@ void RfReplayScreen::play_favourite_slot(size_t slot) {
                 return;
             }
         }
-        status_ = "Fav file missing";
+        status_ = "Fav file missing"; // i18n-ignore: error
         return;
     }
     // Legacy: nearest frequency favourite
@@ -291,17 +292,17 @@ void RfReplayScreen::decode_selected() {
                 platform::rf_dir() + "/" + d.protocol + "_" + std::to_string(d.key) + ".sub";
             std::string err;
             const uint32_t hz = m.freq_hz ? m.freq_hz : settings_.freq_hz;
-            if (platform::write_sub_protocol(out, hz, d, err)) status_ += " | saved";
+            if (platform::write_sub_protocol(out, hz, d, err)) status_ += std::string(" | ") + tr("saved");
             else status_ += " | " + err;
             reload();
         }
         return;
     }
     if (!m.protocol.empty() && m.protocol != "RAW") {
-        status_ = m.protocol + " key=" + m.key_hex + " bits=" + std::to_string(m.bit_count);
+        status_ = m.protocol + " key=" + m.key_hex + " bits=" + std::to_string(m.bit_count); // i18n-ignore: decoder output
         return;
     }
-    status_ = "Nothing to decode";
+    status_ = N_("Nothing to decode");
 }
 
 bool RfReplayScreen::handle_key(uint32_t key) {
@@ -313,12 +314,12 @@ bool RfReplayScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC) {
         if (renaming_) {
             renaming_ = false;
-            status_ = "Rename cancelled";
+            status_ = N_("Rename cancelled");
             return true;
         }
         if (editing_) {
             editing_ = false;
-            status_ = "Edit cancelled";
+            status_ = N_("Edit cancelled");
             return true;
         }
         return KvxScreen::handle_key(key);
@@ -326,7 +327,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
     if (renaming_) {
         if (key == LV_KEY_ENTER) {
             if (rename_buf_.empty()) {
-                status_ = "Empty name";
+                status_ = N_("Empty name");
                 renaming_ = false;
                 return true;
             }
@@ -336,7 +337,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
             std::error_code ec;
             fs::rename(platform::rf_dir() + "/" + old, platform::rf_dir() + "/" + neu, ec);
             renaming_ = false;
-            status_ = ec ? "Rename failed" : ("Renamed " + neu);
+            status_ = ec ? "Rename failed" : sfmt(tr("Renamed %s"), neu.c_str()); // i18n-ignore: error
             reload();
             return true;
         }
@@ -367,7 +368,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
             std::string err;
             const std::string path = platform::rf_dir() + "/custom_" + std::to_string(std::time(nullptr)) + ".sub";
             if (platform::write_sub_raw(path, settings_.freq_hz, edit_timings_, err)) {
-                status_ = "Saved custom";
+                status_ = N_("Saved custom");
                 editing_ = false;
                 reload();
             } else status_ = err;
@@ -399,7 +400,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
     if (key == 'n' || key == 'N') {
         editing_ = true;
         edit_timings_.clear();
-        status_ = "Editing";
+        status_ = N_("Editing");
         return true;
     }
     if (key == 'o' || key == 'O') {
@@ -434,7 +435,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
         settings_.region = settings_.region == platform::RfRegion::Eu ? platform::RfRegion::Us
                                                                      : platform::RfRegion::Eu;
         platform::save_rf_settings(settings_);
-        status_ = settings_.region == platform::RfRegion::Us ? "Region US" : "Region EU";
+        status_ = settings_.region == platform::RfRegion::Us ? N_("Region US") : N_("Region EU");
         return true;
     }
     if (key == '!' || key == '@' || key == '#') {
@@ -452,8 +453,7 @@ bool RfReplayScreen::handle_key(uint32_t key) {
     }
     if (key == 'i' || key == 'I') {
         // Import .sub from SD/USB mounts or Downloads.
-        import_subs_from_dir("/media");
-        if (status_.find("Imported 0") != std::string::npos) {
+        if (import_subs_from_dir("/media") == 0) {
             const char* home = std::getenv("HOME");
             if (home) import_subs_from_dir(std::string(home) + "/Downloads");
         }

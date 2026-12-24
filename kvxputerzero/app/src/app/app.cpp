@@ -6,6 +6,7 @@
 
 #include "app.h"
 
+#include "i18n.h"
 #include "application_config.h"
 #include "audio.h"
 #include "asset_manager.h"
@@ -191,7 +192,7 @@ private:
 
         auto* font = assets_.load_standard_font(14);
         auto* title = lv_label_create(box);
-        lv_label_set_text(title, "ALARM");
+        lv_label_set_text(title, tr("ALARM"));
         lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_text_font(title, font ? font : &lv_font_montserrat_14, 0);
         lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
@@ -205,7 +206,7 @@ private:
         lv_obj_align(body, LV_ALIGN_CENTER, 0, 4);
 
         auto* hint = lv_label_create(box);
-        lv_label_set_text(hint, "Any key dismisses");
+        lv_label_set_text(hint, tr("Any key dismisses"));
         lv_obj_set_style_text_color(hint, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_text_font(hint, font ? font : &lv_font_montserrat_14, 0);
         lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -6);
@@ -341,6 +342,7 @@ public:
         ensure();
         if (cover_) lv_obj_add_flag(cover_, LV_OBJ_FLAG_HIDDEN);
         if (!prompt_) return;
+        lv_label_set_text(prompt_label_, tr("Hold Enter to unlock"));
         lv_obj_remove_flag(prompt_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(prompt_);
         set_bar_visible(false);
@@ -405,10 +407,10 @@ private:
         lv_obj_add_flag(prompt_, LV_OBJ_FLAG_HIDDEN);
 
         auto* label = lv_label_create(prompt_);
+        prompt_label_ = label;
         auto* font = assets_.load_standard_font(12);
         lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(label, tok.ink, 0);
-        lv_label_set_text(label, "Hold Enter to unlock");
         lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 8);
 
         track_ = lv_obj_create(prompt_);
@@ -435,6 +437,7 @@ private:
     AssetManager& assets_;
     lv_obj_t* cover_{nullptr};
     lv_obj_t* prompt_{nullptr};
+    lv_obj_t* prompt_label_{nullptr};
     lv_obj_t* track_{nullptr};
     lv_obj_t* fill_{nullptr};
 };
@@ -492,16 +495,18 @@ private:
                 const auto result = platform::screenshot::capture_active_screen();
                 if (result.success) {
                     LOG_INFO("screenshot saved: {}", result.path);
-                    toast_->show_highlighted("Saved to ",
+                    const std::string saved = tr("Saved to %s");
+                    const size_t at = std::min(saved.find("%s"), saved.size());
+                    toast_->show_highlighted(saved.substr(0, at),
                                              result.path,
-                                             "",
+                                             saved.substr(std::min(at + 2, saved.size())),
                                              view::widgets::ToastTone::Success,
                                              5200,
                                              true);
                 }
                 else {
                     LOG_WARN("screenshot failed: {}", result.error);
-                    toast_->show("Screenshot failed: " + result.error,
+                    toast_->show("Screenshot failed: " + result.error, // i18n-ignore: error
                                  view::widgets::ToastTone::Error,
                                  3200);
                 }
@@ -530,7 +535,7 @@ private:
                     else {
                         help_popup_->hide();
                         const auto* desc = model::find_tool(view_model_.active_tool_id());
-                        tool_help_modal_.show(desc ? desc->label : "Help", th);
+                        tool_help_modal_.show(tr(desc ? desc->label : N_("Help")), th);
                     }
                 }
                 else if (help_popup_->visible()) {
@@ -674,7 +679,7 @@ private:
             if (customize_chord_armed()) {
                 if (hold_kind_ != HoldKind::Customize) {
                     begin_hold(0, HoldKind::Customize, {}, {});
-                    hold_label_ = "Customize";
+                    hold_label_ = tr("Customize");
                 }
             } else if (hold_kind_ == HoldKind::Customize) {
                 // Chord broken while still pressing another chord key — stop customize meter.
@@ -721,7 +726,7 @@ private:
             const int step = key == platform::kKeyBrightnessUp ? 10 : -10;
             pct = std::clamp(pct + step, int32_t{5}, int32_t{100});
             platform::write_brightness_percent(pct);
-            toast_->show("Brightness " + std::to_string(pct) + "%",
+            toast_->show(sfmt(tr("Brightness %d%%"), static_cast<int>(pct)),
                          view::widgets::ToastTone::Default,
                          1200);
             return true;
@@ -732,10 +737,10 @@ private:
             if (platform::adjust_output_volume(step, level)) {
                 if (level.percent >= 0) remember_output(level);
                 const std::string label = level.percent < 0
-                                              ? std::string("Volume")
+                                              ? std::string(tr("Volume"))
                                               : level.muted
-                                                    ? "Volume " + std::to_string(level.percent) + "% muted"
-                                                    : "Volume " + std::to_string(level.percent) + "%";
+                                                    ? sfmt(tr("Volume %d%% muted"), static_cast<int>(level.percent))
+                                                    : sfmt(tr("Volume %d%%"), static_cast<int>(level.percent));
                 toast_->show(label, view::widgets::ToastTone::Default, 1200);
                 return true;
             }
@@ -744,7 +749,7 @@ private:
             model.set_sound_volume(vol);
             model.set_sound_enabled(vol > 0);
             model.save_user_config();
-            toast_->show("Volume " + std::to_string(vol) + "%",
+            toast_->show(sfmt(tr("Volume %d%%"), vol),
                          view::widgets::ToastTone::Default,
                          1200);
             return true;
@@ -753,7 +758,7 @@ private:
             platform::OutputLevel level;
             if (platform::toggle_output_mute(level)) {
                 if (level.percent >= 0) remember_output(level);
-                toast_->show(level.muted ? "Muted" : "Sound on",
+                toast_->show(level.muted ? tr("Muted") : tr("Sound on"),
                              view::widgets::ToastTone::Default,
                              1200);
                 return true;
@@ -762,25 +767,25 @@ private:
             const bool on = !model.sound_enabled();
             model.set_sound_enabled(on);
             model.save_user_config();
-            toast_->show(on ? "Sound on" : "Muted", view::widgets::ToastTone::Default, 1200);
+            toast_->show(on ? tr("Sound on") : tr("Muted"), view::widgets::ToastTone::Default, 1200);
             return true;
         }
         if (key == platform::kKeyMediaPlay || key == platform::kKeyMediaPrev ||
             key == platform::kKeyMediaNext) {
             const char* action = "play-pause";
-            const char* label = "Play / Pause";
+            const char* label = tr("Play / Pause");
             if (key == platform::kKeyMediaNext) {
                 action = "next";
-                label = "Next track";
+                label = tr("Next track");
             } else if (key == platform::kKeyMediaPrev) {
                 action = "previous";
-                label = "Previous track";
+                label = tr("Previous track");
             }
             std::string error;
             if (platform::media_transport(action, error)) {
                 toast_->show(label, view::widgets::ToastTone::Default, 1200);
             } else {
-                toast_->show("No media player", view::widgets::ToastTone::Warning, 1400);
+                toast_->show("No media player", view::widgets::ToastTone::Warning, 1400); // i18n-ignore: error
             }
             return true;
         }
@@ -828,16 +833,16 @@ private:
         pending_tap_id_ = std::move(tap_id);
         hold_started_ = lv_tick_get();
         hold_done_ = false;
-        std::string label = "Exit";
+        std::string label = tr("Exit");
         if (kind == HoldKind::Lock) {
-            label = "Lock";
+            label = tr("Lock");
         } else if (kind == HoldKind::Unlock) {
-            label = "Unlock";
+            label = tr("Unlock");
         } else if (kind == HoldKind::Customize) {
-            label = "Customize";
+            label = tr("Customize");
         } else if (kind == HoldKind::Launch) {
-            if (const auto* target = model::find_launch_target(hold_launch_id_)) label = target->label;
-            else label = "Open";
+            if (const auto* target = model::find_launch_target(hold_launch_id_)) label = tr(target->label.c_str());
+            else label = tr("Open");
         }
         hold_label_ = std::move(label);
         meter_.hide();
@@ -1097,8 +1102,8 @@ private:
 // Deterministic key/shot/theme automation driven by KVX_UI_SCRIPT.
 class UiScriptRunner {
 public:
-    UiScriptRunner(viewmodel::BaseViewModel& vm, DesktopSimulatorFrame& frame, bool& running)
-        : vm_(vm), frame_(frame), running_(running) {}
+    UiScriptRunner(viewmodel::BaseViewModel& vm, AssetManager& assets, DesktopSimulatorFrame& frame, bool& running)
+        : vm_(vm), assets_(assets), frame_(frame), running_(running) {}
 
     bool load(const char* path) {
         std::ifstream in(path);
@@ -1174,11 +1179,11 @@ public:
             wait_until_ = now + std::chrono::milliseconds(40);
             return;
         }
-        if (cmd == "shot") {
+        if (cmd == "shot" || cmd == "shot_top") {
             std::string name;
             iss >> name;
             if (name.empty()) name = "shot";
-            take_shot(name);
+            take_shot(name, cmd == "shot_top" ? lv_layer_top() : nullptr); // popups live on the top layer
             wait_until_ = now + std::chrono::milliseconds(20);
             return;
         }
@@ -1213,6 +1218,24 @@ public:
             std::string name;
             iss >> name;
             open_page_name(name);
+            wait_until_ = now + std::chrono::milliseconds(100);
+            return;
+        }
+        if (cmd == "lang") {
+            // A language code, or the path of a .mo file (the test language of scripts/i18n.py).
+            std::string lang;
+            iss >> lang;
+            if (lang.find('/') == std::string::npos) assets_.load_language(lang);
+            else if (!i18n::load(lang)) LOG_WARN("ui script lang: cannot load {}", lang);
+            vm_.show_page(model::AppPage::ConfigMenu);
+            vm_.go_home();
+            wait_until_ = now + std::chrono::milliseconds(150);
+            return;
+        }
+        if (cmd == "launch") {
+            std::string id;
+            iss >> id;
+            vm_.launch_target_id(id);
             wait_until_ = now + std::chrono::milliseconds(100);
             return;
         }
@@ -1258,6 +1281,8 @@ private:
             vm_.open_shortcut_menu();
         } else if (lower == "about") {
             vm_.open_about();
+        } else if (lower == "language") {
+            vm_.show_page(model::AppPage::Language);
         } else if (lower == "brightness") {
             vm_.open_brightness();
         } else if (lower == "dim" || lower == "dim_time") {
@@ -1327,8 +1352,32 @@ private:
         LOG_INFO("ui script page: {}", name);
     }
 
-    void take_shot(const std::string& name) {
-        const auto shot = platform::screenshot::capture_active_screen();
+    // Log labels whose text does not fit, so translated screens can be checked without looking.
+    static void report_cut_text(const std::string& shot, lv_obj_t* obj) {
+        if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+        if (lv_obj_check_type(obj, &lv_label_class)) {
+            const std::string text = lv_label_get_text(obj);
+            const auto mode = lv_label_get_long_mode(obj);
+            bool cut = mode == LV_LABEL_LONG_DOT && text.size() > 3 && text.compare(text.size() - 3, 3, "...") == 0;
+            if (mode != LV_LABEL_LONG_DOT) {
+                lv_point_t size;
+                lv_text_get_size(&size, text.c_str(), lv_obj_get_style_text_font(obj, LV_PART_MAIN), 0, 0,
+                                 mode == LV_LABEL_LONG_WRAP ? lv_obj_get_content_width(obj) : LV_COORD_MAX,
+                                 LV_TEXT_FLAG_NONE);
+                cut = size.x > lv_obj_get_content_width(obj) || size.y > lv_obj_get_content_height(obj) + 4;
+                // A label that grew to several lines is clipped by a fixed-height row.
+                auto* row = lv_obj_get_parent(obj);
+                cut = cut || (row && !lv_obj_has_flag(row, LV_OBJ_FLAG_SCROLLABLE) &&
+                              lv_obj_get_height(obj) > lv_obj_get_height(row) + 4);
+            }
+            if (cut) LOG_WARN("ui script cut: {}: {}", shot, text);
+        }
+        for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) report_cut_text(shot, lv_obj_get_child(obj, i));
+    }
+
+    void take_shot(const std::string& name, lv_obj_t* target) {
+        report_cut_text(name, target ? target : lv_screen_active());
+        const auto shot = platform::screenshot::capture_active_screen(target);
         if (!shot.success) {
             LOG_WARN("ui script shot failed: {}", shot.error);
             return;
@@ -1370,6 +1419,7 @@ private:
     }
 
     viewmodel::BaseViewModel& vm_;
+    AssetManager& assets_;
     DesktopSimulatorFrame& frame_;
     bool& running_;
     std::vector<std::string> lines_;
@@ -1469,6 +1519,8 @@ int Application::run() {
         }
     }
 
+    assets.load_language(view_model.model().language());
+
     // Theme colors are already loaded by BaseModel. Do not call set_dark_mode()
     // here: ApplicationConfig defaults dark_mode to false, and set_dark_mode(false)
     // rewrites a black background to light gray, then saves over the user's colors.
@@ -1560,7 +1612,7 @@ int Application::run() {
 
     std::unique_ptr<UiScriptRunner> ui_script;
     if (const char* script_path = std::getenv("KVX_UI_SCRIPT")) {
-        ui_script = std::make_unique<UiScriptRunner>(view_model, simulator_frame, running);
+        ui_script = std::make_unique<UiScriptRunner>(view_model, assets, simulator_frame, running);
         if (!ui_script->load(script_path)) {
             ui_script.reset();
             running = false;

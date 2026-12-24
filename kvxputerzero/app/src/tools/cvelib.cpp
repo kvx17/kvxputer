@@ -2,6 +2,7 @@
 
 #include "csv_util.h"
 #include "db.h"
+#include "i18n.h"
 #include "user_paths.h"
 
 #define JSMN_STATIC
@@ -49,7 +50,7 @@ std::string score_str(double cvss) {
     return buf;
 }
 
-std::string disp(const std::string& s) { return s.empty() ? "unknown" : s; }
+std::string disp(const std::string& s) { return s.empty() ? tr("unknown") : s; }
 
 // Shared search predicate: case-insensitive substring over id/vendor/product/name/desc.
 bool cve_matches(const CveEntry& c, const std::string& q) {
@@ -158,6 +159,9 @@ const CveEntry* cve_by_id(const CveData& d, const std::string& id) {
     return nullptr;
 }
 
+// The sheet shows these names translated.
+static const std::vector<std::string> kColumns = {"CVE", N_("Score"), N_("Severity"), N_("Product"), N_("Added")};
+
 std::string cve_search_csv(const CveData& d, const std::string& query, int max_rows, int& shown,
                            int& total) {
     const std::string q = lower(query);
@@ -177,7 +181,7 @@ std::string cve_search_csv(const CveData& d, const std::string& query, int max_r
     rows.reserve(hits.size());
     for (const CveEntry* c : hits)
         rows.push_back({c->id, score_str(c->cvss), c->severity, c->product, c->date_added});
-    return write_csv_table({"CVE", "Score", "Severity", "Product", "Added"}, rows);
+    return write_csv_table(kColumns, rows);
 }
 
 int cve_count(const CveData& d, const std::string& query) {
@@ -529,7 +533,7 @@ std::string cve_db_meta() {
         auto q = db.prepare("SELECT COUNT(*) FROM cve;", err);
         if (q.valid() && q.step()) n = q.col_int(0);
     }
-    return ver + "  (" + std::to_string(n) + " CVEs)";
+    return i18n::ltr(ver + "  (" + std::to_string(n) + " CVEs)"); // i18n-ignore: name
 }
 
 std::string cve_db_search_csv(const std::string& query, int max_rows, int& shown, int& total) {
@@ -537,7 +541,7 @@ std::string cve_db_search_csv(const std::string& query, int max_rows, int& shown
     total = 0;
     tools::db::Db db;
     std::string err;
-    if (!db.open(cve_db_path(), err)) return write_csv_table({"CVE", "Score", "Severity", "Product", "Added"}, {});
+    if (!db.open(cve_db_path(), err)) return write_csv_table(kColumns, {});
     const std::string q = lower(query);
     const std::string where =
         q.empty() ? std::string()
@@ -566,7 +570,7 @@ std::string cve_db_search_csv(const std::string& query, int max_rows, int& shown
         }
     }
     shown = static_cast<int>(rows.size());
-    return write_csv_table({"CVE", "Score", "Severity", "Product", "Added"}, rows);
+    return write_csv_table(kColumns, rows);
 }
 
 bool cve_db_get(const std::string& id, CveEntry& out) {
@@ -582,19 +586,19 @@ bool cve_db_get(const std::string& id, CveEntry& out) {
 }
 
 std::vector<std::pair<std::string, std::string>> cve_fields(const CveEntry& e) {
-    std::string score = e.cvss < 0 ? std::string("unscored")
+    std::string score = e.cvss < 0 ? std::string(tr("unscored"))
                                    : score_str(e.cvss) + "  " + disp(e.severity) +
                                          (e.cvss_version.empty() ? "" : "  (CVSS " + e.cvss_version + ")");
     return {
-        {"Score", score},
-        {"Vector", disp(e.vector)},
-        {"Vendor", disp(e.vendor)},
-        {"Product", disp(e.product)},
-        {"Name", disp(e.name)},
-        {"Known ransomware", disp(e.ransomware)},
-        {"CWE", disp(e.cwes)},
-        {"Added (KEV)", disp(e.date_added)},
-        {"Description", disp(e.desc)},
+        {N_("Score"), score},
+        {N_("Vector"), disp(e.vector)},
+        {N_("Vendor"), disp(e.vendor)},
+        {N_("Product"), disp(e.product)},
+        {N_("Name"), disp(e.name)},
+        {N_("Known ransomware"), disp(e.ransomware)},
+        {N_("CWE"), disp(e.cwes)},
+        {N_("Added (KEV)"), disp(e.date_added)},
+        {N_("Description"), disp(e.desc)},
     };
 }
 

@@ -1,6 +1,7 @@
 #include "file_share_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -47,7 +48,7 @@ FileShareScreen::~FileShareScreen() {
 }
 
 void FileShareScreen::build() {
-    make_header(content(), "File Share");
+    make_header(content(), tr("File Share"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
@@ -70,7 +71,7 @@ void FileShareScreen::build() {
     lv_label_set_long_mode(error_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(error_label_, small, 0);
     lv_obj_set_style_text_color(error_label_, lv_color_hex(view::color::dark::kError), 0);
-    lv_label_set_text(error_label_, "starting...");
+    lv_label_set_text(error_label_, tr("starting..."));
 
     auto make_kv = [&](int y, const char* key) {
         auto* lab = lv_label_create(content());
@@ -83,9 +84,11 @@ void FileShareScreen::build() {
         return lab;
     };
 
-    addr_label_ = make_kv(kTop, "URL: ...");
-    user_label_ = make_kv(kTop + 28, "User: ...");
-    pwd_label_ = make_kv(kTop + 56, "Pwd: ...");
+    addr_label_ = make_kv(kTop, "");
+    user_label_ = make_kv(kTop + 28, "");
+    pwd_label_ = make_kv(kTop + 56, "");
+
+    refresh_labels();
 
     hint_label_ = lv_label_create(content());
     lv_obj_set_width(hint_label_, view::kScreenWidth - kRightX - 4);
@@ -93,7 +96,7 @@ void FileShareScreen::build() {
     lv_label_set_long_mode(hint_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(hint_label_, small, 0);
     lv_obj_set_style_text_color(hint_label_, tok.ink_dim, 0);
-    lv_label_set_text(hint_label_, "Space: show pwd");
+    lv_label_set_text(hint_label_, tr("Space: show pwd"));
 
     poll_timer_ = lv_timer_create(poll_cb, 150, this);
 }
@@ -125,7 +128,7 @@ void FileShareScreen::paint_qr(const std::string& url) {
     tools::qr::Matrix matrix;
     std::string err;
     if (!tools::qr::encode_text(url, matrix, err) || matrix.size <= 0) {
-        show_error(err.empty() ? "QR encode failed" : err);
+        show_error(err.empty() ? "QR encode failed" : err); // i18n-ignore: error
         return;
     }
 
@@ -176,24 +179,24 @@ void FileShareScreen::show_error(const std::string& message) {
     if (qr_image_) lv_obj_add_flag(qr_image_, LV_OBJ_FLAG_HIDDEN);
     if (error_label_) {
         lv_obj_clear_flag(error_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(error_label_, message.c_str());
+        view::set_label_text(error_label_, message.c_str());
     }
     painted_url_.clear();
 }
 
 void FileShareScreen::refresh_labels() {
     if (addr_label_) {
-        const std::string url = last_.url.empty() ? "(no address)" : last_.url;
-        lv_label_set_text(addr_label_, ("URL: " + url).c_str());
+        const std::string url = last_.url.empty() ? tr("(no address)") : last_.url;
+        view::set_label_text(addr_label_, ("URL: " + url).c_str()); // i18n-ignore: name
     }
     if (user_label_) {
-        lv_label_set_text(user_label_, ("User: " + last_.auth.user).c_str());
+        view::set_label_text(user_label_, sfmt(tr("User: %s"), last_.auth.user.c_str()).c_str());
     }
     if (pwd_label_) {
-        lv_label_set_text(pwd_label_, ("Pwd: " + mask_pwd(last_.auth.password, pwd_visible_)).c_str());
+        view::set_label_text(pwd_label_, sfmt(tr("Pwd: %s"), mask_pwd(last_.auth.password, pwd_visible_).c_str()).c_str());
     }
     if (hint_label_) {
-        lv_label_set_text(hint_label_, pwd_visible_ ? "Space: hide pwd" : "Space: show pwd");
+        lv_label_set_text(hint_label_, pwd_visible_ ? tr("Space: hide pwd") : tr("Space: show pwd"));
     }
 }
 
@@ -210,7 +213,7 @@ void FileShareScreen::poll_status() {
     }
 
     if (!last_.error.empty() && last_.url.empty()) {
-        std::string msg = "listen failed";
+        std::string msg = "listen failed"; // i18n-ignore: error
         if (last_.port) msg += " :" + std::to_string(last_.port);
         msg += "\n" + last_.error;
         if (!last_.occupant.empty()) msg += "\n" + last_.occupant;
@@ -224,7 +227,7 @@ void FileShareScreen::poll_status() {
             // Prefer Space hint; occupant already used to pick another port.
         }
     } else if (!last_.running) {
-        show_error("starting...");
+        show_error(tr("starting..."));
     }
     refresh_labels();
 }

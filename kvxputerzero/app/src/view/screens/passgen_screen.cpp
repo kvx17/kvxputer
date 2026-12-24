@@ -1,6 +1,7 @@
 #include "passgen_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "clipboard.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -21,7 +22,7 @@ PassgenScreen::PassgenScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
 }
 
 void PassgenScreen::build() {
-    make_header(content(), "Passgen");
+    make_header(content(), tr("Passgen"));
     const auto tok = tokens();
     font_ = assets().load_standard_font(13);
     if (!font_) font_ = &lv_font_montserrat_14;
@@ -33,12 +34,12 @@ void PassgenScreen::build() {
     lv_obj_set_style_text_color(status_, tok.ink_dim, 0);
     lv_label_set_long_mode(status_, LV_LABEL_LONG_CLIP);
     lv_obj_set_width(status_, view::kScreenWidth - 8);
-    lv_obj_set_pos(status_, 4, 19);
+    lv_obj_align(status_, LV_ALIGN_TOP_MID, 0, 19);
 
     // Fixed single row of chips: scrolls horizontally if they overflow.
     chip_row_ = lv_obj_create(content());
     lv_obj_remove_style_all(chip_row_);
-    lv_obj_set_pos(chip_row_, 4, 32);
+    lv_obj_align(chip_row_, LV_ALIGN_TOP_MID, 0, 32);
     lv_obj_set_size(chip_row_, view::kScreenWidth - 8, 30);
     lv_obj_set_flex_flow(chip_row_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(chip_row_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
@@ -50,7 +51,7 @@ void PassgenScreen::build() {
     // Passwords: scrolls vertically only when there is more than one.
     pw_area_ = lv_obj_create(content());
     lv_obj_remove_style_all(pw_area_);
-    lv_obj_set_pos(pw_area_, 4, 66);
+    lv_obj_align(pw_area_, LV_ALIGN_TOP_MID, 0, 66);
     lv_obj_set_size(pw_area_, view::kScreenWidth - 8, view::kContentHeight - 68);
     lv_obj_set_flex_flow(pw_area_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(pw_area_, 3, 0);
@@ -64,10 +65,8 @@ void PassgenScreen::build() {
 void PassgenScreen::update_status() {
     if (!status_) return;
     const double bits = tools::passgen::entropy_bits(opt_);
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "~%d bits  %s", static_cast<int>(bits + 0.5),
-                  tools::passgen::strength_label(bits));
-    lv_label_set_text(status_, buf);
+    const char* strength = tools::passgen::strength_label(bits);
+    view::set_label_text(status_, sfmt(tr("~%d bits  %s"), static_cast<int>(bits + 0.5), trc("password", strength)).c_str());
 }
 
 void PassgenScreen::on_chip_event(lv_event_t* e) {
@@ -90,7 +89,7 @@ void PassgenScreen::rebuild_chips() {
     lv_obj_clean(chip_row_);
     chips_.clear();
 
-    const std::string len = "Len " + std::to_string(opt_.length);
+    const std::string len = sfmt(tr("Len %d"), opt_.length);
     const std::string cnt = "x" + std::to_string(opt_.count);
     struct Def {
         std::string text;
@@ -100,13 +99,13 @@ void PassgenScreen::rebuild_chips() {
     const Def defs[CChipCount] = {
         {len, false, false},
         {cnt, false, false},
-        {"A-Z", true, opt_.upper},
+        {"A-Z", true, opt_.upper}, // i18n-ignore: name
         {"a-z", true, opt_.lower},
         {"0-9", true, opt_.digits},
         {"!#$", true, opt_.symbols},
-        {"~0O", true, opt_.avoid_ambiguous},
-        {"Gen", false, false},
-        {"Save", false, false},
+        {"~0O", true, opt_.avoid_ambiguous}, // i18n-ignore: name
+        {tr("Gen"), false, false},
+        {trc("action bar", "Save"), false, false},
     };
 
     for (int i = 0; i < CChipCount; ++i) {
@@ -128,7 +127,7 @@ void PassgenScreen::rebuild_chips() {
         lv_obj_add_event_cb(chip, &PassgenScreen::on_chip_event, LV_EVENT_CLICKED, this);
 
         auto* lbl = lv_label_create(chip);
-        lv_label_set_text(lbl, d.text.c_str());
+        view::set_label_text(lbl, d.text.c_str());
         if (font_) lv_obj_set_style_text_font(lbl, font_, 0);
         lv_color_t fg = (d.toggle && d.on) ? tok.bg : (action ? tok.accent : tok.ink);
         lv_obj_set_style_text_color(lbl, fg, 0);
@@ -239,21 +238,21 @@ void PassgenScreen::regenerate() {
 
 void PassgenScreen::save() {
     if (passwords_.empty()) {
-        show_toast("Nothing to save");
+        show_toast(tr("Nothing to save"));
         return;
     }
     std::string path, error;
     if (tools::passgen::append_to_file(passwords_, path, error)) {
-        show_toast("Saved to vault");
+        show_toast(tr("Saved to vault"));
     } else {
-        show_toast(error.empty() ? "Save failed" : error);
+        show_toast(error.empty() ? "Save failed" : error); // i18n-ignore: error
     }
 }
 
 void PassgenScreen::copy_password(int pw_index) {
     if (pw_index < 0 || pw_index >= static_cast<int>(passwords_.size())) return;
     tools::clipboard_set(passwords_[static_cast<size_t>(pw_index)]);
-    show_toast("Copied password " + std::to_string(pw_index + 1));
+    show_toast(sfmt(tr("Copied password %d"), pw_index + 1));
 }
 
 void PassgenScreen::build_help() {
@@ -281,13 +280,13 @@ void PassgenScreen::build_help() {
     auto* title_font = assets().load_standard_font(14);
     auto* row_font = assets().load_standard_font(11);
     auto* title = lv_label_create(panel);
-    lv_label_set_text(title, "Password Generator");
+    lv_label_set_text(title, tr("Password Generator"));
     lv_obj_set_style_text_color(title, tok.ink, 0);
     if (title_font) lv_obj_set_style_text_font(title, title_font, 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
 
     auto* close = lv_label_create(panel);
-    lv_label_set_text(close, "H close");
+    lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
     lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
@@ -302,32 +301,32 @@ void PassgenScreen::build_help() {
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
     static constexpr const char* kRows[] = {
-        "Makes random passwords on-device.",
-        "They never leave unless you save.",
+        N_("Makes random passwords on-device."),
+        N_("They never leave unless you save."),
         "",
-        "Z / C      Move across the chips",
-        "F / X      Change the selected chip",
-        "Enter      Toggle / generate",
-        "Tap a password to copy it",
-        "G          Generate fresh set",
-        "S          Save all to encrypted vault",
-        "H          This help",
+        N_("F / X      Move across the chips"),
+        N_("Z / C      Change the selected chip"),
+        N_("Enter      Toggle / generate"),
+        N_("Tap a password to copy it"),
+        N_("G          Generate fresh set"),
+        N_("S          Save all to encrypted vault"),
+        N_("H          This help"),
         "",
-        "Chips:",
-        "Len      characters per password",
-        "xN       how many to make (1-20)",
-        "A-Z a-z  include upper / lower letters",
-        "0-9      include digits",
-        "!#$      include symbols",
-        "~0O      drop look-alikes 0 O 1 l I |",
+        N_("Chips:"),
+        N_("Len      characters per password"),
+        N_("xN       how many to make (1-20)"),
+        N_("A-Z a-z  include upper / lower letters"),
+        N_("0-9      include digits"),
+        N_("!#$      include symbols"),
+        N_("~0O      drop look-alikes 0 O 1 l I |"),
         "",
-        "More classes + length = stronger.",
-        "The bits line estimates strength.",
-        "Unlock vault (PDA Tab) before save.",
+        N_("More classes + length = stronger."),
+        N_("The bits line estimates strength."),
+        N_("Unlock vault (PDA Tab) before save."),
     };
     for (const char* text : kRows) {
         auto* row = lv_label_create(help_list_);
-        lv_label_set_text(row, text);
+        lv_label_set_text(row, tr(text));
         lv_obj_set_style_text_color(row, tok.ink, 0);
         if (row_font) lv_obj_set_style_text_font(row, row_font, 0);
         lv_obj_set_width(row, 276);

@@ -1,5 +1,6 @@
 #include "timer_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -31,12 +32,15 @@ TimerScreen::~TimerScreen() {
 
 void TimerScreen::update_hint() {
     if (!hint_) return;
-    lv_label_set_text(hint_, show_ms_ ? "Enter  +/-1s  hold faster  Tab  C  S hide ms"
-                                      : "Enter  +/-1s  hold faster  Tab  C  S show ms");
+    // i18n: max 312 px at 10
+    const char* hide = tr("Enter  +/-1s  hold faster  Tab  C  S hide ms");
+    // i18n: max 312 px at 10
+    const char* show = tr("Enter  +/-1s  hold faster  Tab  C  S show ms");
+    lv_label_set_text(hint_, show_ms_ ? hide : show);
 }
 
 void TimerScreen::build() {
-    make_header(content(), "Timer");
+    make_header(content(), tr("Timer"));
 
     auto* font = assets().load_standard_font(46);
     if (!font) font = assets().load_standard_font(40);
@@ -78,13 +82,13 @@ void TimerScreen::refresh_label() {
         const int h = total_sec / 3600;
         const int m = (total_sec % 3600) / 60;
         const int s = total_sec % 60;
-        if (show_ms_) lv_label_set_text_fmt(label_, "%d:%02d:%02d.%03d", h, m, s, frac);
-        else lv_label_set_text_fmt(label_, "%d:%02d:%02d", h, m, s);
+        if (show_ms_) view::set_label_text(label_, sfmt("%d:%02d:%02d.%03d", h, m, s, frac).c_str());
+        else view::set_label_text(label_, sfmt("%d:%02d:%02d", h, m, s).c_str());
     } else {
         const int m = total_sec / 60;
         const int s = total_sec % 60;
-        if (show_ms_) lv_label_set_text_fmt(label_, "%02d:%02d.%03d", m, s, frac);
-        else lv_label_set_text_fmt(label_, "%02d:%02d", m, s);
+        if (show_ms_) view::set_label_text(label_, sfmt("%02d:%02d.%03d", m, s, frac).c_str());
+        else view::set_label_text(label_, sfmt("%02d:%02d", m, s).c_str());
     }
 }
 
@@ -202,14 +206,13 @@ void TimerScreen::open_presets() {
     std::vector<view::widgets::ContextAction> acts;
     const int mins[] = {1, 5, 10, 15, 25, 30, 60};
     for (int m : mins) {
-        const std::string label = std::to_string(m) + " min";
-        acts.push_back({label, nullptr, [this, m]() { apply_preset(m * 60); }});
+        acts.push_back({sfmt(tr("%d min"), m), nullptr, [this, m]() { apply_preset(m * 60); }});
     }
-    acts.push_back({repeat_ ? "Repeat: on" : "Repeat: off", nullptr, [this]() {
+    acts.push_back({repeat_ ? tr("Repeat: on") : tr("Repeat: off"), nullptr, [this]() {
                         repeat_ = !repeat_;
-                        show_toast(repeat_ ? "Repeat on" : "Repeat off");
+                        show_toast(repeat_ ? tr("Repeat on") : tr("Repeat off"));
                     }});
-    open_context_menu("Timer", std::move(acts));
+    open_context_menu(tr("Timer"), std::move(acts));
 }
 
 bool TimerScreen::handle_key(uint32_t key) {

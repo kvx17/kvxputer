@@ -1,6 +1,7 @@
 #include "mass_storage_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "elevate.h"
 #include "sandbox.h"
 #include "kvx_style.h"
@@ -48,6 +49,20 @@ bool transient_start_error(const std::string& e) {
            s.find("udc") != std::string::npos || s.find("slave") != std::string::npos;
 }
 
+// platform::massstorage names the drives in English for the command line too.
+std::string shown_label(const Backing& b) {
+    if (b.kind == Kind::Block) return tr(b.label.c_str());
+    const std::string name = fs::path(b.path).filename().string();
+    return b.kind == Kind::Iso ? i18n::ltr("ISO: " + name) : sfmt(tr("Image: %s"), name.c_str()); // i18n-ignore: name
+}
+
+std::string shown_detail(const Backing& b) { // "1.2 GB · read/write"
+    static const std::string kDot = " · ";
+    const size_t dot = b.detail.rfind(kDot);
+    if (dot == std::string::npos) return tr(b.detail.c_str());
+    return i18n::join(i18n::ltr(b.detail.substr(0, dot)), kDot.c_str(), tr(b.detail.c_str() + dot + kDot.size()));
+}
+
 } // namespace
 
 MassStorageScreen::MassStorageScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
@@ -74,11 +89,12 @@ MassStorageScreen::~MassStorageScreen() {
 void MassStorageScreen::on_shown() { platform::set_text_entry(phase_ == Phase::Edit); }
 
 const char* MassStorageScreen::typing_hint() const {
-    return phase_ == Phase::Edit ? "Type  ·  Enter ok  ·  Esc cancel" : nullptr;
+    // i18n: max 264 px at 11
+    return phase_ == Phase::Edit ? tr("Type  ·  Enter ok  ·  Esc cancel") : nullptr;
 }
 
 void MassStorageScreen::build() {
-    make_header(content(), "USB Mass Storage");
+    make_header(content(), tr("USB Mass Storage"));
     const auto tok = tokens();
     const lv_font_t* f10 = assets().load_standard_font(10);
     if (!f10) f10 = &lv_font_montserrat_12;
@@ -90,8 +106,8 @@ void MassStorageScreen::build() {
     lv_obj_set_width(status_lbl_, view::kScreenWidth - 110);
     lv_obj_set_pos(status_lbl_, 6, kStatusY + 1);
 
-    pill_ = view::make_status_pill(content(), "Idle", view::StatusPillKind::Idle, f10, tok);
-    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    pill_ = view::make_status_pill(content(), "", view::StatusPillKind::Idle, f10, tok);
+    view::align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
@@ -196,7 +212,7 @@ void MassStorageScreen::show_message(const std::string& text, bool error) {
     // Long or multi-line notes don't fit the one-line status strip (they get
     // clipped and overlap the pill), so surface them in a scrollable popup the
     // user can actually read. Short confirmations stay inline.
-    const bool lengthy = text.size() > 56 || text.find('\n') != std::string::npos;
+    const bool lengthy = i18n::clip(text, 56) != text || text.find('\n') != std::string::npos;
     if (error && lengthy) {
         open_message_panel(text, error);
         message_.clear();  // the panel owns it now; keep the strip uncluttered
@@ -224,7 +240,7 @@ void MassStorageScreen::open_message_panel(const std::string& text, bool error) 
     lv_obj_clear_flag(msg_panel_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title = lv_label_create(msg_panel_);
-    lv_label_set_text(title, error ? LV_SYMBOL_WARNING "  Error" : "Message");
+    lv_label_set_text(title, error ? LV_SYMBOL_WARNING "  Error" : tr("Message")); // i18n-ignore: error
     lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(title, error ? lv_color_hex(0xE05050) : tok.accent, 0);
     lv_obj_set_pos(title, 6, 3);
@@ -239,6 +255,7 @@ void MassStorageScreen::open_message_panel(const std::string& text, bool error) 
     lv_obj_set_scrollbar_mode(msg_box_, LV_SCROLLBAR_MODE_AUTO);
 
     auto* body_lbl = lv_label_create(msg_box_);
+    lv_obj_set_style_base_dir(body_lbl, LV_BASE_DIR_AUTO, 0); // English errors, translated notes
     lv_label_set_text(body_lbl, text.c_str());
     lv_obj_set_style_text_font(body_lbl, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(body_lbl, tok.ink, 0);
@@ -277,37 +294,37 @@ void MassStorageScreen::refresh_status() {
     } else {
         message_.clear();
         lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
-        if (phase_ == Phase::Active) left = platform::massstorage::link_state_label(st.state);
+        if (phase_ == Phase::Active) left = tr(platform::massstorage::link_state_label(st.state));
         else if (phase_ == Phase::Edit) left = edit_title_;
-        else if (phase_ == Phase::Browse) left = "Pick a .iso / disk image";
-        else if (phase_ == Phase::Catalog) left = catalog_note_.empty() ? "ISO list by s0liton" : catalog_note_;
-        else if (phase_ == Phase::ConfirmDl) left = "Confirm download";
-        else if (phase_ == Phase::Downloading) left = "Downloading ISO…";
+        else if (phase_ == Phase::Browse) left = tr("Pick a .iso / disk image");
+        else if (phase_ == Phase::Catalog) left = tr(catalog_note_.empty() ? N_("ISO list by s0liton") : catalog_note_.c_str());
+        else if (phase_ == Phase::ConfirmDl) left = tr("Confirm download");
+        else if (phase_ == Phase::Downloading) left = tr("Downloading ISO…");
         else if (phase_ == Phase::Prereq) left = platform::massstorage::usb_switch_on_host()
-                                                     ? "Enable Slave mode to continue"
-                                                     : "Connect the cable to the PC";
-        else left = "Pick what the computer should see";
+                                                     ? tr("Enable Slave mode to continue")
+                                                     : tr("Connect the cable to the PC");
+        else left = tr("Pick what the computer should see");
     }
-    lv_label_set_text(status_lbl_, left.c_str());
+    view::set_label_text(status_lbl_, left.c_str());
 
     view::StatusPillKind kind = view::StatusPillKind::Idle;
-    std::string pill = "offline";
+    const char* pill = NC_("USB", "offline");
     if (st.bound) {
         switch (st.state) {
-        case LinkState::Ready: pill = "mounted"; kind = view::StatusPillKind::Ok; break;
-        case LinkState::Handshake: pill = "linking"; kind = view::StatusPillKind::Busy; break;
-        case LinkState::Waiting: pill = "waiting"; kind = view::StatusPillKind::Busy; break;
-        default: pill = "idle"; break;
+        case LinkState::Ready: pill = NC_("USB", "mounted"); kind = view::StatusPillKind::Ok; break;
+        case LinkState::Handshake: pill = NC_("USB", "linking"); kind = view::StatusPillKind::Busy; break;
+        case LinkState::Waiting: pill = NC_("USB", "waiting"); kind = view::StatusPillKind::Busy; break;
+        default: pill = NC_("USB", "idle"); break;
         }
     } else if (phase_ == Phase::Prereq) {
-        pill = "setup";
+        pill = NC_("USB", "setup");
         kind = view::StatusPillKind::Busy;
     } else if (phase_ == Phase::Downloading) {
-        pill = "download";
+        pill = NC_("USB", "download");
         kind = view::StatusPillKind::Busy;
     }
-    view::set_status_pill(pill_, pill.c_str(), kind, tok);
-    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    view::set_status_pill(pill_, trc("USB", pill), kind, tok);
+    view::align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
 }
 
 // --- shared list ---------------------------------------------------------------------
@@ -364,13 +381,13 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::menu_rows() {
     for (size_t i = 0; i < backings_.size(); ++i) {
         const auto& b = backings_[i];
         const std::string mark = is_selected(b.path) ? "[*] " : "[ ] ";
-        rows.push_back({mark + b.label + "  —  " + b.detail, [this, i]() { toggle(i); }});
+        rows.push_back({i18n::join(mark + shown_label(b), "  —  ", shown_detail(b)), [this, i]() { toggle(i); }});
     }
-    rows.push_back({"+ Create new image...", [this]() { begin_create_image(); }});
-    rows.push_back({"+ Mount image / ISO from storage...", [this]() { enter_browse(); }});
-    rows.push_back({"+ Download ISO...", [this]() { begin_download_iso(); }});
-    rows.push_back({"+ Add files to an image...", [this]() { begin_add_files(); }});
-    rows.push_back({"Start sharing (" + std::to_string(sel_paths_.size()) + " selected)",
+    rows.push_back({tr("+ Create new image..."), [this]() { begin_create_image(); }});
+    rows.push_back({tr("+ Mount image / ISO from storage..."), [this]() { enter_browse(); }});
+    rows.push_back({tr("+ Download ISO..."), [this]() { begin_download_iso(); }});
+    rows.push_back({tr("+ Add files to an image..."), [this]() { begin_add_files(); }});
+    rows.push_back({sfmt(tr("Start sharing (%d selected)"), static_cast<int>(sel_paths_.size())),
                     [this]() { start_sharing(); }});
     return rows;
 }
@@ -382,7 +399,7 @@ void MassStorageScreen::build_menu() {
     if (backings_.empty()) {
         const lv_font_t* f10 = assets().load_standard_font(10);
         auto* hint = lv_label_create(body_);
-        lv_label_set_text(hint, "No SD card or images yet. Create or mount one.");
+        lv_label_set_text(hint, tr("No SD card or images yet. Create or mount one."));
         lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
         lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
@@ -405,7 +422,7 @@ void MassStorageScreen::request_delete(size_t index) {
     if (index >= backings_.size()) return;
     const Backing& b = backings_[index];
     if (b.kind == Kind::Block) {  // never delete a real disk
-        show_message("Can't delete a disk — only image / ISO files", true);
+        show_message("Can't delete a disk — only image / ISO files", true); // i18n-ignore: error
         return;
     }
     const std::string name = fs::path(b.path).filename().string();
@@ -414,12 +431,12 @@ void MassStorageScreen::request_delete(size_t index) {
     if (delete_path_ != b.path) {
         delete_path_ = b.path;
         delete_confirm_ = 1;
-        show_message("Delete " + name + "? (Bksp x2)", true);
+        show_message(sfmt(tr("Delete %s? (Bksp x2)"), name.c_str()), true);
         return;
     }
     if (delete_confirm_ < 2) {
         delete_confirm_ = 2;
-        show_message("Really delete " + name + "? (Bksp)", true);
+        show_message(sfmt(tr("Really delete %s? (Bksp)"), name.c_str()), true);
         return;
     }
 
@@ -437,12 +454,13 @@ void MassStorageScreen::request_delete(size_t index) {
     build_menu();
     sel_ = clampi(keep, 0, static_cast<int>(rows_.size()) - 1);
     if (lv_obj_t* c = lv_obj_get_child(list_, sel_)) view::apply_row_state(c, true, tokens());
-    show_message(ok ? ("Deleted " + name) : (err.empty() ? "Delete failed" : err), !ok);
+    show_message(ok ? sfmt(tr("Deleted %s"), name.c_str()) : (err.empty() ? "Delete failed" : err), !ok); // i18n-ignore: error
 }
 
 // --- prerequisites gate --------------------------------------------------------------
 
 void MassStorageScreen::build_prereq() {
+    lv_obj_clean(body_); // also called again when the USB state changes
     const auto tok = tokens();
     const lv_font_t* f12 = assets().load_standard_font(12);
     const lv_font_t* f10 = assets().load_standard_font(10);
@@ -455,7 +473,12 @@ void MassStorageScreen::build_prereq() {
     const lv_color_t todo = lv_color_hex(0xF0A020);
 
     // --- schematic: the Zero with arrows to the switch and the USB-C port ---
-    auto* dev = lv_obj_create(body_);
+    auto* pic = lv_obj_create(body_);
+    lv_obj_remove_style_all(pic);
+    lv_obj_set_size(pic, view::kScreenWidth, 52);
+    lv_obj_set_pos(pic, 0, 0);
+    lv_obj_set_style_base_dir(pic, LV_BASE_DIR_LTR, 0); // the real device, never mirrored
+    auto* dev = lv_obj_create(pic);
     lv_obj_remove_style_all(dev);
     lv_obj_set_size(dev, 120, 38);
     lv_obj_set_pos(dev, 100, 8);
@@ -466,7 +489,7 @@ void MassStorageScreen::build_prereq() {
     lv_obj_set_style_border_color(dev, tok.rule, 0);
     lv_obj_clear_flag(dev, LV_OBJ_FLAG_SCROLLABLE);
     auto* devname = lv_label_create(dev);
-    lv_label_set_text(devname, "Cardputer\nZero");
+    lv_label_set_text(devname, "Cardputer\nZero"); // i18n-ignore: name
     lv_obj_set_style_text_align(devname, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(devname, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(devname, tok.ink_dim, 0);
@@ -482,30 +505,34 @@ void MassStorageScreen::build_prereq() {
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
 
     // Arrow + label above the switch.
-    auto* sw_arrow = lv_label_create(body_);
+    auto* sw_arrow = lv_label_create(pic);
     lv_label_set_text(sw_arrow, LV_SYMBOL_UP);
     lv_obj_set_style_text_font(sw_arrow, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(sw_arrow, slave_ok ? ok : todo, 0);
     lv_obj_set_pos(sw_arrow, 6, 0);
-    auto* sw_lbl = lv_label_create(body_);
-    lv_label_set_text(sw_lbl, "1. Side switch\n   UP = Slave");
+    auto* sw_lbl = lv_label_create(pic);
+    lv_obj_set_style_base_dir(sw_lbl, LV_BASE_DIR_AUTO, 0);
+    // i18n: each line max 90 px at 10, left of the drawing
+    lv_label_set_text(sw_lbl, tr("1. Side switch\n   UP = Slave"));
     lv_obj_set_style_text_font(sw_lbl, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(sw_lbl, tok.ink, 0);
     lv_obj_set_pos(sw_lbl, 6, 16);
 
     // USB-C port marker on the device's right edge + arrow to the PC.
-    auto* usb = lv_label_create(body_);
+    auto* usb = lv_label_create(pic);
     lv_label_set_text(usb, LV_SYMBOL_USB);
     lv_obj_set_style_text_font(usb, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(usb, host_ok ? ok : tok.ink, 0);
     lv_obj_set_pos(usb, 224, 18);
-    auto* usb_arrow = lv_label_create(body_);
+    auto* usb_arrow = lv_label_create(pic);
     lv_label_set_text(usb_arrow, LV_SYMBOL_RIGHT);
     lv_obj_set_style_text_font(usb_arrow, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(usb_arrow, host_ok ? ok : todo, 0);
     lv_obj_set_pos(usb_arrow, 242, 18);
-    auto* usb_lbl = lv_label_create(body_);
-    lv_label_set_text(usb_lbl, "2. RIGHT\n   USB-C\n   to PC");
+    auto* usb_lbl = lv_label_create(pic);
+    lv_obj_set_style_base_dir(usb_lbl, LV_BASE_DIR_AUTO, 0);
+    // i18n: each line max 56 px at 10, right of the drawing
+    lv_label_set_text(usb_lbl, tr("2. RIGHT\n   USB-C\n   to PC"));
     lv_obj_set_style_text_font(usb_lbl, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(usb_lbl, tok.ink, 0);
     lv_obj_set_pos(usb_lbl, 262, 10);
@@ -516,10 +543,10 @@ void MassStorageScreen::build_prereq() {
         std::string text;
     };
     std::vector<Chk> checks = {
-        {slave_ok, slave_ok ? "USB switch is on Slave" : "Slide the LEFT-side switch to Slave"},
-        {host_ok, host_ok ? "Computer sees the drive"
-                          : (slave_ok ? (started_ ? "Waiting for the computer..." : "Starting USB gadget...")
-                                      : "Then plug the right USB-C into the PC")},
+        {slave_ok, slave_ok ? tr("USB switch is on Slave") : tr("Slide the LEFT-side switch to Slave")},
+        {host_ok, host_ok ? tr("Computer sees the drive")
+                          : (slave_ok ? (started_ ? tr("Waiting for the computer...") : tr("Starting USB gadget..."))
+                                      : tr("Then plug the right USB-C into the PC"))},
     };
     int y = 52;
     for (const auto& c : checks) {
@@ -540,7 +567,8 @@ void MassStorageScreen::build_prereq() {
     }
 
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, "Continues automatically when both are OK   ·   Esc: cancel");
+    // i18n: max 304 px at 10
+    lv_label_set_text(hint, tr("Continues automatically when both are OK   ·   Esc: cancel"));
     lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
@@ -559,7 +587,7 @@ void MassStorageScreen::prereq_tick() {
             last_state_sig_.clear();
         } else if (!transient_start_error(err)) {
             // A real failure (e.g. a backing device that cannot be opened).
-            show_message(err.empty() ? "Could not start" : err, true);
+            show_message(err.empty() ? "Could not start" : err, true); // i18n-ignore: error
             set_phase(Phase::Menu);
             return;
         }
@@ -607,19 +635,19 @@ void MassStorageScreen::build_active() {
         y += std::max(14, static_cast<int>(lv_obj_get_height(l))) + 3;
     };
 
-    line("Sharing:", tok.ink_dim, f10);
+    line(tr("Sharing:"), tok.ink_dim, f10);
     bool linux_ro = false;
     for (const auto& b : shared_) {
-        const char* tag = b.kind == Kind::Block ? "drive" : (b.kind == Kind::Iso ? "ISO" : "image");
-        line(std::string("  • ") + b.label + "  (" + tag + (b.read_only ? ", read-only)" : ")"), tok.ink, f12);
-        if (b.kind == Kind::Block && b.read_only && b.label.find("Linux") != std::string::npos) linux_ro = true;
+        const char* tag = b.kind == Kind::Block ? tr("drive") : (b.kind == Kind::Iso ? "ISO" : tr("image")); // i18n-ignore: name
+        line(i18n::join(i18n::join("  •", " ", shown_label(b)), "  (", b.read_only ? sfmt(tr("%s, read-only"), tag) : tag) + ")", tok.ink, f12);
+        if (b.kind == Kind::Block && b.read_only && b.label.find("Linux") != std::string::npos) linux_ro = true; // i18n-ignore: compared
     }
 
     y += 2;
     if (linux_ro) {
         // ext4/btrfs/etc. from a live disk won't auto-mount on a PC; give the fix.
-        line("Linux disk won't auto-mount on the PC. On a Linux host read it with:\n"
-             "sudo mount -o ro,norecovery /dev/sdX2 /mnt   (Windows/macOS can't read it)",
+        line(tr("Linux disk won't auto-mount on the PC. On a Linux host read it with:\n"
+                "sudo mount -o ro,norecovery /dev/sdX2 /mnt   (Windows/macOS can't read it)"),
              lv_color_hex(0xF0A020), f10);
     }
 
@@ -628,20 +656,23 @@ void MassStorageScreen::build_active() {
     lv_color_t col = tok.ink;
     switch (st.state) {
     case LinkState::Ready:
-        msg = "Mounted on the computer. Eject it there before you Stop.";
+        // i18n: max 304 px at 10
+        msg = tr("Mounted on the computer. Eject it there before you Stop.");
         col = tok.accent;
         break;
-    case LinkState::Handshake: msg = "Computer is setting up the drive..."; col = lv_color_hex(0xF0A020); break;
+    // i18n: max 304 px at 10
+    case LinkState::Handshake: msg = tr("Computer is setting up the drive..."); col = lv_color_hex(0xF0A020); break;
     case LinkState::Waiting:
-        msg = "Plug the RIGHT USB-C port into the computer (switch on Slave).";
+        // i18n: max 304 px at 10
+        msg = tr("Plug the RIGHT USB-C port into the computer (switch on Slave).");
         col = tok.ink_dim;
         break;
-    default: msg = "Gadget stopped."; col = tok.ink_dim; break;
+    default: msg = tr("Gadget stopped."); col = tok.ink_dim; break;
     }
     line(msg, col, f10);
 
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, "Enter / Esc: stop sharing & return");
+    lv_label_set_text(hint, tr("Enter / Esc: stop sharing & return"));
     lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
@@ -653,11 +684,11 @@ void MassStorageScreen::start_sharing() {
         if (is_selected(b.path)) luns.push_back(b);
     }
     if (luns.empty()) {
-        show_message("Select at least one drive or image", true);
+        show_message(tr("Select at least one drive or image"), true);
         return;
     }
     if (luns.size() > 4) {
-        show_message("Up to 4 drives at once", true);
+        show_message(tr("Up to 4 drives at once"), true);
         return;
     }
 #if !KVX_DESKTOP_BUILD
@@ -666,10 +697,10 @@ void MassStorageScreen::start_sharing() {
             show_message(msg, true);
             return;
         }
-        begin_edit("Enter administrator password", "", 128, true, [this](const std::string& pw) {
+        begin_edit(tr("Enter administrator password"), "", 128, true, [this](const std::string& pw) {
             std::string err;
             if (!platform::accept_root_password(pw, err)) {
-                show_message(err.empty() ? "Password rejected" : err, true);
+                show_message(err.empty() ? "Password rejected" : err, true); // i18n-ignore: error
                 return;
             }
             start_sharing();
@@ -692,7 +723,7 @@ void MassStorageScreen::stop_sharing() {
     started_ = false;
     reload_backings();
     set_phase(Phase::Menu);
-    show_message(err.empty() ? "Stopped. Safe to unplug." : err, !err.empty());
+    show_message(err.empty() ? tr("Stopped. Safe to unplug.") : err, !err.empty());
 }
 
 // --- file browser (mount an existing .iso / disk image) ------------------------------
@@ -720,13 +751,13 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::browse_rows() {
     if (browse_dir_.empty()) {
         for (const std::string& r : browse_roots_) {
             std::string name = r;
-            if (const char* home = std::getenv("HOME"); home && r == home) name = "Home  (" + r + ")";
+            if (const char* home = std::getenv("HOME"); home && r == home) name = sfmt(tr("Home  (%s)"), r.c_str());
             rows.push_back({std::string(LV_SYMBOL_DRIVE) + " " + name, [this, r]() {
                                 browse_dir_ = r;
                                 set_phase(Phase::Browse);
                             }});
         }
-        rows.push_back({"Back", [this]() { set_phase(Phase::Menu); }});
+        rows.push_back({tr("Back"), [this]() { set_phase(Phase::Menu); }});
         return rows;
     }
 
@@ -739,7 +770,7 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::browse_rows() {
     // When copying into an image, let the whole current folder be the source.
     if (copy_mode_) {
         const std::string here = browse_dir_;
-        rows.push_back({std::string(LV_SYMBOL_OK) + " Copy THIS folder into the image",
+        rows.push_back({std::string(LV_SYMBOL_OK) + " " + tr("Copy THIS folder into the image"),
                         [this, here]() { pick_copy_source(here); }});
     }
     std::error_code ec;
@@ -769,7 +800,7 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::browse_rows() {
                         [this, full]() { copy_mode_ ? pick_copy_source(full) : pick_file(full); }});
     }
     if (dirs.empty() && files.empty())
-        rows.push_back({copy_mode_ ? "(empty folder)" : "(no images or folders here)", nullptr});
+        rows.push_back({copy_mode_ ? tr("(empty folder)") : tr("(no images or folders here)"), nullptr});
     return rows;
 }
 
@@ -785,14 +816,13 @@ void MassStorageScreen::pick_file(const std::string& path) {
     b.path = path;
     b.read_only = is_iso;
     b.size_bytes = static_cast<uint64_t>(fs::file_size(path, ec));
-    b.label = std::string(is_iso ? "ISO: " : "Image: ") + name;
-    b.detail = std::string(is_iso ? "bootable/CD-ROM" : "read/write");
+    b.detail = is_iso ? N_("bootable/CD-ROM") : N_("read/write");
     const bool dup = std::any_of(picked_.begin(), picked_.end(), [&](const Backing& x) { return x.path == path; });
     if (!dup) picked_.push_back(b);
     if (!is_selected(path)) sel_paths_.push_back(path);
     reload_backings();
     set_phase(Phase::Menu);
-    show_message(std::string("Added ") + name);
+    show_message(sfmt(tr("Added %s"), name.c_str()));
 }
 
 // --- copy local files into a writable image ------------------------------------------
@@ -802,13 +832,13 @@ std::vector<MassStorageScreen::Row> MassStorageScreen::copytarget_rows() {
     for (const auto& b : backings_) {
         if (b.kind != Kind::Image) continue;  // only writable FAT images, not ISOs/disks
         const std::string path = b.path;
-        rows.push_back({std::string(LV_SYMBOL_SD_CARD) + " " + b.label, [this, path]() {
+        rows.push_back({std::string(LV_SYMBOL_SD_CARD) + " " + shown_label(b), [this, path]() {
                             copy_target_ = path;
                             copy_mode_ = true;
                             enter_browse();  // keeps copy_mode_; pick a source next
                         }});
     }
-    rows.push_back({"Cancel", [this]() { set_phase(Phase::Menu); }});
+    rows.push_back({tr("Cancel"), [this]() { set_phase(Phase::Menu); }});
     return rows;
 }
 
@@ -818,7 +848,7 @@ void MassStorageScreen::begin_add_files() {
     const bool have_image = std::any_of(backings_.begin(), backings_.end(),
                                         [](const Backing& b) { return b.kind == Kind::Image; });
     if (!have_image) {
-        show_message("Create a writable image first (ISOs are read-only)", true);
+        show_message(tr("Create a writable image first (ISOs are read-only)"), true);
         return;
     }
     copy_target_.clear();
@@ -828,14 +858,16 @@ void MassStorageScreen::begin_add_files() {
 void MassStorageScreen::pick_copy_source(const std::string& path) {
     const std::string name = fs::path(path).filename().string();
     const std::string into = fs::path(copy_target_).filename().string();
-    show_message("Copying " + name + "...");
+    show_message(sfmt(tr("Copying %s..."), name.c_str()));
     lv_refr_now(nullptr);
     std::string err;
     const bool ok = platform::massstorage::copy_into_image(copy_target_, path, err);
     copy_mode_ = false;
     reload_backings();
     set_phase(Phase::Menu);
-    show_message(ok ? ("Copied " + name + " into " + into) : (err.empty() ? "Copy failed" : err), !ok);
+    show_message(ok ? sfmt(tr("Copied %s into %s"), name.c_str(), into.c_str())
+                    : (err.empty() ? "Copy failed" : err), // i18n-ignore: error
+                 !ok);
 }
 
 // --- editor (create image / password) ------------------------------------------------
@@ -852,15 +884,15 @@ void MassStorageScreen::begin_edit(const std::string& title, const std::string& 
 
 void MassStorageScreen::begin_create_image() {
     pending_image_name_.clear();
-    begin_edit("Image name (e.g. drive.img)", "", 40, false, [this](const std::string& name) {
+    begin_edit(tr("Image name (e.g. drive.img)"), "", 40, false, [this](const std::string& name) {
         if (name.empty()) {
             set_phase(Phase::Menu);
             return;
         }
         pending_image_name_ = name;
-        begin_edit("Size in MB (1-32768)", "256", 6, false, [this](const std::string& size_s) {
+        begin_edit(tr("Size in MB (1-32768)"), "256", 6, false, [this](const std::string& size_s) {
             const uint64_t mb = std::strtoull(size_s.c_str(), nullptr, 10);
-            show_message("Creating image...");
+            show_message(tr("Creating image..."));
             lv_refr_now(nullptr);
             std::string path, err;
             const bool ok = platform::massstorage::create_image(pending_image_name_, mb, true, path, err);
@@ -872,10 +904,10 @@ void MassStorageScreen::begin_create_image() {
                 copy_target_ = path;
                 copy_mode_ = true;
                 enter_browse();
-                show_message("Image ready. Pick files to add (Esc = leave empty)");
+                show_message(tr("Image ready. Pick files to add, or Esc"));
             } else {
                 set_phase(Phase::Menu);
-                show_message(ok ? err : (err.empty() ? "Create failed" : err), !ok);
+                show_message(ok ? err : (err.empty() ? "Create failed" : err), !ok); // i18n-ignore: error
             }
         });
     });
@@ -906,7 +938,7 @@ void MassStorageScreen::build_edit() {
     lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, 6, 0);
 
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, "Enter confirm   Esc cancel   Bksp delete");
+    lv_label_set_text(hint, tr("Enter confirm   Esc cancel   Bksp delete"));
     lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_set_pos(hint, 8, 62);
@@ -951,14 +983,14 @@ bool MassStorageScreen::handle_edit_key(uint32_t key) {
 namespace {
 
 std::string fmt_iso_size(uint64_t n) {
-    if (n < 1024ull) return std::to_string(n) + " B";
+    if (n < 1024ull) return std::to_string(n) + " B"; // i18n-ignore: unit
     char buf[32];
     if (n < 1024ull * 1024ull) {
-        std::snprintf(buf, sizeof(buf), "%.1f KB", static_cast<double>(n) / 1024.0);
+        std::snprintf(buf, sizeof(buf), "%.1f KB", static_cast<double>(n) / 1024.0); // i18n-ignore: unit
     } else if (n < 1024ull * 1024ull * 1024ull) {
-        std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(n) / (1024.0 * 1024.0));
+        std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(n) / (1024.0 * 1024.0)); // i18n-ignore: unit
     } else {
-        std::snprintf(buf, sizeof(buf), "%.1f GB", static_cast<double>(n) / (1024.0 * 1024.0 * 1024.0));
+        std::snprintf(buf, sizeof(buf), "%.1f GB", static_cast<double>(n) / (1024.0 * 1024.0 * 1024.0)); // i18n-ignore: unit
     }
     return buf;
 }
@@ -967,13 +999,13 @@ std::string fmt_iso_size(uint64_t n) {
 
 void MassStorageScreen::load_catalog_embedded() {
     catalog_.clear();
-    catalog_note_ = "ISO list by s0liton";
+    catalog_note_.clear();
     std::string err;
     const std::string embedded(platform::massstorage::embedded_mountable_catalog_json(),
                                platform::massstorage::embedded_mountable_catalog_json_len());
     if (!platform::massstorage::parse_mountable_catalog(embedded, catalog_, err)) {
         catalog_.clear();
-        catalog_note_ = err.empty() ? "catalog unavailable" : err;
+        catalog_note_ = err.empty() ? "catalog unavailable" : err; // i18n-ignore: error
     }
 }
 
@@ -998,7 +1030,7 @@ void MassStorageScreen::start_catalog_refresh() {
         catalog_refresh_ok_ = ok;
         if (ok) {
             catalog_pending_ = std::move(images);
-            catalog_note_pending_ = note.empty() ? "ISO list by s0liton" : note;
+            catalog_note_pending_ = note;
         }
         catalog_refresh_done_ = true;
     });
@@ -1028,7 +1060,7 @@ void MassStorageScreen::apply_catalog_refresh() {
 void MassStorageScreen::begin_download_iso() {
     if (catalog_.empty()) load_catalog_embedded();
     if (catalog_.empty()) {
-        show_message(catalog_note_.empty() ? "Catalog unavailable" : catalog_note_, true);
+        show_message(catalog_note_.empty() ? "Catalog unavailable" : catalog_note_, true); // i18n-ignore: error
         return;
     }
     catalog_sel_ = 0;
@@ -1046,7 +1078,7 @@ void MassStorageScreen::build_catalog() {
         if (img.size > 0) label += "  " + fmt_iso_size(img.size);
         rows.push_back({label, [this, i]() { catalog_pick(i); }});
     }
-    if (rows.empty()) rows.push_back({"(empty catalog)", [this]() { set_phase(Phase::Menu); }});
+    if (rows.empty()) rows.push_back({tr("(empty catalog)"), [this]() { set_phase(Phase::Menu); }});
     build_list(rows);
     sel_ = clampi(catalog_sel_, 0, static_cast<int>(rows_.size()) - 1);
     const auto tok = tokens();
@@ -1069,7 +1101,7 @@ void MassStorageScreen::build_confirm_dl() {
     const auto tok = tokens();
     const lv_font_t* f12 = assets().load_standard_font(12);
     auto* title = lv_label_create(body_);
-    lv_label_set_text(title, "Download this ISO?");
+    lv_label_set_text(title, tr("Download this ISO?"));
     lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
     lv_obj_set_pos(title, 8, 4);
@@ -1085,11 +1117,11 @@ void MassStorageScreen::build_confirm_dl() {
     };
     add_line(22, pending_dl_.name + (pending_dl_.version.empty() ? "" : (" " + pending_dl_.version)));
     add_line(38, pending_dl_.filename);
-    add_line(54, pending_dl_.size > 0 ? fmt_iso_size(pending_dl_.size) : "size unknown");
+    add_line(54, pending_dl_.size > 0 ? i18n::ltr(fmt_iso_size(pending_dl_.size)) : tr("size unknown"));
 
     std::vector<Row> rows;
-    rows.push_back({"Yes, download", [this]() { confirm_download(); }});
-    rows.push_back({"No", [this]() { set_phase(Phase::Catalog); }});
+    rows.push_back({tr("Yes, download"), [this]() { confirm_download(); }});
+    rows.push_back({tr("No"), [this]() { set_phase(Phase::Catalog); }});
     // Position the yes/no list under the details.
     rows_ = rows;
     list_ = lv_obj_create(body_);
@@ -1099,6 +1131,7 @@ void MassStorageScreen::build_confirm_dl() {
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list_, 2, 0);
     lv_obj_set_style_pad_left(list_, 6, 0);
+    lv_obj_set_style_pad_right(list_, 6, 0);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
     for (const auto& r : rows_) {
         view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok);
@@ -1139,7 +1172,7 @@ void MassStorageScreen::build_downloading() {
     lv_obj_set_pos(dl_pct_lbl_, 12, 48);
 
     dl_detail_lbl_ = lv_label_create(body_);
-    lv_label_set_text(dl_detail_lbl_, "starting…");
+    lv_label_set_text(dl_detail_lbl_, "");
     lv_obj_set_style_text_font(dl_detail_lbl_, f12, 0);
     lv_obj_set_style_text_color(dl_detail_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(dl_detail_lbl_, LV_LABEL_LONG_DOT);
@@ -1147,7 +1180,7 @@ void MassStorageScreen::build_downloading() {
     lv_obj_set_pos(dl_detail_lbl_, 64, 48);
 
     auto* hint = lv_label_create(body_);
-    lv_label_set_text(hint, "Esc cancels");
+    lv_label_set_text(hint, tr("Esc cancels"));
     lv_obj_set_style_text_font(hint, f12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_set_pos(hint, 12, 68);
@@ -1176,7 +1209,7 @@ void MassStorageScreen::refresh_download_progress() {
         if (dl_pct_lbl_ && lv_obj_is_valid(dl_pct_lbl_)) lv_label_set_text(dl_pct_lbl_, "…");
     }
     if (dl_detail_lbl_ && lv_obj_is_valid(dl_detail_lbl_)) {
-        lv_label_set_text(dl_detail_lbl_, detail.empty() ? "downloading…" : detail.c_str());
+        view::set_label_text(dl_detail_lbl_, tr(detail.empty() ? N_("downloading…") : detail.c_str()));
     }
 }
 
@@ -1188,7 +1221,7 @@ void MassStorageScreen::confirm_download() {
     dl_pct_ = 0;
     {
         std::lock_guard<std::mutex> lock(dl_mu_);
-        dl_progress_ = "starting...";
+        dl_progress_ = N_("starting...");
     }
     if (dl_thread_.joinable()) dl_thread_.join();
     set_phase(Phase::Downloading);
@@ -1214,10 +1247,10 @@ void MassStorageScreen::finish_download(bool ok, const std::string& err) {
     dl_done_ = false;
     if (ok) {
         reload_backings();
-        show_message("Downloaded " + pending_dl_.filename);
+        show_message(sfmt(tr("Downloaded %s"), pending_dl_.filename.c_str()));
         set_phase(Phase::Menu);
     } else {
-        show_message(err.empty() ? "Download failed" : err, true);
+        show_message(err.empty() ? "Download failed" : err, true); // i18n-ignore: error
         set_phase(Phase::Catalog);
     }
 }
@@ -1235,7 +1268,7 @@ bool MassStorageScreen::handle_key(uint32_t key) {
     if (phase_ == Phase::Downloading) {
         if (key == LV_KEY_ESC) {
             cancel_download();
-            show_message("Download cancelled", true);
+            show_message(tr("Download cancelled"), true);
             set_phase(Phase::Catalog);
         }
         return true;

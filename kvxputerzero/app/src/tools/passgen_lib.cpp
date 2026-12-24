@@ -1,5 +1,6 @@
 #include "passgen_lib.h"
 
+#include "i18n.h"
 #include "user_paths.h"
 #include "vault_lib.h"
 
@@ -51,10 +52,10 @@ double entropy_bits(const Options& opt) {
 }
 
 const char* strength_label(double bits) {
-    if (bits < 40.0) return "weak";
-    if (bits < 60.0) return "fair";
-    if (bits < 80.0) return "strong";
-    return "very strong";
+    if (bits < 40.0) return NC_("password", "weak");
+    if (bits < 60.0) return NC_("password", "fair");
+    if (bits < 80.0) return NC_("password", "strong");
+    return NC_("password", "very strong");
 }
 
 std::vector<std::string> generate(const Options& opt) {

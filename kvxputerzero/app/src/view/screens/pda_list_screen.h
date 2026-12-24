@@ -16,6 +16,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     const char* typing_hint() const override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
@@ -41,6 +42,7 @@ private:
     void update_pass_modal_copy();
 
     std::vector<std::string> labels_;
+    bool empty_{false}; // the only row says that the list is empty
     std::vector<tools::pda::NoteRef> notes_;
     std::vector<std::string> memos_;
     std::vector<tools::pda::Task> tasks_;

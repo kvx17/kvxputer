@@ -15,6 +15,7 @@ public:
                  std::string hint, std::string initial, ConfirmFn on_confirm, bool secret = false);
 
 protected:
+    bool mirrors() const override { return true; }
     void build() override;
     bool handle_key(uint32_t key) override;
     const char* typing_hint() const override;

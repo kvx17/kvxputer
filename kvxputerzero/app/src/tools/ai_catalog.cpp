@@ -1,5 +1,6 @@
 #include "ai_catalog.h"
 
+#include "i18n.h"
 #include "user_paths.h"
 
 #include <algorithm>
@@ -154,13 +155,15 @@ std::string ai_model_path(const std::string& key_or_filename) {
     return (fs::path(ai_models_dir()) / key_or_filename).string();
 }
 
+static std::string size_label(int mb) { return i18n::ltr(std::to_string(mb) + " MB"); }
+
 const char* ai_fit_label(AiFitTag tag) {
     switch (tag) {
-    case AiFitTag::StockRam: return "stock RAM";
-    case AiFitTag::PowerMode: return "needs Power mode";
-    case AiFitTag::Storage: return "from storage";
-    case AiFitTag::Vision: return "vision";
-    case AiFitTag::Local: return "local file";
+    case AiFitTag::StockRam: return tr("stock RAM");
+    case AiFitTag::PowerMode: return tr("needs Power mode");
+    case AiFitTag::Storage: return tr("from storage");
+    case AiFitTag::Vision: return tr("vision");
+    case AiFitTag::Local: return tr("local file");
     }
     return "";
 }
@@ -186,9 +189,9 @@ std::vector<AiModelEntry> ai_list_models() {
         e.url = catalog_url(row);
         e.installed = ai_model_installed(row.key);
         e.selected = (active == row.key || active == row.filename);
-        e.detail = std::to_string(row.size_mb) + " MB · " + ai_fit_label(row.fit);
-        if (e.installed) e.detail += " · on disk";
-        if (e.selected) e.detail += " · active";
+        e.detail = i18n::join(size_label(row.size_mb), " · ", ai_fit_label(row.fit));
+        if (e.installed) e.detail = i18n::join(e.detail, " · ", tr("on disk"));
+        if (e.selected) e.detail = i18n::join(e.detail, " · ", tr("active"));
         known_files.push_back(row.filename);
         out.push_back(std::move(e));
     }
@@ -216,8 +219,8 @@ std::vector<AiModelEntry> ai_list_models() {
         e.selected = (active == name);
         const auto bytes = fs::file_size(ent.path(), ec);
         e.size_mb = static_cast<int>((bytes + 1024 * 1024 - 1) / (1024 * 1024));
-        e.detail = std::to_string(e.size_mb) + " MB · " + ai_fit_label(e.fit);
-        if (e.selected) e.detail += " · active";
+        e.detail = i18n::join(size_label(e.size_mb), " · ", ai_fit_label(e.fit));
+        if (e.selected) e.detail = i18n::join(e.detail, " · ", tr("active"));
         out.push_back(std::move(e));
     }
     return out;

@@ -1,6 +1,7 @@
 #include "camera_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "audio.h"
 #include "backlight.h"
 #include "camera_settings.h"
@@ -17,15 +18,25 @@ namespace {
 
 const char* guide_name(int mode) {
     switch (mode) {
-    case 0: return "guides off";
-    case 1: return "grid";
-    case 2: return "diamond";
-    case 3: return "lines";
-    default: return "all guides";
+    case 0: return N_("guides off");
+    case 1: return N_("grid");
+    case 2: return N_("diamond");
+    case 3: return N_("lines");
+    default: return N_("all guides");
     }
 }
 
+const char* shown(const char* text) { return tr(text); }
+int shown(int value) { return value; }
+
 } // namespace
+
+// The screen shows the status translated; the browser remote gets it in English.
+template <class... A>
+void CameraScreen::say(const char* text, A... args) {
+    last_msg_ = sfmt(text, args...);
+    shown_msg_ = sfmt(tr(text), shown(args)...);
+}
 
 CameraScreen::CameraScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
@@ -106,6 +117,7 @@ void CameraScreen::build() {
     lv_obj_set_style_bg_opa(guide_layer_, LV_OPA_TRANSP, 0);
     lv_obj_clear_flag(guide_layer_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(guide_layer_, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_style_base_dir(guide_layer_, LV_BASE_DIR_LTR, 0); // lies on the picture
 
     hud_ = lv_obj_create(root);
     lv_obj_remove_style_all(hud_);
@@ -124,7 +136,7 @@ void CameraScreen::build() {
     lv_obj_set_style_text_color(rec_lbl_, lv_color_hex(0xFF4444), 0);
     if (font) lv_obj_set_style_text_font(rec_lbl_, font, 0);
     lv_label_set_text(rec_lbl_, "");
-    lv_obj_align(rec_lbl_, LV_ALIGN_RIGHT_MID, -4, 0);
+    view::align(rec_lbl_, LV_ALIGN_RIGHT_MID, -4, 0);
 
     status_lbl_ = lv_label_create(root);
     lv_obj_set_style_text_color(status_lbl_, tok.accent, 0);
@@ -142,7 +154,7 @@ void CameraScreen::build() {
     lv_obj_set_style_radius(me_chip_, 4, 0);
     lv_obj_set_style_pad_hor(me_chip_, 4, 0);
     lv_obj_set_style_pad_ver(me_chip_, 1, 0);
-    lv_obj_align(me_chip_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    view::align(me_chip_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
     lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
 
     {
@@ -155,11 +167,11 @@ void CameraScreen::build() {
 
     std::string err;
     if (!session_.start(err)) {
-        last_msg_ = err.empty() ? "camera unavailable" : err;
+        say("%s", err.empty() ? "camera unavailable" : err.c_str()); // i18n-ignore: error
     } else if (session_.backend_name() == "simulation") {
-        last_msg_ = "Simulation";
+        say("Simulation"); // i18n-ignore: only on a PC
     } else {
-        last_msg_ = session_.backend_name();
+        say("%s", session_.backend_name().c_str());
     }
     update_hud();
     rebuild_guides();
@@ -201,7 +213,7 @@ void CameraScreen::build_timer_modal() {
 
 void CameraScreen::show_timer_modal(const char* text, bool autohide) {
     if (!timer_modal_) return;
-    if (timer_modal_lbl_) lv_label_set_text(timer_modal_lbl_, text ? text : "");
+    if (timer_modal_lbl_) view::set_label_text(timer_modal_lbl_, text ? text : "");
     lv_obj_clear_flag(timer_modal_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(timer_modal_);
     if (modal_hide_timer_) {
@@ -275,10 +287,7 @@ void CameraScreen::cycle_self_timer() {
     cfg.self_timer_sec = self_timer_sec_;
     platform::camera_save_config(cfg);
 
-    char buf[16];
-    if (self_timer_sec_ <= 0) std::snprintf(buf, sizeof(buf), "Off");
-    else std::snprintf(buf, sizeof(buf), "%d s", self_timer_sec_);
-    show_timer_modal(buf, true);
+    show_timer_modal(self_timer_sec_ <= 0 ? tr("Off") : sfmt(tr("%d s"), self_timer_sec_).c_str(), true);
 }
 
 void CameraScreen::build_help() {
@@ -306,13 +315,14 @@ void CameraScreen::build_help() {
     auto* title_font = assets().load_standard_font(14);
     auto* row_font = assets().load_standard_font(11);
     auto* title = lv_label_create(panel);
-    lv_label_set_text(title, "Camera");
+    lv_label_set_text(title, tr("Camera"));
     lv_obj_set_style_text_color(title, tok.ink, 0);
     if (title_font) lv_obj_set_style_text_font(title, title_font, 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
 
     auto* close = lv_label_create(panel);
-    lv_label_set_text(close, "H / 4 close");
+    // i18n: max 130 px at 11
+    lv_label_set_text(close, tr("H / 4 close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
     lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
@@ -325,45 +335,40 @@ void CameraScreen::build_help() {
     lv_obj_set_style_pad_row(help_list_, 1, 0);
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
-    auto* list = help_list_;
 
-    static constexpr const char* kRows[] = {
-        "Z / Left     Previous filter",
-        "C / Right    Next filter",
-        "P            Filter grid (3x3)",
-        "F / Up       Exposure -",
-        "X / Down     Exposure +",
-        "W            White balance",
-        "6 / Enter    Take photo",
-        "D            Photo details footer",
-        "R            Record / stop video",
-        "G            Framing guides",
-        "N            WiFi remote (phone browser)",
-        "M            ME mask (multi-exp only)",
-        "F/X (circle) Resize circle mask",
-        "T            Self-timer (Off/3/5/10/30)",
-        "S            Settings (size/qual/dir)",
-        "1            Hide all UI (image only)",
-        "8            Open gallery",
-        "4 / Esc      Back",
-        "H            This help",
-        "Photos       ~/Pictures or set folder",
-        "Video        ~/Videos or set folder",
-        "Settings     size, quality, folders,",
-        "             self-timer (press S)",
-        "Gallery      Arrows move, 6 opens",
-        "             5/7 zoom, 8 camera",
-        "             P photos, V videos",
-        "Help         Up/Down scroll",
-    };
-    for (const char* text : kRows) {
-        auto* row = lv_label_create(list);
-        lv_label_set_text(row, text);
-        lv_obj_set_style_text_color(row, tok.ink, 0);
-        if (row_font) lv_obj_set_style_text_font(row, row_font, 0);
-        lv_obj_set_width(row, 276);
-        lv_label_set_long_mode(row, LV_LABEL_LONG_CLIP);
-    }
+    auto* text = lv_label_create(help_list_);
+    lv_label_set_text(text, tr("Z / Left     Previous filter\n"
+                               "C / Right    Next filter\n"
+                               "P            Filter grid (3x3)\n"
+                               "F / Up       Exposure -\n"
+                               "X / Down     Exposure +\n"
+                               "W            White balance\n"
+                               "6 / Enter    Take photo\n"
+                               "D            Photo details footer\n"
+                               "R            Record / stop video\n"
+                               "G            Framing guides\n"
+                               "N            WiFi remote (phone browser)\n"
+                               "M            ME mask (multi-exp only)\n"
+                               "F/X (circle) Resize circle mask\n"
+                               "T            Self-timer (Off/3/5/10/30)\n"
+                               "S            Settings (size/qual/dir)\n"
+                               "1            Hide all UI (image only)\n"
+                               "8            Open gallery\n"
+                               "4 / Esc      Back\n"
+                               "H            This help\n"
+                               "Photos       ~/Pictures or set folder\n"
+                               "Video        ~/Videos or set folder\n"
+                               "Settings     size, quality, folders,\n"
+                               "             self-timer (press S)\n"
+                               "Gallery      Arrows move, 6 opens\n"
+                               "             5/7 zoom, 8 camera\n"
+                               "             P photos, V videos\n"
+                               "Help         Up/Down scroll"));
+    lv_obj_set_style_text_color(text, tok.ink, 0);
+    if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
+    lv_obj_set_style_text_line_space(text, 1, 0);
+    lv_obj_set_width(text, 276);
+    lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 
 void CameraScreen::set_help(bool open) {
@@ -389,6 +394,7 @@ void CameraScreen::build_picker() {
     lv_obj_set_style_bg_opa(picker_, LV_OPA_COVER, 0);
     lv_obj_clear_flag(picker_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(picker_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_base_dir(picker_, LV_BASE_DIR_LTR, 0); // English filter names; the arrows match the keys
 
     auto* lbl_font = assets().load_standard_font(10);
     static constexpr int kCellW = 104;
@@ -424,7 +430,7 @@ void CameraScreen::build_picker() {
 void CameraScreen::open_picker() {
     platform::CameraFrame frame;
     if (!session_.copy_preview(frame) || frame.width <= 0 || frame.height <= 0) {
-        last_msg_ = "no preview";
+        say("no preview"); // i18n-ignore: error
         return;
     }
     thumb_.assign(static_cast<size_t>(thumb_w_) * thumb_h_, 0);
@@ -517,14 +523,14 @@ void CameraScreen::toggle_remote() {
         remote_.stop();
         remote_on_ = false;
         remote_announced_ = false;
-        last_msg_ = "remote off";
+        say(N_("remote off"));
         return;
     }
     remote_.start();
     remote_on_ = true;
     remote_announced_ = false;
     last_remote_pub_ = 0;
-    last_msg_ = "remote starting...";
+    say(N_("remote starting..."));
 }
 
 void CameraScreen::pump_remote(uint32_t now) {
@@ -547,12 +553,12 @@ void CameraScreen::pump_remote(uint32_t now) {
     if (!remote_announced_) {
         const std::string url = remote_.url();
         if (!url.empty()) {
-            last_msg_ = url;
+            say("%s", url.c_str());
             remote_announced_ = true;
         } else {
             const std::string err = remote_.error();
             if (!err.empty()) {
-                last_msg_ = std::string("remote: ") + err;
+                say("remote: %s", err.c_str()); // i18n-ignore: error
                 remote_announced_ = true;
             }
         }
@@ -648,34 +654,30 @@ void CameraScreen::draw_preview() {
 
 void CameraScreen::update_hud() {
     if (filter_lbl_) {
-        char buf[128];
-        std::snprintf(buf, sizeof(buf), "%s  ev %.1f  wb:%s  %s%s",
-                      tools::camfilter::filter_name(session_.filter()), session_.brightness(),
-                      session_.white_balance_name(), guide_name(static_cast<int>(guide_)),
-                      session_.details_footer() ? "  det" : "");
-        lv_label_set_text(filter_lbl_, buf);
+        // i18n: filter, exposure value, white balance, framing guides
+        std::string text = sfmt(tr("%s  ev %.1f  wb:%s  %s"), tools::camfilter::filter_name(session_.filter()),
+                                session_.brightness(), trc("white balance", session_.white_balance_name()),
+                                tr(guide_name(static_cast<int>(guide_))));
+        // i18n: short for "photo details footer is on"; max 32 px at 11
+        if (session_.details_footer()) text += std::string("  ") + tr("det");
+        view::set_label_text(filter_lbl_, text.c_str());
     }
     if (rec_lbl_) {
-        lv_label_set_text(rec_lbl_, session_.recording() ? "REC" : "");
+        lv_label_set_text(rec_lbl_, session_.recording() ? "REC" : ""); // i18n-ignore: symbol
     }
     if (status_lbl_) {
-        lv_label_set_text(status_lbl_, last_msg_.c_str());
+        view::set_label_text(status_lbl_, shown_msg_.c_str());
     }
     if (me_chip_) {
         if (me_shots_ >= 2) {
             const auto mask = static_cast<tools::camfilter::MeMask>(session_.me_mask());
             const bool shaped = session_.me_mask() >= static_cast<int>(tools::camfilter::MeMask::Circle);
-            char buf[48];
-            if (mask == tools::camfilter::MeMask::None) {
-                std::snprintf(buf, sizeof(buf), "ME x%d", me_shots_);
-            } else if (shaped) {
-                std::snprintf(buf, sizeof(buf), "ME x%d  %s %d%%", me_shots_,
-                              tools::camfilter::me_mask_name(mask), session_.me_circle_pct());
-            } else {
-                std::snprintf(buf, sizeof(buf), "ME x%d  %s", me_shots_,
-                              tools::camfilter::me_mask_name(mask));
-            }
-            lv_label_set_text(me_chip_, buf);
+            const char* name = tr(tools::camfilter::me_mask_name(mask));
+            std::string text = sfmt("ME x%d", me_shots_); // i18n-ignore: short for multi-exposure
+            // i18n: ME = multi-exposure, number of shots, mask shape, mask size
+            if (shaped) text = sfmt(tr("ME x%d  %s %d%%"), me_shots_, name, session_.me_circle_pct());
+            else if (mask != tools::camfilter::MeMask::None) text = sfmt(tr("ME x%d  %s"), me_shots_, name);
+            view::set_label_text(me_chip_, text.c_str());
             lv_obj_clear_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
@@ -686,20 +688,18 @@ void CameraScreen::update_hud() {
 
 void CameraScreen::cycle_mask() {
     if (me_shots_ < 2) {
-        last_msg_ = "multi-exposure off (Settings)";
+        say(N_("multi-exposure off (Settings)"));
         return;
     }
     int next = (session_.me_mask() + 1) % static_cast<int>(tools::camfilter::MeMask::Count);
     session_.set_me_mask(next);
     const auto mask = static_cast<tools::camfilter::MeMask>(next);
-    last_msg_ = std::string("mask: ") + tools::camfilter::me_mask_name(mask);
+    say(N_("mask: %s"), tools::camfilter::me_mask_name(mask));
 }
 
 void CameraScreen::adjust_circle(int delta) {
     session_.set_me_circle_pct(session_.me_circle_pct() + delta);
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "circle %d%%", session_.me_circle_pct());
-    last_msg_ = buf;
+    say(N_("circle %d%%"), session_.me_circle_pct());
 }
 
 void CameraScreen::rebuild_guides() {
@@ -756,12 +756,12 @@ void CameraScreen::rebuild_guides() {
 void CameraScreen::cycle_guide() {
     guide_ = static_cast<GuideMode>((static_cast<int>(guide_) + 1) % 5);
     rebuild_guides();
-    last_msg_ = guide_name(static_cast<int>(guide_));
+    say(guide_name(static_cast<int>(guide_)));
 }
 
 void CameraScreen::adjust_brightness(float delta) {
     session_.set_brightness(session_.brightness() + delta);
-    last_msg_ = "brightness";
+    say(N_("brightness"));
 }
 
 void CameraScreen::countdown_cb(lv_timer_t* t) {
@@ -775,7 +775,7 @@ void CameraScreen::on_countdown() {
         char buf[16];
         std::snprintf(buf, sizeof(buf), "%d", countdown_);
         show_timer_modal(buf, false);
-        last_msg_ = std::string(buf) + "...";
+        say("%d...", countdown_);
         play_tone(countdown_ <= 2 ? 1500.f : 1050.f, 40);  // urgent ticks near zero
         return;
     }
@@ -795,7 +795,7 @@ void CameraScreen::take_photo() {
         char buf[16];
         std::snprintf(buf, sizeof(buf), "%d", countdown_);
         show_timer_modal(buf, false);
-        last_msg_ = std::string(buf) + "...";
+        say("%d...", countdown_);
         countdown_timer_ = lv_timer_create(countdown_cb, 1000, this);
         return;
     }
@@ -817,26 +817,24 @@ void CameraScreen::capture_now() {
         lv_refr_now(nullptr);  // paint the white flash now
         lv_delay_ms(120);      // hold it briefly so it reads as a flash
         if (flash_ && lv_obj_is_valid(flash_)) lv_obj_add_flag(flash_, LV_OBJ_FLAG_HIDDEN);
-        last_msg_ = "developing...";
-        show_timer_modal("Developing...", false);
+        say(N_("developing..."));
+        // i18n: max 128 px at 16
+        show_timer_modal(tr("Developing..."), false);
         lv_refr_now(nullptr);  // paint the modal before the blend blocks us
     }
     const bool ok = session_.capture_still(path, err, &w, &h, &me_shot, &me_total);
     if (saving) hide_timer_modal();
     if (ok) {
-        char buf[64];
         if (!saving) shutter_flash();  // the saving path already flashed before the blend
         if (path.empty()) {  // multi-exposure: a frame was added, blend not finished
-            std::snprintf(buf, sizeof(buf), "shot %d/%d \xE2\x80\x93 tap again", me_shot, me_total);
-            last_msg_ = buf;
+            say(N_("shot %d/%d – tap again"), me_shot, me_total);
             play_tone(1500.f, 50);  // per-shot click
         } else {
-            std::snprintf(buf, sizeof(buf), "saved %dx%d", w, h);
-            last_msg_ = buf;
+            say(N_("saved %dx%d"), w, h);
             play_tone(1900.f, 60);  // shutter confirm
         }
     } else {
-        last_msg_ = err.empty() ? "capture failed" : err;
+        say("%s", err.empty() ? "capture failed" : err.c_str()); // i18n-ignore: error
         play_tone(300.f, 120);  // error buzz
     }
 }
@@ -844,14 +842,14 @@ void CameraScreen::capture_now() {
 void CameraScreen::toggle_record() {
     if (session_.recording()) {
         session_.stop_recording();
-        last_msg_ = session_.record_path().empty() ? "stopped" : session_.record_path();
+        say("%s", session_.record_path().empty() ? N_("stopped") : session_.record_path().c_str());
         return;
     }
     std::string path, err;
     if (session_.start_recording(path, err)) {
-        last_msg_ = std::string("REC ") + path;
+        say("REC %s", path.c_str()); // i18n-ignore: symbol and path
     } else {
-        last_msg_ = err.empty() ? "record failed" : err;
+        say("%s", err.empty() ? "record failed" : err.c_str()); // i18n-ignore: error
     }
 }
 
@@ -963,13 +961,15 @@ bool CameraScreen::handle_key(uint32_t key) {
     }
     if (key == 'w' || key == 'W') {
         session_.set_white_balance((session_.white_balance() + 1) % platform::CameraSession::white_balance_count());
-        last_msg_ = std::string("WB ") + session_.white_balance_name();
-        show_timer_modal(session_.white_balance_name(), true);
+        last_msg_ = std::string("WB ") + session_.white_balance_name(); // i18n-ignore: for the browser remote
+        const char* name = trc("white balance", session_.white_balance_name());
+        shown_msg_ = std::string("WB ") + name; // i18n-ignore: short for white balance
+        show_timer_modal(name, true);
         return true;
     }
     if (key == 'd' || key == 'D') {
         session_.set_details_footer(!session_.details_footer());
-        last_msg_ = session_.details_footer() ? "photo details on" : "photo details off";
+        say(session_.details_footer() ? N_("photo details on") : N_("photo details off"));
         return true;
     }
     if (key == '1') {

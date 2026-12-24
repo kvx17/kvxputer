@@ -1,6 +1,7 @@
 #include "elements_table_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -82,9 +83,7 @@ void ElementsTableScreen::refresh_selection() {
     }
     if (info_ && cur_ >= 0 && cur_ < static_cast<int>(data_.items.size())) {
         const tools::Element& e = data_.items[cur_];
-        std::string cat = e.category;
-        for (char& ch : cat)
-            if (ch == '-') ch = ' ';
+        const std::string cat = tools::category_name(e.category);
         std::string s = std::to_string(e.z) + "  " + e.symbol + "  " + e.name + " \xC2\xB7 " + cat;
         lv_label_set_text(info_, s.c_str());
     }
@@ -125,7 +124,8 @@ void ElementsTableScreen::toggle_help() {
     lv_obj_clear_flag(help_, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* title = lv_label_create(help_);
-    lv_label_set_text(title, "Color legend \xC2\xB7 category");
+    lv_obj_set_style_base_dir(title, view::language_dir(), 0);
+    lv_label_set_text(title, tr("Color legend · category"));
     lv_obj_set_style_text_font(title, info_font_, 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
     lv_obj_set_pos(title, 6, 2);
@@ -152,10 +152,10 @@ void ElementsTableScreen::toggle_help() {
 
 void ElementsTableScreen::open_table_menu() {
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Color legend", view::ICON_INFO, [this]() { toggle_help(); }});
-    acts.push_back({"Open", view::ICON_CHECK, [this]() { open_current(); }});
-    if (on_list_) acts.push_back({"List view", view::ICON_MENU_DICT, [this]() { on_list_(); }});
-    open_context_menu("Elements", std::move(acts));
+    acts.push_back({tr("Color legend"), view::ICON_INFO, [this]() { toggle_help(); }});
+    acts.push_back({tr("Open"), view::ICON_CHECK, [this]() { open_current(); }});
+    if (on_list_) acts.push_back({tr("List view"), view::ICON_MENU_DICT, [this]() { on_list_(); }});
+    open_context_menu(tr("Elements"), std::move(acts));
 }
 
 bool ElementsTableScreen::handle_key(uint32_t key) {
@@ -192,13 +192,13 @@ bool ElementsTableScreen::handle_long_key(uint32_t key) {
 }
 
 std::array<view::widgets::ActionSlot, 5> ElementsTableScreen::nav_actions() {
-    using Slot = view::widgets::ActionSlot;
+    using Slot = view::widgets::ActionSlot; // i18n: labels max 44 px at 10
     // 4 back · 5 menu · 6 open · 7 help · 8 list
-    return {Slot{view::ICON_ARROW_BACK, [this] { view_model().go_back(); }, "Back"},
-            Slot{view::ICON_CH_TOOLS, [this] { open_table_menu(); }, "Menu"},
-            Slot{view::ICON_CHECK, [this] { open_current(); }, "Open"},
-            Slot{view::ICON_INFO, [this] { toggle_help(); }, "Help"},
-            Slot{view::ICON_MENU_DICT, [this] { if (on_list_) on_list_(); }, "List"}};
+    return {Slot{view::ICON_ARROW_BACK, [this] { view_model().go_back(); }, trc("action bar", "Back")},
+            Slot{view::ICON_CH_TOOLS, [this] { open_table_menu(); }, trc("action bar", "Menu")},
+            Slot{view::ICON_CHECK, [this] { open_current(); }, trc("action bar", "Open")},
+            Slot{view::ICON_INFO, [this] { toggle_help(); }, trc("action bar", "Help")},
+            Slot{view::ICON_MENU_DICT, [this] { if (on_list_) on_list_(); }, trc("action bar", "List")}};
 }
 
 } // namespace screen

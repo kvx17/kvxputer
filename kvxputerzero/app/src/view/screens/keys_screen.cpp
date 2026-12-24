@@ -1,5 +1,6 @@
 #include "keys_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "instrument.h"
 #include "theme.h"
@@ -45,7 +46,7 @@ KeysScreen::KeysScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& 
 void KeysScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Keys");
+    make_header(root, tr("Keys"));
 
     auto* font = assets().load_standard_font(12);
     auto* big_font = assets().load_standard_font(40);
@@ -61,7 +62,7 @@ void KeysScreen::build() {
     lv_obj_set_style_text_align(recent_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(recent_, LV_ALIGN_CENTER, 0, 40);
 
-    hint_ = view::widgets::make_hint_bar(root, "Press any key   Esc x2 to exit", font, tok);
+    hint_ = view::widgets::make_hint_bar(root, tr("Press any key   Esc x2 to exit"), font, tok);
 
     refresh();
 }
@@ -73,7 +74,7 @@ void KeysScreen::refresh() {
             lv_label_set_text_fmt(code_, "code %u   0x%02X", static_cast<unsigned>(last_key_),
                                   static_cast<unsigned>(last_key_));
         else
-            lv_label_set_text(code_, "waiting for a key");
+            lv_label_set_text(code_, tr("waiting for a key"));
     }
     if (recent_) lv_label_set_text_fmt(recent_, "%s", recent_text_.c_str());
 }
@@ -92,8 +93,7 @@ bool KeysScreen::handle_key(uint32_t key) {
     last_key_ = key;
     last_name_ = key_name(key);
     have_key_ = true;
-    recent_text_ = last_name_ + "   " + recent_text_;
-    if (recent_text_.size() > 120) recent_text_.resize(120);
+    recent_text_ = i18n::clip(last_name_ + "   " + recent_text_, 120);
     refresh();
     return true;
 }

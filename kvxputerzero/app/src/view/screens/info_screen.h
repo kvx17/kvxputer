@@ -43,6 +43,7 @@ public:
     void flush_pending();
 
 protected:
+    bool mirrors() const override { return true; }
     void build() override;
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;

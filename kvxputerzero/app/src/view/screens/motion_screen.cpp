@@ -2,6 +2,7 @@
 
 #include "asset_manager.h"
 #include "instrument.h"
+#include "i18n.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -49,7 +50,7 @@ MotionScreen::~MotionScreen() {
 void MotionScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Motion");
+    make_header(root, tr("Motion"));
 
     auto* font = assets().load_standard_font(12);
     list_font_ = font ? font : &lv_font_montserrat_12;
@@ -63,12 +64,12 @@ void MotionScreen::build() {
         lv_label_set_long_mode(notice_, LV_LABEL_LONG_WRAP);
         lv_obj_align(notice_, LV_ALIGN_CENTER, 0, 0);
         lv_label_set_text(notice_,
-                          "Accelerometer not found.\n\nMotion is only available on the initial "
-                          "Kickstarter Cardputer (BMI270).");
+                          tr("Accelerometer not found.\n\nMotion is only available on the initial "
+                             "Kickstarter Cardputer (BMI270)."));
         return;
     }
 
-    chip_ = view::widgets::make_status_chip(root, "LIVE", view::StatusPillKind::Ok, font, tok);
+    chip_ = view::widgets::make_status_chip(root, tr("LIVE"), view::StatusPillKind::Ok, font, tok);
 
     auto* big = assets().load_standard_font(28);
     mag_lbl_ = view::widgets::make_readout(root, big, tok);
@@ -123,7 +124,7 @@ void MotionScreen::build() {
     }
 
     list_status_ = lv_label_create(root);
-    lv_label_set_text(list_status_, "impacts");
+    lv_label_set_text(list_status_, tr("impacts"));
     lv_obj_set_style_text_font(list_status_, list_font_, 0);
     lv_obj_set_style_text_color(list_status_, tok.ink_dim, 0);
     lv_label_set_long_mode(list_status_, LV_LABEL_LONG_CLIP);
@@ -139,7 +140,7 @@ void MotionScreen::build() {
     set_hidden(list_grid_, true);
 
     list_empty_ = lv_label_create(root);
-    lv_label_set_text(list_empty_, "No impacts yet");
+    lv_label_set_text(list_empty_, tr("No impacts yet"));
     lv_obj_set_style_text_font(list_empty_, list_font_, 0);
     lv_obj_set_style_text_color(list_empty_, tok.ink_dim, 0);
     lv_obj_align(list_empty_, LV_ALIGN_TOP_LEFT, 8, kListTop + kListRowH + 18);
@@ -202,10 +203,10 @@ void MotionScreen::on_timer() {
                 lv_obj_set_width(axis_bar_[i],
                                  std::clamp(static_cast<int>(std::fabs(av[i]) / 2.f * kBarW), 0, kBarW));
         }
-        if (imp_cap_) lv_label_set_text(imp_cap_, latest_cap_.empty() ? "no impacts" : latest_cap_.c_str());
+        if (imp_cap_) lv_label_set_text(imp_cap_, latest_cap_.empty() ? tr("no impacts") : latest_cap_.c_str());
         const auto tok = tokens();
         if (chip_)
-            view::set_status_pill(chip_, shake ? "SHAKE" : "LIVE",
+            view::set_status_pill(chip_, shake ? tr("SHAKE") : tr("LIVE"),
                                   shake ? view::StatusPillKind::Busy : view::StatusPillKind::Ok, tok);
         draw();
     }
@@ -264,7 +265,7 @@ void MotionScreen::clear_impacts() {
     impact_n_ = 0;
     peak_cur_ = 0.f;
     list_sel_ = 0;
-    if (imp_cap_) lv_label_set_text(imp_cap_, "no impacts");
+    if (imp_cap_) lv_label_set_text(imp_cap_, tr("no impacts"));
     if (mode_ == Mode::List) refresh_list();
 }
 
@@ -275,7 +276,7 @@ void MotionScreen::refresh_list() {
 
     const int count = static_cast<int>(impacts_.size());
     if (list_status_) {
-        lv_label_set_text_fmt(list_status_, "impacts  %d", count);
+        lv_label_set_text_fmt(list_status_, tr("impacts  %d"), count);
     }
     if (list_empty_) {
         if (count == 0) lv_obj_clear_flag(list_empty_, LV_OBJ_FLAG_HIDDEN);
@@ -288,7 +289,7 @@ void MotionScreen::refresh_list() {
     // Wardrive-style columns: # / Peak / X / Y / Z
     constexpr int kCols = 5;
     const int widths[kCols] = {40, 56, 70, 70, 70};
-    const char* headers[kCols] = {"#", "Peak", "X", "Y", "Z"};
+    const char* headers[kCols] = {"#", tr("Peak"), "X", "Y", "Z"};
 
     const int grid_h = view::kContentHeight - (kListTop + 12);
     const int vis_rows = std::max(1, (grid_h - kListRowH) / kListRowH);
@@ -411,9 +412,9 @@ bool MotionScreen::handle_key(uint32_t key) {
 std::array<view::widgets::ActionSlot, 5> MotionScreen::nav_actions() {
     return {{
         {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
-        {view::ICON_CH_TOOLS, [this]() { set_mode(Mode::Live); }, "Live"},
+        {view::ICON_CH_TOOLS, [this]() { set_mode(Mode::Live); }, tr("Live")},
         {view::ICON_CHECK, [this]() { clear_impacts(); }},
-        {view::ICON_MENU_DICT, [this]() { set_mode(Mode::List); }, "List"},
+        {view::ICON_MENU_DICT, [this]() { set_mode(Mode::List); }, tr("List")},
         {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
     }};
 }

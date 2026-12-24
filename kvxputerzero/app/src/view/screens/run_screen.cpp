@@ -1,5 +1,6 @@
 #include "run_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "instrument.h"
 #include "kvx_style.h"
@@ -24,16 +25,16 @@ void poll_cb(lv_timer_t* t) {
 void chip_for_status(const std::string& status, const char** word, view::StatusPillKind* kind) {
     auto has = [&](const char* s) { return status.find(s) != std::string::npos; };
     if (has("error") || has("fail") || has("could not") || has("rejected") || has("invalid")) {
-        *word = "FAILED";
+        *word = "FAILED"; // i18n-ignore: error
         *kind = view::StatusPillKind::Error;
     } else if (has("stopped") || has("cancelled")) {
-        *word = "STOP";
+        *word = N_("STOP");
         *kind = view::StatusPillKind::Idle;
     } else if (has("finished") || has("done")) {
-        *word = "DONE";
+        *word = N_("DONE");
         *kind = view::StatusPillKind::Ok;
     } else {
-        *word = "LIVE";
+        *word = N_("LIVE");
         *kind = view::StatusPillKind::Busy;
     }
 }
@@ -68,6 +69,7 @@ void append_wrapped_rows(std::vector<std::string>& out, const std::string& text)
                     break;
                 }
             }
+            while ((static_cast<unsigned char>(piece[cut]) & 0xC0) == 0x80) --cut; // keep UTF-8 characters whole
             out.push_back(piece.substr(0, cut));
             piece.erase(0, cut);
             while (!piece.empty() && std::isspace(static_cast<unsigned char>(piece.front())))
@@ -103,10 +105,10 @@ void RunScreen::build() {
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
 
-    status_chip_ = view::widgets::make_status_chip(content(), "LIVE", view::StatusPillKind::Busy, font, tok);
+    status_chip_ = view::widgets::make_status_chip(content(), tr("LIVE"), view::StatusPillKind::Busy, font, tok);
 
     status_label_ = lv_label_create(content());
-    lv_label_set_text(status_label_, "starting...");
+    lv_label_set_text(status_label_, tr("starting..."));
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(status_label_, font, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
@@ -119,6 +121,7 @@ void RunScreen::build() {
     constexpr int kRowH = 14;
     list_ = view::make_list(content(), kListTop);
     lv_obj_set_style_pad_row(list_, 0, 0);
+    lv_obj_set_style_base_dir(list_, LV_BASE_DIR_LTR, 0); // logs stay in English
     const int vis = std::max(1, (view::kContentHeight - kListTop - 4) / kRowH);
     rows_.reserve(static_cast<size_t>(vis));
     for (int i = 0; i < vis; ++i) {
@@ -155,7 +158,7 @@ void RunScreen::start_worker() {
         {
             std::lock_guard<std::mutex> lock(mu_);
             worker_done_ = true;
-            if (status_.empty() || status_ == "starting...") status_ = cancel_ ? "cancelled" : "done";
+            if (status_.empty() || status_ == "starting...") status_ = cancel_ ? N_("cancelled") : N_("done");
         }
     });
 }
@@ -170,12 +173,12 @@ void RunScreen::flush_pending() {
         status = status_;
         done = worker_done_;
     }
-    if (!pinned_ && !status.empty() && status_label_) lv_label_set_text(status_label_, status.c_str());
+    if (!pinned_ && !status.empty() && status_label_) lv_label_set_text(status_label_, tr(status.c_str()));
     if (!status.empty() && status_chip_) {
-        const char* word = "LIVE";
+        const char* word = N_("LIVE");
         view::StatusPillKind kind = view::StatusPillKind::Busy;
         chip_for_status(status, &word, &kind);
-        view::set_status_pill(status_chip_, word, kind, tokens());
+        view::set_status_pill(status_chip_, tr(word), kind, tokens());
     }
     if (!lines.empty()) {
         constexpr size_t kMaxLines = 250;
@@ -255,7 +258,7 @@ void RunScreen::accept_line() {
     if (selected_ >= 0 && selected_ < static_cast<int>(lines_.size())) {
         pinned_ = true;
         pinned_text_ = lines_[static_cast<size_t>(selected_)];
-        if (status_label_) lv_label_set_text(status_label_, pinned_text_.c_str());
+        if (status_label_) view::set_label_text(status_label_, pinned_text_.c_str());
     }
     // Freeze a live scan so the highlighted row stays put. Back still leaves.
     if (!worker_done_) cancel_ = true;

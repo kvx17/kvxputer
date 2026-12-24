@@ -18,6 +18,7 @@ public:
 
 protected:
     void build() override;
+    bool mirrors() const override { return true; }
     bool handle_key(uint32_t key) override;
     std::array<view::widgets::ActionSlot, 5> nav_actions() override;
 
@@ -34,7 +35,6 @@ private:
     void restore_brightness();
     int resolve_battery_percent(bool& known) const;
     lv_color_t face_color() const;
-    void format_date(const std::tm& t, char* out, size_t out_len) const;
 
     bool charge_mode_ = false;
     bool charge_style_ = false;

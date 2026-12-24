@@ -1,4 +1,5 @@
 #include "uhf_session.h"
+#include "i18n.h"
 
 #include "audio.h"
 #include "cap_power.h"
@@ -146,7 +147,7 @@ bool UhfSession::start(std::string& error) {
         std::lock_guard<std::mutex> lock(mu_);
         snap_ = {};
         snap_.conn = UhfConn::Connecting;
-        snap_.status = "Connecting…";
+        snap_.status = N_("Connecting…");
         snap_.power_dbm = 20;
     }
     if (enable_power_) {
@@ -476,7 +477,7 @@ bool UhfSession::probe_locked(std::string& error) {
     snap_.fw = fw;
     snap_.mfr = mfr;
     snap_.conn = UhfConn::Ready;
-    snap_.status = "Ready";
+    snap_.status = N_("Ready");
     snap_.last_error.clear();
     return true;
 }
@@ -597,7 +598,7 @@ void UhfSession::thread_main() {
         snap_.conn = UhfConn::Disconnected;
         snap_.last_error = error;
         snap_.status = error.find("Permission") != std::string::npos || error.find("denied") != std::string::npos
-                           ? "Add user to dialout and log in again"
+                           ? N_("Add user to dialout and log in again")
                            : error;
         return;
     }
@@ -646,7 +647,7 @@ void UhfSession::thread_main() {
             {
                 std::lock_guard<std::mutex> lock(mu_);
                 snap_.conn = UhfConn::Connecting;
-                snap_.status = "Probing…";
+                snap_.status = N_("Probing…");
             }
             // probe_locked takes mu_ itself — do not hold it here.
             const bool ok = probe_locked(e);
@@ -681,7 +682,7 @@ void UhfSession::thread_main() {
             if (!wait_frames(800, frames, e, 0, true)) {
                 if (e == "timeout") {
                     std::lock_guard<std::mutex> lock(mu_);
-                    set_op_result("No tag in range");
+                    set_op_result(N_("No tag in range"));
                 } else {
                     handle_io_fail(e);
                 }
@@ -694,7 +695,7 @@ void UhfSession::thread_main() {
                     if (f.cmd == tools::uhf::kCmdFail) {
                         tools::uhf::FailInfo fi;
                         if (tools::uhf::parse_fail(f, fi) && fi.code == tools::uhf::kErrNoTag)
-                            set_op_result("No tag in range");
+                            set_op_result(N_("No tag in range"));
                         continue;
                     }
                     tools::uhf::InventoryTag tag;
@@ -714,7 +715,7 @@ void UhfSession::thread_main() {
             snap_.scanning = true;
             snap_.paused = false;
             snap_.locating = false;
-            snap_.status = "Scanning";
+            snap_.status = N_("Scanning");
             break;
         }
         case ReqKind::StopScan:
@@ -729,7 +730,7 @@ void UhfSession::thread_main() {
             std::lock_guard<std::mutex> lock(mu_);
             snap_.scanning = false;
             snap_.paused = (req.kind == ReqKind::PauseScan);
-            snap_.status = snap_.paused ? "Paused" : "Ready";
+            snap_.status = snap_.paused ? N_("Paused") : N_("Ready");
             break;
         }
         case ReqKind::SetRegion: {
@@ -769,7 +770,7 @@ void UhfSession::thread_main() {
             (void)wait_frames(400, rsp, e, tools::uhf::kCmdHopping);
             std::lock_guard<std::mutex> lock(mu_);
             snap_.hopping = req.flag;
-            set_op_result(req.flag ? "Hopping on" : "Hopping off");
+            set_op_result(req.flag ? N_("Hopping on") : N_("Hopping off"));
             break;
         }
         case ReqKind::SetQuery: {
@@ -786,7 +787,7 @@ void UhfSession::thread_main() {
             snap_.session = req.u8;
             snap_.target = static_cast<uint8_t>(req.u16a);
             snap_.q = static_cast<uint8_t>(req.u16b);
-            set_op_result("Query updated");
+            set_op_result(N_("Query updated"));
             break;
         }
         case ReqKind::Idle: {
@@ -799,7 +800,7 @@ void UhfSession::thread_main() {
             std::lock_guard<std::mutex> lock(mu_);
             snap_.scanning = false;
             snap_.locating = false;
-            snap_.status = "Idle";
+            snap_.status = N_("Idle");
             break;
         }
         case ReqKind::Read: {
@@ -833,9 +834,9 @@ void UhfSession::thread_main() {
                         const size_t dlen = rsp[0].params.size() - 1 - ul;
                         mem_hex_ = tools::uhf::bytes_to_hex(data, dlen, true);
                         mem_ascii_ = tools::uhf::bytes_to_ascii(data, dlen);
-                        set_op_result("Read OK");
+                        set_op_result(N_("Read OK"));
                     } else {
-                        set_op_result("Read empty");
+                        set_op_result(N_("Read empty"));
                     }
                 } else {
                     set_op_result("Read failed");
@@ -901,7 +902,7 @@ void UhfSession::thread_main() {
             }
             {
                 std::lock_guard<std::mutex> lock(mu_);
-                set_op_result(ok ? "Write OK, verified" : "Verify failed");
+                set_op_result(ok ? N_("Write OK, verified") : "Verify failed");
             }
             (void)tx(tools::uhf::cmd_set_select_mode(0x01), e);
             break;
@@ -928,7 +929,7 @@ void UhfSession::thread_main() {
                 set_op_result(tools::uhf::error_message(fi.code));
             } else {
                 std::lock_guard<std::mutex> lock(mu_);
-                set_op_result("Lock OK");
+                set_op_result(N_("Lock OK"));
             }
             (void)tx(tools::uhf::cmd_set_select_mode(0x01), e);
             break;
@@ -960,7 +961,7 @@ void UhfSession::thread_main() {
                 set_op_result(tools::uhf::error_message(fi.code));
             } else {
                 std::lock_guard<std::mutex> lock(mu_);
-                set_op_result("Kill OK");
+                set_op_result(N_("Kill OK"));
             }
             (void)tx(tools::uhf::cmd_set_select_mode(0x01), e);
             break;
@@ -987,7 +988,7 @@ void UhfSession::thread_main() {
             snap_.locate_peak = -128;
             snap_.locate_smooth = -128.f;
             snap_.locate_last_unix = 0;
-            snap_.status = "Locate";
+            snap_.status = N_("Locate");
             break;
         }
         case ReqKind::LocateStop: {
@@ -1001,7 +1002,7 @@ void UhfSession::thread_main() {
             std::lock_guard<std::mutex> lock(mu_);
             snap_.locating = false;
             snap_.power_dbm = saved_power_;
-            snap_.status = "Ready";
+            snap_.status = N_("Ready");
             break;
         }
         case ReqKind::ApplyRadio:
@@ -1031,7 +1032,7 @@ void UhfSession::thread_main() {
                     tools::uhf::InventoryTag tag;
                     if (tools::uhf::parse_inventory(f, tag)) merge_tag(tag);
                 }
-                snap_.status = "Scanning · " + std::to_string(snap_.tags.size());
+                snap_.status = sfmt(tr("Scanning · %zu"), snap_.tags.size());
             }
         }
 

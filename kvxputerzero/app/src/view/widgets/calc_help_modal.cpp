@@ -1,5 +1,6 @@
 #include "calc_help_modal.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -61,12 +62,12 @@ void CalcHelpModal::build(lv_obj_t* parent, app::AssetManager& assets, const vie
     lv_obj_set_style_text_font(text, body_font ? body_font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(text, tokens.ink, 0);
     lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_base_dir(text, LV_BASE_DIR_AUTO, 0); // translated or English
     lv_obj_set_width(text, 264);
     lv_obj_set_height(text, LV_SIZE_CONTENT);
     lv_obj_set_user_data(body_, text);
 
     footer_ = lv_label_create(panel_);
-    lv_label_set_text(footer_, "Tab/Esc close · F/X scroll");
     auto* footer_font = assets.load_standard_font(10);
     lv_obj_set_style_text_font(footer_, footer_font ? footer_font : &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(footer_, tokens.ink_dim, 0);
@@ -77,7 +78,9 @@ void CalcHelpModal::build(lv_obj_t* parent, app::AssetManager& assets, const vie
 
 void CalcHelpModal::show(const char* title, const std::string& body) {
     if (!root_) return;
-    lv_label_set_text(title_, title ? title : "Help");
+    lv_obj_set_style_base_dir(panel_, view::language_dir(), 0);
+    lv_label_set_text(title_, title ? title : tr("Help"));
+    lv_label_set_text(footer_, tr("Tab/Esc close · F/X scroll")); // here: one modal outlives a language switch
     auto* text = static_cast<lv_obj_t*>(lv_obj_get_user_data(body_));
     if (text) {
         lv_label_set_text(text, body.c_str());

@@ -1,4 +1,5 @@
 #include "net_analyzer_screen.h"
+#include "i18n.h"
 
 #include "asset_manager.h"
 #include "instrument.h"
@@ -30,7 +31,7 @@ NetAnalyzerScreen::~NetAnalyzerScreen() = default;
 void NetAnalyzerScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Network Analyzer");
+    make_header(root, tr("Network Analyzer"));
 
     const lv_font_t* font = assets().load_standard_font(13);
     const lv_font_t* small = assets().load_standard_font(11);

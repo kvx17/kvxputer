@@ -46,6 +46,9 @@ public:
 
 protected:
     virtual void build() = 0;
+    // True when the layout may flip for right-to-left languages. Return true once a screen is
+    // translated and uses view::align() / view::set_pad_start(); others stay left to right.
+    virtual bool mirrors() const { return false; }
 
     viewmodel::BaseViewModel& view_model();
     app::AssetManager& assets();

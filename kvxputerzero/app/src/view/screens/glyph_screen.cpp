@@ -1,6 +1,7 @@
 #include "glyph_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "theme.h"
 
@@ -84,7 +85,7 @@ void GlyphScreen::paint() {
                 }
             }
         }
-        if (caption_) lv_label_set_text(caption_, "Space invert · Esc back");
+        if (caption_) lv_label_set_text(caption_, tr("Space invert · Esc back"));
     } else if (view_model().glyph_kind() == model::GlyphKind::Barcode) {
         const std::string& bits = view_model().glyph_bits();
         if (!bits.empty()) {
@@ -111,7 +112,7 @@ void GlyphScreen::paint() {
         }
         if (caption_) {
             const std::string& label = view_model().glyph_label();
-            lv_label_set_text(caption_, label.empty() ? "Esc back" : label.c_str());
+            lv_label_set_text(caption_, label.empty() ? tr("Esc back") : label.c_str());
         }
     }
 
@@ -122,7 +123,7 @@ void GlyphScreen::paint() {
 }
 
 void GlyphScreen::build() {
-    make_header(content(), view_model().glyph_kind() == model::GlyphKind::Qr ? "QR" : "Barcode");
+    make_header(content(), view_model().glyph_kind() == model::GlyphKind::Qr ? "QR" : tr("Barcode"));
 
     image_ = lv_image_create(content());
     lv_obj_set_size(image_, kDrawW, kDrawH);

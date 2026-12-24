@@ -1,4 +1,6 @@
 #include "jam_detect_screen.h"
+#include "i18n.h"
+#include "kvx_style.h"
 
 #include "asset_manager.h"
 #include "elevate.h"
@@ -129,7 +131,7 @@ JamDetectScreen::~JamDetectScreen() {
 void JamDetectScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Jam Detect");
+    make_header(root, tr("Jam Detect"));
 
     auto* font = assets().load_standard_font(10);
     constexpr int kHeaderH = 18;
@@ -223,11 +225,11 @@ void JamDetectScreen::start_worker() {
                 state_.sweep_idx = 0;
                 state_.sweep_freq = state_.bins[0].freq_mhz;
                 state_.sweep_ch = state_.bins[0].channel;
-                status_msg_ = "monitor " + saved;
+                status_msg_ = sfmt(tr("monitor %s"), saved.c_str());
                 alert_msg_.clear();
             } else {
                 platform::wifi_analyzer_default_24_bins(state_);
-                status_msg_ = want_monitor ? ("mon fail: " + err) : "onboard (need USB mon for airtime)";
+                status_msg_ = want_monitor ? ("mon fail: " + err) : tr("onboard (need USB mon for airtime)"); // i18n-ignore: error
                 alert_msg_.clear();
             }
             data_ready_ = true;
@@ -255,7 +257,8 @@ void JamDetectScreen::start_worker() {
                         }
                         state_.bin_count = w;
                         state_.view_band = 2;
-                        status_msg_ = "onboard scan (approx)";
+                        // i18n: max 108 px at 10
+                        status_msg_ = tr("onboard scan (approx)");
                         alert_msg_.clear();
                         for (int i = 0; i < state_.bin_count; ++i) {
                             const auto& b = state_.bins[i];
@@ -264,11 +267,9 @@ void JamDetectScreen::start_worker() {
                                 if (state_.aps[a].used && state_.aps[a].channel == b.channel) ++beacons;
                             }
                             if (b.load >= threshold_ && beacons <= 1) {
-                                char buf[48];
-                                std::snprintf(buf, sizeof(buf), "ALERT ch%d load=%u%% few APs",
-                                              static_cast<int>(b.channel),
-                                              static_cast<unsigned>(b.load));
-                                alert_msg_ = buf;
+                                // i18n: max 304 px at 10
+                                alert_msg_ = sfmt(tr("ALERT ch%d load=%u%% few APs"), static_cast<int>(b.channel),
+                                                  static_cast<unsigned>(b.load));
                                 break;
                             }
                         }
@@ -351,15 +352,13 @@ void JamDetectScreen::start_worker() {
                 platform::wifi_analyzer_finish_dwell(state_, bytes, pkts, peak_rssi, elapsed_ms);
                 const int bi = platform::wifi_analyzer_bin_index(state_, freq);
                 const uint8_t load = bi >= 0 ? state_.bins[bi].load : 0;
-                char buf[64];
-                std::snprintf(buf, sizeof(buf), "ch%u load=%u%% thr=%u", static_cast<unsigned>(ch),
-                              static_cast<unsigned>(load), static_cast<unsigned>(threshold_));
-                status_msg_ = buf;
+                // i18n: max 146 px at 10 (136 on screen: %u%% is wider than the number)
+                status_msg_ = sfmt(tr("ch%u load=%u%% thr=%u"), static_cast<unsigned>(ch), static_cast<unsigned>(load),
+                                   static_cast<unsigned>(threshold_));
                 if (load >= threshold_ && beacons <= 1) {
-                    std::snprintf(buf, sizeof(buf), "ALERT ch%u load=%u%% beacons=%u",
-                                  static_cast<unsigned>(ch), static_cast<unsigned>(load),
-                                  static_cast<unsigned>(beacons));
-                    alert_msg_ = buf;
+                    // i18n: max 304 px at 10
+                    alert_msg_ = sfmt(tr("ALERT ch%u load=%u%% beacons=%u"), static_cast<unsigned>(ch),
+                                      static_cast<unsigned>(load), static_cast<unsigned>(beacons));
                 } else if (!alert_msg_.empty() && load < threshold_) {
                     alert_msg_.clear();
                 }
@@ -451,14 +450,13 @@ void JamDetectScreen::update_footer() {
         thr = threshold_;
     }
     if (!alert.empty()) {
-        lv_label_set_text(footer_lbl_, alert.c_str());
+        view::set_label_text(footer_lbl_, alert.c_str());
     } else {
-        char foot[80];
-        std::snprintf(foot, sizeof(foot), "thr=%u%%  Z/C thr  Esc=back", static_cast<unsigned>(thr));
-        lv_label_set_text(footer_lbl_, foot);
+        // i18n: max 304 px at 10
+        view::set_label_text(footer_lbl_, sfmt(tr("thr=%u%%  Z/C threshold  Esc=back"), static_cast<unsigned>(thr)).c_str());
     }
     if (status_lbl_) {
-        lv_label_set_text(status_lbl_, status.empty() ? "…" : status.c_str());
+        view::set_label_text(status_lbl_, status.empty() ? "…" : status.c_str());
     }
 }
 

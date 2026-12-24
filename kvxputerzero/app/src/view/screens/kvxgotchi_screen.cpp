@@ -3,6 +3,7 @@
 #include "asset_manager.h"
 #include "cap_networks.h"
 #include "elevate.h"
+#include "i18n.h"
 #include "instrument.h"
 #include "kvx_style.h"
 #include "theme.h"
@@ -156,7 +157,7 @@ void KvxgotchiScreen::build() {
     lv_obj_set_style_text_align(speech_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(speech_, LV_LABEL_LONG_WRAP);
     lv_obj_align(speech_, LV_ALIGN_CENTER, 0, 22);
-    lv_label_set_text(speech_, "waking up...");
+    lv_label_set_text(speech_, tr("waking up..."));
 
     {
         lv_obj_t* r = rule(0);  // pwnagotchi line2, re-anchored above the bottom stats
@@ -290,7 +291,7 @@ void KvxgotchiScreen::tick() {
         if (captures_ > last_toast_captures_) {
             last_toast_captures_ = captures_;
             char tb[64];
-            std::snprintf(tb, sizeof(tb), "Capture saved (PWND %d)", captures_);
+            std::snprintf(tb, sizeof(tb), tr("Capture saved (PWND %d)"), captures_);
             show_toast(tb);
         }
     }
@@ -316,11 +317,11 @@ void KvxgotchiScreen::tick() {
         // Gave up after repeated fast failures: show hcxdumptool's last line so the
         // real cause (bad option, no monitor mode, adapter gone) is visible.
         face = faces::BROKEN;
-        say = last_line.empty() ? "Oops, something went wrong ..." : last_line.c_str();
+        say = last_line.empty() ? tr("Oops, something went wrong ...") : last_line.c_str();
     } else if (retrying) {
         // Capture dropped (adapter reset); re-holding monitor mode and restarting.
         static char sb[48];
-        std::snprintf(sb, sizeof(sb), "reconnecting... (%d)", restarts);
+        std::snprintf(sb, sizeof(sb), tr("reconnecting... (%d)"), restarts);
         face = faces::BORED;
         say = sb;
     } else {
@@ -330,19 +331,19 @@ void KvxgotchiScreen::tick() {
                                : 1 << 30;
         if (up < 2) {
             face = faces::AWAKE;
-            say = "New day, new hunt, new pwns!";
+            say = tr("New day, new hunt, new pwns!");
         } else if (has_event && since < 4) {
             face = captures_ >= 3 ? faces::EXCITED : faces::HAPPY;
-            say = captures_ >= 3 ? "So many networks!!!" : "Cool, we got a handshake!";
+            say = captures_ >= 3 ? tr("So many networks!!!") : tr("Cool, we got a handshake!");
         } else if (since > 90) {
             face = (blink_ % 2) ? faces::SLEEP : faces::SLEEP2;
-            say = "Zzzzz";
+            say = tr("Zzzzz");
         } else if (good_mood) {
             face = (blink_ % 2) ? faces::LOOK_R_HAPPY : faces::LOOK_L_HAPPY;
-            say = "I'm living the life!";
+            say = tr("I'm living the life!");
         } else {
             face = (blink_ % 2) ? faces::LOOK_R : faces::LOOK_L;
-            say = "Looking around ...";
+            say = tr("Looking around ...");
         }
     }
 
@@ -361,7 +362,7 @@ bool KvxgotchiScreen::handle_key(uint32_t key) {
 
 void KvxgotchiScreen::confirm_exit(bool home) {
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Exit Kvxgotchi", view::ICON_SIGN_OUT,
+    acts.push_back({tr("Exit Kvxgotchi"), view::ICON_SIGN_OUT,
                     [this, home]() {
                         g_session.active = false;  // leaving for good: end the session
                         stop_worker();
@@ -369,8 +370,8 @@ void KvxgotchiScreen::confirm_exit(bool home) {
                         else view_model().go_back();
                     },
                     /*destructive=*/true});
-    acts.push_back({"Keep hunting", view::ICON_ARROW_BACK, []() {}});
-    open_context_menu("Stop the capture?", std::move(acts));
+    acts.push_back({tr("Keep hunting"), view::ICON_ARROW_BACK, []() {}});
+    open_context_menu(tr("Stop the capture?"), std::move(acts));
 }
 
 std::array<view::widgets::ActionSlot, 5> KvxgotchiScreen::nav_actions() {

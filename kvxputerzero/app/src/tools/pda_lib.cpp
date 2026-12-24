@@ -1,5 +1,7 @@
 #include "pda_lib.h"
 
+#include "i18n.h"
+
 #include "../platform/audio.h"
 
 #include "user_paths.h"
@@ -267,23 +269,23 @@ const City kCities[] = {
 const char* channel_label(Channel ch) {
     switch (ch) {
     case Channel::Notes:
-        return "Notes";
+        return N_("Notes");
     case Channel::Memos:
-        return "Memos";
+        return N_("Memos");
     case Channel::Todo:
-        return "To-Do";
+        return N_("To-Do");
     case Channel::Calendar:
-        return "Calendar";
+        return N_("Calendar");
     case Channel::Contacts:
-        return "Contacts";
+        return N_("Contacts");
     case Channel::Alarms:
-        return "Alarms";
+        return N_("Alarms");
     case Channel::WorldClock:
-        return "World Clock";
+        return N_("World Clock");
     case Channel::Calculator:
-        return "Calculator";
+        return N_("Calculator");
     default:
-        return "PDA";
+        return N_("PDA");
     }
 }
 
@@ -652,9 +654,9 @@ bool save_alarms(const std::vector<Alarm>& alarms, std::string& error) {
 }
 
 std::string alarm_label(const Alarm& a) {
-    std::string s = format_date(a.year, a.month, a.day) + " " + format_time(a.hour, a.minute);
+    std::string s = i18n::ltr(format_date(a.year, a.month, a.day) + " " + format_time(a.hour, a.minute));
     if (!a.label.empty()) s += " " + a.label;
-    if (a.triggered) s += " [done]";
+    if (a.triggered) s += std::string(" ") + tr("[done]");
     return s;
 }
 

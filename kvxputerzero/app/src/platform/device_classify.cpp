@@ -1,5 +1,6 @@
 #include "device_classify.h"
 
+#include "i18n.h"
 #include "oui_lib.h"
 
 #include <algorithm>
@@ -61,7 +62,7 @@ DeviceTag classify_wifi(const WifiAp& ap) {
 
     if (drone_vendor(ven)) {
         out.tag = "DRONE?";
-        out.label = "Possible drone / controller";
+        out.label = N_("Possible drone / controller");
         out.confidence = 60;
         return out;
     }
@@ -69,34 +70,34 @@ DeviceTag classify_wifi(const WifiAp& ap) {
     // Phone / personal hotspots.
     if (has(ssid, "iphone")) {
         out.tag = "PHONE";
-        out.label = "iPhone hotspot";
+        out.label = N_("iPhone hotspot");
         out.confidence = 75;
         return out;
     }
     if (has(ssid, "androidap") || has(ssid, "android ") || has(ssid, "galaxy") || has(ssid, "pixel") ||
         has(ssid, "'s phone")) {
         out.tag = "PHONE";
-        out.label = "Phone hotspot";
+        out.label = N_("Phone hotspot");
         out.confidence = 65;
         return out;
     }
     // Printers / casts / media.
     if (ssid.rfind("direct-", 0) == 0 || has(ssid, "hp-print") || has(ssid, "epson") || has(ssid, "canon")) {
         out.tag = "PRINTER";
-        out.label = "Printer / Wi-Fi Direct";
+        out.label = N_("Printer / Wi-Fi Direct");
         out.confidence = 60;
         return out;
     }
     if (has(ssid, "chromecast") || has(ssid, "google home") || has(ssid, "roku") || has(ssid, "firetv") ||
         has(ssid, "[tv]") || has(ssid, "samsung tv")) {
         out.tag = "CAST";
-        out.label = "TV / media caster";
+        out.label = N_("TV / media caster");
         out.confidence = 60;
         return out;
     }
     if (has(ssid, "sonos")) {
         out.tag = "SPEAKER";
-        out.label = "Sonos speaker";
+        out.label = N_("Sonos speaker");
         out.confidence = 70;
         return out;
     }
@@ -106,12 +107,12 @@ DeviceTag classify_wifi(const WifiAp& ap) {
         has(ven, "asustek") || has(ven, "asus") || has(ven, "zyxel") || has(ven, "linksys") ||
         has(ven, "huawei") || has(ven, "arris") || has(ven, "technicolor") || has(ven, "sagemcom")) {
         out.tag = "ROUTER";
-        out.label = out.vendor.empty() ? "Router / AP" : (out.vendor + " router/AP");
+        out.label = out.vendor.empty() ? N_("Router / AP") : (out.vendor + " router/AP");
         out.confidence = 70;
         return out;
     }
     out.tag = "AP";
-    out.label = out.vendor.empty() ? "Wi-Fi access point" : (out.vendor + " AP");
+    out.label = out.vendor.empty() ? N_("Wi-Fi access point") : (out.vendor + " AP");
     out.confidence = 40;
     return out;
 }
@@ -132,8 +133,8 @@ DeviceTag classify_ble(const BleDevice& dev) {
     };
 
     // Remote ID (ASTM F3411 / OpenDroneID): full UUID, so a 128-bit UUID that merely contains FFFA can't match.
-    if (has(svc, "0000FFFA-0000-1000-8000-00805F9B34FB")) return done("DRONE", "Drone (Remote ID)", 95);
-    if (drone_vendor(ven)) return done("DRONE?", "Possible drone / controller", 60);
+    if (has(svc, "0000FFFA-0000-1000-8000-00805F9B34FB")) return done("DRONE", N_("Drone (Remote ID)"), 95);
+    if (drone_vendor(ven)) return done("DRONE?", N_("Possible drone / controller"), 60);
 
     // Flipper Zero advertises its name as "Flipper <name>".
     if (name.rfind("flipper", 0) == 0) return done("FLIPPER", "Flipper Zero", 95);
@@ -146,7 +147,7 @@ DeviceTag classify_ble(const BleDevice& dev) {
         if (type == "07") return done("AIRPODS", "AirPods / Beats", 80);
         if (type == "02") return done("IBEACON", "iBeacon", 80);
         if (type == "10" || type == "0f" || type == "09" || type == "0c" || type == "05")
-            return done("APPLE", "Apple device (iPhone/iPad/Mac)", 70);
+            return done("APPLE", N_("Apple device (iPhone/iPad/Mac)"), 70);
         return done("APPLE", "Apple device", 55);
     }
 
@@ -156,10 +157,10 @@ DeviceTag classify_ble(const BleDevice& dev) {
     if (!mfg_entry(mfg, "7500").empty()) return done("SAMSUNG", "Samsung device", 55);
 
     // Trackers / beacons by service UUID.
-    if (has(svc, "FEED")) return done("TILE", "Tile tracker", 85);
+    if (has(svc, "FEED")) return done("TILE", N_("Tile tracker"), 85);
     if (has(svc, "FE2C") || has(svc, "FCF1")) return done("GOOGLE", "Google Fast Pair device", 70);
-    if (has(svc, "FEAA")) return done("BEACON", "Eddystone beacon", 75);
-    if (has(svc, "FD6F")) return done("EXPOSURE", "Contact-tracing beacon", 70);
+    if (has(svc, "FEAA")) return done("BEACON", N_("Eddystone beacon"), 75);
+    if (has(svc, "FD6F")) return done("EXPOSURE", N_("Contact-tracing beacon"), 70);
 
     // Microsoft Swift Pair (company 0x0006).
     if (!mfg_entry(mfg, "0600").empty()) return done("PC", "Windows / Microsoft device", 60);
@@ -168,9 +169,9 @@ DeviceTag classify_ble(const BleDevice& dev) {
     if (!dev.appearance.empty()) {
         const int app = std::atoi(dev.appearance.c_str());
         switch (app >> 6) {
-        case 1: return done("PHONE", "Phone", 60);
-        case 2: return done("PC", "Computer", 55);
-        case 3: return done("WATCH", "Watch", 60);
+        case 1: return done("PHONE", N_("Phone"), 60);
+        case 2: return done("PC", N_("Computer"), 55);
+        case 3: return done("WATCH", N_("Watch"), 60);
         default: break;
         }
     }
@@ -186,7 +187,7 @@ DeviceTag classify_ble(const BleDevice& dev) {
         has(ven, "harman"))
         return done("AUDIO", out.vendor + " audio", 55);
     if (has(ven, "amazon")) return done("SPEAKER", "Amazon Echo", 55);
-    if (has(ven, "espressif")) return done("DIY", "ESP32 / DIY board", 50);
+    if (has(ven, "espressif")) return done("DIY", N_("ESP32 / DIY board"), 50);
 
     out.tag = "BLE";
     out.label = out.vendor.empty() ? "BLE device" : (out.vendor + " device");

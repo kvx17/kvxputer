@@ -1,6 +1,7 @@
 #include "totp_show_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -24,7 +25,7 @@ TotpShowScreen::~TotpShowScreen() {
 }
 
 void TotpShowScreen::build() {
-    make_header(content(), "TOTP");
+    make_header(content(), tr("TOTP"));
     const auto tok = tokens();
 
     name_ = lv_label_create(content());
@@ -66,10 +67,10 @@ void TotpShowScreen::move_account(int delta) {
 void TotpShowScreen::refresh() {
     const auto tok = tokens();
     if (accounts_.empty()) {
-        lv_label_set_text(name_, "No accounts");
+        lv_label_set_text(name_, tr("No accounts"));
         lv_label_set_text(code_, "------");
         lv_obj_set_style_text_color(code_, tok.ink_dim, 0);
-        lv_label_set_text(meta_, "Add one from the TOTP menu");
+        lv_label_set_text(meta_, tr("Add one from the TOTP menu"));
         return;
     }
     int idx = view_model().totp_index();
@@ -82,17 +83,16 @@ void TotpShowScreen::refresh() {
     int remaining = 0;
     std::string error;
     const time_t now = std::time(nullptr);
-    lv_label_set_text_fmt(name_, "%s  (%d/%d)", acc.name.c_str(), idx + 1,
-                          static_cast<int>(accounts_.size()));
+    view::set_label_text(name_, sfmt("%s  (%d/%d)", acc.name.c_str(), idx + 1, static_cast<int>(accounts_.size())).c_str());
     if (!tools::totp::code_at(acc, now, code, remaining, error)) {
-        lv_label_set_text(code_, "error");
+        lv_label_set_text(code_, "error"); // i18n-ignore: error
         lv_obj_set_style_text_color(code_, tok.main, 0);
         lv_label_set_text(meta_, error.c_str());
         return;
     }
     lv_label_set_text(code_, code.c_str());
     lv_obj_set_style_text_color(code_, remaining <= 5 ? tok.main : tok.accent, 0);
-    lv_label_set_text_fmt(meta_, "%ds remaining   Z/C account", remaining);
+    lv_label_set_text(meta_, sfmt(tr("%ds remaining   Z/C account"), remaining).c_str());
 }
 
 bool TotpShowScreen::handle_key(uint32_t key) {

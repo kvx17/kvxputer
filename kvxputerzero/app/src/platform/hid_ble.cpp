@@ -10,6 +10,7 @@
 // and other peripherals connected to the Zero are never disconnected.
 
 #include "hid_session.h"
+#include "i18n.h"
 
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
@@ -1022,11 +1023,11 @@ std::string BleTransport::detail() {
         if (!last_error_.empty()) return last_error_;
     }
     switch (state()) {
-    case LinkState::Ready: return "Connected: " + host_label();
-    case LinkState::Handshake: return "Securing link with " + host_label() + "...";
+    case LinkState::Ready: return sfmt(tr("Connected: %s"), host_label().c_str());
+    case LinkState::Handshake: return sfmt(tr("Securing link with %s..."), host_label().c_str());
     case LinkState::Waiting:
-        return pairing_ ? "Pair from the host: " + name_ : "Waiting for a paired host";
-    default: return "Bluetooth stopped";
+        return pairing_ ? sfmt(tr("Pair from the host: %s"), name_.c_str()) : tr("Waiting for a paired host");
+    default: return tr("Bluetooth stopped");
     }
 }
 

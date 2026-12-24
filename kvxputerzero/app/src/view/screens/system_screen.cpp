@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "backlight.h"
 #include "device_status.h"
+#include "i18n.h"
 #include "instrument.h"
 #include "linux_input.h"
 #include "theme.h"
@@ -70,10 +71,10 @@ void SystemScreen::set_bar(lv_obj_t* fill, int pct) {
 void SystemScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "System");
+    make_header(root, tr("System"));
 
     auto* font = assets().load_standard_font(12);
-    chip_ = view::widgets::make_status_chip(root, "LIVE", view::StatusPillKind::Ok, font, tok);
+    chip_ = view::widgets::make_status_chip(root, tr("LIVE"), view::StatusPillKind::Ok, font, tok);
 
     struct Spec {
         const char* label;
@@ -82,11 +83,11 @@ void SystemScreen::build() {
         bool adjustable;
     };
     Spec specs[] = {
-        {"Battery", &batt_val_, &batt_bar_, false},
-        {"Memory", &mem_val_, &mem_bar_, false},
-        {"Disk", &disk_val_, &disk_bar_, false},
-        {"Bright", &bright_val_, &bright_bar_, true},
-        {"Volume", &vol_val_, &vol_bar_, true},
+        {tr("Battery"), &batt_val_, &batt_bar_, false},
+        {tr("Memory"), &mem_val_, &mem_bar_, false},
+        {tr("Disk"), &disk_val_, &disk_bar_, false},
+        {tr("Bright"), &bright_val_, &bright_bar_, true},
+        {tr("Volume"), &vol_val_, &vol_bar_, true},
     };
 
     int y = 42;  // start below the top-right status chip so no value collides with it
@@ -138,13 +139,13 @@ void SystemScreen::open_help() {
         help_.hide();
         return;
     }
-    help_.show("System",
-               "Up / Down   brightness\n"
-               "[  /  ]      volume\n"
-               "M           mute\n\n"
-               "Bars show battery, memory and\n"
-               "disk use; brightness and volume\n"
-               "are adjusted in place.");
+    help_.show(tr("System"),
+               tr("Up / Down   brightness\n"
+                  "[  /  ]      volume\n"
+                  "M           mute\n\n"
+                  "Bars show battery, memory and\n"
+                  "disk use; brightness and volume\n"
+                  "are adjusted in place."));
 }
 
 void SystemScreen::timer_cb(lv_timer_t* t) {
@@ -159,9 +160,9 @@ void SystemScreen::refresh() {
     // Network goes in the status chip (top-right), not a row, so nothing collides.
     if (chip_) {
         char net[48];
-        if (st.wifi_connected) std::snprintf(net, sizeof(net), "Wi-Fi %d%%", st.wifi_strength_percent);
-        else if (st.ethernet_connected) std::snprintf(net, sizeof(net), "Ethernet");
-        else std::snprintf(net, sizeof(net), "Offline");
+        if (st.wifi_connected) std::snprintf(net, sizeof(net), tr("Wi-Fi %d%%"), st.wifi_strength_percent);
+        else if (st.ethernet_connected) std::snprintf(net, sizeof(net), "%s", tr("Ethernet"));
+        else std::snprintf(net, sizeof(net), "%s", tr("Offline"));
         const bool up = st.wifi_connected || st.ethernet_connected;
         view::set_status_pill(chip_, net, up ? view::StatusPillKind::Ok : view::StatusPillKind::Missing, tok);
     }
@@ -171,7 +172,7 @@ void SystemScreen::refresh() {
             lv_label_set_text_fmt(batt_val_, "%d%%%s", st.battery_percent, st.battery_charging ? "+" : "");
             set_bar(batt_bar_, st.battery_percent);
         } else {
-            lv_label_set_text(batt_val_, "USB");
+            lv_label_set_text(batt_val_, tr("USB"));
             set_bar(batt_bar_, 100);
         }
     }
@@ -195,7 +196,7 @@ void SystemScreen::refresh() {
         set_bar(bright_bar_, brightness_ < 0 ? 0 : brightness_);
     }
     if (vol_val_) {
-        if (muted_) lv_label_set_text(vol_val_, "mute");
+        if (muted_) lv_label_set_text(vol_val_, tr("mute"));
         else lv_label_set_text_fmt(vol_val_, "%d%%", volume_ < 0 ? 0 : volume_);
         set_bar(vol_bar_, muted_ ? 0 : (volume_ < 0 ? 0 : volume_));
     }

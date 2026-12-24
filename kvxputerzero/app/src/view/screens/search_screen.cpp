@@ -1,5 +1,6 @@
 #include "search_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "favorites_actions.h"
 #include "kvx_style.h"
@@ -34,7 +35,7 @@ void SearchScreen::build() {
     if (!font) font = &lv_font_montserrat_12;
 
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_, "Search menus and tools");
+    view::set_placeholder(input_, tr("Search menus and tools"));
     lv_textarea_set_text(input_, "");
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
     lv_obj_update_layout(input_);
@@ -87,11 +88,11 @@ void SearchScreen::rebuild() {
         lv_obj_set_width(row, view::kScreenWidth - 16);
         lv_obj_set_style_text_font(row, font, 0);
         lv_obj_set_style_text_color(row, tok.ink_dim, 0);
-        lv_obj_set_style_pad_left(row, 8, 0);
+        view::set_pad_start(row, 8);
     };
 
     if (shown_.empty()) {
-        add_note(showing_recent_ ? "No recent searches" : "No matches");
+        add_note(showing_recent_ ? tr("No recent searches") : tr("No matches"));
         return;
     }
 
@@ -121,7 +122,7 @@ void SearchScreen::rebuild() {
         view::add_target_icon(row, icon_font, tok, *t);
 
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, t->label.c_str());
+        lv_label_set_text(label, tr(t->label.c_str()));
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -129,7 +130,7 @@ void SearchScreen::rebuild() {
 
         if (!t->group.empty()) {
             auto* group = lv_label_create(row);
-            lv_label_set_text(group, t->group.c_str());
+            lv_label_set_text(group, tr(t->group.c_str()));
             lv_obj_set_style_text_font(group, small, 0);
             lv_obj_set_style_text_color(group, tok.ink_dim, 0);
         }
@@ -172,9 +173,9 @@ bool SearchScreen::handle_key(uint32_t key) {
         }
         const auto* t = shown_[static_cast<size_t>(selected_)];
         std::vector<view::widgets::ContextAction> acts;
-        acts.push_back({"Open", view::ICON_PLAY, [this]() { activate(); }});
+        acts.push_back({tr("Open"), view::ICON_PLAY, [this]() { activate(); }});
         acts.push_back(view::favorite_context_action(view_model(), t->id));
-        open_context_menu(t->label, std::move(acts));
+        open_context_menu(tr(t->label.c_str()), std::move(acts));
         return true;
     }
     if (key == LV_KEY_BACKSPACE || key == 8) {
@@ -195,7 +196,8 @@ bool SearchScreen::handle_key(uint32_t key) {
 }
 
 const char* SearchScreen::typing_hint() const {
-    return "Type · 6 open · Esc back";
+    // i18n: max 264 px at 11
+    return tr("Type · 6 open · Esc back");
 }
 
 std::array<view::widgets::ActionSlot, 5> SearchScreen::nav_actions() {

@@ -1,9 +1,13 @@
 #include "info_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
+#include "menu_icons.h"
 #include "theme.h"
 #include "ui_const.h"
+
+#include <algorithm>
 
 namespace screen {
 namespace {
@@ -32,7 +36,7 @@ InfoScreen::InfoScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& 
     : KvxScreen(view_model, assets),
       title_(std::move(title)),
       worker_(std::move(worker)),
-      initial_status_("probing..."),
+      initial_status_(N_("probing...")),
       initial_kind_(view::StatusPillKind::Busy),
       has_worker_(true),
       live_(false) {
@@ -44,7 +48,7 @@ InfoScreen::InfoScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& 
     : KvxScreen(view_model, assets),
       title_(std::move(title)),
       live_worker_(std::move(live_worker)),
-      initial_status_("live..."),
+      initial_status_(N_("live...")),
       initial_kind_(view::StatusPillKind::Busy),
       has_worker_(true),
       live_(true) {
@@ -65,7 +69,7 @@ void InfoScreen::build() {
     font_ = assets().load_standard_font(12);
     if (!font_) font_ = &lv_font_montserrat_12;
 
-    pill_ = view::make_status_pill(content(), initial_status_.c_str(), initial_kind_, font_, tok);
+    pill_ = view::make_status_pill(content(), tr(initial_status_.c_str()), initial_kind_, font_, tok);
     lv_obj_align(pill_, LV_ALIGN_TOP_LEFT, 4, 20);
     status_line_ = nullptr;
 
@@ -88,12 +92,18 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
     field_rows_.clear();
     const auto tok = tokens();
     if (fields.empty()) {
-        auto* row = view::make_kv_row(panel_, "—", "no data", font_, tok);
+        auto* row = view::make_kv_row(panel_, "—", tr("no data"), font_, tok);
         field_rows_.push_back(row);
         return;
     }
+    int label_w = 64; // wide enough for the longest word, so that no label breaks inside a word
     for (const auto& f : fields) {
-        auto* row = view::make_kv_row(panel_, f.label.c_str(), f.value.c_str(), font_, tok);
+        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, 116);
+    }
+    for (const auto& f : fields) {
+        auto* row = view::make_kv_row(panel_, view::detail_label(f.label),
+                                      view::detail_value(f.label, f.value).c_str(), font_, tok);
+        lv_obj_set_width(lv_obj_get_child(row, 0), label_w);
         if (f.label == "PMF" && f.value == "none") {
             if (lv_obj_t* val = lv_obj_get_child(row, 1))
                 lv_obj_set_style_text_color(val, lv_color_hex(0xFF1744), 0);
@@ -104,7 +114,7 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
 
 void InfoScreen::apply_status(const std::string& status, view::StatusPillKind kind) {
     const auto tok = tokens();
-    view::set_status_pill(pill_, status.c_str(), kind, tok);
+    view::set_status_pill(pill_, tr(status.c_str()), kind, tok);
 }
 
 void InfoScreen::start_worker() {
@@ -113,7 +123,7 @@ void InfoScreen::start_worker() {
     cancel_ = false;
     worker_done_ = false;
     pending_ready_ = false;
-    apply_status(live_ ? "live..." : "probing...", view::StatusPillKind::Busy);
+    apply_status(live_ ? N_("live...") : N_("probing..."), view::StatusPillKind::Busy);
     worker_thread_ = std::thread([this]() {
         if (live_ && live_worker_) {
             PublishFn publish = [this](Fields fields, std::string status, view::StatusPillKind kind) {
@@ -130,14 +140,14 @@ void InfoScreen::start_worker() {
             }
             {
                 std::lock_guard<std::mutex> lock(mu_);
-                if (pending_status_.empty()) pending_status_ = cancel_ ? "cancelled" : "done";
+                if (pending_status_.empty()) pending_status_ = cancel_ ? N_("cancelled") : N_("done");
                 worker_done_ = true;
                 pending_ready_ = true;
             }
             return;
         }
         Fields fields;
-        std::string status = "done";
+        std::string status = N_("done");
         view::StatusPillKind kind = view::StatusPillKind::Ok;
         try {
             worker_(cancel_, fields, status, kind);
@@ -148,7 +158,7 @@ void InfoScreen::start_worker() {
         {
             std::lock_guard<std::mutex> lock(mu_);
             pending_fields_ = std::move(fields);
-            pending_status_ = status.empty() ? (cancel_ ? "cancelled" : "done") : status;
+            pending_status_ = status.empty() ? (cancel_ ? N_("cancelled") : N_("done")) : status;
             pending_kind_ = kind;
             pending_ready_ = true;
             worker_done_ = true;

@@ -1,5 +1,6 @@
 #include "dictionary_lookup_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "audio.h"
 #include "dictionary.h"
@@ -22,10 +23,10 @@ constexpr int kInputY = 2;
 
 const char* pos_label(tools::dictionary::Pos p) {
     switch (p) {
-    case tools::dictionary::Pos::Noun: return "noun";
-    case tools::dictionary::Pos::Verb: return "verb";
-    case tools::dictionary::Pos::Adj: return "adj";
-    case tools::dictionary::Pos::Adv: return "adv";
+    case tools::dictionary::Pos::Noun: return tr("noun");
+    case tools::dictionary::Pos::Verb: return tr("verb");
+    case tools::dictionary::Pos::Adj: return tr("adj");
+    case tools::dictionary::Pos::Adv: return tr("adv");
     }
     return "?";
 }
@@ -67,12 +68,12 @@ void DictionaryLookupScreen::build() {
 
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
     {
-        std::string ph = "Look up a word";
+        std::string ph = tr("Look up a word");
         if (tools::dictionary::using_pack()) {
             const std::string lang = tools::dictionary::active_lang_code();
-            if (!lang.empty()) ph = "Look up (" + lang + ")";
+            if (!lang.empty()) ph = sfmt(tr("Look up (%s)"), lang.c_str());
         }
-        lv_textarea_set_placeholder_text(input_, ph.c_str());
+        view::set_placeholder(input_, ph.c_str());
     }
     lv_textarea_set_text(input_, query_.c_str());
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
@@ -116,7 +117,7 @@ void DictionaryLookupScreen::rebuild() {
 
     auto add_note = [&](const char* text) {
         auto* row = lv_label_create(list_);
-        lv_label_set_text(row, text);
+        view::set_label_text(row, text);
         lv_obj_set_width(row, view::kScreenWidth - 16);
         lv_obj_set_style_text_font(row, font, 0);
         lv_obj_set_style_text_color(row, tok.ink_dim, 0);
@@ -128,7 +129,7 @@ void DictionaryLookupScreen::rebuild() {
         if (heading_) {
             lv_obj_add_flag(heading_, LV_OBJ_FLAG_HIDDEN);
         }
-        add_note("dictionary data is not installed");
+        add_note("dictionary data is not installed"); // i18n-ignore: error
         return;
     }
 
@@ -141,12 +142,12 @@ void DictionaryLookupScreen::rebuild() {
                 lv_obj_add_flag(heading_, LV_OBJ_FLAG_HIDDEN);
             } else {
                 lv_obj_clear_flag(heading_, LV_OBJ_FLAG_HIDDEN);
-                lv_label_set_text(heading_, "Recent");
+                lv_label_set_text(heading_, tr("Recent"));
             }
         }
         if (shown_.empty()) {
             mode_ = Mode::Note;
-            add_note("No recent lookups");
+            add_note(tr("No recent lookups"));
             return;
         }
     } else {
@@ -168,12 +169,12 @@ void DictionaryLookupScreen::rebuild() {
                         lv_obj_add_flag(heading_, LV_OBJ_FLAG_HIDDEN);
                     } else {
                         lv_obj_clear_flag(heading_, LV_OBJ_FLAG_HIDDEN);
-                        lv_label_set_text(heading_, "Did you mean");
+                        lv_label_set_text(heading_, tr("Did you mean"));
                     }
                 }
                 if (shown_.empty()) {
                     mode_ = Mode::Note;
-                    add_note("No matches");
+                    add_note(tr("No matches"));
                     return;
                 }
             }
@@ -207,7 +208,7 @@ void DictionaryLookupScreen::rebuild() {
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
 
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, lemma.c_str());
+        view::set_label_text(label, lemma.c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -242,41 +243,41 @@ void DictionaryLookupScreen::speak_lemma(const std::string& lemma) {
     tools::dictionary::Entry entry;
     if (!tools::dictionary::exact(lemma, entry) || entry.sam_phonemes.empty()) return;
     speak_async(lemma, entry.sam_phonemes, true);
-    show_toast("Speaking…");
+    show_toast(tr("Speaking…"));
 }
 
 void DictionaryLookupScreen::open_row_menu() {
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Dictionary menu", view::ICON_MENU_DICT,
+    acts.push_back({tr("Dictionary menu"), view::ICON_MENU_DICT,
                     [this]() { view_model().open_dictionary(); }});
-    acts.push_back({"Manage Languages", view::ICON_INFO,
+    acts.push_back({tr("Manage Languages"), view::ICON_INFO,
                     [this]() { view_model().open_dictionary_manage(); }});
-    acts.push_back({"Flash Cards", view::ICON_MENU_DICT,
+    acts.push_back({tr("Flash Cards"), view::ICON_MENU_DICT,
                     [this]() { view_model().open_dictionary_flashcards(); }});
 
     if (!shown_.empty() && selected_ >= 0 && selected_ < static_cast<int>(shown_.size())) {
         const std::string lemma = shown_[static_cast<size_t>(selected_)];
         const bool bookmarked = tools::dictionary::is_bookmarked(lemma);
-        acts.push_back({bookmarked ? "Remove bookmark" : "Bookmark", view::ICON_MENU_DICT,
+        acts.push_back({bookmarked ? tr("Remove bookmark") : tr("Bookmark"), view::ICON_MENU_DICT,
                         [this, lemma, bookmarked]() {
                             if (bookmarked) tools::dictionary::remove_bookmark(lemma);
                             else tools::dictionary::add_bookmark(lemma);
-                            show_toast(bookmarked ? "Bookmark removed" : "Bookmarked");
+                            show_toast(bookmarked ? tr("Bookmark removed") : tr("Bookmarked"));
                         }});
         tools::dictionary::Entry entry;
         if (tools::dictionary::exact(lemma, entry) && !entry.sam_phonemes.empty()) {
-            acts.push_back({"Speak", view::ICON_SPEAKER, [this, lemma]() { speak_lemma(lemma); }});
+            acts.push_back({tr("Speak"), view::ICON_SPEAKER, [this, lemma]() { speak_lemma(lemma); }});
         }
-        acts.push_back({tools::dictionary::using_pack() ? "Pack credit" : "WordNet credit",
+        acts.push_back({tools::dictionary::using_pack() ? tr("Pack credit") : tr("WordNet credit"),
                         view::ICON_INFO, [this]() {
                             show_toast(tools::dictionary::credit_title() + " · " +
-                                           tools::dictionary::credit_body().substr(0, 80),
+                                           i18n::clip(tools::dictionary::credit_body(), 80),
                                        2800);
                         }});
         open_context_menu(lemma, std::move(acts));
         return;
     }
-    open_context_menu("Dictionary", std::move(acts));
+    open_context_menu(tr("Dictionary"), std::move(acts));
 }
 
 bool DictionaryLookupScreen::handle_key(uint32_t key) {
@@ -318,7 +319,8 @@ bool DictionaryLookupScreen::handle_key(uint32_t key) {
 }
 
 const char* DictionaryLookupScreen::typing_hint() const {
-    return "Type · Enter open · Esc back";
+    // i18n: max 264 px at 11
+    return tr("Type · Enter open · Esc back");
 }
 
 std::array<view::widgets::ActionSlot, 5> DictionaryLookupScreen::nav_actions() {

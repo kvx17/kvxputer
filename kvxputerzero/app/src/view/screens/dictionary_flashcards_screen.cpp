@@ -1,6 +1,7 @@
 #include "dictionary_flashcards_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "dictionary.h"
 #include "dictionary_flashcards.h"
 #include "dictionary_lang_prefs.h"
@@ -26,11 +27,11 @@ constexpr int kRowH = 18;
 
 const char* pos_name(int f) {
     switch (f) {
-    case 1: return "Noun";
-    case 2: return "Verb";
-    case 3: return "Adj";
-    case 4: return "Adv";
-    default: return "Any";
+    case 1: return trc("word type", "Noun");
+    case 2: return trc("word type", "Verb");
+    case 3: return trc("word type", "Adj");
+    case 4: return trc("word type", "Adv");
+    default: return trc("word type", "Any");
     }
 }
 
@@ -42,6 +43,11 @@ char pos_char(int f) {
     case 4: return 'r';
     default: return 0;
     }
+}
+
+// The built-in lists are saved with English names.
+std::string list_name(const tools::dictionary_word_lists::WordList& l) {
+    return l.builtin ? tr(l.name.c_str()) : l.name;
 }
 
 std::string format_size(uint64_t bytes) {
@@ -77,7 +83,7 @@ std::string DictionaryFlashcardsScreen::pack_code(const std::string& id) const {
 }
 
 void DictionaryFlashcardsScreen::build() {
-    make_header(content(), "Flash Cards");
+    make_header(content(), tr("Flash Cards"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
@@ -93,6 +99,7 @@ void DictionaryFlashcardsScreen::build() {
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
+    if (const auto* note_font = assets().load_standard_font(14)) lv_obj_set_style_text_font(body_, note_font, 0);
     lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 36);
     lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, 36);
     lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
@@ -121,19 +128,17 @@ void DictionaryFlashcardsScreen::poll_download() {
     if (!dl_.running && !dl_.done) return;
     tools::dictionary_packs::poll_download(dl_);
     if (dl_.running) {
-        char buf[72];
-        std::snprintf(buf, sizeof(buf), "Downloading %s…", dl_.id.c_str());
-        if (stats_) lv_label_set_text(stats_, buf);
+        if (stats_) lv_label_set_text(stats_, sfmt(tr("Downloading %s…"), dl_.id.c_str()).c_str());
         return;
     }
     if (dl_.done) {
         if (dl_.ok) {
             tools::dictionary_lang_prefs::ensure_pack(dl_.id);
-            show_toast("Installed " + dl_.id);
+            show_toast(sfmt(tr("Installed %s"), dl_.id.c_str()));
             refresh_lang_data();
             rebuild_lang_pick();
         } else {
-            show_toast(dl_.error.empty() ? "download failed" : dl_.error);
+            show_toast(dl_.error.empty() ? "download failed" : dl_.error); // i18n-ignore: error
             refresh_stats();
         }
         dl_ = {};
@@ -168,36 +173,35 @@ void DictionaryFlashcardsScreen::save_progress() {
 
 void DictionaryFlashcardsScreen::refresh_stats() {
     if (!stats_) return;
-    char buf[120];
+    std::string text;
     switch (mode_) {
     case Mode::ModeSelect:
-        lv_label_set_text(stats_, "Choose study type");
+        text = tr("Choose study type");
         break;
     case Mode::LangPick:
         if (study_ == StudyKind::Definition) {
-            std::snprintf(buf, sizeof(buf), "%s", lang_a_.empty() ? "pick language" : lang_a_.c_str());
+            text = lang_a_.empty() ? tr("pick language") : lang_a_.c_str();
         } else {
             const std::string a = lang_a_.empty() ? "?" : pack_code(lang_a_);
             const std::string b = lang_b_.empty() ? "?" : pack_code(lang_b_);
-            std::snprintf(buf, sizeof(buf), "%s -> %s", a.c_str(), b.c_str());
+            text = a + " -> " + b;
         }
-        lv_label_set_text(stats_, buf);
         break;
     case Mode::ListPick:
-        lv_label_set_text(stats_, "Practice a list");
+        text = tr("Practice a list");
         break;
     case Mode::ListsManage:
-        lv_label_set_text(stats_, "Lists | Enter open | Tab delete");
+        // i18n: max 312 px at 12
+        text = tr("Lists | Enter open | Tab delete");
         break;
     case Mode::ListDetail:
-        lv_label_set_text(stats_, detail_list_id_.c_str());
+        text = detail_list_id_;
         break;
     case Mode::NameList:
         if (adding_word_to_list_)
-            std::snprintf(buf, sizeof(buf), "Add word: %s", name_buf_.c_str());
+            text = sfmt(tr("Add word: %s"), name_buf_.c_str());
         else
-            std::snprintf(buf, sizeof(buf), "Name: %s", name_buf_.c_str());
-        lv_label_set_text(stats_, buf);
+            text = sfmt(tr("Name: %s"), name_buf_.c_str());
         break;
     case Mode::Setup: {
         const char* name = pack_lang_.empty() ? "-" : pack_lang_.c_str();
@@ -206,23 +210,19 @@ void DictionaryFlashcardsScreen::refresh_stats() {
                 direction_ == 0 ? lang_a_ : lang_b_;
             const std::string& back =
                 direction_ == 0 ? lang_b_ : lang_a_;
-            std::snprintf(buf, sizeof(buf), "%s -> %s",
-                          front.empty() ? name : pack_code(front).c_str(),
-                          back.empty() ? "-" : pack_code(back).c_str());
+            text = (front.empty() ? name : pack_code(front)) + " -> " + (back.empty() ? "-" : pack_code(back));
         } else {
-            std::snprintf(buf, sizeof(buf), "Prompt: %s", name);
+            text = sfmt(tr("Prompt: %s"), name);
         }
-        lv_label_set_text(stats_, buf);
         break;
     }
     case Mode::Review:
     case Mode::Done:
-        std::snprintf(buf, sizeof(buf), "%s | due %d | learned %d | streak %d",
-                      pack_lang_.empty() ? "?" : pack_lang_.c_str(), due_count_, learned_count_,
-                      streak_);
-        lv_label_set_text(stats_, buf);
+        text = sfmt(tr("%s | due %d | learned %d | streak %d"),
+                    pack_lang_.empty() ? "?" : pack_lang_.c_str(), due_count_, learned_count_, streak_);
         break;
     }
+    view::set_label_text(stats_, text.c_str());
 }
 
 bool DictionaryFlashcardsScreen::font_can_draw(const std::string& text) {
@@ -290,10 +290,10 @@ void DictionaryFlashcardsScreen::move_sel(int delta) {
 void DictionaryFlashcardsScreen::rebuild_mode_select() {
     mode_ = Mode::ModeSelect;
     rows_.clear();
-    rows_.push_back({PickKind::Action, "Definition (1 language)", "def", {}, {}});
-    rows_.push_back({PickKind::Action, "Word (2 languages)", "word", {}, {}});
-    rows_.push_back({PickKind::Action, "Practice a list", "practice", {}, {}});
-    rows_.push_back({PickKind::Action, "Manage lists", "manage", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Definition (1 language)"), "def", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Word (2 languages)"), "word", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Practice a list"), "practice", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Manage lists"), "manage", {}, {}});
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = 0;
 
     if (!body_) return;
@@ -318,7 +318,7 @@ void DictionaryFlashcardsScreen::rebuild_mode_select() {
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, r.label.c_str());
+        view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -339,14 +339,14 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
 
     rows_.clear();
     // Start stays at the top so it is always reachable without scrolling past the list.
-    rows_.push_back({PickKind::Action, "Start", "continue", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Start"), "continue", {}, {}});
     rows_.push_back({PickKind::Header,
-                     study_ == StudyKind::Definition ? "- Language -" : "- Prompt / Answer -",
+                     study_ == StudyKind::Definition ? tr("- Language -") : tr("- Prompt / Answer -"),
                      {},
                      {},
                      {}});
     if (installed.empty()) {
-        rows_.push_back({PickKind::Header, "(download below)", {}, {}, {}});
+        rows_.push_back({PickKind::Header, tr("(download below)"), {}, {}, {}});
     } else {
         for (const auto& p : installed) {
             PickRow r;
@@ -356,7 +356,7 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
             rows_.push_back(std::move(r));
         }
     }
-    rows_.push_back({PickKind::Header, "- Download -", {}, {}, {}});
+    rows_.push_back({PickKind::Header, tr("- Download -"), {}, {}, {}});
     bool any = false;
     for (const auto& p : index) {
         if (have.count(p.id())) continue;
@@ -372,7 +372,7 @@ void DictionaryFlashcardsScreen::refresh_lang_data() {
     }
     if (!any) {
         rows_.push_back({PickKind::Header,
-                         fetched ? "(none new)" : "(catalog offline)",
+                         fetched ? tr("(none new)") : tr("(catalog offline)"),
                          {},
                          {},
                          {}});
@@ -419,8 +419,8 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
             if (study_ == StudyKind::Definition) {
                 if (r.id == lang_a_) mark = " *";
             } else {
-                if (r.id == lang_a_) mark = " [Prompt]";
-                else if (r.id == lang_b_) mark = " [Answer]";
+                if (r.id == lang_a_) mark = tr(" [Prompt]");
+                else if (r.id == lang_b_) mark = tr(" [Answer]");
             }
             const std::string name =
                 r.installed.name_en.empty() ? r.id : (r.installed.name_en + " - " + r.id);
@@ -431,7 +431,7 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
             std::snprintf(line, sizeof(line), "%s", r.label.c_str());
         }
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, line);
+        view::set_label_text(label, line);
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, header ? tok.accent : (on ? tok.ink : tok.ink_dim), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -448,11 +448,10 @@ void DictionaryFlashcardsScreen::rebuild_list_pick() {
     for (const auto& l : tools::dictionary_word_lists::load_all()) {
         if (l.id == tools::dictionary_word_lists::kIgnore) continue;
         if (l.id == tools::dictionary_word_lists::kLearned) continue;
-        char line[96];
-        std::snprintf(line, sizeof(line), "%s (%zu)", l.name.c_str(), l.words.size());
+        const std::string line = list_name(l) + " (" + std::to_string(l.words.size()) + ")";
         rows_.push_back({PickKind::ListRow, line, l.id, {}, {}});
     }
-    if (rows_.empty()) rows_.push_back({PickKind::Header, "(no practice lists)", {}, {}, {}});
+    if (rows_.empty()) rows_.push_back({PickKind::Header, tr("(no practice lists)"), {}, {}, {}});
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = 0;
 
     if (!body_) return;
@@ -477,7 +476,7 @@ void DictionaryFlashcardsScreen::rebuild_list_pick() {
                                 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, r.label.c_str());
+        view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -491,11 +490,9 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
     mode_ = Mode::ListsManage;
     tools::dictionary_word_lists::ensure_builtins();
     rows_.clear();
-    rows_.push_back({PickKind::Action, "+ New custom list", "new", {}, {}});
+    rows_.push_back({PickKind::Action, tr("+ New custom list"), "new", {}, {}});
     for (const auto& l : tools::dictionary_word_lists::load_all()) {
-        char line[96];
-        std::snprintf(line, sizeof(line), "%s (%zu)%s", l.name.c_str(), l.words.size(),
-                      l.builtin ? "" : "");
+        const std::string line = list_name(l) + " (" + std::to_string(l.words.size()) + ")";
         rows_.push_back({PickKind::ListRow, line, l.id, {}, {}});
     }
     if (sel_ >= static_cast<int>(rows_.size())) sel_ = 0;
@@ -526,7 +523,7 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, r.label.c_str());
+        view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -539,8 +536,8 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
 void DictionaryFlashcardsScreen::rebuild_list_detail() {
     mode_ = Mode::ListDetail;
     rows_.clear();
-    rows_.push_back({PickKind::Action, "+ Add word (type)", "add", {}, {}});
-    rows_.push_back({PickKind::Action, "Practice this list", "practice", {}, {}});
+    rows_.push_back({PickKind::Action, tr("+ Add word (type)"), "add", {}, {}});
+    rows_.push_back({PickKind::Action, tr("Practice this list"), "practice", {}, {}});
     const auto lists = tools::dictionary_word_lists::load_all();
     if (const auto* l = tools::dictionary_word_lists::find(lists, detail_list_id_)) {
         for (const auto& w : l->words) {
@@ -579,7 +576,7 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, r.label.c_str());
+        view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -600,8 +597,8 @@ void DictionaryFlashcardsScreen::rebuild_name_list() {
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     auto* note = lv_label_create(body_);
-    lv_label_set_text(note, adding_word_to_list_ ? "Type lemma · Enter adds"
-                                                 : "Type list name · Enter save");
+    lv_label_set_text(note, adding_word_to_list_ ? tr("Type lemma · Enter adds")
+                                                 : tr("Type list name · Enter save"));
     lv_obj_set_style_text_font(note, font ? font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(note, tok.ink_dim, 0);
     refresh_stats();
@@ -621,25 +618,15 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
     if (!font) font = &lv_font_montserrat_12;
     refresh_stats();
 
-    char cap[16], dir[48], pos[16];
-    std::snprintf(cap, sizeof(cap), "%d", word_cap_);
-    std::snprintf(pos, sizeof(pos), "%s", pos_name(pos_filter_));
-    if (study_ == StudyKind::Definition) {
-        std::snprintf(dir, sizeof(dir), "Word -> definition");
-    } else if (direction_ == 0) {
-        std::snprintf(dir, sizeof(dir), "%s -> %s", lang_a_.c_str(), lang_b_.c_str());
-    } else {
-        std::snprintf(dir, sizeof(dir), "%s -> %s", lang_b_.c_str(), lang_a_.c_str());
-    }
+    std::string dir = direction_ == 0 ? lang_a_ + " -> " + lang_b_ : lang_b_ + " -> " + lang_a_;
+    if (study_ == StudyKind::Definition) dir = tr("Word -> definition");
 
-    struct Row {
-        const char* label;
-        const char* value;
-    };
     // "Cards" = how many flashcards this session (from the frequency pool).
-    std::vector<Row> items = {{"Start", ""}, {"Cards", cap}, {"Direction", dir}, {"POS", pos}};
+    std::vector<std::string> items = {tr("Start"), sfmt(tr("Cards: %d"), word_cap_),
+                                      sfmt(tr("Direction: %s"), dir.c_str()),
+                                      sfmt(tr("POS: %s"), pos_name(pos_filter_))};
     if (study_ == StudyKind::Word || study_ == StudyKind::Definition)
-        items.push_back({"Change languages", ""});
+        items.push_back(tr("Change languages"));
 
     const int n = static_cast<int>(items.size());
     if (setup_sel_ >= n) setup_sel_ = 0;
@@ -652,14 +639,8 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
         const bool on = i == setup_sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
-        char line[96];
-        if (items[static_cast<size_t>(i)].value[0])
-            std::snprintf(line, sizeof(line), "%s: %s", items[static_cast<size_t>(i)].label,
-                          items[static_cast<size_t>(i)].value);
-        else
-            std::snprintf(line, sizeof(line), "%s", items[static_cast<size_t>(i)].label);
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, line);
+        view::set_label_text(label, items[static_cast<size_t>(i)].c_str());
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -672,11 +653,11 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
 bool DictionaryFlashcardsScreen::begin_from_lang_pick(bool start_now) {
     if (study_ == StudyKind::Definition) {
         if (lang_a_.empty()) {
-            show_toast("Pick one language");
+            show_toast(tr("Pick one language"));
             return false;
         }
     } else if (lang_a_.empty() || lang_b_.empty() || lang_a_ == lang_b_) {
-        show_toast("Pick prompt + answer langs");
+        show_toast(tr("Pick prompt + answer langs"));
         return false;
     }
     tools::dictionary_lang_prefs::set_flash_pair(lang_a_, lang_b_);
@@ -701,7 +682,7 @@ void DictionaryFlashcardsScreen::start_download_selected() {
     if (r.kind != PickKind::Available) return;
     std::string error;
     if (!tools::dictionary_packs::start_download(r.available, dl_, error)) {
-        show_toast(error.empty() ? "no curl" : error);
+        show_toast(error.empty() ? "no curl" : error); // i18n-ignore: error
     }
 }
 
@@ -769,7 +750,7 @@ void DictionaryFlashcardsScreen::activate() {
             if (!installed.empty()) lang_a_ = installed.front().id;
         }
         if (lang_a_.empty()) {
-            show_toast("Install a language first");
+            show_toast(tr("Install a language first"));
             return;
         }
         tools::dictionary_packs::set_active_pack(lang_a_);
@@ -817,7 +798,7 @@ void DictionaryFlashcardsScreen::activate() {
             practice_list_id_ = detail_list_id_;
             if (lang_a_.empty()) lang_a_ = tools::dictionary_packs::load_active_id();
             if (lang_a_.empty()) {
-                show_toast("Install a language first");
+                show_toast(tr("Install a language first"));
                 return;
             }
             tools::dictionary_packs::set_active_pack(lang_a_);
@@ -832,14 +813,14 @@ void DictionaryFlashcardsScreen::activate() {
 
     if (mode_ == Mode::NameList) {
         if (name_buf_.empty()) {
-            show_toast(adding_word_to_list_ ? "Enter a word" : "Enter a name");
+            show_toast(adding_word_to_list_ ? tr("Enter a word") : tr("Enter a name"));
             return;
         }
         if (adding_word_to_list_) {
             const std::string lang = pack_code(
                 lang_a_.empty() ? tools::dictionary_packs::load_active_id() : lang_a_);
             tools::dictionary_word_lists::add_word(detail_list_id_, lang, name_buf_);
-            show_toast("Added " + name_buf_);
+            show_toast(sfmt(tr("Added %s"), name_buf_.c_str()));
             name_buf_.clear();
             adding_word_to_list_ = false;
             sel_ = 0;
@@ -849,7 +830,7 @@ void DictionaryFlashcardsScreen::activate() {
             if (!id.empty() && !pending_add_lemma_.empty()) {
                 tools::dictionary_word_lists::add_word(id, pending_add_lang_, pending_add_lemma_);
             }
-            show_toast(id.empty() ? "failed" : ("Created " + name_buf_));
+            show_toast(id.empty() ? "failed" : sfmt(tr("Created %s"), name_buf_.c_str())); // i18n-ignore: error
             name_buf_.clear();
             naming_new_list_ = false;
             pending_add_lang_.clear();
@@ -925,7 +906,7 @@ void DictionaryFlashcardsScreen::start_review() {
         if (body_) {
             const auto tok = tokens();
             auto* note = lv_label_create(body_);
-            lv_label_set_text(note, "Pick an installed language");
+            lv_label_set_text(note, tr("Pick an installed language"));
             lv_obj_set_style_text_color(note, tok.ink_dim, 0);
         }
         rebuild_action_bar();
@@ -991,9 +972,9 @@ void DictionaryFlashcardsScreen::start_review() {
 
     auto is_meta_gloss = [&](const std::string& p) {
         const std::string f = tools::dictionary::fold_key(p);
-        return f.rfind("plural of ", 0) == 0 || f.rfind("initialism of ", 0) == 0 ||
-               f.rfind("abbreviation of ", 0) == 0 || f.rfind("misspelling of ", 0) == 0 ||
-               f.rfind("alternative form of ", 0) == 0 || f.rfind("see ", 0) == 0;
+        return f.rfind("plural of ", 0) == 0 || f.rfind("initialism of ", 0) == 0 || // i18n-ignore: compared
+               f.rfind("abbreviation of ", 0) == 0 || f.rfind("misspelling of ", 0) == 0 || // i18n-ignore: compared
+               f.rfind("alternative form of ", 0) == 0 || f.rfind("see ", 0) == 0; // i18n-ignore: compared
     };
 
     auto split_gloss_parts = [](const std::string& s) {
@@ -1200,7 +1181,7 @@ void DictionaryFlashcardsScreen::start_review() {
             while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
             const auto tok = tokens();
             auto* note = lv_label_create(body_);
-            lv_label_set_text(note, "List empty / no matches");
+            lv_label_set_text(note, tr("List empty / no matches"));
             lv_obj_set_style_text_color(note, tok.ink_dim, 0);
             refresh_stats();
             rebuild_action_bar();
@@ -1266,7 +1247,7 @@ void DictionaryFlashcardsScreen::start_review() {
         while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
         const auto tok = tokens();
         auto* note = lv_label_create(body_);
-        lv_label_set_text(note, "No cards available");
+        lv_label_set_text(note, tr("No cards available"));
         lv_obj_set_style_text_color(note, tok.ink_dim, 0);
         refresh_stats();
         rebuild_action_bar();
@@ -1285,7 +1266,7 @@ void DictionaryFlashcardsScreen::rebuild_review() {
         while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
         const auto tok = tokens();
         auto* note = lv_label_create(body_);
-        lv_label_set_text(note, "Deck done");
+        lv_label_set_text(note, tr("Deck done"));
         lv_obj_set_style_text_color(note, tok.ink_dim, 0);
         rebuild_action_bar();
         return;
@@ -1325,7 +1306,7 @@ void DictionaryFlashcardsScreen::rebuild_review() {
         auto add_lab = [&](const std::string& text, const lv_font_t* font, lv_color_t color) {
             if (text.empty()) return;
             auto* lab = lv_label_create(body_);
-            lv_label_set_text(lab, text.c_str());
+            view::set_label_text(lab, text.c_str());
             lv_obj_set_style_text_font(lab, font, 0);
             lv_obj_set_style_text_color(lab, color, 0);
             lv_obj_set_width(lab, content_w);
@@ -1355,7 +1336,7 @@ void DictionaryFlashcardsScreen::rebuild_review() {
         lv_obj_set_flex_align(body_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
         auto* front = lv_label_create(body_);
-        lv_label_set_text(front, card.front.c_str());
+        view::set_label_text(front, card.front.c_str());
         lv_obj_set_style_text_font(front, font_guess, 0);
         lv_obj_set_style_text_color(front, tok.ink, 0);
         lv_obj_set_width(front, content_w);
@@ -1376,8 +1357,8 @@ void DictionaryFlashcardsScreen::rebuild_review() {
 
         auto* hint = lv_label_create(body_);
         lv_label_set_text(hint, study_ == StudyKind::Definition
-                                    ? "Enter/Space = meaning"
-                                    : "Enter/Space = answer");
+                                    ? tr("Enter/Space = meaning")
+                                    : tr("Enter/Space = answer"));
         lv_obj_set_style_text_font(hint, font10, 0);
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
         lv_obj_set_width(hint, content_w);
@@ -1407,13 +1388,13 @@ void DictionaryFlashcardsScreen::open_add_to_list_menu() {
         if (l.id == tools::dictionary_word_lists::kLearned) continue;
         if (l.id == tools::dictionary_word_lists::kWant) continue;
         const std::string lid = l.id;
-        const std::string name = l.name;
+        const std::string name = list_name(l);
         acts.push_back({name, view::ICON_MENU_DICT, [this, lid, card, name]() {
                             tools::dictionary_word_lists::add_word(lid, card.lang, card.lemma);
-                            show_toast("Added to " + name);
+                            show_toast(sfmt(tr("Added to %s"), name.c_str()));
                         }});
     }
-    acts.push_back({"+ New list…", view::ICON_INFO, [this, card]() {
+    acts.push_back({tr("+ New list…"), view::ICON_INFO, [this, card]() {
                         name_buf_.clear();
                         detail_list_id_.clear();
                         naming_new_list_ = true;
@@ -1424,38 +1405,38 @@ void DictionaryFlashcardsScreen::open_add_to_list_menu() {
                         rebuild_name_list();
                     }});
     if (acts.empty()) {
-        show_toast("No custom lists yet");
+        show_toast(tr("No custom lists yet"));
         return;
     }
-    open_context_menu("Add to list", std::move(acts));
+    open_context_menu(tr("Add to list"), std::move(acts));
 }
 
 void DictionaryFlashcardsScreen::open_review_menu() {
     if (qi_ >= queue_.size()) return;
     const auto card = queue_[qi_];
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Don't show again", view::ICON_INFO, [this]() { hide_card(); }});
-    acts.push_back({"Learned", view::ICON_CHECK, [this]() { mark_learned(); }});
-    acts.push_back({"Want to learn", view::ICON_MENU_DICT, [this, card]() {
+    acts.push_back({tr("Don't show again"), view::ICON_INFO, [this]() { hide_card(); }});
+    acts.push_back({tr("Learned"), view::ICON_CHECK, [this]() { mark_learned(); }});
+    acts.push_back({tr("Want to learn"), view::ICON_MENU_DICT, [this, card]() {
                         tools::dictionary_word_lists::add_word(tools::dictionary_word_lists::kWant,
                                                               card.lang, card.lemma);
-                        show_toast("Want to learn");
+                        show_toast(tr("Want to learn"));
                     }});
-    acts.push_back({"Favorites", view::ICON_INFO, [this, card]() {
+    acts.push_back({tr("Favorites"), view::ICON_INFO, [this, card]() {
                         tools::dictionary_word_lists::add_word(
                             tools::dictionary_word_lists::kFavorites, card.lang, card.lemma);
-                        show_toast("Favorited");
+                        show_toast(tr("Favorited"));
                     }});
-    acts.push_back({"Add to list…", view::ICON_MENU_DICT, [this]() { open_add_to_list_menu(); }});
-    acts.push_back({"Daily new 5/10/20/50", view::ICON_INFO, [this]() {
+    acts.push_back({tr("Add to list…"), view::ICON_MENU_DICT, [this]() { open_add_to_list_menu(); }});
+    acts.push_back({tr("Daily new 5/10/20/50"), view::ICON_INFO, [this]() {
                         if (daily_new_ == 5) daily_new_ = 10;
                         else if (daily_new_ == 10) daily_new_ = 20;
                         else if (daily_new_ == 20) daily_new_ = 50;
                         else daily_new_ = 5;
                         save_progress();
-                        show_toast(std::string("Daily new: ") + std::to_string(daily_new_));
+                        show_toast(sfmt(tr("Daily new: %d"), daily_new_));
                     }});
-    open_context_menu("Card", std::move(acts));
+    open_context_menu(tr("Card"), std::move(acts));
 }
 
 void DictionaryFlashcardsScreen::finish_deck_if_done() {
@@ -1467,7 +1448,7 @@ void DictionaryFlashcardsScreen::finish_deck_if_done() {
         lv_obj_clear_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
         while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
         auto* note = lv_label_create(body_);
-        lv_label_set_text(note, "Deck done");
+        lv_label_set_text(note, tr("Deck done"));
         refresh_stats();
         rebuild_action_bar();
         return;
@@ -1488,7 +1469,7 @@ void DictionaryFlashcardsScreen::hide_card() {
     const auto& card = queue_[qi_];
     tools::dictionary_word_lists::add_word(tools::dictionary_word_lists::kIgnore, card.lang,
                                            card.lemma);
-    show_toast("Hidden");
+    show_toast(tr("Hidden"));
     ++qi_;
     --due_count_;
     if (due_count_ < 0) due_count_ = 0;
@@ -1503,7 +1484,7 @@ void DictionaryFlashcardsScreen::mark_learned() {
     tools::dictionary_word_lists::add_word(tools::dictionary_word_lists::kIgnore, card.lang,
                                            card.lemma);
     ++learned_count_;
-    show_toast("Learned");
+    show_toast(tr("Learned"));
     ++qi_;
     --due_count_;
     if (due_count_ < 0) due_count_ = 0;
@@ -1511,7 +1492,8 @@ void DictionaryFlashcardsScreen::mark_learned() {
 }
 
 const char* DictionaryFlashcardsScreen::typing_hint() const {
-    if (mode_ == Mode::NameList) return "Type · Enter save · Esc cancel";
+    // i18n: max 264 px at 11
+    if (mode_ == Mode::NameList) return tr("Type · Enter save · Esc cancel");
     return nullptr;
 }
 
@@ -1592,11 +1574,11 @@ bool DictionaryFlashcardsScreen::handle_key(uint32_t key) {
         if (!rows_.empty() && rows_[static_cast<size_t>(sel_)].kind == PickKind::ListRow) {
             const auto id = rows_[static_cast<size_t>(sel_)].id;
             if (tools::dictionary_word_lists::delete_list(id)) {
-                show_toast("Deleted");
+                show_toast(tr("Deleted"));
                 sel_ = 0;
                 rebuild_lists_manage();
             } else {
-                show_toast("Can't delete builtin");
+                show_toast("Can't delete builtin"); // i18n-ignore: error
             }
             return true;
         }
@@ -1609,7 +1591,7 @@ bool DictionaryFlashcardsScreen::handle_key(uint32_t key) {
                                                    ? tools::dictionary_packs::load_active_id()
                                                    : lang_a_);
             tools::dictionary_word_lists::remove_word(detail_list_id_, lang, lemma);
-            show_toast("Removed");
+            show_toast(tr("Removed"));
             rebuild_list_detail();
             return true;
         }
@@ -1644,7 +1626,7 @@ bool DictionaryFlashcardsScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC && dl_.running) {
         tools::dictionary_packs::cancel_download(dl_);
         dl_ = {};
-        show_toast("cancelled");
+        show_toast(tr("cancelled"));
         return true;
     }
     return KvxScreen::handle_key(key);
@@ -1652,13 +1634,14 @@ bool DictionaryFlashcardsScreen::handle_key(uint32_t key) {
 
 std::array<view::widgets::ActionSlot, 5> DictionaryFlashcardsScreen::nav_actions() {
     if (mode_ == Mode::Review) {
+        // i18n: each label max 60 px at 12
         // Keys 4–8 on the action bar. 5/6/7 are the primary review actions.
         return {{
-            {nullptr, [this]() { flip_card(); }, "Flip"},
-            {nullptr, [this]() { hide_card(); }, "Hide"},
-            {nullptr, [this]() { advance_card(); }, "Next"},
-            {nullptr, [this]() { mark_learned(); }, "Learn"},
-            {nullptr, [this]() { open_review_menu(); }, "More"},
+            {nullptr, [this]() { flip_card(); }, trc("action bar", "Flip")},
+            {nullptr, [this]() { hide_card(); }, trc("action bar", "Hide")},
+            {nullptr, [this]() { advance_card(); }, trc("action bar", "Next")},
+            {nullptr, [this]() { mark_learned(); }, trc("action bar", "Learn")},
+            {nullptr, [this]() { open_review_menu(); }, trc("action bar", "More")},
         }};
     }
     if (mode_ == Mode::LangPick) {
@@ -1666,7 +1649,7 @@ std::array<view::widgets::ActionSlot, 5> DictionaryFlashcardsScreen::nav_actions
         return {{
             {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
             {view::ICON_CARET_UP, [this]() { move_sel(-1); }},
-            {nullptr, [this]() { begin_from_lang_pick(true); }, "Start"},
+            {nullptr, [this]() { begin_from_lang_pick(true); }, trc("action bar", "Start")},
             {view::ICON_CARET_DOWN, [this]() { move_sel(1); }},
             {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
         }};
@@ -1675,7 +1658,7 @@ std::array<view::widgets::ActionSlot, 5> DictionaryFlashcardsScreen::nav_actions
         return {{
             {view::ICON_ARROW_BACK, [this]() { rebuild_lang_pick(); }},
             {view::ICON_CARET_UP, [this]() { move_sel(-1); }},
-            {nullptr, [this]() { start_review(); }, "Start"},
+            {nullptr, [this]() { start_review(); }, trc("action bar", "Start")},
             {view::ICON_CARET_DOWN, [this]() { move_sel(1); }},
             {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
         }};

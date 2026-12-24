@@ -1,6 +1,7 @@
 #include "level_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
@@ -72,7 +73,7 @@ void triangle(uint8_t* data, int stride, int w, int h, int x0, int y0, int x1, i
     }
 }
 const char* cardinal(float deg) {
-    static const char* k[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    static const char* k[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}; // i18n-ignore: name
     return k[static_cast<int>((deg + 22.5f) / 45.f) & 7];
 }
 
@@ -175,7 +176,7 @@ LevelScreen::~LevelScreen() {
 void LevelScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Level");
+    make_header(root, tr("Level"));
 
     if (!imu_ok_) {
         notice_ = lv_label_create(root);
@@ -185,16 +186,18 @@ void LevelScreen::build() {
         lv_obj_set_width(notice_, 300);
         lv_label_set_long_mode(notice_, LV_LABEL_LONG_WRAP);
         lv_obj_align(notice_, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_set_style_base_dir(notice_, view::language_dir(), 0);
         lv_label_set_text(notice_,
-                          "Motion sensor not found.\n\nLevel, angle and compass are only available "
-                          "on the initial Kickstarter Cardputer (BMI270 / BMM150).");
+                          tr("Motion sensor not found.\n\nLevel, angle and compass are only available "
+                             "on the initial Kickstarter Cardputer (BMI270 / BMM150)."));
         return;
     }
 
     auto* font = assets().load_standard_font(12);
     // Tabs span the full width; the section name is the chrome, so no top-right
     // chip here (it would collide with the "Compass" tab label).
-    tabs_.build(root, 20, {"Level", "Angle", "Compass"}, font, tok);
+    // i18n: max 98 px at 12
+    tabs_.build(root, 20, {tr("Level"), tr("Angle"), tr("Compass")}, font, tok);
 
     w_ = 120;
     h_ = view::kContentHeight - 46;
@@ -213,8 +216,8 @@ void LevelScreen::build() {
     constexpr int col_x = 146;
     constexpr int col_w = 170;
     constexpr int col_top = 40;
-    constexpr int gap = 1;
-    constexpr int pad_bottom = 4;
+    constexpr int gap = 0;
+    constexpr int pad_bottom = 0;
     const lv_font_t* big_font = assets().load_standard_font(24);
     const lv_font_t* use_font = font ? font : &lv_font_montserrat_12;
     const lv_font_t* hint_font = assets().load_standard_font(10);
@@ -236,6 +239,7 @@ void LevelScreen::build() {
     const int cap_budget = std::max(cap_lh, hints_top - gap - y);
     cap_ = view::widgets::make_caption(root, use_font, tok);
     lv_obj_set_width(cap_, col_w);
+    lv_obj_set_style_base_dir(cap_, view::language_dir(), 0);
     lv_label_set_long_mode(cap_, LV_LABEL_LONG_CLIP);
     lv_obj_set_pos(cap_, col_x, y);
     lv_obj_set_height(cap_, std::min(cap_lh * 2, cap_budget));
@@ -247,25 +251,17 @@ void LevelScreen::build() {
     lv_obj_set_style_text_font(hint_mode_, use_hint, 0);
     lv_obj_set_style_text_color(hint_mode_, tok.ink_dim, 0);
     lv_obj_set_style_pad_all(hint_mode_, 0, 0);
-    lv_label_set_text(hint_mode_, "L/R mode");
+    lv_obj_set_width(hint_mode_, col_w);
+    lv_obj_set_style_base_dir(hint_mode_, view::language_dir(), 0);
     lv_obj_set_pos(hint_mode_, col_x, hint_y);
 
-    hint_ud_ = lv_label_create(root);
-    lv_obj_set_style_text_font(hint_ud_, use_hint, 0);
-    lv_obj_set_style_text_color(hint_ud_, tok.ink_dim, 0);
-    lv_obj_set_style_pad_all(hint_ud_, 0, 0);
-    lv_label_set_text(hint_ud_, "U/D 45\xC2\xB0");
-    // Side-by-side on the first hint row (~6px/char at 10pt).
-    constexpr int kAvgPx = 6;
-    const int mode_w = static_cast<int>(std::strlen("L/R mode  ")) * kAvgPx;
-    lv_obj_set_pos(hint_ud_, col_x + mode_w, hint_y);
     hint_y += hint_lh;
 
     hint_keys_ = lv_label_create(root);
     lv_obj_set_style_text_font(hint_keys_, use_hint, 0);
     lv_obj_set_style_text_color(hint_keys_, tok.ink_dim, 0);
     lv_obj_set_style_pad_all(hint_keys_, 0, 0);
-    lv_label_set_text(hint_keys_, "Enter hold  Tab zero");
+    lv_obj_set_style_base_dir(hint_keys_, view::language_dir(), 0);
     lv_obj_set_width(hint_keys_, col_w);
     lv_label_set_long_mode(hint_keys_, LV_LABEL_LONG_CLIP);
     lv_obj_set_pos(hint_keys_, col_x, hint_y);
@@ -398,34 +394,38 @@ void LevelScreen::on_timer() {
             const float tilt = flat_ ? std::sqrt(pitch_ * pitch_ + roll_ * roll_) : stand.from_vertical_deg;
             lv_label_set_text_fmt(big_, "%.1f\xC2\xB0", tilt);
             if (flat_) {
-                lv_label_set_text_fmt(cap_, "R%+.0f P%+.0f  %.2fg\n%s", roll_, pitch_, grav_g_,
-                                      tilt < 1.5f ? "LEVEL (<1.5\xC2\xB0)" : "centre the bubble");
+                lv_label_set_text_fmt(cap_, "%s\n%s", i18n::ltr(sfmt("R%+.0f P%+.0f  %.2fg", roll_, pitch_, grav_g_)).c_str(), // i18n-ignore: unit
+                                      tilt < 1.5f ? tr("LEVEL (<1.5°)") : tr("centre the bubble"));
             } else {
-                lv_label_set_text_fmt(cap_, "lean %+.0f  %.2fg\n%s", stand.lateral_deg, grav_g_,
-                                      tilt < 1.5f ? "LEVEL (<1.5\xC2\xB0)" : "plumb the edge");
+                // i18n: max 170 px at 12
+                lv_label_set_text(cap_, (sfmt(tr("lean %+.0f  %.2fg"), stand.lateral_deg, grav_g_) + "\n" +
+                                         (tilt < 1.5f ? tr("LEVEL (<1.5°)") : tr("plumb the edge"))).c_str());
             }
             lv_obj_set_style_text_color(big_, mix_level_color(level_green_t(tilt), tok.ink), 0);
         } else if (sec == 1) {  // Angle finder: 0 at the rest position
             // Flat: tilt from horizontal. Standing: lean from vertical (same as Level).
             const float ang = flat_ ? tilt_deg_ : stand.from_vertical_deg;
             lv_label_set_text_fmt(big_, "%.0f\xC2\xB0", ang);
-            lv_label_set_text_fmt(cap_, "%s\ngrav %.2fg  zero:%s", flat_ ? "from horizontal" : "from vertical",
-                                  grav_g_, zeroed_ ? "set" : "none");
+            // i18n: max 170 px at 12
+            const char* gravity = zeroed_ ? tr("grav %.2fg  zero:set") : tr("grav %.2fg  zero:none");
+            lv_label_set_text(cap_, (std::string(flat_ ? tr("from horizontal") : tr("from vertical")) + "\n" +
+                                     sfmt(gravity, grav_g_)).c_str());
             lv_obj_set_style_text_color(big_, mix_level_color(level_green_t(std::fabs(ang)), tok.ink), 0);
         } else {  // Compass
             lv_obj_set_style_text_color(big_, tok.ink, 0);
             if (!imu_.info().has_mag) {
                 lv_label_set_text(big_, "--");
-                lv_label_set_text(cap_, "no magnetometer");
+                lv_label_set_text(cap_, "no magnetometer"); // i18n-ignore: error
             } else if (!mag_cal_) {
                 const float range = std::min({mx_max_ - mx_min_, my_max_ - my_min_, mz_max_ - mz_min_});
                 const int pct = std::clamp(static_cast<int>(range / 25.f * 100.f), 0, 99);
-                lv_label_set_text(big_, "cal");
-                lv_label_set_text_fmt(cap_, "rotate + Tab\ncalib %d%%", pct);
+                lv_label_set_text(big_, "cal"); // i18n-ignore: code
+                // i18n: max 170 px at 12
+                lv_label_set_text(cap_, sfmt(tr("rotate + Tab\ncalib %d%%"), pct).c_str());
             } else {
                 lv_label_set_text_fmt(big_, "%.0f\xC2\xB0", heading_deg_);
-                lv_label_set_text_fmt(cap_, "%s  %.0f uT\n%s", cardinal(heading_deg_), field_ut_,
-                                      imu_.info().mag_name.empty() ? "BMM150" : imu_.info().mag_name.c_str());
+                lv_label_set_text_fmt(cap_, "%s  %.0f uT\n%s", cardinal(heading_deg_), field_ut_, // i18n-ignore: unit
+                                      imu_.info().mag_name.empty() ? "BMM150" : imu_.info().mag_name.c_str()); // i18n-ignore: name
             }
         }
     }
@@ -627,15 +627,14 @@ bool LevelScreen::handle_key(uint32_t key) {
 }
 
 void LevelScreen::update_hint() {
-    if (!hint_mode_ || !hint_ud_ || !hint_keys_) return;
+    if (!hint_mode_ || !hint_keys_) return;
+    // i18n: each max 170 px at 10
     if (hold_) {
-        lv_label_set_text(hint_mode_, "HELD");
-        lv_label_set_text(hint_ud_, "");
-        lv_label_set_text(hint_keys_, "Enter resume");
+        lv_label_set_text(hint_mode_, tr("HELD"));
+        lv_label_set_text(hint_keys_, tr("Enter resume"));
     } else {
-        lv_label_set_text(hint_mode_, "L/R mode");
-        lv_label_set_text_fmt(hint_ud_, "U/D %d\xC2\xB0", orient_threshold_);
-        lv_label_set_text(hint_keys_, "Enter hold   Tab zero");
+        lv_label_set_text(hint_mode_, sfmt(tr("L/R mode  U/D %d°"), orient_threshold_).c_str());
+        lv_label_set_text(hint_keys_, tr("Enter hold   Tab zero"));
     }
 }
 

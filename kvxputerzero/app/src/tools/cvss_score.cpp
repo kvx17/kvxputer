@@ -1,5 +1,7 @@
 #include "cvss_score.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -7,14 +9,14 @@ namespace tools::cvss {
 namespace {
 
 const std::vector<Metric> kMetrics = {
-    {"AV", "Attack Vector", {{'N', "Network"}, {'A', "Adjacent"}, {'L', "Local"}, {'P', "Physical"}}},
-    {"AC", "Attack Complexity", {{'L', "Low"}, {'H', "High"}}},
-    {"PR", "Privileges Req.", {{'N', "None"}, {'L', "Low"}, {'H', "High"}}},
-    {"UI", "User Interaction", {{'N', "None"}, {'R', "Required"}}},
-    {"S", "Scope", {{'U', "Unchanged"}, {'C', "Changed"}}},
-    {"C", "Confidentiality", {{'N', "None"}, {'L', "Low"}, {'H', "High"}}},
-    {"I", "Integrity", {{'N', "None"}, {'L', "Low"}, {'H', "High"}}},
-    {"A", "Availability", {{'N', "None"}, {'L', "Low"}, {'H', "High"}}},
+    {"AV", "Attack Vector", {{'N', NC_("CVSS", "Network")}, {'A', NC_("CVSS", "Adjacent")}, {'L', NC_("CVSS", "Local")}, {'P', NC_("CVSS", "Physical")}}},
+    {"AC", "Attack Complexity", {{'L', NC_("CVSS", "Low")}, {'H', NC_("CVSS", "High")}}},
+    {"PR", "Privileges Req.", {{'N', NC_("CVSS", "None")}, {'L', NC_("CVSS", "Low")}, {'H', NC_("CVSS", "High")}}},
+    {"UI", "User Interaction", {{'N', NC_("CVSS", "None")}, {'R', NC_("CVSS", "Required")}}},
+    {"S", "Scope", {{'U', NC_("CVSS", "Unchanged")}, {'C', NC_("CVSS", "Changed")}}},
+    {"C", "Confidentiality", {{'N', NC_("CVSS", "None")}, {'L', NC_("CVSS", "Low")}, {'H', NC_("CVSS", "High")}}},
+    {"I", "Integrity", {{'N', NC_("CVSS", "None")}, {'L', NC_("CVSS", "Low")}, {'H', NC_("CVSS", "High")}}},
+    {"A", "Availability", {{'N', NC_("CVSS", "None")}, {'L', NC_("CVSS", "Low")}, {'H', NC_("CVSS", "High")}}},
 };
 
 double cia(char v) { return v == 'H' ? 0.56 : v == 'L' ? 0.22 : 0.0; }

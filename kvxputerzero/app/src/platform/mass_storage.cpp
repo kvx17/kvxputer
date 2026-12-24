@@ -1,5 +1,7 @@
 #include "mass_storage.h"
 
+#include "i18n.h"
+
 #include "elevate.h"
 #include "shell_util.h"
 #include "user_paths.h"
@@ -190,9 +192,9 @@ void discover_block(std::vector<Backing>& out) {
         b.kind = Kind::Block;
         b.path = node;
         b.size_bytes = bytes;
-        b.label = removable ? "SD card" : node;
+        b.label = removable ? N_("SD card") : node;
         b.read_only = false;
-        b.detail = human_size(bytes) + (mnt.empty() ? " · not mounted" : " · unmounts while shared");
+        b.detail = human_size(bytes) + " · " + (mnt.empty() ? N_("not mounted") : N_("unmounts while shared"));
         sd.push_back(std::move(b));
     }
     for (auto& b : sd) out.push_back(std::move(b));
@@ -222,7 +224,7 @@ void scan_images(const std::string& dir, std::vector<Backing>& out) {
         b.size_bytes = static_cast<uint64_t>(e.file_size(ec));
         b.read_only = is_iso;
         b.label = std::string(is_iso ? "ISO: " : "Image: ") + name;
-        b.detail = human_size(b.size_bytes) + (is_iso ? " · bootable/CD-ROM" : " · read/write");
+        b.detail = human_size(b.size_bytes) + " · " + (is_iso ? N_("bootable/CD-ROM") : N_("read/write"));
         out.push_back(std::move(b));
     }
 }
@@ -231,10 +233,10 @@ void scan_images(const std::string& dir, std::vector<Backing>& out) {
 
 const char* link_state_label(LinkState s) {
     switch (s) {
-    case LinkState::Down: return "Stopped";
-    case LinkState::Waiting: return "Waiting for host";
-    case LinkState::Handshake: return "Linking";
-    case LinkState::Ready: return "Mounted on host";
+    case LinkState::Down: return N_("Stopped");
+    case LinkState::Waiting: return N_("Waiting for host");
+    case LinkState::Handshake: return N_("Linking");
+    case LinkState::Ready: return N_("Mounted on host");
     }
     return "?";
 }

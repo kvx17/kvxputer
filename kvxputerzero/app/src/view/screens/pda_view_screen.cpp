@@ -1,5 +1,6 @@
 #include "pda_view_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "kvx_style.h"
 #include "pda_lib.h"
@@ -15,22 +16,22 @@ PdaViewScreen::PdaViewScreen(viewmodel::BaseViewModel& view_model, app::AssetMan
 }
 
 void PdaViewScreen::build() {
-    const char* title = "View";
+    const char* title = tr("View");
     switch (view_model().model().pda_kind()) {
     case model::PdaKind::Notes:
-        title = "Note";
+        title = tr("Note");
         break;
     case model::PdaKind::Memos:
-        title = "Memo";
+        title = tr("Memo");
         break;
     case model::PdaKind::Contacts:
-        title = "Contact";
+        title = tr("Contact");
         break;
     case model::PdaKind::Alarms:
-        title = "Alarm";
+        title = tr("Alarm");
         break;
     case model::PdaKind::Todo:
-        title = "Task";
+        title = tr("Task");
         break;
     }
     make_header(content(), title);
@@ -40,11 +41,12 @@ void PdaViewScreen::build() {
     lv_obj_set_size(body_, view::kScreenWidth - 12, view::kContentHeight - 22);
     lv_obj_align(body_, LV_ALIGN_TOP_LEFT, 6, 20);
     lv_label_set_long_mode(body_, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_base_dir(body_, LV_BASE_DIR_AUTO, 0); // typed text
     lv_obj_set_style_text_color(body_, tok.ink, 0);
     auto* font = assets().load_standard_font(14);
     lv_obj_set_style_text_font(body_, font ? font : &lv_font_montserrat_14, 0);
     const std::string& text = view_model().work_output();
-    lv_label_set_text(body_, text.empty() ? "(empty)" : text.c_str());
+    lv_label_set_text(body_, text.empty() ? tr("(empty)") : text.c_str());
     if (text.empty()) {
         lv_obj_set_style_text_color(body_, tok.ink_dim, 0);
     }

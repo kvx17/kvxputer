@@ -1,10 +1,12 @@
 #include "guitar_chords_lib.h"
 
+#include "i18n.h"
+
 namespace tools::guitar {
 namespace {
 
-const char* kRootNames[12] = {"C", "C#", "D", "D#", "E", "F",
-                              "F#", "G", "G#", "A", "A#", "B"};
+const char* kRootNames[12] = {"C", "C#", "D", "D#", "E", "F", // i18n-ignore: note names
+                              "F#", "G", "G#", "A", "A#", "B"}; // i18n-ignore: note names
 
 struct Quality {
     const char* shortName;
@@ -16,18 +18,18 @@ struct Quality {
 // Offsets are relative to the index-finger barre fret. String order is
 // low-E, A, D, G, B, high-e. See the open E / A chord families.
 const Quality kQualities[] = {
-    {"maj", "Major", {0, 2, 2, 1, 0, 0}, {-1, 0, 2, 2, 2, 0}},
-    {"m", "Minor", {0, 2, 2, 0, 0, 0}, {-1, 0, 2, 2, 1, 0}},
-    {"7", "Dom 7th", {0, 2, 0, 1, 0, 0}, {-1, 0, 2, 0, 2, 0}},
-    {"m7", "Minor 7th", {0, 2, 0, 0, 0, 0}, {-1, 0, 2, 0, 1, 0}},
-    {"maj7", "Major 7th", {0, 2, 1, 1, 0, 0}, {-1, 0, 2, 1, 2, 0}},
-    {"sus2", "Sus 2", {0, 2, 4, 4, 0, 0}, {-1, 0, 2, 2, 0, 0}},
-    {"sus4", "Sus 4", {0, 2, 2, 2, 0, 0}, {-1, 0, 2, 2, 3, 0}},
-    {"6", "Sixth", {0, 2, 2, 1, 2, 0}, {-1, 0, 2, 2, 2, 2}},
-    {"m6", "Minor 6th", {0, 2, 2, 0, 2, 0}, {-1, 0, 2, 2, 1, 2}},
-    {"dim", "Diminished", {-2, -2, -2, -2, -2, -2}, {-1, 0, 1, 2, 1, -1}},
-    {"aug", "Augmented", {0, 3, 2, 1, 1, 0}, {-1, 0, 3, 2, 2, -1}},
-    {"5", "Power 5", {0, 2, -1, -1, -1, -1}, {-1, 0, 2, -1, -1, -1}},
+    {"maj", NC_("chord", "Major"), {0, 2, 2, 1, 0, 0}, {-1, 0, 2, 2, 2, 0}},
+    {"m", NC_("chord", "Minor"), {0, 2, 2, 0, 0, 0}, {-1, 0, 2, 2, 1, 0}},
+    {"7", NC_("chord", "Dom 7th"), {0, 2, 0, 1, 0, 0}, {-1, 0, 2, 0, 2, 0}},
+    {"m7", NC_("chord", "Minor 7th"), {0, 2, 0, 0, 0, 0}, {-1, 0, 2, 0, 1, 0}},
+    {"maj7", NC_("chord", "Major 7th"), {0, 2, 1, 1, 0, 0}, {-1, 0, 2, 1, 2, 0}},
+    {"sus2", NC_("chord", "Sus 2"), {0, 2, 4, 4, 0, 0}, {-1, 0, 2, 2, 0, 0}},
+    {"sus4", NC_("chord", "Sus 4"), {0, 2, 2, 2, 0, 0}, {-1, 0, 2, 2, 3, 0}},
+    {"6", NC_("chord", "Sixth"), {0, 2, 2, 1, 2, 0}, {-1, 0, 2, 2, 2, 2}},
+    {"m6", NC_("chord", "Minor 6th"), {0, 2, 2, 0, 2, 0}, {-1, 0, 2, 2, 1, 2}},
+    {"dim", NC_("chord", "Diminished"), {-2, -2, -2, -2, -2, -2}, {-1, 0, 1, 2, 1, -1}},
+    {"aug", NC_("chord", "Augmented"), {0, 3, 2, 1, 1, 0}, {-1, 0, 3, 2, 2, -1}},
+    {"5", NC_("chord", "Power 5"), {0, 2, -1, -1, -1, -1}, {-1, 0, 2, -1, -1, -1}},
 };
 constexpr int kQualityCount = static_cast<int>(sizeof(kQualities) / sizeof(kQualities[0]));
 
@@ -173,7 +175,7 @@ int voicings(int root, int quality, Shape* out, int max) {
     const OpenChord* open = find_open(root, quality);
     if (open) {
         Shape s{};
-        s.voicing = "Open";
+        s.voicing = NC_("chord", "Open");
         s.barre_fret = 0;
         s.barre_lo = s.barre_hi = -1;
         for (int i = 0; i < 6; ++i) {
@@ -189,7 +191,7 @@ int voicings(int root, int quality, Shape* out, int max) {
         const int bf = ((root - kOpenNote[0]) % 12 + 12) % 12;
         // Skip the open E position when an override already covers it.
         if (!(bf == 0 && open)) {
-            out[n++] = from_pattern(q.eshape, bf, bf == 0 ? "Open" : "E-shape");
+            out[n++] = from_pattern(q.eshape, bf, bf == 0 ? NC_("chord", "Open") : NC_("chord", "E-shape"));
             if (n >= max) return n;
         }
     }
@@ -198,7 +200,7 @@ int voicings(int root, int quality, Shape* out, int max) {
     if (q.ashape[1] > -2) {
         const int bf = ((root - kOpenNote[1]) % 12 + 12) % 12;
         if (!(bf == 0 && open)) {
-            out[n++] = from_pattern(q.ashape, bf, bf == 0 ? "Open" : "A-shape");
+            out[n++] = from_pattern(q.ashape, bf, bf == 0 ? NC_("chord", "Open") : NC_("chord", "A-shape"));
             if (n >= max) return n;
         }
     }
@@ -206,7 +208,7 @@ int voicings(int root, int quality, Shape* out, int max) {
     // Guarantee at least one shape.
     if (n == 0) {
         const int bf = ((root - kOpenNote[1]) % 12 + 12) % 12;
-        out[n++] = from_pattern(q.ashape, bf, "A-shape");
+        out[n++] = from_pattern(q.ashape, bf, NC_("chord", "A-shape"));
     }
     return n;
 }

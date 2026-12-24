@@ -1,5 +1,6 @@
 #include "counter_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "instrument.h"
 #include "theme.h"
@@ -59,7 +60,7 @@ void CounterScreen::save() {
 void CounterScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    make_header(root, "Counter");
+    make_header(root, tr("Counter"));
 
     label_font_ = assets().load_standard_font(12);
     num_big_ = assets().load_standard_font(46);
@@ -74,7 +75,8 @@ void CounterScreen::build() {
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     hint_ = view::widgets::make_hint_bar(
-        root, "1-8 pick  Up/Enter +1  Down -1  Z/C players  R reset", label_font_, tok);
+        // i18n: max 316 px at 12
+        root, tr("1-8 pick  Up/Enter +1  Down -1  Z/C players  R reset"), label_font_, tok);
 
     rebuild_cells();
 }
@@ -140,11 +142,11 @@ void CounterScreen::refresh() {
         lv_obj_set_style_border_width(c.box, active ? 2 : 1, 0);
         lv_obj_set_style_bg_color(c.box, active ? tok.surface_sel : tok.surface, 0);
         if (c.name) {
-            lv_label_set_text_fmt(c.name, "P%d", p + 1);
+            lv_label_set_text(c.name, sfmt(tr("P%d"), p + 1).c_str());
             lv_obj_set_style_text_color(c.name, active ? tok.accent : tok.ink_dim, 0);
         }
         if (c.value) {
-            lv_label_set_text_fmt(c.value, "%ld", counts_[static_cast<size_t>(p)]);
+            view::set_label_text(c.value, std::to_string(counts_[static_cast<size_t>(p)]).c_str());
             lv_obj_set_style_text_color(c.value, tok.ink, 0);
         }
     }
@@ -205,9 +207,9 @@ bool CounterScreen::handle_key(uint32_t key) {
     case 'r':
     case 'R':
     case LV_KEY_DEL:
-        open_context_menu("Reset all counters?",
-                          {{"Reset all", view::ICON_MINUS, [this]() { reset_all(); }, true},
-                           {"Cancel", view::ICON_ARROW_BACK, []() {}}});
+        open_context_menu(tr("Reset all counters?"),
+                          {{tr("Reset all"), view::ICON_MINUS, [this]() { reset_all(); }, true},
+                           {tr("Cancel"), view::ICON_ARROW_BACK, []() {}}});
         return true;
     default:
         break;

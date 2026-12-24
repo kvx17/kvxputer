@@ -1,5 +1,7 @@
 #include "vault_lib.h"
 
+#include "i18n.h"
+
 #include "user_paths.h"
 
 #include "monocypher.h"
@@ -116,8 +118,7 @@ std::string note_title_from_body(const std::string& content) {
     while (i < t.size() && (t[i] == ' ' || t[i] == '\t')) ++i;
     t = t.substr(i);
     if (t.empty()) t = "(untitled)";
-    if (t.size() > 40) t = t.substr(0, 40);
-    return t;
+    return i18n::clip(t, 40);
 }
 
 std::string new_note_id() {

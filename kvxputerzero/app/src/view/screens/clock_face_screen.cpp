@@ -1,7 +1,9 @@
 #include "clock_face_screen.h"
 
+#include "i18n.h"
 #include "asset_manager.h"
 #include "backlight.h"
+#include "date_text.h"
 #include "device_status.h"
 #include "kvx_style.h"
 #include "pda_lib.h"
@@ -80,20 +82,6 @@ lv_color_t ClockFaceScreen::face_color() const {
     return tokens().main;
 }
 
-void ClockFaceScreen::format_date(const std::tm& t, char* out, size_t out_len) const {
-    static const char* kDow[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-    static const char* kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    int wday = t.tm_wday;
-    int mon = t.tm_mon;
-    if (wday < 0 || wday > 6) wday = 0;
-    if (mon < 0 || mon > 11) mon = 0;
-    int mday = t.tm_mday;
-    if (mday < 1) mday = 1;
-    if (mday > 31) mday = 31;
-    std::snprintf(out, out_len, "%s %d %s %d", kDow[wday], mday, kMon[mon], t.tm_year + 1900);
-}
-
 int ClockFaceScreen::resolve_battery_percent(bool& known) const {
     const auto status = platform::read_device_status();
     if (status.battery_percent >= 0) {
@@ -151,15 +139,13 @@ void ClockFaceScreen::draw_digital() {
     auto* time_l = lv_label_create(body_);
     lv_obj_set_style_text_font(time_l, font_big ? font_big : &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(time_l, color, 0);
-    lv_label_set_text(time_l, tools::pda::format_hms(now, clock24).c_str());
+    view::set_label_text(time_l, tools::pda::format_hms(now, clock24).c_str());
     lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -8);
 
-    char date_buf[32];
-    format_date(now, date_buf, sizeof(date_buf));
     auto* date_l = lv_label_create(body_);
     lv_obj_set_style_text_font(date_l, font14 ? font14 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date_l, tok.ink_dim, 0);
-    lv_label_set_text(date_l, date_buf);
+    lv_label_set_text(date_l, view::date_text(now).c_str());
     lv_obj_align(date_l, LV_ALIGN_CENTER, 0, 28);
     // Battery lives in the title bar — do not duplicate it on this face.
 }
@@ -202,12 +188,10 @@ void ClockFaceScreen::draw_charge_style() {
     const int half = view::kScreenWidth / 2;
 
     // Date across the top (no battery — title bar already shows it).
-    char date_buf[32];
-    format_date(now, date_buf, sizeof(date_buf));
     auto* date_l = lv_label_create(body_);
     lv_obj_set_style_text_font(date_l, font12 ? font12 : &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(date_l, color, 0);
-    lv_label_set_text(date_l, date_buf);
+    lv_label_set_text(date_l, view::date_text(now).c_str());
     lv_obj_set_pos(date_l, margin, 2);
     const int date_lh = lv_font_get_line_height(font12 ? font12 : &lv_font_montserrat_14);
     const int row_y = 2 + date_lh + 2;
@@ -220,7 +204,7 @@ void ClockFaceScreen::draw_charge_style() {
     lv_obj_set_width(time_l, half - margin * 2);
     lv_obj_set_style_text_align(time_l, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_long_mode(time_l, LV_LABEL_LONG_CLIP);
-    lv_label_set_text(time_l, tools::pda::format_hms(now, clock24).c_str());
+    view::set_label_text(time_l, tools::pda::format_hms(now, clock24).c_str());
     lv_obj_set_pos(time_l, margin, row_y);
 
     // Right half: weather at the same height as the clock.
@@ -241,18 +225,11 @@ void ClockFaceScreen::draw_charge_style() {
     lv_obj_set_width(wx_l, wx_w);
     lv_label_set_long_mode(wx_l, LV_LABEL_LONG_WRAP);
     if (weather_.valid) {
-        const char* cond = platform::wx_condition_text(weather_.weather_code);
-        char line[128];
-        if (weather_celsius_) {
-            std::snprintf(line, sizeof(line), "%.0fC\n%s\n%s", weather_.temp, cond ? cond : "",
-                          weather_city_.c_str());
-        } else {
-            std::snprintf(line, sizeof(line), "%.0fF\n%s\n%s", weather_.temp, cond ? cond : "",
-                          weather_city_.c_str());
-        }
-        lv_label_set_text(wx_l, line);
+        const char* cond = trc("weather", platform::wx_condition_text(weather_.weather_code));
+        const std::string temp = sfmt("%.0f%c", weather_.temp, weather_celsius_ ? 'C' : 'F');
+        lv_label_set_text(wx_l, (i18n::ltr(temp) + "\n" + cond + "\n" + weather_city_).c_str());
     } else {
-        lv_label_set_text(wx_l, "no weather");
+        lv_label_set_text(wx_l, tr("no weather"));
     }
     lv_obj_set_pos(wx_l, wx_x, wx_y);
 
@@ -277,10 +254,9 @@ void ClockFaceScreen::draw_charge_style() {
     }
 
     if (cell_w >= 8 && cell_h >= min_cell && cal_h > header_h + min_cell) {
-        static const char* wd[] = {"S", "M", "T", "W", "T", "F", "S"};
         for (int c = 0; c < 7; ++c) {
             auto* hdr = lv_label_create(body_);
-            lv_label_set_text(hdr, wd[c]);
+            lv_label_set_text(hdr, view::weekday_letter(c).c_str());
             lv_obj_set_style_text_font(hdr, day_font, 0);
             lv_obj_set_style_text_color(hdr, color, 0);
             lv_obj_set_pos(hdr, margin + c * cell_w + std::max(0, cell_w / 2 - 3), cal_top);

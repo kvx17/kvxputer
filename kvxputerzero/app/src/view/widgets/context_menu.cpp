@@ -45,6 +45,7 @@ void ContextMenu::open(const std::string& title, std::vector<ContextAction> acti
     if (!backdrop_) {
         backdrop_ = lv_obj_create(parent_);
         lv_obj_remove_style_all(backdrop_);
+        lv_obj_set_style_base_dir(backdrop_, view::language_dir(), 0);
         lv_obj_set_size(backdrop_, view::kScreenWidth, view::kScreenHeight);
         lv_obj_set_pos(backdrop_, 0, 0);
         lv_obj_set_style_bg_color(backdrop_, lv_color_black(), 0);

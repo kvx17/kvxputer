@@ -1,0 +1,108 @@
+# Calculators: menus, forms, choices, hints, results and help. Run by scripts/ui_lang.sh.
+wait 200
+page calculator
+wait 200
+shot ccalc_1
+up tab
+key tab
+wait 150
+shot ccalc_2
+home
+page calculators
+wait 200
+shot cmenu_1
+up down
+key down
+wait 80
+key enter
+wait 200
+shot cmenu_2
+home
+page engcalc_0
+wait 150
+shot cform_0
+home
+page engcalc_1
+wait 150
+shot cform_1
+home
+page engcalc_3
+wait 150
+shot cform_3
+home
+page engcalc_5
+wait 150
+shot cform_5
+home
+page engcalc_14
+wait 150
+shot cform_14
+home
+page engcalc_15
+wait 150
+shot cform_15
+home
+page engcalc_17
+wait 150
+shot cform_17
+home
+page engcalc_23
+wait 150
+shot cform_23
+home
+page engcalc_24
+wait 150
+shot cform_24
+home
+page engcalc_26
+wait 150
+shot cform_26
+home
+page engcalc_38
+wait 150
+shot cform_38
+home
+page engcalc_3
+wait 150
+up right
+key right
+wait 100
+shot cchoice_1
+key tab
+wait 100
+shot cchoice_2
+home
+page engcalc_23
+wait 150
+up up
+key up
+key right
+wait 100
+shot cmode_1
+key right
+wait 100
+shot cmode_2
+home
+page engcalc_26
+wait 150
+up a
+key right
+key left
+type 50
+key down
+type 15
+key enter
+wait 150
+shot crun_1
+home
+page engcalc_18
+wait 150
+up enter
+key enter
+wait 100
+shot cempty_1
+home
+page engcalc_30
+wait 150
+shot cpaste_1
+quit

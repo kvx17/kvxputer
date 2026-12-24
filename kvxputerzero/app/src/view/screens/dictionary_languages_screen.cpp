@@ -1,6 +1,7 @@
 #include "dictionary_languages_screen.h"
 
 #include "asset_manager.h"
+#include "i18n.h"
 #include "dictionary.h"
 #include "kvx_style.h"
 #include "linux_input.h"
@@ -47,13 +48,13 @@ DictionaryLanguagesScreen::~DictionaryLanguagesScreen() {
 }
 
 void DictionaryLanguagesScreen::build() {
-    make_header(content(), "Languages");
+    make_header(content(), tr("Languages"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = &lv_font_montserrat_12;
 
     input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_textarea_set_placeholder_text(input_, "Filter packs");
+    view::set_placeholder(input_, tr("Filter packs"));
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, 20);
 
     status_ = lv_label_create(content());
@@ -89,26 +90,23 @@ void DictionaryLanguagesScreen::on_tick() {
     if (!dl_.running && !dl_.done) return;
     if (dl_.running) {
         tools::dictionary_packs::poll_download(dl_);
-        char buf[64];
         if (dl_.bytes_total > 0) {
-            std::snprintf(buf, sizeof(buf), "Downloading %s %llu/%llu",
-                          dl_.id.c_str(),
-                          static_cast<unsigned long long>(dl_.bytes_have),
-                          static_cast<unsigned long long>(dl_.bytes_total));
+            status_text_ = sfmt(tr("Downloading %s %llu/%llu"), dl_.id.c_str(),
+                                static_cast<unsigned long long>(dl_.bytes_have),
+                                static_cast<unsigned long long>(dl_.bytes_total));
         } else {
-            std::snprintf(buf, sizeof(buf), "Downloading %s…", dl_.id.c_str());
+            status_text_ = sfmt(tr("Downloading %s…"), dl_.id.c_str());
         }
-        status_text_ = buf;
         if (status_) lv_label_set_text(status_, status_text_.c_str());
     }
     if (dl_.done) {
         if (dl_.ok) {
-            status_text_ = "Installed " + dl_.id;
+            status_text_ = sfmt(tr("Installed %s"), dl_.id.c_str());
             tools::dictionary_packs::set_active_pack(dl_.id);
             tools::dictionary::reload();
-            show_toast("Installed");
+            show_toast(tr("Installed"));
         } else {
-            status_text_ = dl_.error.empty() ? "no network" : dl_.error;
+            status_text_ = dl_.error.empty() ? "no network" : dl_.error; // i18n-ignore: error
             show_toast(status_text_);
         }
         if (status_) lv_label_set_text(status_, status_text_.c_str());
@@ -118,7 +116,7 @@ void DictionaryLanguagesScreen::on_tick() {
 }
 
 void DictionaryLanguagesScreen::refresh_index() {
-    status_text_ = "Fetching index…";
+    status_text_ = tr("Fetching index…");
     if (status_) lv_label_set_text(status_, status_text_.c_str());
     std::string error;
     if (!tools::dictionary_packs::fetch_index(all_, error)) {
@@ -143,15 +141,15 @@ void DictionaryLanguagesScreen::refresh_index() {
                 all_.push_back(std::move(p));
             }
             status_text_ = all_.empty()
-                               ? (error.empty() ? "no network" : error)
-                               : "Installed only — index not published";
+                               ? (error.empty() ? "no network" : error) // i18n-ignore: error
+                               : tr("Installed only — index not published");
             if (status_) lv_label_set_text(status_, status_text_.c_str());
             rebuild();
             return;
         }
-        status_text_ = "Offline index";
+        status_text_ = tr("Offline index");
     } else {
-        status_text_ = "Index ready";
+        status_text_ = tr("Index ready");
     }
     if (status_) lv_label_set_text(status_, status_text_.c_str());
     rebuild();
@@ -182,7 +180,7 @@ void DictionaryLanguagesScreen::rebuild() {
 
     if (shown_.empty()) {
         auto* row = lv_label_create(list_);
-        lv_label_set_text(row, all_.empty() ? "No packs in index" : "No matches");
+        lv_label_set_text(row, all_.empty() ? tr("No packs in index") : tr("No matches"));
         lv_obj_set_style_text_font(row, font, 0);
         lv_obj_set_style_text_color(row, tok.ink_dim, 0);
         lv_obj_set_style_pad_left(row, 8, 0);
@@ -216,13 +214,13 @@ void DictionaryLanguagesScreen::rebuild() {
                       p.tier.c_str(),
                       format_size(p.bytes_gz).c_str(),
                       p.words,
-                      installed ? "in" : "—",
+                      installed ? "in" : "—", // i18n-ignore: tag
                       (p.dict_schema != tools::dictionary_packs::kDictSchema ||
                        p.min_app > tools::dictionary_packs::kMinApp)
                           ? " !"
                           : "");
         auto* label = lv_label_create(row);
-        lv_label_set_text(label, line);
+        view::set_label_text(label, line);
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -243,7 +241,7 @@ void DictionaryLanguagesScreen::start_or_resume() {
     const auto& pack = shown_[static_cast<size_t>(selected_)];
     if (pack.dict_schema != tools::dictionary_packs::kDictSchema ||
         pack.min_app > tools::dictionary_packs::kMinApp) {
-        status_text_ = "unsupported pack";
+        status_text_ = "unsupported pack"; // i18n-ignore: error
         if (status_) lv_label_set_text(status_, status_text_.c_str());
         show_toast(status_text_);
         return;
@@ -251,26 +249,26 @@ void DictionaryLanguagesScreen::start_or_resume() {
     // No download URL (installed-only list): just activate.
     if (pack.url.empty()) {
         if (!tools::dictionary_packs::pack_installed(pack.id())) {
-            status_text_ = "not installed";
+            status_text_ = "not installed"; // i18n-ignore: error
             if (status_) lv_label_set_text(status_, status_text_.c_str());
             show_toast(status_text_);
             return;
         }
         tools::dictionary_packs::set_active_pack(pack.id());
         tools::dictionary::reload();
-        status_text_ = "Active: " + pack.id();
+        status_text_ = sfmt(tr("Active: %s"), pack.id().c_str());
         if (status_) lv_label_set_text(status_, status_text_.c_str());
         show_toast(status_text_);
         rebuild();
         return;
     }
     if (dl_.running) {
-        show_toast("Download running");
+        show_toast(tr("Download running"));
         return;
     }
     std::string error;
     if (!tools::dictionary_packs::start_download(pack, dl_, error)) {
-        status_text_ = error.empty() ? "no network" : error;
+        status_text_ = error.empty() ? "no network" : error; // i18n-ignore: error
         if (status_) lv_label_set_text(status_, status_text_.c_str());
         show_toast(status_text_);
         return;
@@ -280,7 +278,7 @@ void DictionaryLanguagesScreen::start_or_resume() {
         on_tick();
         return;
     }
-    status_text_ = "Downloading…";
+    status_text_ = tr("Downloading…");
     if (status_) lv_label_set_text(status_, status_text_.c_str());
 }
 
@@ -290,29 +288,29 @@ void DictionaryLanguagesScreen::activate() {
 
 void DictionaryLanguagesScreen::open_row_menu() {
     std::vector<view::widgets::ContextAction> acts;
-    acts.push_back({"Refresh index", view::ICON_INFO, [this]() { refresh_index(); }});
-    acts.push_back({"Manage packs", view::ICON_MENU_DICT,
+    acts.push_back({tr("Refresh index"), view::ICON_INFO, [this]() { refresh_index(); }});
+    acts.push_back({tr("Manage packs"), view::ICON_MENU_DICT,
                     [this]() { view_model().open_dictionary_manage(); }});
     if (!shown_.empty() && selected_ >= 0 && selected_ < static_cast<int>(shown_.size())) {
         const auto pack = shown_[static_cast<size_t>(selected_)];
-        acts.push_back({"Download / resume", view::ICON_PLAY, [this]() { start_or_resume(); }});
+        acts.push_back({tr("Download / resume"), view::ICON_PLAY, [this]() { start_or_resume(); }});
         if (tools::dictionary_packs::pack_installed(pack.id())) {
-            acts.push_back({"Set active", view::ICON_CHECK, [this, pack]() {
+            acts.push_back({tr("Set active"), view::ICON_CHECK, [this, pack]() {
                                 tools::dictionary_packs::set_active_pack(pack.id());
                                 tools::dictionary::reload();
-                                show_toast("Active: " + pack.id());
+                                show_toast(sfmt(tr("Active: %s"), pack.id().c_str()));
                                 rebuild();
                             }});
         }
     }
-    open_context_menu("Languages", std::move(acts));
+    open_context_menu(tr("Languages"), std::move(acts));
 }
 
 bool DictionaryLanguagesScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC) {
         if (dl_.running) {
             tools::dictionary_packs::cancel_download(dl_);
-            status_text_ = "Cancelled — partial kept";
+            status_text_ = tr("Cancelled — partial kept");
             if (status_) lv_label_set_text(status_, status_text_.c_str());
             show_toast(status_text_);
             return true;
@@ -353,7 +351,8 @@ bool DictionaryLanguagesScreen::handle_key(uint32_t key) {
 }
 
 const char* DictionaryLanguagesScreen::typing_hint() const {
-    return "Type filter · Enter download · Esc cancel/back";
+    // i18n: max 264 px at 11
+    return tr("Type filter · Enter download · Esc cancel/back");
 }
 
 std::array<view::widgets::ActionSlot, 5> DictionaryLanguagesScreen::nav_actions() {
