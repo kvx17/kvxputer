@@ -178,6 +178,14 @@ void WifiAnalyzerScreen::build() {
     const lv_font_t* font13 = assets().load_standard_font(13);
     const lv_font_t* icon = assets().load_font("Phosphor-Fill.ttf", 14);
 
+    if constexpr (ui::kLarge) {
+        chart_font_ = assets().load_standard_font(10);
+        chart_font_small_ = assets().load_standard_font(9, app::StandardFontWeight::Regular);
+        const std::string iface = platform::load_monitor_iface();
+        const bool onboard = iface.empty() || platform::monitor_iface_is_onboard(iface);
+        phy_channels_ = platform::wifi_phy_channels(onboard ? "" : iface);
+    }
+
     // Plot fills the content area under the header, above the footer and tab strip.
     constexpr int kHeaderH = ui::px(18);
     constexpr int kFooterH = ui::px(12);
@@ -548,6 +556,179 @@ void WifiAnalyzerScreen::start_worker() {
     });
 }
 
+namespace {
+
+lv_color_t from565(uint16_t c) {
+    return lv_color_make(static_cast<uint8_t>(((c >> 11) & 0x1F) << 3), static_cast<uint8_t>(((c >> 5) & 0x3F) << 2),
+                         static_cast<uint8_t>((c & 0x1F) << 3));
+}
+
+lv_color_t rssi_ink(int rssi) {
+    if (rssi >= -60) return lv_color_hex(0x7CFC6A);
+    if (rssi >= -70) return lv_color_hex(0xF5D547);
+    if (rssi >= -80) return lv_color_hex(0xFF9F43);
+    return lv_color_hex(0xFF5A5A);
+}
+
+void fill(lv_layer_t* layer, int x0, int y0, int x1, int y1, lv_color_t color, lv_opa_t opa = LV_OPA_COVER) {
+    if (x1 < x0 || y1 < y0) return;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = color;
+    d.bg_opa = opa;
+    lv_area_t a{x0, y0, x1, y1};
+    lv_draw_rect(layer, &d, &a);
+}
+
+void outline(lv_layer_t* layer, int x0, int y0, int x1, int y1, lv_color_t color, int width) {
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_opa = LV_OPA_TRANSP;
+    d.border_color = color;
+    d.border_width = width;
+    d.border_opa = LV_OPA_COVER;
+    lv_area_t a{x0, y0, x1, y1};
+    lv_draw_rect(layer, &d, &a);
+}
+
+void text(lv_layer_t* layer, const lv_font_t* font, const std::string& s, int x0, int y0, int x1, lv_color_t color,
+          lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+    if (!font || s.empty()) return;
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.font = font;
+    d.color = color;
+    d.text = s.c_str();
+    d.text_local = 1; // the layer renders after this string is gone
+    d.align = align;
+    d.flag = LV_TEXT_FLAG_EXPAND;
+    lv_area_t a{x0, y0, x1, y0 + lv_font_get_line_height(font)};
+    lv_draw_label(layer, &d, &a);
+}
+
+} // namespace
+
+void WifiAnalyzerScreen::draw_dual_bands() {
+    platform::WifiAnalyzerState st;
+    {
+        std::lock_guard<std::mutex> lock(data_mu_);
+        st = state_;
+    }
+    lv_canvas_fill_bg(canvas_, lv_color_hex(view_model().bg_color()), LV_OPA_COVER);
+    lv_layer_t layer;
+    lv_canvas_init_layer(canvas_, &layer);
+    const int half = plot_h_ / 2;
+    draw_band(&layer, st, 2, 0, half - ui::px(1));
+    fill(&layer, 0, half - ui::px(1), plot_w_ - 1, half, tokens().accent); // band separator
+    draw_band(&layer, st, 5, half + ui::px(2), plot_h_ - half - ui::px(2));
+    lv_canvas_finish_layer(canvas_, &layer);
+    if (canvas_) {
+        lv_obj_invalidate(canvas_);
+        lv_obj_move_foreground(canvas_);
+    }
+}
+
+void WifiAnalyzerScreen::draw_band(lv_layer_t* layer, const platform::WifiAnalyzerState& st, uint8_t band, int y0,
+                                   int h) {
+    const auto tok = tokens();
+    const lv_color_t ink = tok.ink;
+    const lv_color_t dim = tok.ink_dim;
+    const lv_color_t sec = lv_color_hex(view_model().sec_color());
+    const int pad = ui::px(4);
+    const int title_h = lv_font_get_line_height(chart_font_) + ui::px(2);
+    const int label_h = lv_font_get_line_height(chart_font_small_) + ui::px(1);
+    const bool active = (st.view_band == 5 ? 5 : 2) == band;
+
+    // Channels to chart: what the adapter may use here, else the bins the scan made.
+    std::vector<platform::WifiPhyChannel> chans;
+    for (const auto& c : phy_channels_) {
+        if (c.band == band) chans.push_back(c);
+    }
+    if (chans.empty()) {
+        for (int i = 0; i < st.bin_count; ++i) {
+            if (st.bins[i].band != band) continue;
+            chans.push_back({st.bins[i].freq_mhz, st.bins[i].channel, band, st.bins[i].dfs});
+        }
+    }
+
+    // Networks in this band, strongest first.
+    std::vector<const platform::WifiApEntry*> aps;
+    for (int i = 0; i < platform::WifiAnalyzerState::kApMax; ++i) {
+        const auto& ap = st.aps[i];
+        if (!ap.used || ap.channel == 0) continue;
+        if ((ap.channel > 14 ? 5 : 2) == band) aps.push_back(&ap);
+    }
+    std::sort(aps.begin(), aps.end(), [](const auto* a, const auto* b) { return a->rssi > b->rssi; });
+
+    const std::string band_name = band == 5 ? "5 GHz" : "2.4 GHz";
+    std::string title = band_name;
+    if (!chans.empty()) title += sfmt(tr("  %d ch"), static_cast<int>(chans.size()));
+    title += sfmt(tr("  %d networks"), static_cast<int>(aps.size()));
+    if (!aps.empty()) title += sfmt(tr("  best %d dBm"), static_cast<int>(aps.front()->rssi));
+    text(layer, chart_font_, title, pad, y0, plot_w_ - pad, active ? tok.accent : ink);
+    if (active) fill(layer, 0, y0 + ui::px(2), ui::px(2), y0 + title_h - ui::px(2), tok.accent);
+
+    if (chans.empty()) {
+        const std::string msg = band == 5 ? tr("5 GHz unavailable on this adapter/region")
+                                          : tr("2.4 GHz unavailable on this adapter/region");
+        text(layer, chart_font_, msg, pad, y0 + h / 2 - title_h / 2, plot_w_ - pad, dim, LV_TEXT_ALIGN_CENTER);
+        return;
+    }
+
+    // Left: bar chart. Right: strongest networks.
+    const int chart_w = plot_w_ * 62 / 100;
+    const int list_x = chart_w + ui::px(6);
+    const int top = y0 + title_h + ui::px(2);
+    const int base = y0 + h - label_h - ui::px(1);
+    const int plot_h = std::max(ui::px(8), base - top);
+    const int n = static_cast<int>(chans.size());
+    const int slot = std::max(1, (chart_w - pad) / n);
+    const int bar_w = std::max(ui::px(2), slot * 2 / 3);
+
+    fill(layer, pad, base, pad + slot * n - 1, base, dim); // baseline
+    // Thin out labels so they never collide (e.g. every 2nd or 4th 5 GHz channel).
+    const int label_every = std::max(1, (ui::px(16) + slot - 1) / slot);
+    for (int i = 0; i < n; ++i) {
+        const auto& c = chans[static_cast<size_t>(i)];
+        const int x = pad + i * slot;
+        const int bx = x + (slot - bar_w) / 2;
+        if (c.dfs) fill(layer, x, top, x + slot - 1, base - 1, dim, LV_OPA_10);
+        const int bi = platform::wifi_analyzer_bin_index(st, c.mhz);
+        const bool nav = c.mhz == st.nav_freq && active;
+        if (bi >= 0) {
+            const auto& bin = st.bins[bi];
+            const int bh = plot_h * static_cast<int>(bin.load) / 100;
+            if (bh > 0) fill(layer, bx, base - bh, bx + bar_w - 1, base - 1, from565(kPalette565[i % 6]));
+            const int ph = plot_h * static_cast<int>(bin.peak) / 100;
+            if (ph > 0) fill(layer, bx, base - ph, bx + bar_w - 1, base - ph, lv_color_white());
+        }
+        if (nav) outline(layer, bx - ui::px(1), top, bx + bar_w, base, sec, ui::px(1));
+        if (i % label_every == 0 || nav) {
+            text(layer, chart_font_small_, std::to_string(c.channel), x - slot, base + ui::px(1), x + 2 * slot - 1,
+                 nav ? sec : dim, LV_TEXT_ALIGN_CENTER);
+        }
+    }
+
+    // Strongest networks: channel, SSID, dBm.
+    fill(layer, chart_w + ui::px(1), top, chart_w + ui::px(1), y0 + h - ui::px(2), tok.rule);
+    const int row_h = lv_font_get_line_height(chart_font_small_) + ui::px(1);
+    const int rows = std::max(0, (y0 + h - top) / row_h);
+    const int ch_w = ui::px(18);
+    const int db_w = ui::px(24);
+    int y = top;
+    for (int r = 0; r < rows && r < static_cast<int>(aps.size()); ++r) {
+        const auto* ap = aps[static_cast<size_t>(r)];
+        const std::string ssid = ap->ssid_len ? std::string(ap->ssid, ap->ssid_len) : tr("(hidden)");
+        const bool on_nav = ap->channel == st.nav_ch && active;
+        text(layer, chart_font_small_, std::to_string(ap->channel), list_x, y, list_x + ch_w, on_nav ? sec : dim);
+        text(layer, chart_font_small_, ssid, list_x + ch_w, y, plot_w_ - pad - db_w - ui::px(2), on_nav ? sec : ink);
+        text(layer, chart_font_small_, std::to_string(ap->rssi), plot_w_ - pad - db_w, y, plot_w_ - pad,
+             rssi_ink(ap->rssi), LV_TEXT_ALIGN_RIGHT);
+        y += row_h;
+    }
+    if (aps.empty()) text(layer, chart_font_small_, tr("no networks yet"), list_x, top, plot_w_ - pad, dim);
+}
+
 void WifiAnalyzerScreen::stop_worker() {
     cancel_ = true;
     if (worker_.joinable()) worker_.join();
@@ -556,6 +737,10 @@ void WifiAnalyzerScreen::stop_worker() {
 
 void WifiAnalyzerScreen::draw_bars() {
     if (!draw_ || !draw_->data) return;
+    if constexpr (ui::kLarge) {
+        draw_dual_bands();
+        return;
+    }
     auto* data = static_cast<uint8_t*>(draw_->data);
 
     // Match Adv: theme bg / pri / sec (selection), EVA palette bars, white peak.
@@ -736,13 +921,17 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             lv_label_set_text(label, "");
             return label;
         };
-        auto* radio = add(14, icon_font ? icon_font : font);
-        auto* name = add(88, font);
-        auto* band = add(26, font);
-        auto* channel = add(24, font);
-        auto* rssi = add(32, font);
-        auto* mark = add(40, font);
-        auto* pmf = add(64, font);
+        // Fixed columns; on the large profile the SSID takes whatever width is left.
+        constexpr int kFixedW = ui::px(14) + ui::px(26) + ui::px(24) + ui::px(32) + ui::px(40) + ui::px(64);
+        constexpr int kGaps = ui::px(4) + 7 * ui::px(2);
+        const int name_w = ui::kLarge ? ui::kUi.screen_width - ui::px(4) - kFixedW - kGaps : 88;
+        auto* radio = add(ui::px(14), icon_font ? icon_font : font);
+        auto* name = add(name_w, font);
+        auto* band = add(ui::px(26), font);
+        auto* channel = add(ui::px(24), font);
+        auto* rssi = add(ui::px(32), font);
+        auto* mark = add(ui::px(40), font);
+        auto* pmf = add(ui::px(64), font);
         if (header) {
             lv_label_set_text(radio, "");
             lv_label_set_text(name, "SSID");

@@ -39,6 +39,9 @@ private:
     void stop_worker();
     void on_timer();
     void draw_bars();
+    // Large profile: 2.4 GHz chart + strongest networks in the top half, 5 GHz below.
+    void draw_dual_bands();
+    void draw_band(lv_layer_t* layer, const platform::WifiAnalyzerState& st, uint8_t band, int y0, int h);
     void update_footer();
     void refresh_list_ui();
     void open_ap_list(uint8_t filter_ch);
@@ -95,6 +98,9 @@ private:
     int stride_{0};
     int plot_w_{ui::kUi.screen_width};
     int plot_h_{100};
+    std::vector<platform::WifiPhyChannel> phy_channels_; // adapter + regdomain channels (large chart)
+    const lv_font_t* chart_font_{nullptr};
+    const lv_font_t* chart_font_small_{nullptr};
     int ap_h_scroll_{0};
     int ap_h_scroll_max_{0};
     bool scan_modal_visible_{false};

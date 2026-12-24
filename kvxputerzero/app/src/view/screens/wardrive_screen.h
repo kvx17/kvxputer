@@ -102,6 +102,9 @@ private:
 
     static void on_cell_clicked(lv_event_t* event);
     void refresh_table();
+    // Large profile: live detail pane under the table for the selected row.
+    void refresh_preview();
+    int table_height() const;
     void rebuild_columns();
     void rebuild_col_widths();
     void ensure_col_visible();
@@ -146,6 +149,7 @@ private:
     void apply_status_line(const std::string& status);
     lv_obj_t* empty_label_{nullptr};
     lv_obj_t* detail_{nullptr};
+    lv_obj_t* preview_{nullptr};
     std::vector<std::string> detail_labels_;
     std::vector<lv_obj_t*> detail_values_;
     lv_timer_t* poll_timer_{nullptr};

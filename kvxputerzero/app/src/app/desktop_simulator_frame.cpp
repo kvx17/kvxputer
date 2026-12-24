@@ -390,7 +390,14 @@ bool DesktopSimulatorFrame::process_events() {
     bool running = true;
     SDL_Event event{};
     while (SDL_PollEvent(&event)) {
+        if (merge_trackpad_select(event, running)) continue;
         handle_event(event, running);
+    }
+    if (!held_clicks_.empty() && SDL_GetTicks() - held_clicks_.front().button.timestamp > kSelectMergeMs) {
+        // No Enter followed: a real click or tap. Deliver it now.
+        const auto held = std::move(held_clicks_);
+        held_clicks_.clear();
+        for (const auto& click : held) handle_event(click, running);
     }
 
     // Desktop debug: /tmp/kvx_inject_keys — one token per frame (Esc Enter Sym letter/digit).
@@ -437,7 +444,81 @@ bool DesktopSimulatorFrame::process_events() {
     return running;
 }
 
+void DesktopSimulatorFrame::begin_input_gate() {
+    gate_active_ = true;
+    gate_triggered_ = false;
+}
+
+void DesktopSimulatorFrame::end_input_gate() {
+    gate_active_ = false;
+    gate_triggered_ = false;
+    // A double tap or double key press: the first skips the intro, the second must not
+    // land on the menu.
+    gate_grace_until_ = SDL_GetTicks() + 350;
+}
+
+// True when the event belongs to the boot intro and must not reach the UI.
+// The HackberryPi kvxducky trackpad press sends a left click at the (often hidden)
+// pointer and, a few ms later, Enter. Taken separately, the click opens whatever sits
+// under the pointer before Enter opens the selected item. Hold left-button events
+// briefly; if Enter follows, the press was a select key and the click is dropped.
+bool DesktopSimulatorFrame::merge_trackpad_select(const SDL_Event& event, bool& running) {
+    const bool gating = gate_active_ || !SDL_TICKS_PASSED(SDL_GetTicks(), gate_grace_until_);
+    if (gating || kBezel) return false; // the intro gate owns input; the bezel simulator clicks keys
+    const bool left_button = (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
+                             event.button.button == SDL_BUTTON_LEFT;
+    if (left_button) {
+        held_clicks_.push_back(event);
+        return true;
+    }
+    if (!held_clicks_.empty() && event.type == SDL_KEYDOWN && !event.key.repeat &&
+        (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER) &&
+        event.key.timestamp - held_clicks_.front().button.timestamp <= kSelectMergeMs) {
+        held_clicks_.clear();
+        handle_event(event, running);
+        return true;
+    }
+    return false;
+}
+
+bool DesktopSimulatorFrame::gate_filter(const SDL_Event& event) {
+    const bool gating = gate_active_ || !SDL_TICKS_PASSED(SDL_GetTicks(), gate_grace_until_);
+    switch (event.type) {
+        case SDL_KEYDOWN:
+            if (!gating) return gate_keys_.count(event.key.keysym.sym) > 0; // auto-repeat
+            gate_triggered_ = true;
+            gate_keys_.insert(event.key.keysym.sym);
+            return true;
+        case SDL_KEYUP:
+            if (gate_keys_.erase(event.key.keysym.sym) > 0) return true;
+            return gating;
+        case SDL_TEXTINPUT:
+            return gating || !gate_keys_.empty();
+        case SDL_MOUSEBUTTONDOWN:
+            if (!gating) return false;
+            gate_triggered_ = true;
+            gate_buttons_ |= 1u << event.button.button;
+            return true;
+        case SDL_MOUSEBUTTONUP:
+            if (gate_buttons_ & (1u << event.button.button)) {
+                gate_buttons_ &= ~(1u << event.button.button);
+                return true;
+            }
+            return gating;
+        case SDL_FINGERDOWN:
+        case SDL_MOUSEWHEEL:
+            if (!gating) return false;
+            gate_triggered_ = true;
+            return true;
+        default:
+            return false;
+    }
+}
+
 void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) {
+    if (gate_filter(event)) {
+        return;
+    }
     switch (event.type) {
         case SDL_QUIT:
             running = false;

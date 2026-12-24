@@ -1553,15 +1553,23 @@ int Application::run() {
     simulator_frame.bind_dark_mode(view_model.dark_mode_subject());
 #endif
 
-    // Matrix rain + KVXPUTER wordmark. Any key skips.
+    // Matrix rain + KVXPUTER wordmark. Any key skips; on SDL hosts any click or tap too,
+    // and that input never reaches the menu that follows.
 #if KVX_SDL_HOST
     set_boot_event_pump([](void* user_data) {
                             return static_cast<DesktopSimulatorFrame*>(user_data)->process_events();
                         },
                         &simulator_frame);
+    set_boot_skip_poll([](void* user_data) {
+                           return static_cast<DesktopSimulatorFrame*>(user_data)->input_gate_triggered();
+                       },
+                       &simulator_frame);
+    simulator_frame.begin_input_gate();
 #endif
     play_boot_splash(assets);
 #if KVX_SDL_HOST
+    simulator_frame.end_input_gate();
+    set_boot_skip_poll(nullptr, nullptr);
     set_boot_event_pump(nullptr, nullptr);
 #endif
 

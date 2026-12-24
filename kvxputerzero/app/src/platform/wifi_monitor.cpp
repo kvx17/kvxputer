@@ -1445,4 +1445,35 @@ bool run_deauth_ids(const std::string& ifname, std::atomic<bool>& cancel,
     return finish(ok_seen);
 }
 
+std::vector<WifiPhyChannel> wifi_phy_channels(const std::string& ifname) {
+    std::string dev = ifname;
+    if (dev.empty()) {
+        std::string err;
+        const auto ifaces = wifi_scan_ifaces(err);
+        if (ifaces.empty()) return {};
+        dev = ifaces.front();
+    }
+    const std::string phy = iface_phy_name(dev);
+    if (phy.empty()) return {};
+    std::string text;
+    run_shell("iw phy " + shell_quote(phy) + " info 2>/dev/null", text);
+    std::vector<WifiPhyChannel> out;
+    for (const auto& f : parse_phy_freqs(text)) {
+        if (f.disabled) continue;
+        WifiPhyChannel ch;
+        ch.mhz = f.mhz;
+        ch.channel = wifi_freq_to_channel(f.mhz);
+        if (f.mhz >= 2412 && f.mhz <= 2484) ch.band = 2;
+        else if (f.mhz >= 5160 && f.mhz <= 5885) ch.band = 5;
+        else continue; // 6 GHz and others are not charted
+        if (ch.channel == 0) continue;
+        ch.dfs = f.radar;
+        out.push_back(ch);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.mhz < b.mhz; });
+    out.erase(std::unique(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.mhz == b.mhz; }),
+              out.end());
+    return out;
+}
+
 } // namespace platform

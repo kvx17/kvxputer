@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 struct SDL_Renderer;
@@ -46,6 +47,14 @@ public:
 
     lv_display_t* display() const;
     bool process_events();
+
+    // Boot intro: while the gate is open every key, click, tap or wheel only asks to
+    // skip the intro and never reaches the UI. Releases of keys and buttons that were
+    // pressed during the intro are dropped after it ends, so the input that skipped it
+    // cannot activate whatever sits under the pointer on the menu that follows.
+    void begin_input_gate();
+    void end_input_gate();
+    bool input_gate_triggered() const { return gate_triggered_; }
     void bind_dark_mode(lv_subject_t* dark_mode_subject);
 
     // Deterministic desktop automation (KVX_UI_SCRIPT). Returns false if keypad missing.
@@ -65,6 +74,8 @@ private:
     bool load_shell_textures(const AssetManager& assets);
     SDL_Texture* load_png_texture(const char* path);
     void handle_event(const SDL_Event& event, bool& running);
+    bool gate_filter(const SDL_Event& event);
+    bool merge_trackpad_select(const SDL_Event& event, bool& running);
     void update_pointer(int32_t window_x, int32_t window_y, bool pressed);
     void track_edge_swipe(int32_t x, int32_t y, bool pressed);
     void emit_physical_key(int32_t sdl_key, bool pressed);
@@ -96,6 +107,13 @@ private:
     // SDL TEXTINPUT echo to suppress after KEYDOWN already emitted the glyph.
     // -1 = none; otherwise the ASCII code that the next TEXTINPUT may repeat.
     int swallow_text_char_{-1};
+    bool gate_active_{false};
+    bool gate_triggered_{false};
+    uint32_t gate_grace_until_{0};            // SDL ticks: presses right after the intro are swallowed too
+    uint32_t gate_buttons_{0};                // mouse buttons pressed during the intro, still held
+    std::unordered_set<int32_t> gate_keys_;   // keys pressed during the intro, still held
+    static constexpr uint32_t kSelectMergeMs = 40;
+    std::vector<SDL_Event> held_clicks_;      // left-button events waiting to see if Enter follows
 };
 
 } // namespace app
