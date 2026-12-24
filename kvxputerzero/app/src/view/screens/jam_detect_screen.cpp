@@ -70,10 +70,12 @@ constexpr uint8_t kDigit[10][5] = {
     {0x7, 0x5, 0x7, 0x1, 0x7},
 };
 
-// 3x5 digits; each dot is a scale x scale block in the large UI profile.
+// 3x5 digits; each dot is a kDot x kDot block (3 px on the large profile, for 9x15 digits).
+constexpr int kDot = ui::kLarge ? 3 : 1;
+
 void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, uint16_t c) {
     if (d < 0 || d > 9) return;
-    constexpr int dot = ui::kUi.scale;
+    constexpr int dot = kDot;
     for (int row = 0; row < 5; ++row) {
         const uint8_t bits = kDigit[d][row];
         for (int col = 0; col < 3; ++col) {
@@ -88,9 +90,9 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_ch_label(uint8_t* data, int stride, int w, int h, int x, int y, uint8_t ch, uint16_t c) {
     if (ch >= 10) {
         draw_digit(data, stride, w, h, x, y, ch / 10, c);
-        draw_digit(data, stride, w, h, x + ui::px(4), y, ch % 10, c);
+        draw_digit(data, stride, w, h, x + 4 * kDot, y, ch % 10, c);
     } else {
-        draw_digit(data, stride, w, h, x + ui::px(2), y, ch, c);
+        draw_digit(data, stride, w, h, x + 2 * kDot, y, ch, c);
     }
 }
 
@@ -403,7 +405,7 @@ void JamDetectScreen::draw_bars() {
     const int nch = std::max(1, platform::wifi_analyzer_bin_count_band(st, 2));
     const int x0 = ui::px(8);
     const int top = ui::px(4);
-    const int labelH = ui::px(8);
+    const int labelH = ui::kLarge ? 5 * kDot + 6 : ui::px(8);
     const int baseline = plot_h_ - labelH - ui::px(2);
     const int plotH = std::max(8, baseline - top);
     const int plotW = plot_w_ - 2 * x0;
@@ -434,7 +436,7 @@ void JamDetectScreen::draw_bars() {
         if (ph > 0) {
             hline(data, stride_, plot_w_, plot_h_, bx, baseline - ph, bx + barW - 1, white);
         }
-        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - ui::px(7)) / 2), baseline + ui::px(2),
+        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7 * kDot) / 2), baseline + ui::px(2),
                       bin.channel, hot ? alert_col : pri);
     }
 
@@ -470,15 +472,15 @@ bool JamDetectScreen::handle_key(uint32_t key) {
         stop_worker();
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
         adjust_threshold(5);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
         adjust_threshold(-5);
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'f')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
         if (n > 0) {
@@ -499,7 +501,7 @@ bool JamDetectScreen::handle_key(uint32_t key) {
         data_ready_ = true;
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'x')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
         if (n > 0) {

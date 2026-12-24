@@ -476,11 +476,11 @@ bool DictionaryEntryScreen::handle_key(uint32_t key) {
         pop_nav();
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         scroll_body(kScrollStep);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         scroll_body(-kScrollStep);
         return true;
     }

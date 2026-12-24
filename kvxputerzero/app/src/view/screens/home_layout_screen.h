@@ -48,6 +48,8 @@ private:
     lv_obj_t* confirm_btn_ = nullptr;
     lv_obj_t* reset_btn_ = nullptr;
     lv_obj_t* preview_ = nullptr;
+    int preview_w_ = 0;
+    int preview_h_ = 0;
     std::vector<lv_obj_t*> preview_cells_;
     std::vector<lv_obj_t*> focus_objs_;
 };

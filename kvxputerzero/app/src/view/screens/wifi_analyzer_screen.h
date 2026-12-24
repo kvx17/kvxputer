@@ -70,6 +70,15 @@ private:
     void scroll_ap_detail(int dy);
 
     static void timer_cb(lv_timer_t* t);
+    // Large UI: drag / mouse wheel scrolls the per-band network lists drawn on the canvas.
+    static void on_canvas_pointer(lv_event_t* e);
+    void scroll_band_list(int canvas_y, int rows);
+    int ap_off_[2]{};      // first row shown, [0] 2.4 GHz, [1] 5 GHz
+    int ap_rows_[2]{};     // rows that fit
+    int ap_count_[2]{};    // networks in the band
+    int band_y_[2][2]{};   // list area top / bottom (canvas y) per band
+    int drag_acc_{0};
+    int list_x_{0};
     static void scan_anim_cb(lv_timer_t* t);
 
     Mode mode_{Mode::Bars};

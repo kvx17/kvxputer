@@ -107,11 +107,11 @@ bool CalcHelpModal::handle_key(uint32_t key) {
         hide();
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (body_) lv_obj_scroll_by(body_, 0, ui::px(18), LV_ANIM_OFF);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         if (body_) lv_obj_scroll_by(body_, 0, -ui::px(18), LV_ANIM_OFF);
         return true;
     }

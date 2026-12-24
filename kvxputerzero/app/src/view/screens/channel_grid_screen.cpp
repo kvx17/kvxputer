@@ -193,6 +193,7 @@ void ChannelGridScreen::rebuild_geometry() {
         lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(tile, reinterpret_cast<void*>(static_cast<intptr_t>(slot)));
         lv_obj_add_event_cb(tile, on_tile_clicked, LV_EVENT_CLICKED, this);
+        if (ui::kLarge) lv_obj_add_event_cb(tile, on_tile_hovered, LV_EVENT_HOVER_OVER, this);
         lv_obj_set_pos(tile,
                        model::HomeGridMetrics::kMarginX + col * (cell_w_ + model::HomeGridMetrics::kGap),
                        model::HomeGridMetrics::kMarginTop + row * (cell_h_ + model::HomeGridMetrics::kGap));
@@ -647,6 +648,18 @@ void ChannelGridScreen::on_tile_clicked(lv_event_t* event) {
     self->open_slot(slot);
 }
 
+// HackberryPi trackpad: the tile under the cursor becomes the selection, as with the arrows.
+void ChannelGridScreen::on_tile_hovered(lv_event_t* event) {
+    auto* self = static_cast<ChannelGridScreen*>(lv_event_get_user_data(event));
+    auto* tile = static_cast<lv_obj_t*>(lv_event_get_target(event));
+    if (!self || !tile || self->picked_up_ || self->view_model().home_rearrange()) return;
+    if (self->control_panel_ && self->control_panel_->is_open()) return;
+    const auto slot = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(tile)));
+    if (slot == self->view_model().home_slot()) return;
+    self->view_model().set_home_cursor(self->view_model().home_page(), slot);
+    self->refresh_selection();
+}
+
 void ChannelGridScreen::open_selected() {
     if (view_model().home_rearrange()) {
         pickup_or_drop();
@@ -910,6 +923,14 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
     }
     key = view::mirror_key(grid_, key);
 
+    if (ui::kLarge && key == LV_KEY_ESC && !view_model().home_rearrange()) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({tr("Exit kvxputerzero"), view::ICON_STOP, [this] { view_model().request_quit(); }, true});
+        acts.push_back({tr("Cancel"), view::ICON_ARROW_BACK, [] {}});
+        open_context_menu(tr("Exit?"), std::move(acts));
+        return true;
+    }
+
     if (view_model().home_rearrange()) {
         if (key == platform::kKeyTab) {
             leave_rearrange(true);
@@ -927,19 +948,19 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
             pickup_or_drop();
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             move_selection(0, 1);
             return true;
         }
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             move_selection(0, -1);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             move_selection(1, 0);
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             move_selection(-1, 0);
             return true;
         }
@@ -970,19 +991,19 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
         open_slot(8);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         move_selection(0, 1);
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         move_selection(0, -1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1, 0);
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1, 0);
         return true;
     }

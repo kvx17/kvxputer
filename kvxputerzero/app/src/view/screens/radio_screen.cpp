@@ -59,7 +59,7 @@ void RadioScreen::build() {
     lv_label_set_long_mode(body_, LV_LABEL_LONG_CLIP);
 
     w_ = view::kScreenWidth;
-    h_ = 48;
+    h_ = ui::kLarge ? 300 : 48; // large: a tall RSSI trace under the reading
     draw_ = lv_draw_buf_create(w_, h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
@@ -195,11 +195,17 @@ void RadioScreen::render() {
             };
             const uint16_t line = pack565(80, 220, 255);
             int i = 0;
+            int prev_y = -1;
             for (int v : trace_) {
-                put_px(data, stride_, w_, h_, i, y_of(v), line);
-                if (i > 0) {
-                    // simple fill to previous for continuity
+                const int y = y_of(v);
+                put_px(data, stride_, w_, h_, i, y, line);
+                if (ui::kLarge && prev_y >= 0) { // join the dots so the trace reads as a line
+                    for (int yy = std::min(prev_y, y); yy <= std::max(prev_y, y); ++yy) {
+                        put_px(data, stride_, w_, h_, i, yy, line);
+                        put_px(data, stride_, w_, h_, i, yy + 1, line);
+                    }
                 }
+                prev_y = y;
                 ++i;
             }
             if (canvas_) lv_obj_invalidate(canvas_);
@@ -217,7 +223,8 @@ void RadioScreen::render() {
     }
     sel_ = std::clamp(sel_, 0, static_cast<int>(entries.size()) - 1);
 
-    const int rows = 8;
+    const int rows = ui::kLarge ? 16 : 8;
+    constexpr int kNameW = ui::kLarge ? 32 : 18;
     int start = std::max(0, sel_ - rows / 2);
     if (start + rows > static_cast<int>(entries.size())) start = std::max(0, static_cast<int>(entries.size()) - rows);
 
@@ -225,8 +232,8 @@ void RadioScreen::render() {
     for (int i = start; i < start + rows && i < static_cast<int>(entries.size()); ++i) {
         const auto& e = entries[i];
         char line[80];
-        std::string lbl = i18n::clip(e.label, 18);
-        std::snprintf(line, sizeof(line), "%s %-18s %4d\n", i == sel_ ? ">" : " ", lbl.c_str(), e.rssi);
+        std::string lbl = i18n::clip(e.label, kNameW);
+        std::snprintf(line, sizeof(line), "%s %-*s %4d\n", i == sel_ ? ">" : " ", kNameW, lbl.c_str(), e.rssi);
         text += (e.wifi ? "W" : "B"); // i18n-ignore: symbols
         text += line;
     }
@@ -254,12 +261,12 @@ bool RadioScreen::handle_key(uint32_t key) {
         return KvxScreen::handle_key(key);
     }
     if (watching_) return true;
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (sel_ > 0) --sel_;
         render();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         ++sel_;
         render();
         return true;

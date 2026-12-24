@@ -49,7 +49,7 @@ ActionBar::ActionBar(lv_obj_t* parent,
         lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(label, tokens.ink, 0);
         lv_obj_align(label, LV_ALIGN_LEFT_MID, ui::px(6), 0);
-        lv_obj_set_width(label, view::kScreenWidth - ui::px(56));
+        lv_obj_set_width(label, view::kScreenWidth - (ui::kLarge ? 2 * (view::kActionBarHeight + ui::px(2)) + ui::px(8) : ui::px(56)));
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
 
         const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 14);
@@ -59,8 +59,8 @@ ActionBar::ActionBar(lv_obj_t* parent,
             hint_actions_[static_cast<size_t>(i)] = std::move(hint_icons[static_cast<size_t>(i)].on_press);
             auto* btn = lv_obj_create(root_);
             lv_obj_remove_style_all(btn);
-            lv_obj_set_size(btn, ui::px(22), view::kActionBarHeight - ui::px(2));
-            x -= ui::px(24);
+            lv_obj_set_size(btn, ui::kLarge ? view::kActionBarHeight : ui::px(22), view::kActionBarHeight - ui::px(2));
+            x -= ui::kLarge ? view::kActionBarHeight + ui::px(2) : ui::px(24);
             lv_obj_set_pos(btn, x, ui::px(1));
             lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_set_user_data(btn, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
@@ -84,7 +84,9 @@ ActionBar::ActionBar(lv_obj_t* parent,
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
-    const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 14);
+    // Large profile (HackberryPi): touch targets. Each slot takes a fifth of the width, shows
+    // only its icon (no 4-8 key digit) and lights up while pressed. Keys 4-8 still work.
+    const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", ui::kLarge ? 16 : 14);
     const lv_font_t* key_font = assets.load_standard_font(10);
     if (!key_font) {
         key_font = KVX_FONT(12);
@@ -93,7 +95,13 @@ ActionBar::ActionBar(lv_obj_t* parent,
     for (size_t i = 0; i < slots.size(); ++i) {
         auto* button = lv_obj_create(row);
         lv_obj_remove_style_all(button);
-        lv_obj_set_size(button, ui::px(54), view::kActionBarHeight - ui::px(2));
+        lv_obj_set_size(button, ui::kLarge ? view::kScreenWidth / 5 - ui::px(2) : ui::px(54),
+                        view::kActionBarHeight - ui::px(2));
+        if (ui::kLarge) {
+            lv_obj_set_style_radius(button, ui::px(6), 0);
+            lv_obj_set_style_bg_color(button, tokens.accent, LV_STATE_PRESSED);
+            lv_obj_set_style_bg_opa(button, LV_OPA_30, LV_STATE_PRESSED);
+        }
         lv_obj_set_flex_flow(button, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(button, ui::px(2), 0);
@@ -101,10 +109,12 @@ ActionBar::ActionBar(lv_obj_t* parent,
         lv_obj_set_user_data(button, reinterpret_cast<void*>(i));
         buttons_[i] = button;
 
-        auto* key = lv_label_create(button);
-        lv_label_set_text(key, kKeyLabels[i]);
-        lv_obj_set_style_text_font(key, key_font, 0);
-        lv_obj_set_style_text_color(key, tokens.accent, 0);
+        if (!ui::kLarge) {
+            auto* key = lv_label_create(button);
+            lv_label_set_text(key, kKeyLabels[i]);
+            lv_obj_set_style_text_font(key, key_font, 0);
+            lv_obj_set_style_text_color(key, tokens.accent, 0);
+        }
 
         if (slots[i].label && slots[i].label[0] != '\0') {
             auto* lab = lv_label_create(button);

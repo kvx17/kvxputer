@@ -1,4 +1,5 @@
 #include "gps_screens.h"
+#include "gps_source_menu.h"
 
 #include "map_screen.h"
 
@@ -182,7 +183,7 @@ std::string load_nmea_tty() {
     std::string v = trim(read_text_file(gps_file("nmea_tty.txt")));
     if (!v.empty()) return v;
     v = trim(read_text_file(tools::config_file("gps_nmea_tty.txt")));
-    return v.empty() ? "/dev/serial0" : v;
+    return v.empty() ? platform::default_serial_tty() : v;
 }
 
 int load_baud() {
@@ -545,7 +546,8 @@ Screen make_wardriving_menu(VM& vm, AssetManager& assets) {
     e.push_back({tr("View Captures"), [&vm]() { vm.open_tool(ToolId::GpsCaptures); }});
     e.push_back({tr("Show in Map"), [&vm]() { vm.open_tool(ToolId::GpsMap, "wardrive"); }});
     e.push_back({tr("WD Config"), [&vm]() { vm.open_tool(ToolId::GpsWdConfig); }});
-    e.push_back({tr("Wardriving Master"), [&vm]() { vm.open_tool(ToolId::GpsWdMaster); }});
+    if (platform::kDevice.has_caps_bus)
+        e.push_back({tr("Wardriving Master"), [&vm]() { vm.open_tool(ToolId::GpsWdMaster); }});
     return make_options(vm, assets, tr("Wardriving"), std::move(e));
 }
 
@@ -567,6 +569,12 @@ Screen make_hardware(VM& vm, AssetManager& assets) {
     };
     const auto hw = load_hardware();
     std::vector<MenuEntry> e;
+    if (!platform::kDevice.has_cap_power_rails) {
+        // No Cardputer modules to power: report the USB serial port that will be used.
+        e.push_back({sfmt(tr("USB GPS (auto: %s)"), platform::default_serial_tty().c_str()), [&vm]() { vm.go_back(); }});
+        e.back().active = true;
+        return make_options(vm, assets, sfmt(tr("Hardware (%s)"), platform::gps_hardware_label(hw)), std::move(e));
+    }
     e.push_back({"Unit GPS v1.1 / GPS SMA", [set]() { set("unit_v11"); }}); // i18n-ignore: product name
     e.back().active = hw == platform::GpsHardware::UnitGpsV11;
     e.push_back({"LoRa Cap GNSS", [set]() { set("cap_lora"); }}); // i18n-ignore: product name
@@ -589,7 +597,7 @@ Screen make_source(VM& vm, AssetManager& assets) {
 }
 
 Screen make_nmea_path(VM& vm, AssetManager& assets) {
-    return make_prompt(vm, assets, tr("NMEA device path"), "/dev/serial0", load_nmea_tty(),
+    return make_prompt(vm, assets, tr("NMEA device path"), platform::default_serial_tty(), load_nmea_tty(),
                        [&vm](const std::string& v) {
                            const std::string p = trim(v);
                            if (!p.empty()) write_text_file(gps_file("nmea_tty.txt"), p + "\n");
@@ -664,7 +672,9 @@ Screen make_status(VM& vm, AssetManager& assets) {
                 if (st.bytes == 0 &&
                     std::chrono::steady_clock::now() - idle > std::chrono::seconds(5)) {
                     fields.push_back({N_("Hint"), tr("Check Source, path, baud")});
-                    fields.push_back({N_("Typical"), "/dev/serial0 @ 115200"});
+                    fields.push_back({N_("Typical"), platform::kDevice.has_cap_power_rails
+                                                         ? "/dev/serial0 @ 115200"
+                                                         : "USB: /dev/ttyACM0 or /dev/ttyUSB0"}); // i18n-ignore: path
                 }
                 std::string pill = N_("NOFIX");
                 view::StatusPillKind kind = view::StatusPillKind::Missing;
@@ -1058,6 +1068,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
     struct Summary {
         std::string file;  // stays English
         std::string shown;
+        std::string path;  // the capture CSV, for Save / Discard
+        bool discard = false;
     };
     auto summary = std::make_shared<Summary>();
     auto gps_snap = std::make_shared<GpsLiveSnap>();
@@ -1093,6 +1105,12 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
     screen::WardriveScreen::DoneFn on_done = [&vm, summary]() {
         if (summary->file.empty()) *summary = {"Session ended.", tr("Session ended.")}; // i18n-ignore: file text
         write_text_file(gps_file("last_summary.txt"), summary->file);
+        if (summary->discard && !summary->path.empty()) { // the worker has stopped: file is closed
+            std::error_code ec;
+            fs::remove(summary->path, ec);
+            nav(vm, ToolId::None, "info", tr("Capture discarded."));
+            return;
+        }
         nav(vm, ToolId::None, "info", summary->shown);
     };
 
@@ -1121,6 +1139,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
             out << "MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,"
                    "AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type,PMF\n"; // i18n-ignore: file text
             out.flush();
+            summary->path = out_path;
 
             struct Seen {
                 int hits{0};
@@ -1380,6 +1399,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
 
     scr->set_column_headers(N_("CH"), "dBm", N_("Device"));
     scr->set_show_band(true);
+    if (ui::kLarge) scr->set_discard_prompt([summary]() { summary->discard = true; });
     auto* raw = scr.get();
     scr->set_tab_menu([ctrls, gps_snap, raw]() {
         std::vector<view::widgets::ContextAction> acts;
@@ -1390,10 +1410,15 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
             write_text_file(gps_file("hardware.txt"), std::string(id) + "\n");
             ctrls->reconnect_gps = true;
         };
-        acts.push_back({"Unit GPS v1.1 / GPS SMA", view::ICON_CH_GPS, [pick]() { pick("unit_v11"); }}); // i18n-ignore: product name
-        acts.back().active = hw == platform::GpsHardware::UnitGpsV11;
-        acts.push_back({"LoRa Cap GNSS", view::ICON_CH_GPS, [pick]() { pick("cap_lora"); }}); // i18n-ignore: product name
-        acts.back().active = hw == platform::GpsHardware::CapLoRa;
+        if (platform::kDevice.has_cap_power_rails) { // module choice only switches power rails
+            acts.push_back({"Unit GPS v1.1 / GPS SMA", view::ICON_CH_GPS, [pick]() { pick("unit_v11"); }}); // i18n-ignore: product name
+            acts.back().active = hw == platform::GpsHardware::UnitGpsV11;
+            acts.push_back({"LoRa Cap GNSS", view::ICON_CH_GPS, [pick]() { pick("cap_lora"); }}); // i18n-ignore: product name
+            acts.back().active = hw == platform::GpsHardware::CapLoRa;
+        } else {
+            for (auto& a : view::widgets::gps_source_actions([ctrls]() { ctrls->reconnect_gps = true; }))
+                acts.push_back(std::move(a));
+        }
         const std::string saved_iface = load_wifi_iface();
         std::string ierr;
         const auto ifaces = platform::wifi_scan_ifaces(ierr);
@@ -1796,8 +1821,12 @@ Screen make_tracker(VM& vm, AssetManager& assets) {
                 screen::InfoScreen::Fields fields;
                 fields.push_back({N_("Error"), err.empty() ? "No GPS on desktop" : err});  // i18n-ignore: error
                 fields.push_back({N_("Hardware"), platform::gps_hardware_label(load_hardware())});
-                fields.push_back({N_("Run"), "sudo -n /usr/lib/kvxputerzero/sysfs-led grove_5v_out 1"});  // i18n-ignore: command
-                fields.push_back({N_("Also"), "stop scrolld; Hardware=Unit GPS v1.1"});  // i18n-ignore: troubleshooting
+                if (platform::kDevice.has_cap_power_rails) {
+                    fields.push_back({N_("Run"), "sudo -n /usr/lib/kvxputerzero/sysfs-led grove_5v_out 1"});  // i18n-ignore: command
+                    fields.push_back({N_("Also"), "stop scrolld; Hardware=Unit GPS v1.1"});  // i18n-ignore: troubleshooting
+                } else {
+                    fields.push_back({N_("Try"), tr("Plug in a USB GPS (ttyACM / ttyUSB) or start gpsd")});
+                }
                 publish(std::move(fields), "power", view::StatusPillKind::Error);
                 while (!cancel) sleep_cancel(cancel, 400);
                 return;

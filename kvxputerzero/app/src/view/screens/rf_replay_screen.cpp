@@ -352,11 +352,11 @@ bool RfReplayScreen::handle_key(uint32_t key) {
         return true;
     }
     if (editing_) {
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             edit_timings_.push_back(400);
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             edit_timings_.push_back(-400);
             return true;
         }
@@ -376,11 +376,11 @@ bool RfReplayScreen::handle_key(uint32_t key) {
         }
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         select_delta(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         select_delta(1);
         return true;
     }

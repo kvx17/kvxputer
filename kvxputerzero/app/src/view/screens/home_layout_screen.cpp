@@ -59,10 +59,10 @@ void HomeLayoutScreen::build() {
         return row;
     };
 
-    make_line(20, tr("Columns"), &cols_lbl_);
-    make_line(38, tr("Rows"), &rows_lbl_);
-    make_line(56, tr("Density"), &dens_lbl_);
-    make_line(74, tr("Boot page"), &boot_lbl_);
+    make_line(ui::px(20), tr("Columns"), &cols_lbl_);
+    make_line(ui::px(38), tr("Rows"), &rows_lbl_);
+    make_line(ui::px(56), tr("Density"), &dens_lbl_);
+    make_line(ui::px(74), tr("Boot page"), &boot_lbl_);
 
     table_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(table_btn_);
@@ -77,7 +77,8 @@ void HomeLayoutScreen::build() {
 
     confirm_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(confirm_btn_);
-    lv_obj_set_size(confirm_btn_, ui::px(150), ui::px(16));
+    const int btn_w = ui::kLarge ? (view::kScreenWidth - ui::px(12)) / 2 : ui::px(150);
+    lv_obj_set_size(confirm_btn_, btn_w, ui::px(16));
     lv_obj_set_pos(confirm_btn_, ui::px(4), ui::px(110));
     auto* cl = lv_label_create(confirm_btn_);
     lv_obj_set_style_text_font(cl, f, 0);
@@ -88,8 +89,8 @@ void HomeLayoutScreen::build() {
 
     reset_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(reset_btn_);
-    lv_obj_set_size(reset_btn_, ui::px(150), ui::px(16));
-    lv_obj_set_pos(reset_btn_, ui::px(166), ui::px(110));
+    lv_obj_set_size(reset_btn_, btn_w, ui::px(16));
+    lv_obj_set_pos(reset_btn_, ui::kLarge ? ui::px(8) + btn_w : ui::px(166), ui::px(110));
     auto* rl = lv_label_create(reset_btn_);
     lv_obj_set_style_text_font(rl, f, 0);
     lv_obj_set_style_text_color(rl, tok.ink, 0);
@@ -104,16 +105,27 @@ void HomeLayoutScreen::build() {
     // put preview to the right of steppers.
     preview_ = lv_obj_create(root);
     lv_obj_remove_style_all(preview_);
-    lv_obj_set_size(preview_, ui::px(140), ui::px(70));
-    lv_obj_set_pos(preview_, ui::px(176), ui::px(20));
+    preview_w_ = ui::px(140);
+    preview_h_ = ui::px(70);
+    int preview_x = ui::px(176), preview_y = ui::px(20);
+    if (ui::kLarge) {
+        // Room to spare: a big preview under the buttons, in the home grid's own aspect.
+        const int full_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
+        preview_y = ui::px(130);
+        preview_h_ = view::kContentHeight - preview_y - ui::px(6);
+        preview_w_ = std::min(view::kScreenWidth - ui::px(8), preview_h_ * view::kScreenWidth / full_h);
+        preview_x = (view::kScreenWidth - preview_w_) / 2;
+    }
+    lv_obj_set_size(preview_, preview_w_, preview_h_);
+    lv_obj_set_pos(preview_, preview_x, preview_y);
     lv_obj_set_style_bg_color(preview_, tok.bg, 0);
     lv_obj_set_style_bg_opa(preview_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(preview_, ui::px(1), 0);
     lv_obj_set_style_border_color(preview_, tok.rule, 0);
     lv_obj_clear_flag(preview_, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Move steppers to left half.
-    for (size_t i = 0; i < 4 && i < focus_objs_.size(); ++i) {
+    // Move steppers to left half (compact: the preview sits beside them).
+    for (size_t i = 0; i < 4 && i < focus_objs_.size() && !ui::kLarge; ++i) {
         lv_obj_set_width(focus_objs_[i], ui::px(168));
     }
 
@@ -138,8 +150,8 @@ void HomeLayoutScreen::rebuild_preview() {
     if (!preview_) return;
 
     const auto tok = tokens();
-    const int box_w = ui::px(140);
-    const int box_h = ui::px(70);
+    const int box_w = preview_w_;
+    const int box_h = preview_h_;
     // Scale full home grid metrics (including margins) into preview box.
     const int full_w = view::kScreenWidth;
     const int full_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
@@ -242,25 +254,25 @@ void HomeLayoutScreen::reset_layout() {
 }
 
 bool HomeLayoutScreen::handle_key(uint32_t key) {
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         int f = static_cast<int>(focus_) - 1;
         if (f < 0) f = static_cast<int>(Focus::Count) - 1;
         focus_ = static_cast<Focus>(f);
         paint_focus();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         int f = static_cast<int>(focus_) + 1;
         if (f >= static_cast<int>(Focus::Count)) f = 0;
         focus_ = static_cast<Focus>(f);
         paint_focus();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         nudge(-1);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         nudge(1);
         return true;
     }

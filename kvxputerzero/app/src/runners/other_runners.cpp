@@ -144,7 +144,7 @@ RunFn gps_status() {
     return [](const std::vector<std::string>&, std::atomic<bool>&, const LineFn& line) {
         platform::GpsSession session;
         std::string err;
-        if (!session.start(platform::GpsSource::Auto, "/dev/serial0", 115200, err)) {
+        if (!session.start(platform::GpsSource::Auto, platform::default_serial_tty(), 115200, err)) {
             return emit_error(line, err.empty() ? "No GPS" : err);
         }
         auto st = session.state();
@@ -166,7 +166,7 @@ RunFn gps_live(const char* mode) {
         if (line) line("GPS live mode=" + m);
         platform::GpsSession session;
         std::string err;
-        if (!session.start(platform::GpsSource::Auto, "/dev/serial0", 115200, err)) {
+        if (!session.start(platform::GpsSource::Auto, platform::default_serial_tty(), 115200, err)) {
             return emit_error(line, err.empty() ? "No GPS" : err);
         }
         for (int i = 0; i < 15; ++i) {

@@ -60,7 +60,7 @@ private:
 
     static void timer_cb(lv_timer_t* t);
 
-    static constexpr int kCols = 4;
+    static constexpr int kCols = ui::kLarge ? 3 : 4; // large: 3x3 grid of big thumbnails
 
     Mode mode_{Mode::Grid};
     bool show_videos_{false};

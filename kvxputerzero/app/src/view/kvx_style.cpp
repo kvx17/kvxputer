@@ -2,6 +2,7 @@
 
 #include "i18n.h"
 
+#include "linux_input.h"
 #include "theme.h"
 #include "ui_const.h"
 
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 namespace view {
 namespace {
@@ -87,6 +89,31 @@ void set_placeholder(lv_obj_t* textarea, const char* text) {
     std::string joined(lv_text_ap_calc_bytes_count(text) + 1, '\0');
     lv_text_ap_proc(text, joined.data());
     lv_textarea_set_placeholder_text(textarea, joined.c_str());
+}
+
+const char* device_key_hint(const char* text) {
+    if (!ui::kLarge || !text) return text;
+    static std::unordered_map<std::string, std::string> cache;
+    auto [it, inserted] = cache.try_emplace(text);
+    if (!inserted) return it->second.c_str();
+    std::string s = text;
+    auto replace_all = [&](const std::string& from, const std::string& to) {
+        for (size_t p = s.find(from); p != std::string::npos; p = s.find(from, p + to.size())) s.replace(p, from.size(), to);
+    };
+    replace_all("Fn+", "Alt+");
+    replace_all("Sym+S", ":");
+    // Drop "Sym=…" parts; these hints separate their parts with two spaces.
+    std::string out;
+    for (size_t p = 0; p <= s.size();) {
+        size_t q = s.find("  ", p);
+        if (q == std::string::npos) q = s.size();
+        const std::string part = s.substr(p, q - p);
+        if (!part.empty() && part.rfind("Sym=", 0) != 0) out += (out.empty() ? "" : "  ") + part;
+        p = q + 2;
+    }
+    s = std::move(out);
+    it->second = std::move(s);
+    return it->second.c_str();
 }
 
 void set_label_text(lv_obj_t* label, const char* text) {
@@ -198,6 +225,37 @@ lv_obj_t* make_list(lv_obj_t* parent, int top) {
     return list;
 }
 
+namespace {
+// HackberryPi touch / mouse on shared list rows: pointing at a row moves the screen's
+// selection there (as arrow keys), clicking the selected row sends Enter. Rows whose
+// screen registered its own click handler are left to that handler.
+void on_list_row_pointer(lv_event_t* e) {
+    auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    const bool click = lv_event_get_code(e) == LV_EVENT_CLICKED;
+    if (click) {
+        for (uint32_t i = 0; i < lv_obj_get_event_count(row); ++i)
+            if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(row, i)) != on_list_row_pointer) return;
+    }
+    auto* list = lv_obj_get_parent(row);
+    int selected = -1;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(list); ++i)
+        if (lv_obj_has_state(lv_obj_get_child(list, static_cast<int32_t>(i)), LV_STATE_CHECKED)) selected = static_cast<int>(i);
+    if (selected < 0) return; // this screen does not track selection on the rows
+    const int delta = static_cast<int>(lv_obj_get_index(row)) - selected;
+    if (delta == 0 && !click) return;
+    // Screens often rebuild their rows on a key: send the keys after this event, not inside it.
+    const intptr_t packed = delta * 2 + (click && delta == 0 ? 1 : 0);
+    lv_async_call(
+        [](void* p) {
+            const auto v = reinterpret_cast<intptr_t>(p);
+            if (v & 1) return platform::deliver_screen_key(LV_KEY_ENTER);
+            const intptr_t d = v / 2;
+            for (intptr_t i = 0; i < (d < 0 ? -d : d); ++i) platform::deliver_screen_key(d > 0 ? LV_KEY_DOWN : LV_KEY_UP);
+        },
+        reinterpret_cast<void*>(packed));
+}
+} // namespace
+
 lv_obj_t* make_list_row(lv_obj_t* list,
                         const char* text,
                         const char* icon,
@@ -218,6 +276,11 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, ui::px(6), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    if (ui::kLarge) {
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_HOVER_OVER, nullptr);
+        lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_CLICKED, nullptr);
+    }
 
     if (icon && icon[0] != '\0') {
         auto* icon_label = lv_label_create(row);
@@ -256,6 +319,13 @@ lv_obj_t* make_list_row(lv_obj_t* list,
         set_label_text(det, detail);
         lv_obj_set_user_data(det, reinterpret_cast<void*>(kRoleLabelStatic));
         lv_label_set_long_mode(det, LV_LABEL_LONG_CLIP);
+        if (ui::kLarge) {
+            // A long value (a folder path) must not push the row's name out of view.
+            const lv_font_t* df = detail_font ? detail_font : (font ? font : KVX_FONT(14));
+            lv_obj_set_style_max_width(det, LV_PCT(55), 0);
+            lv_obj_set_height(det, lv_font_get_line_height(df)); // one line, then "…"
+            lv_label_set_long_mode(det, LV_LABEL_LONG_DOT);
+        }
         lv_obj_set_style_text_font(det, detail_font ? detail_font : (font ? font : KVX_FONT(14)), 0);
         lv_obj_set_style_text_color(det, tokens.ink_dim, 0);
     }
@@ -266,6 +336,8 @@ lv_obj_t* make_list_row(lv_obj_t* list,
 
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
     if (!row) return;
+    if (selected) lv_obj_add_state(row, LV_STATE_CHECKED); // lets a tap find the selected row
+    else lv_obj_remove_state(row, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(row, selected ? tokens.surface_sel : tokens.surface, 0);
     if (selected) {
         lv_obj_set_style_border_width(row, ui::px(1), 0);
@@ -436,7 +508,9 @@ lv_obj_t* make_kv_row(lv_obj_t* parent,
     lv_label_set_text(key, label ? label : "");
     lv_obj_set_style_text_font(key, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(key, tokens.ink_dim, 0);
-    lv_obj_set_width(key, ui::px(64));
+    // Large profile: room for "Hardware" / "Sentences" without breaking inside a word.
+    lv_obj_set_width(key, ui::kLarge ? std::max(ui::px(90), widest_word(label ? label : "", font ? font : KVX_FONT(12)))
+                                     : ui::px(64));
     lv_label_set_long_mode(key, LV_LABEL_LONG_WRAP);
 
     auto* val = lv_label_create(row);

@@ -500,33 +500,33 @@ bool HomeControlPanel::handle_key(uint32_t key) {
         close();
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         focus_ = focus_vertical(focus_, -1);
         paint_focus();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         focus_ = focus_vertical(focus_, 1);
         paint_focus();
         return true;
     }
     const bool on_slider = focus_ == Focus::Brightness || focus_ == Focus::Volume;
-    if (on_slider && (key == LV_KEY_LEFT || key == 'z' || key == 'Z')) {
+    if (on_slider && (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z'))) {
         nudge_slider(-10);
         return true;
     }
-    if (on_slider && (key == LV_KEY_RIGHT || key == 'c' || key == 'C')) {
+    if (on_slider && (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c'))) {
         nudge_slider(10);
         return true;
     }
-    if (!on_slider && (key == LV_KEY_LEFT || key == 'z' || key == 'Z')) {
+    if (!on_slider && (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z'))) {
         if (!focus_pair_swap(-1)) {
             focus_ = focus_vertical(focus_, -1);
             paint_focus();
         }
         return true;
     }
-    if (!on_slider && (key == LV_KEY_RIGHT || key == 'c' || key == 'C')) {
+    if (!on_slider && (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c'))) {
         if (!focus_pair_swap(1)) {
             focus_ = focus_vertical(focus_, 1);
             paint_focus();

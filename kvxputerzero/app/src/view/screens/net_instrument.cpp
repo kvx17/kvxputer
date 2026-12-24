@@ -1750,11 +1750,11 @@ bool NetInstrument::handle_key(uint32_t key) {
             exit_detail_or_up();
             return true;
         }
-        if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
             scroll_detail(18);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
             scroll_detail(-18);
             return true;
         }
@@ -1848,11 +1848,11 @@ bool NetInstrument::handle_key(uint32_t key) {
         return true;
     }
     // Arrows stay inside the tab: pan wide tables, otherwise no-op here.
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         if (hscroll_table(-1)) return true;
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         if (hscroll_table(1)) return true;
         return true;
     }
@@ -1972,11 +1972,11 @@ bool NetInstrument::handle_key(uint32_t key) {
         return true;
     }
     if (tab_ == Stat) {
-        if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
             if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_OFF);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
             if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_OFF);
             return true;
         }

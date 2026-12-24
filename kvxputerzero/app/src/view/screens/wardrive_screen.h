@@ -48,6 +48,9 @@ public:
     // When set, leaving the scan offers to save the captured rows as a CSV under
     // ~/kvxputer/<slug>/scans/. Empty (default) keeps the old straight-to-exit.
     void set_save_slug(std::string slug) { save_slug_ = std::move(slug); }
+    // The worker writes its own capture: on exit ask Save / Discard / Keep scanning, and
+    // call on_discard (before on_done) when the user discards it.
+    void set_discard_prompt(std::function<void()> on_discard) { on_discard_ = std::move(on_discard); }
 
     // When set, selecting a row (Enter / click) opens the shared context menu built
     // from these actions instead of expanding to the detail panel.
@@ -156,6 +159,7 @@ private:
     const lv_font_t* font_{nullptr};
     const lv_font_t* icon_font_{nullptr};
     std::string save_slug_;
+    std::function<void()> on_discard_;
     RowMenuFn row_menu_;
     TabMenuFn tab_menu_;
     bool show_channel_{true};

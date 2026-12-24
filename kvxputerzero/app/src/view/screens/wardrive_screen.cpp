@@ -346,6 +346,10 @@ void WardriveScreen::build() {
     lv_obj_set_size(grid_, view::kScreenWidth, table_height());
     lv_obj_align(grid_, LV_ALIGN_TOP_LEFT, 0, kListTop);
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
+    // The last column may poke a few px past the edge; never let that make the page scroll
+    // sideways, so horizontal swipes / wheel reach the table (Left/Right = column scroll).
+    if (ui::kLarge)
+        for (lv_obj_t* o = content(); o; o = lv_obj_get_parent(o)) lv_obj_set_scroll_dir(o, LV_DIR_VER);
 
     empty_label_ = lv_label_create(content());
     view::set_label_text(empty_label_, tr("Scanning…"));
@@ -515,6 +519,7 @@ void WardriveScreen::refresh_table() {
     };
 
     auto paint_line = [&](lv_obj_t* line, int data_row, bool header) {
+        if (ui::kLarge) lv_obj_remove_flag(line, LV_OBJ_FLAG_SCROLLABLE); // the edge cell overflows; swipes scroll columns
         int x = 0;
         for (int col = view_col_; col < col_count(); ++col) {
             const int w = col_width(col);
@@ -570,7 +575,8 @@ void WardriveScreen::refresh_preview() {
     }
     lv_obj_clear_flag(preview_, LV_OBJ_FLAG_HIDDEN);
     const auto tok = tokens();
-    const int half = (view::kScreenWidth - ui::px(8) - ui::px(6)) / 2;
+    // Two key/value pairs per line: 4 labels and 3 column gaps inside the padded pane.
+    const int half = (view::kScreenWidth - ui::px(8) - 3 * ui::px(6)) / 2;
 
     auto add_label = [&](const std::string& text, lv_color_t color, int width) {
         auto* label = lv_label_create(preview_);
@@ -657,6 +663,19 @@ void WardriveScreen::move_selection(int delta) {
 
 void WardriveScreen::move_column(int delta) {
     if (expanded_ || col_count() <= 0) return;
+    if (ui::kLarge) {
+        // Large UI: Left/Right (keys, wheel, sideways swipe) scroll the table itself a column
+        // at a time; the cursor column rides along. No wrap-around.
+        const int n = col_count();
+        int last = n - 1; // first column of the right-most full view
+        for (int span = col_width(last); last > 0 && span + col_width(last - 1) <= view::kScreenWidth;)
+            span += col_width(--last);
+        view_col_ = std::clamp(view_col_ + delta, 0, last);
+        cursor_col_ = std::clamp(cursor_col_ + delta, view_col_, n - 1);
+        ensure_col_visible();
+        refresh_table();
+        return;
+    }
     cursor_col_ = (cursor_col_ + delta + col_count()) % col_count();
     ensure_col_visible();
     refresh_table();
@@ -683,7 +702,7 @@ void WardriveScreen::rebuild_detail() {
     }
     int label_w = ui::px(64);
     for (const auto& field : row->details) {
-        label_w = std::clamp(view::widest_word(view::detail_label(field.first), font_), label_w, 116);
+        label_w = std::clamp(view::widest_word(view::detail_label(field.first), font_), label_w, ui::px(116));
     }
     for (const auto& field : row->details) {
         auto* made = view::make_kv_row(detail_, view::detail_label(field.first),
@@ -1068,6 +1087,19 @@ void WardriveScreen::request_exit(bool home) {
         // i18n: max 168 px at 14
         acts.push_back({tr("Keep scanning"), view::ICON_ARROW_BACK, []() {}});
         open_context_menu(tr("Save scan results?"), std::move(acts));
+        return;
+    }
+    if (on_discard_) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({tr("Save capture & exit"), view::ICON_CHECK, [this, home]() { do_exit(home); }});
+        acts.push_back({tr("Discard & exit"), view::ICON_MINUS,
+                        [this, home]() {
+                            on_discard_();
+                            do_exit(home);
+                        },
+                        true});
+        acts.push_back({tr("Keep scanning"), view::ICON_ARROW_BACK, []() {}});
+        open_context_menu(tr("Save wardrive capture?"), std::move(acts));
         return;
     }
     do_exit(home);

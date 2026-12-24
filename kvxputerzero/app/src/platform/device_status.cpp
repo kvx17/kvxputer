@@ -225,9 +225,15 @@ void read_network(DeviceStatus& status) {
         const bool wireless = std::filesystem::exists(entry.path() / "wireless", ec);
         const bool connected = read_int_file(entry.path() / "carrier", 0) == 1;
         if (wireless) {
+            // An up but unassociated adapter (e.g. a USB monitor dongle) has carrier 1 but is
+            // "dormant": only "up" is a real Wi-Fi link (else its missing signal shows as -1%).
+            std::ifstream op(entry.path() / "operstate");
+            std::string state;
+            op >> state;
+            const bool linked = connected && state == "up";
             status.wifi_present = true;
-            status.wifi_connected |= connected;
-            if (connected && connected_wifi_interface.empty()) {
+            status.wifi_connected |= linked;
+            if (linked && connected_wifi_interface.empty()) {
                 connected_wifi_interface = entry.path().filename().string();
             }
         }

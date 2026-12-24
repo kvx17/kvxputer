@@ -68,6 +68,20 @@ void AiCodeScreen::rebuild_list() {
                                         font);
         rows_.push_back(row);
     }
+    if (ui::kLarge && projects_.empty() && list_) {
+        // Empty state: say what this is and how to start, instead of a blank screen.
+        auto* card = lv_label_create(list_);
+        lv_obj_set_width(card, LV_PCT(100));
+        lv_label_set_long_mode(card, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(card, font, 0);
+        lv_obj_set_style_text_color(card, tok.ink_dim, 0);
+        lv_obj_set_style_pad_all(card, ui::px(8), 0);
+        lv_obj_set_style_bg_color(card, tok.surface, 0);
+        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(card, ui::px(4), 0);
+        view::set_label_text(card, tr("A project is a folder of code you edit and run here, with help from the "
+                                      "local AI model.\n\nPress N, type a name, then Enter to create one."));
+    }
     if (selected_ >= static_cast<int>(rows_.size())) selected_ = std::max(0, static_cast<int>(rows_.size()) - 1);
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
         view::apply_row_state(rows_[static_cast<size_t>(i)], i == selected_, tok);
@@ -196,11 +210,11 @@ bool AiCodeScreen::handle_key(uint32_t key) {
         }
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1);
         return true;
     }

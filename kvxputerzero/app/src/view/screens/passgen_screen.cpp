@@ -40,8 +40,11 @@ void PassgenScreen::build() {
     chip_row_ = lv_obj_create(content());
     lv_obj_remove_style_all(chip_row_);
     lv_obj_align(chip_row_, LV_ALIGN_TOP_MID, 0, ui::px(32));
-    lv_obj_set_size(chip_row_, view::kScreenWidth - ui::px(8), ui::px(30));
-    lv_obj_set_flex_flow(chip_row_, LV_FLEX_FLOW_ROW);
+    // Large profile: the option chips wrap onto two rows instead of scrolling off the edge.
+    constexpr int kChipRowsH = ui::kLarge ? ui::px(24) * 2 + ui::px(4) + ui::px(4) : ui::px(30);
+    lv_obj_set_size(chip_row_, view::kScreenWidth - ui::px(8), kChipRowsH);
+    lv_obj_set_flex_flow(chip_row_, ui::kLarge ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_row(chip_row_, ui::px(4), 0);
     lv_obj_set_flex_align(chip_row_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(chip_row_, ui::px(4), 0);
@@ -51,8 +54,9 @@ void PassgenScreen::build() {
     // Passwords: scrolls vertically only when there is more than one.
     pw_area_ = lv_obj_create(content());
     lv_obj_remove_style_all(pw_area_);
-    lv_obj_align(pw_area_, LV_ALIGN_TOP_MID, 0, ui::px(66));
-    lv_obj_set_size(pw_area_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(68));
+    const int pw_top = ui::px(32) + kChipRowsH + ui::px(4);
+    lv_obj_align(pw_area_, LV_ALIGN_TOP_MID, 0, pw_top);
+    lv_obj_set_size(pw_area_, view::kScreenWidth - ui::px(8), view::kContentHeight - pw_top - ui::px(2));
     lv_obj_set_flex_flow(pw_area_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(pw_area_, ui::px(3), 0);
     lv_obj_set_scroll_dir(pw_area_, LV_DIR_VER);

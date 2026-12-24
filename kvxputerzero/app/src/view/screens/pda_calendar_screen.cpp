@@ -54,6 +54,30 @@ void PdaCalendarScreen::build() {
         lv_obj_set_style_text_font(lab, font ? font : KVX_FONT(14), 0);
         lv_obj_center(lab);
         cells_[d] = cell;
+        if (ui::kLarge) { // touch / mouse: tap a day to select it, tap it again to open it
+            lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_user_data(cell, reinterpret_cast<void*>(static_cast<intptr_t>(d)));
+            lv_obj_add_event_cb(
+                cell,
+                [](lv_event_t* e) {
+                    auto* self = static_cast<PdaCalendarScreen*>(lv_event_get_user_data(e));
+                    const int day = static_cast<int>(reinterpret_cast<intptr_t>(
+                        lv_obj_get_user_data(static_cast<lv_obj_t*>(lv_event_get_current_target(e)))));
+                    if (day == self->day_) {
+                        lv_async_call([](void* p) { static_cast<PdaCalendarScreen*>(p)->open_day(); }, self);
+                        return;
+                    }
+                    self->day_ = day;
+                    self->redraw();
+                },
+                LV_EVENT_CLICKED, this);
+        }
+    }
+    if (ui::kLarge) {
+        agenda_ = lv_label_create(grid_);
+        lv_obj_set_style_text_font(agenda_, font ? font : KVX_FONT(14), 0);
+        lv_obj_set_width(agenda_, view::kScreenWidth - ui::px(12));
+        lv_label_set_long_mode(agenda_, LV_LABEL_LONG_DOT);
     }
     redraw();
 }
@@ -76,7 +100,8 @@ void PdaCalendarScreen::redraw() {
     const int wd_y = ui::px(14);
     const int grid_top = wd_y + ui::px(16); // Hindi vowel signs hang below the weekday letters
     const int rows = 6;
-    const int footer_room = ui::px(10);
+    const int agenda_h = ui::kLarge ? ui::px(100) : 0;
+    const int footer_room = ui::px(10) + agenda_h;
     const int ch = (view::kContentHeight - ui::px(18) - grid_top - footer_room) / rows;
 
     // weekday labels are children 1..7
@@ -129,6 +154,23 @@ void PdaCalendarScreen::redraw() {
             view::set_label_text(lab, (std::to_string(d) + (event_count_[d] > 0 ? "." : "")).c_str());
             lv_obj_set_style_text_color(lab, is_cursor ? tok.bg : tok.ink, 0);
         }
+    }
+
+    if (agenda_) {
+        char date[16];
+        std::snprintf(date, sizeof(date), "%04d-%02d-%02d", year_, month_, day_);
+        std::vector<tools::pda::Event> day;
+        tools::pda::events_for_day(events, date, day);
+        std::string text = date;
+        if (day.empty()) text += std::string("\n") + tr("No events · tap the day again or Enter to add");
+        for (const auto& ev : day) {
+            text += "\n" + (ev.time.empty() ? std::string("--:--") : ev.time) + "  " + ev.title;
+            if (!ev.location.empty()) text += "  @ " + ev.location;
+        }
+        view::set_label_text(agenda_, text.c_str());
+        lv_obj_set_style_text_color(agenda_, tok.ink, 0);
+        lv_obj_set_height(agenda_, agenda_h - ui::px(4));
+        lv_obj_set_pos(agenda_, ui::px(6), view::kContentHeight - ui::px(18) - agenda_h);
     }
 }
 

@@ -760,7 +760,8 @@ bool TileResolver::load_painted(const std::string& path, const MapTileKey& key, 
 bool TileResolver::overzoom_from_parent(const MapTileKey& key, MapTilePixels& out) {
     if (key.z <= 0) return false;
     constexpr int kDim = 256;
-    for (int shift = 1; shift <= key.z && shift <= 4; ++shift) {
+    constexpr int kMaxShift = KVX_UI_LARGE ? 5 : 4;
+    for (int shift = 1; shift <= key.z && shift <= kMaxShift; ++shift) {
         const int pz = key.z - shift;
         const int scale = 1 << shift;
         const int block = kDim / scale;
@@ -768,6 +769,28 @@ bool TileResolver::overzoom_from_parent(const MapTileKey& key, MapTilePixels& ou
         const int px = key.x >> shift;
         const int py = key.y >> shift;
         const MapTileKey parent{pz, px, py};
+        if constexpr (KVX_UI_LARGE) {
+            // HackberryPi: redraw the parent's vectors at this zoom (sharp) instead of
+            // stretching its pixels. Costs one MVT decode per tile; tiles are cached.
+            std::vector<uint8_t> raw, mvt;
+            bool online = false;
+            auto read_file = [&raw](const fs::path& path) {
+                std::ifstream in(path, std::ios::binary);
+                if (in) raw.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                return !raw.empty();
+            };
+            if (!region_pack_.get(parent, raw) && !read_file(tile_disk_path(parent, false)))
+                online = read_file(tile_disk_path(parent, true));
+            std::string err;
+            if (!raw.empty() && maybe_gunzip(raw, mvt, err) &&
+                map_paint_tile(mvt.data(), mvt.size(), key.z, theme_, out.rgb565, out.labels, err, paint_layers_,
+                               shift, key.x - (px << shift), key.y - (py << shift))) {
+                out.key = key;
+                out.from_online = online;
+                if (online) any_online_ = true;
+                return true;
+            }
+        }
         MapTilePixels src;
         bool got = false;
         if (auto* hit = cache_.get(parent)) {
@@ -812,8 +835,11 @@ bool TileResolver::overzoom_from_parent(const MapTileKey& key, MapTilePixels& ou
 
 MapTilePixels TileResolver::resolve(const MapTileKey& key, bool* need_fetch) {
     if (need_fetch) *need_fetch = false;
+    // Protomaps basemap tops out at z15 — higher zooms overzoom below; don't fetch.
+    constexpr int kSourceMaxZoom = 15;
     if (auto* hit = cache_.get(key)) {
         if (hit->from_online) any_online_ = true;
+        if (hit->stand_in && need_fetch && online_enabled_ && key.z <= kSourceMaxZoom) *need_fetch = true;
         return *hit;
     }
     MapTilePixels tile;
@@ -831,11 +857,12 @@ MapTilePixels TileResolver::resolve(const MapTileKey& key, bool* need_fetch) {
     }
     // z16–z17 (and missing higher detail): overzoom from a parent tile on disk.
     if (overzoom_from_parent(key, tile)) {
+        // HackberryPi: the parent is only a stand-in; keep asking for the real tile (it replaces this).
+        tile.stand_in = KVX_UI_LARGE && online_enabled_ && key.z <= kSourceMaxZoom;
+        if (tile.stand_in && need_fetch) *need_fetch = true;
         cache_.put(tile);
         return tile;
     }
-    // Protomaps basemap tops out at z15 — higher zooms overzoom above; don't fetch.
-    constexpr int kSourceMaxZoom = 15;
     if (online_enabled_ && key.z <= kSourceMaxZoom) {
         if (need_fetch) *need_fetch = true;
     }

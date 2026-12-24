@@ -135,21 +135,21 @@ bool RfSettingsScreen::handle_key(uint32_t key) {
         save();
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         row_ = (row_ + static_cast<int>(Row::Count) - 1) % static_cast<int>(Row::Count);
         refresh();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         row_ = (row_ + 1) % static_cast<int>(Row::Count);
         refresh();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         adjust(-1);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         adjust(1);
         return true;
     }

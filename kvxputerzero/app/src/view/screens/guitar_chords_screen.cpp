@@ -240,11 +240,15 @@ void GuitarChordsScreen::draw() {
     }
 
     // ---- Fretboard geometry ----
-    const int sGap = practice_ ? ui::px(32) : ui::px(18);
-    const int fGap = practice_ ? ui::px(24) : ui::px(15);
-    const int dot = practice_ ? ui::px(18) : ui::px(12);
-    const int top = practice_ ? ui::px(44) : ui::px(34);
+    // Large profile, normal mode: a big board centred in the half beside the chord text.
+    const bool big = ui::kLarge && !practice_;
+    const int sGap = big ? 56 : practice_ ? ui::px(32) : ui::px(18);
+    const int fGap = big ? 80 : practice_ ? ui::px(24) : ui::px(15);
+    const int dot = big ? 34 : practice_ ? ui::px(18) : ui::px(12);
+    const int top = (big || practice_) ? ui::px(44) : ui::px(34);
+    const int half_x = (view::kScreenWidth / 2 - (kStrings - 1) * sGap) / 2;
     const int boardX = practice_             ? (view::kScreenWidth - (kStrings - 1) * sGap) / 2
+                       : big                 ? (view::is_rtl(content()) ? half_x : view::kScreenWidth / 2 + half_x)
                        : view::is_rtl(content()) ? view::kScreenWidth - ui::px(196) - (kStrings - 1) * sGap
                                                  : ui::px(196);
     auto string_x = [&](int i) {

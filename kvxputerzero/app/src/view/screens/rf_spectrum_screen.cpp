@@ -903,7 +903,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         return true;
     }
     // Pan: F/X → LEFT/RIGHT (or LV keys)
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'f')) {
         center_hz_ = center_hz_ > span_hz_ / 8 ? center_hz_ - span_hz_ / 8 : center_hz_;
         if (preset_ != PresetId::Full && preset_ != PresetId::Custom) {
             std::lock_guard<std::mutex> lock(data_mu_);
@@ -911,7 +911,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         }
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'x')) {
         center_hz_ += span_hz_ / 8;
         if (preset_ != PresetId::Full && preset_ != PresetId::Custom) {
             std::lock_guard<std::mutex> lock(data_mu_);
@@ -920,13 +920,13 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         return true;
     }
     // Zoom span: Z/C → UP/DOWN
-    if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
         span_hz_ = std::max(200000u, span_hz_ / 2);
         std::lock_guard<std::mutex> lock(data_mu_);
         rebuild_freqs();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
         span_hz_ = std::min(628000000u, span_hz_ * 2);
         std::lock_guard<std::mutex> lock(data_mu_);
         rebuild_freqs();

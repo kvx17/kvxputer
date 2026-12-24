@@ -46,6 +46,12 @@ void set_pad_start(lv_obj_t* obj, int32_t pad);
 void set_placeholder(lv_obj_t* textarea, const char* text);
 // Label text in reading order. Values and names ("12:30", "50%") keep their own order. The text stays on the side
 // where its parent starts, so screens that are never mirrored can use it too.
+// Key hints written for the Cardputer keypad, adapted to the device keyboard. The large
+// profile (HackberryPi) maps Fn to Alt and has no Sym layer (punctuation is typed
+// directly), so "Fn+" becomes "Alt+", "Sym+S" becomes ":" and "Sym=…" parts are dropped.
+// The compact profile returns the text unchanged. The pointer stays valid.
+const char* device_key_hint(const char* text);
+
 void set_label_text(lv_obj_t* label, const char* text);
 // Width of the longest word: a label column at least this wide never breaks inside a word.
 int widest_word(const char* text, const lv_font_t* font);

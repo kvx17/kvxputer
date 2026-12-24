@@ -605,7 +605,7 @@ void EngCalcScreen::open_favorites() {
                   "Run a calculation, then tap the list icon to save.\n"
                   "Tap again and press 1-8 to recall.");
     } else {
-        body = std::string(tr("Tap number to recall · Sym+S saves current")) + "\n";
+        body = std::string(view::device_key_hint(tr("Tap number to recall · Sym+S saves current"))) + "\n";
         for (size_t i = 0; i < persist_.favorites.size() && i < 8; ++i) {
             body += std::to_string(i + 1);
             body += ") ";
@@ -658,12 +658,12 @@ const char* EngCalcScreen::typing_hint() const {
         return tr("Enter=run  Down=+row  Bksp=-row");
     if (sch.kind == tools::engcalc::FormKind::Paste)
         // i18n: max 264 px at 11
-        return tr("Enter=run  Sym=symbols  Tab=help");
+        return view::device_key_hint(tr("Enter=run  Sym=symbols  Tab=help"));
     if (sch.modes && sch.mode_count > 0)
         // i18n: max 264 px at 11
         return tr("Enter=run  arrows=fields/mode  Sym");
     // i18n: max 264 px at 11
-    return tr("Enter=run  arrows=move  Sym=symbols");
+    return view::device_key_hint(tr("Enter=run  arrows=move  Sym=symbols"));
 }
 
 std::array<view::widgets::ActionSlot, 5> EngCalcScreen::nav_actions() {

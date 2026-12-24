@@ -59,11 +59,11 @@ std::array<view::widgets::ActionSlot, 5> AiModelsScreen::nav_actions() {
 }
 
 bool AiModelsScreen::handle_key(uint32_t key) {
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1);
         return true;
     }

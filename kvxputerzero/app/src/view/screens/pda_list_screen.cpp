@@ -9,7 +9,10 @@
 #include "vault_lib.h"
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
+#include <ctime>
+#include <filesystem>
 
 namespace screen {
 namespace {
@@ -78,6 +81,10 @@ void PdaListScreen::build() {
     maybe_offer_import();
 }
 
+namespace {
+constexpr int kClip = ui::kLarge ? 90 : 36; // characters per row
+} // namespace
+
 void PdaListScreen::reload() {
     labels_.clear();
     rows_.clear();
@@ -101,7 +108,7 @@ void PdaListScreen::reload() {
         tools::pda::load_memos(memos_, error);
         for (const auto& m : memos_) {
             std::string s = m;
-            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
+            if (i18n::clip(s, kClip) != s) s = i18n::clip(s, kClip) + "...";
             labels_.push_back(s.empty() ? tr("(empty)") : s);
         }
         break;
@@ -112,7 +119,7 @@ void PdaListScreen::reload() {
             std::string s = t.done ? "[x] " : "[ ] ";
             s += t.text;
             if (!t.due.empty()) s += " (" + i18n::ltr(t.due) + ")";
-            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
+            if (i18n::clip(s, kClip) != s) s = i18n::clip(s, kClip) + "...";
             labels_.push_back(s);
         }
         break;
@@ -129,7 +136,7 @@ void PdaListScreen::reload() {
             }
             std::string s = c.name;
             if (!c.phone.empty()) s += " " + i18n::ltr(c.phone);
-            if (i18n::clip(s, 36) != s) s = i18n::clip(s, 36) + "...";
+            if (i18n::clip(s, kClip) != s) s = i18n::clip(s, kClip) + "...";
             labels_.push_back(s);
         }
         break;
@@ -142,17 +149,30 @@ void PdaListScreen::reload() {
     }
 
     empty_ = labels_.empty();
-    if (empty_) labels_.push_back(tr("(empty - key 8 New)"));
+    if (empty_) labels_.push_back(ui::kLarge ? tr("(empty - tap + to add)") : tr("(empty - key 8 New)"));
 
     const auto tok = tokens();
     auto* font = assets().load_standard_font(14);
+    const bool dated = ui::kLarge && !empty_ && model.pda_kind() == model::PdaKind::Notes;
     for (size_t i = 0; i < labels_.size(); ++i) {
+        std::string when; // HackberryPi: last edit date on the right
+        if (dated && i < notes_.size()) {
+            std::error_code ec;
+            const auto t = std::filesystem::last_write_time(notes_[i].path, ec);
+            if (!ec) {
+                const auto st = std::chrono::clock_cast<std::chrono::system_clock>(t);
+                const std::time_t tt = std::chrono::system_clock::to_time_t(st);
+                char buf[32];
+                std::strftime(buf, sizeof(buf), "%d %b %H:%M", std::localtime(&tt));
+                when = buf;
+            }
+        }
         auto* row = view::make_list_row(list_,
                                         labels_[i].c_str(),
                                         nullptr,
                                         font ? font : KVX_FONT(14),
                                         nullptr,
-                                        tok);
+                                        tok, 0, when.empty() ? nullptr : when.c_str(), font);
         rows_.push_back(row);
     }
     refresh();

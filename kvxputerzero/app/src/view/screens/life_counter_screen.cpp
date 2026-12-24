@@ -217,19 +217,19 @@ bool LifeCounterScreen::handle_key(uint32_t key) {
     if (key >= 'A' && key <= 'Z') letter = static_cast<char>(key - 'A' + 'a');
     else if (key >= 'a' && key <= 'z') letter = static_cast<char>(key);
 
-    if (key == LV_KEY_LEFT || letter == 'z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(letter, 'z')) {
         side_ = 0;
         refresh();
         return true;
     }
-    if (key == LV_KEY_RIGHT || letter == 'c') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(letter, 'c')) {
         side_ = 1;
         refresh();
         return true;
     }
 
-    const bool add = key == LV_KEY_UP || letter == 'f' || key == LV_KEY_ENTER || key == '+';
-    const bool sub = key == LV_KEY_DOWN || letter == 'x' || key == LV_KEY_BACKSPACE || key == '-';
+    const bool add = key == LV_KEY_UP || ui::cp_arrow(letter, 'f') || key == LV_KEY_ENTER || key == '+';
+    const bool sub = key == LV_KEY_DOWN || ui::cp_arrow(letter, 'x') || key == LV_KEY_BACKSPACE || key == '-';
 
     if (game_ == LifeGame::Truco) {
         if (key == '1') {

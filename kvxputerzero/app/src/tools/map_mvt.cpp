@@ -80,6 +80,14 @@ bool parse_value(const uint8_t* data, size_t len, Value& out) {
             uint64_t v = 0;
             if (!read_varint(p, end, v)) return false;
             out.kind = Value::Kind::Int;
+            // MVT spec: 5 = uint_value, 6 = sint_value (zigzag), 7 = bool. Protomaps stores
+            // min_zoom / sort_rank as sint, which this parser read as bool (so both were always 0).
+            // Fixed on the large UI; the Cardputer keeps its tested label behaviour for now.
+            out.i = KVX_UI_LARGE ? static_cast<int64_t>(v) : zigzag(v);
+        } else if (KVX_UI_LARGE && fn == 6 && wt == 0) {
+            uint64_t v = 0;
+            if (!read_varint(p, end, v)) return false;
+            out.kind = Value::Kind::Int;
             out.i = zigzag(v);
         } else if (fn == 3 && wt == 1) {
             if (end - p < 8) return false;
@@ -142,6 +150,9 @@ bool decode_geometry(const uint8_t* data, size_t len, MvtGeomType type, MvtFeatu
     return true;
 }
 
+// Only the large (HackberryPi) UI paints admin borders; the Cardputer keeps its vertex budget.
+constexpr bool kParseBoundaries = KVX_UI_LARGE != 0;
+
 bool want_geometry(const std::string& layer, const MvtFeature& feat) {
     if (layer == "earth") return feat.kind == "earth" || feat.kind.empty();
     if (layer == "water") return true;
@@ -163,6 +174,7 @@ bool want_geometry(const std::string& layer, const MvtFeature& feat) {
     if (layer == "places") return true;
     // POIs are points; only keep named ones (hospitals, monuments, …).
     if (layer == "pois") return !feat.name.empty();
+    if (layer == "boundaries") return kParseBoundaries; // country / province / county borders
     return false;
 }
 
@@ -275,7 +287,7 @@ bool parse_layer(const uint8_t* data, size_t len, MvtLayer& layer, int& verts_le
     // Skip layers we never paint / search.
     if (layer.name != "earth" && layer.name != "water" && layer.name != "landuse" &&
         layer.name != "landcover" && layer.name != "roads" && layer.name != "places" &&
-        layer.name != "pois")
+        layer.name != "pois" && !(kParseBoundaries && layer.name == "boundaries"))
         return true;
     for (const auto& f : feats) {
         if (verts_left <= 0) break;
@@ -350,6 +362,7 @@ bool mvt_parse(const uint8_t* data, size_t len, std::vector<MvtLayer>& out, int 
         if (n == "roads") return 4;
         if (n == "places") return 5;
         if (n == "pois") return 6;
+        if (n == "boundaries") return 7; // last: borders only get what the base layers leave
         return 9;
     };
     std::vector<size_t> order(blobs.size());

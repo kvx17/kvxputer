@@ -65,6 +65,8 @@ private:
     lv_obj_t* panel_{nullptr};
     lv_obj_t* status_line_{nullptr};
     std::vector<lv_obj_t*> field_rows_;
+    Fields shown_fields_;        // last fields drawn, redrawn when P toggles secrets
+    bool reveal_secrets_{false};
     lv_timer_t* poll_timer_{nullptr};
     const lv_font_t* font_{nullptr};
 

@@ -109,6 +109,17 @@ bool read_brightness_percent(int32_t& percent) {
 #endif
 }
 
+int32_t brightness_max_level() {
+#if USE_DESKTOP
+    return 0;
+#else
+    std::filesystem::path dir;
+    int32_t max_v = 0;
+    if (!find_backlight_dir(dir) || !read_int_file(dir / "max_brightness", max_v)) return 0;
+    return max_v;
+#endif
+}
+
 bool write_brightness_percent(int32_t percent) {
 #if USE_DESKTOP
     (void)percent;

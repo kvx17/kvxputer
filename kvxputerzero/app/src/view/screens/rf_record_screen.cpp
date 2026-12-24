@@ -490,11 +490,11 @@ bool RfRecordScreen::handle_key(uint32_t key) {
         arm_or_capture();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         trim_start();
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         trim_end();
         return true;
     }

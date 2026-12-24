@@ -163,12 +163,12 @@ bool RfSendCodeScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_ESC) return KvxScreen::handle_key(key);
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         field_ = static_cast<Field>((static_cast<int>(field_) + static_cast<int>(Field::Count) - 1) %
                                     static_cast<int>(Field::Count));
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         field_ = static_cast<Field>((static_cast<int>(field_) + 1) % static_cast<int>(Field::Count));
         return true;
     }
@@ -179,8 +179,8 @@ bool RfSendCodeScreen::handle_key(uint32_t key) {
         key_buf_ = tmp;
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z' || key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
-        const int d = (key == LV_KEY_RIGHT || key == 'c' || key == 'C') ? 1 : -1;
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z') || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
+        const int d = (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) ? 1 : -1;
         switch (field_) {
             case Field::Proto: cycle_proto(d); break;
             case Field::Bits: bits_ = std::clamp(bits_ + d, 8, 32); break;

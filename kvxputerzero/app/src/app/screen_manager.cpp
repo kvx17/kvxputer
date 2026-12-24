@@ -78,6 +78,8 @@
 #include "work_screen.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include <cctype>
 #include <sstream>
@@ -349,7 +351,11 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         auto add = [&](MenuEntry e) { entries.push_back(std::move(e)); };
         const std::string models_dir = tools::ai_models_dir();
         const std::string active = tools::ai_active_model_key();
-        add({tr("Models folder (SD)"), nullptr, view::ICON_CH_FILES, 0, "", models_dir});
+        std::string shown_dir = models_dir;
+        if (const char* home = std::getenv("HOME"); home && *home && shown_dir.rfind(home, 0) == 0)
+            shown_dir = "~" + shown_dir.substr(std::strlen(home));
+        add({platform::kDevice.has_caps_bus ? tr("Models folder (SD)") : tr("Models folder"), nullptr,
+             view::ICON_CH_FILES, 0, "", shown_dir});
         add({tr("Active model"), [this]() { view_model_.show_page(model::AppPage::AiModels); },
              view::ICON_DATABASE, 0, "", active.empty() ? std::string(tr("(none)")) : active});
         // RAM note and Power mode (gpu_mem in config.txt) are about the 512 MB Cardputer Zero.
@@ -1182,6 +1188,15 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         int32_t pct = 50;
         platform::read_brightness_percent(pct);
         std::vector<MenuEntry> entries;
+        if (ui::kLarge && platform::brightness_max_level() == 1) { // CM5 panel; compact keeps its list
+            // On/off backlight: every percentage would just mean "on". Off is left to the
+            // idle timer (Dim time), which wakes on the next key or tap.
+            entries.push_back({tr("This screen's backlight is on/off only"), []() {}});
+            entries.push_back({tr("Use Dim time to turn it off when idle"),
+                               [this]() { view_model_.show_page(model::AppPage::DimTime); }});
+            entries.push_back({tr("Back"), [this]() { view_model_.go_back(); }});
+            return std::make_unique<OptionsListScreen>(view_model_, assets_, tr("Brightness"), std::move(entries));
+        }
         entries.push_back({sfmt(tr("Now %d%%"), static_cast<int>(pct)), []() {}});
         for (int step : {10, 20, 30, 40, 50, 60, 70, 80, 90, 100}) {
             entries.push_back({std::to_string(step) + "%", [this, step]() {

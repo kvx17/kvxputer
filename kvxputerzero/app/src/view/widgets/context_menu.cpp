@@ -188,11 +188,11 @@ void ContextMenu::backdrop_clicked_cb(lv_event_t* e) {
 
 bool ContextMenu::handle_key(uint32_t key) {
     if (!open_) return false;
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X' || key == LV_KEY_NEXT ||
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x') || key == LV_KEY_NEXT ||
         key == platform::kKeyTab) {
         move(1);
         return true;

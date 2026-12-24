@@ -885,8 +885,8 @@ bool CameraScreen::handle_key(uint32_t key) {
     if (picker_open_) {
         if (key == LV_KEY_LEFT) picker_move(-1, 0);
         else if (key == LV_KEY_RIGHT) picker_move(1, 0);
-        else if (key == LV_KEY_UP || key == 'f' || key == 'F') picker_move(0, -1);
-        else if (key == LV_KEY_DOWN || key == 'x' || key == 'X') picker_move(0, 1);
+        else if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) picker_move(0, -1);
+        else if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) picker_move(0, 1);
         else if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == '6') close_picker(true);
         else if (key == LV_KEY_ESC || key == '4' || key == 'p' || key == 'P') close_picker(false);
         return true;
@@ -937,12 +937,12 @@ bool CameraScreen::handle_key(uint32_t key) {
         me_shots_ >= 2 &&
         session_.me_mask() >= static_cast<int>(tools::camfilter::MeMask::Circle);
     // Bare F/X become LV_KEY_UP/DOWN; plan: F dims, X brightens.
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (shape_mask) adjust_circle(5);
         else adjust_brightness(-0.1f);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         if (shape_mask) adjust_circle(-5);
         else adjust_brightness(0.1f);
         return true;

@@ -113,7 +113,8 @@ void PdaWorldClockScreen::draw_cities(bool /*full*/) {
     }
 
     // Leave room for the footer hint under the city list (content ~116px tall).
-    constexpr int max_rows = 4;
+    // Rows of px(16) from y = px(34) down to the footer; the Cardputer fits 4.
+    const int max_rows = ui::kLarge ? (view::kContentHeight - ui::px(18) - ui::px(34) - ui::px(16)) / ui::px(16) : 4;
     int start = city_;
     if (start > tools::pda::city_count() - max_rows) start = tools::pda::city_count() - max_rows;
     if (start < 0) start = 0;

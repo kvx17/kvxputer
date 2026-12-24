@@ -714,8 +714,8 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
 
     if (focus_ == Pane::Chat) {
         const auto mods = platform::last_key_mods();
-        const bool fn_up = key == LV_KEY_UP || (mods.fn && (key == 'f' || key == 'F' || mods.base == 'f'));
-        const bool fn_down = key == LV_KEY_DOWN || (mods.fn && (key == 'x' || key == 'X' || mods.base == 'x'));
+        const bool fn_up = key == LV_KEY_UP || (mods.fn && (ui::cp_arrow(key, 'f') || mods.base == 'f'));
+        const bool fn_down = key == LV_KEY_DOWN || (mods.fn && (ui::cp_arrow(key, 'x') || mods.base == 'x'));
         if (key == LV_KEY_ENTER) {
             send_chat();
             return true;
@@ -740,7 +740,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
     }
 
     // Files pane — Z parent, C focus chat (same as ADV-style shortcuts when not typing).
-    if (key == 'z' || key == 'Z' || key == LV_KEY_LEFT) {
+    if (ui::cp_arrow(key, 'z') || key == LV_KEY_LEFT) {
         parent_dir();
         return true;
     }
@@ -751,11 +751,11 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
         hide_action_bar();
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_file_sel(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_file_sel(1);
         return true;
     }

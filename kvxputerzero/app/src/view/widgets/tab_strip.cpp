@@ -18,12 +18,14 @@ TabStrip::TabStrip(lv_obj_t* parent, const std::vector<const char*>& labels, con
     lv_obj_clear_flag(scroll_, LV_OBJ_FLAG_SCROLL_ELASTIC);
 
     const int n = static_cast<int>(labels.size());
+    // Spread the tabs over the whole row when they fit (large profile); scroll otherwise.
+    cell_w_ = (ui::kLarge && n > 0 && n * kCellW < view::kScreenWidth) ? view::kScreenWidth / n : kCellW;
     for (int i = 0; i < n; ++i) {
         auto* c = lv_label_create(scroll_);
         lv_obj_set_style_text_font(c, font ? font : KVX_FONT(12), 0);
-        lv_obj_set_width(c, kCellW);
+        lv_obj_set_width(c, cell_w_);
         lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(c, i * kCellW, 0);
+        lv_obj_set_pos(c, i * cell_w_, 0);
         lv_label_set_text(c, labels[static_cast<size_t>(i)] ? labels[static_cast<size_t>(i)] : "");
         // Active title uses ink (white); accent stays on the underline / bottom bar.
         lv_obj_set_style_text_color(c, i == 0 ? tokens.ink : tokens.ink_dim, 0);
@@ -32,7 +34,7 @@ TabStrip::TabStrip(lv_obj_t* parent, const std::vector<const char*>& labels, con
 
     underline_ = lv_obj_create(scroll_);
     lv_obj_remove_style_all(underline_);
-    lv_obj_set_size(underline_, kCellW - ui::px(10), ui::px(2));
+    lv_obj_set_size(underline_, cell_w_ - ui::px(10), ui::px(2));
     lv_obj_set_style_bg_color(underline_, tokens.accent, 0);
     lv_obj_set_style_bg_opa(underline_, LV_OPA_COVER, 0);
     lv_obj_set_pos(underline_, ui::px(5), kStripH - ui::px(2));
@@ -53,7 +55,7 @@ void TabStrip::set_active(int index, const view::KvxTokens& tokens) {
     for (int i = 0; i < n; ++i)
         lv_obj_set_style_text_color(cells_[static_cast<size_t>(i)],
                                     i == active_ ? tokens.ink : tokens.ink_dim, 0);
-    if (underline_) lv_obj_set_x(underline_, active_ * kCellW + ui::px(5));
+    if (underline_) lv_obj_set_x(underline_, active_ * cell_w_ + ui::px(5));
     if (active_ >= 0 && active_ < n && cells_[static_cast<size_t>(active_)])
         lv_obj_scroll_to_view(cells_[static_cast<size_t>(active_)], LV_ANIM_OFF);
 }

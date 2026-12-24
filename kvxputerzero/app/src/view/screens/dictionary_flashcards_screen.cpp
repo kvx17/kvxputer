@@ -1545,11 +1545,11 @@ bool DictionaryFlashcardsScreen::handle_key(uint32_t key) {
             flip_card();
             return true;
         }
-        if (showing_back_ && (key == LV_KEY_UP || key == 'f' || key == 'F')) {
+        if (showing_back_ && (key == LV_KEY_UP || ui::cp_arrow(key, 'f'))) {
             scroll_review(24);
             return true;
         }
-        if (showing_back_ && (key == LV_KEY_DOWN || key == 'x' || key == 'X')) {
+        if (showing_back_ && (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x'))) {
             scroll_review(-24);
             return true;
         }

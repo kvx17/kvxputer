@@ -349,19 +349,19 @@ void ClockFaceScreen::step_brightness(int delta) {
 
 bool ClockFaceScreen::handle_key(uint32_t key) {
     if (charge_mode_) {
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             cycle_color(-1);
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             cycle_color(1);
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             step_brightness(10);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             step_brightness(-10);
             return true;
         }
@@ -373,8 +373,7 @@ bool ClockFaceScreen::handle_key(uint32_t key) {
         return KvxScreen::handle_key(key);
     }
 
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z' || key == LV_KEY_RIGHT || key == 'c' ||
-        key == 'C' || key == '[' || key == ']') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z') || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c') || key == '[' || key == ']') {
         toggle_face();
         return true;
     }

@@ -15,6 +15,10 @@
 #include <fstream>
 #include <string>
 #include <sys/statvfs.h>
+#include <sys/utsname.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 
 namespace screen {
 namespace {
@@ -128,6 +132,14 @@ void SystemScreen::build() {
         y += ui::px(18);
     }
 
+    if (ui::kLarge) {
+        info_ = lv_label_create(root);
+        lv_obj_set_style_text_font(info_, font ? font : KVX_FONT(12), 0);
+        lv_obj_set_style_text_color(info_, tok.ink_dim, 0);
+        lv_obj_set_width(info_, view::kScreenWidth - ui::px(16));
+        lv_obj_set_pos(info_, ui::px(8), y + ui::px(8));
+    }
+
     help_.build(root, assets(), tok);
 
     refresh();
@@ -156,6 +168,39 @@ void SystemScreen::timer_cb(lv_timer_t* t) {
 void SystemScreen::refresh() {
     const auto st = platform::read_device_status();
     const auto tok = tokens();
+    if (info_) {
+        std::string text;
+        char line[96];
+        long milli_c = 0;
+        if (std::ifstream("/sys/class/thermal/thermal_zone0/temp") >> milli_c) {
+            std::snprintf(line, sizeof(line), "%s  %.1f °C\n", tr("CPU temp"), milli_c / 1000.0);
+            text += line;
+        }
+        double l1 = 0, l5 = 0, l15 = 0;
+        if (std::ifstream("/proc/loadavg") >> l1 >> l5 >> l15) {
+            std::snprintf(line, sizeof(line), "%s  %.2f  %.2f  %.2f\n", tr("Load"), l1, l5, l15);
+            text += line;
+        }
+        double up = 0;
+        if (std::ifstream("/proc/uptime") >> up) {
+            const long m = static_cast<long>(up) / 60;
+            std::snprintf(line, sizeof(line), "%s  %ldd %02ldh %02ldm\n", tr("Uptime"), m / 1440, (m / 60) % 24, m % 60);
+            text += line;
+        }
+        ifaddrs* ifs = nullptr;
+        if (getifaddrs(&ifs) == 0) {
+            for (auto* a = ifs; a; a = a->ifa_next) {
+                if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || std::string(a->ifa_name) == "lo") continue;
+                char ip[INET_ADDRSTRLEN] = {};
+                inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(a->ifa_addr)->sin_addr, ip, sizeof(ip));
+                text += std::string(a->ifa_name) + "  " + ip + "\n";
+            }
+            freeifaddrs(ifs);
+        }
+        utsname u{};
+        if (uname(&u) == 0) text += std::string(u.sysname) + " " + u.release + "  " + u.machine;
+        view::set_label_text(info_, text.c_str());
+    }
 
     // Network goes in the status chip (top-right), not a row, so nothing collides.
     if (chip_) {

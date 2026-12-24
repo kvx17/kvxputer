@@ -25,7 +25,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr int kRowH = ui::px(16);
+// Large profile: smaller table font and tighter rows (as in the wardrive table); library
+// mode adds a live detail pane for the selected row under the grid.
+constexpr int kRowH = ui::kLarge ? 28 : ui::px(16);
+constexpr int kTableFont = ui::kLarge ? 10 : 12;
+constexpr int kPreviewH = ui::kLarge ? 196 : 0;
 constexpr int kColW = ui::px(76);
 const std::string kEmpty;
 
@@ -191,11 +195,11 @@ void CsvSheetScreen::rebuild_col_widths() {
     col_widths_.clear();
     if (!library_mode_) return;
     const int n = cols();
-    col_widths_.assign(static_cast<size_t>(n), 24);
+    col_widths_.assign(static_cast<size_t>(n), ui::px(24));
     auto grow = [&](int col, const std::string& text) {
         if (col < 0 || col >= n) return;
         // Pad for cell inset (2px each side) so the full string fits without wrap/dot.
-        const int need = std::max(24, measure_text_px(text) + 8);
+        const int need = std::max(ui::px(24), measure_text_px(text) + ui::px(8));
         if (need > col_widths_[static_cast<size_t>(col)]) {
             col_widths_[static_cast<size_t>(col)] = need;
         }
@@ -225,7 +229,7 @@ void CsvSheetScreen::ensure_visible() {
     }
 
     const int grid_top = input_ == Input::None ? ui::px(34) : ui::px(56);
-    const int grid_h = std::max(kRowH, view::kContentHeight - grid_top);
+    const int grid_h = std::max(kRowH, view::kContentHeight - grid_top - (preview_ ? kPreviewH : 0));
     const int vis_rows = std::max(1, (grid_h - kRowH) / kRowH);
     if (cursor_row_ == 0) return;
     const int di = cursor_row_ - 1;
@@ -296,7 +300,7 @@ void CsvSheetScreen::build() {
     const std::string title = rel_.empty() ? "CSV" : fs::path(rel_).filename().string();
     make_header(content(), title.c_str());
     const auto tok = tokens();
-    font_ = assets().load_standard_font(12);
+    font_ = assets().load_standard_font(kTableFont);
     if (!font_) font_ = KVX_FONT(12);
     if (library_mode_) rebuild_col_widths();
 
@@ -314,6 +318,24 @@ void CsvSheetScreen::build() {
     grid_ = lv_obj_create(content());
     lv_obj_remove_style_all(grid_);
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
+
+    if (kPreviewH > 0 && library_mode_) {
+        preview_ = lv_obj_create(content());
+        lv_obj_remove_style_all(preview_);
+        lv_obj_set_size(preview_, view::kScreenWidth, kPreviewH);
+        lv_obj_align(preview_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+        lv_obj_set_style_bg_color(preview_, tok.surface, 0);
+        lv_obj_set_style_bg_opa(preview_, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_side(preview_, LV_BORDER_SIDE_TOP, 0);
+        lv_obj_set_style_border_width(preview_, ui::px(1), 0);
+        lv_obj_set_style_border_color(preview_, tok.accent, 0);
+        lv_obj_set_style_pad_hor(preview_, ui::px(4), 0);
+        lv_obj_set_style_pad_ver(preview_, ui::px(3), 0);
+        lv_obj_set_style_pad_row(preview_, ui::px(1), 0);
+        lv_obj_set_style_pad_column(preview_, ui::px(6), 0);
+        lv_obj_set_flex_flow(preview_, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_clear_flag(preview_, LV_OBJ_FLAG_SCROLLABLE);
+    }
     paint();
 }
 
@@ -331,7 +353,7 @@ void CsvSheetScreen::paint() {
     }
 
     const int grid_top = typing ? ui::px(56) : ui::px(34);
-    const int grid_h = std::max(kRowH, view::kContentHeight - grid_top);
+    const int grid_h = std::max(kRowH, view::kContentHeight - grid_top - (preview_ ? kPreviewH : 0));
     lv_obj_set_pos(grid_, 0, grid_top);
     lv_obj_set_size(grid_, view::kScreenWidth, grid_h);
     lv_obj_clean(grid_);
@@ -411,6 +433,42 @@ void CsvSheetScreen::paint() {
         lv_obj_set_size(line, view::kScreenWidth, kRowH);
         lv_obj_set_pos(line, 0, kRowH + r * kRowH);
         paint_row(line, di + 1);
+    }
+    paint_preview();
+}
+
+void CsvSheetScreen::paint_preview() {
+    if (!preview_) return;
+    lv_obj_clean(preview_);
+    const auto tok = tokens();
+    const int line_h = lv_font_get_line_height(font_);
+    auto add_label = [&](const std::string& text, lv_color_t color, int width) {
+        auto* label = lv_label_create(preview_);
+        view::set_label_text(label, text.c_str());
+        lv_obj_set_style_text_font(label, font_, 0);
+        lv_obj_set_style_text_color(label, color, 0);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(label, width, line_h);
+        return label;
+    };
+    const int row = cursor_row_;
+    if (row <= 0 || row > data_row_count()) {
+        add_label(tr("Select a row to see its details here."), tok.ink_dim, LV_PCT(100));
+        return;
+    }
+    // Header line: the row's first column (usually its name), then two columns of fields.
+    add_label(view::detail_value(cell(0, 0), cell(0, row)), tok.accent, LV_PCT(100));
+    // Two key/value pairs per line: 4 labels and 3 column gaps inside the padded pane.
+    const int half = (view::kScreenWidth - ui::px(8) - 3 * ui::px(6)) / 2;
+    const int key_w = half * 2 / 5;
+    const int max_fields = std::max(2, ((kPreviewH - ui::px(6)) / (line_h + ui::px(1)) - 1) * 2);
+    int shown = 0;
+    for (int c = 1; c < cols() && shown < max_fields; ++c) {
+        const std::string value = view::detail_value(cell(c, 0), cell(c, row));
+        if (value.empty()) continue;
+        add_label(header_text(c), tok.ink_dim, key_w);
+        add_label(value, tok.ink, half - key_w);
+        ++shown;
     }
 }
 

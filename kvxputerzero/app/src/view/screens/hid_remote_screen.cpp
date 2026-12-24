@@ -1344,9 +1344,9 @@ void HidRemoteScreen::build_mode_ui() {
         lv_obj_align(mode_text_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(2));
         hint(settings_.alt_is_modifier
                  // i18n: max 308 px at 10
-                 ? tr("Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back")
+                 ? view::device_key_hint(tr("Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back"))
                  // i18n: max 308 px at 10
-                 : tr("Ctrl chords   hold Tab: shortcuts   Fn+Esc: back"));
+                 : view::device_key_hint(tr("Ctrl chords   hold Tab: shortcuts   Fn+Esc: back")));
         break;
     }
     case Mode::Media:
@@ -2216,7 +2216,7 @@ const char* HidRemoteScreen::typing_hint() const {
         return tr("1-6 host slot  |  Enter continue");
     }
     // i18n: max 264 px at 11
-    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return tr("Typing to the host  |  Fn+Esc or hold Esc: back");
+    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return view::device_key_hint(tr("Typing to the host  |  Fn+Esc or hold Esc: back"));
     return nullptr;
 }
 

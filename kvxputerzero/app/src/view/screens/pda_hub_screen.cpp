@@ -107,6 +107,23 @@ void PdaHubScreen::build() {
         view::style_tile(tile, ui::px(8));
         lv_obj_set_size(tile, cell_w, cell_h);
         lv_obj_set_pos(tile, x, y);
+        if (ui::kLarge) { // touch / mouse: hover selects, tap opens
+            lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_user_data(tile, reinterpret_cast<void*>(static_cast<intptr_t>(id)));
+            auto pick = [](lv_event_t* e) {
+                auto* self = static_cast<PdaHubScreen*>(lv_event_get_user_data(e));
+                const int tid = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(static_cast<lv_obj_t*>(lv_event_get_current_target(e)))));
+                if (self->vault_prompt_ != VaultPrompt::None) return;
+                if (tid != self->selected_) {
+                    self->selected_ = tid;
+                    self->refresh();
+                }
+                if (lv_event_get_code(e) == LV_EVENT_CLICKED) // open after this event: it replaces the screen
+                    lv_async_call([](void* p) { static_cast<PdaHubScreen*>(p)->activate(); }, self);
+            };
+            lv_obj_add_event_cb(tile, pick, LV_EVENT_HOVER_OVER, this);
+            lv_obj_add_event_cb(tile, pick, LV_EVENT_CLICKED, this);
+        }
 
         auto* digit = lv_label_create(tile);
         char dig[2] = {'?', '\0'};
@@ -162,7 +179,8 @@ void PdaHubScreen::refresh() {
         state.kind = view::TileKind::Normal;
         view::apply_tile_state(tiles_[id], tile_icons_[id], tile_labels_[id], nullptr, state, tok);
 
-        if (tile_digits_[id]) {
+        if (tile_digits_[id] && ui::kLarge) lv_obj_add_flag(tile_digits_[id], LV_OBJ_FLAG_HIDDEN); // no number keys
+        else if (tile_digits_[id]) {
             char dig[2] = {'?', '\0'};
             const auto& binds = view_model().model().pda_key_bind();
             for (int k = 0; k < 8; ++k) {
@@ -178,7 +196,8 @@ void PdaHubScreen::refresh() {
     }
     if (footer_) {
         const char* name = tools::pda::channel_label(static_cast<tools::pda::Channel>(selected_));
-        lv_label_set_text(footer_, sfmt(tr("%s  1-8 open  9 bind"), tr(name)).c_str());
+        lv_label_set_text(footer_, ui::kLarge ? sfmt(tr("%s · tap or Enter to open"), tr(name)).c_str()
+                                              : sfmt(tr("%s  1-8 open  9 bind"), tr(name)).c_str());
         lv_obj_set_style_text_color(footer_, tok.ink_dim, 0);
     }
 }

@@ -140,11 +140,11 @@ bool FlashlightScreen::handle_key(uint32_t key) {
     if (key == LV_KEY_ESC) {
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'f')) {
         cycle_color(-1);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X' || key == LV_KEY_ENTER || key == ' ') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'x') || key == LV_KEY_ENTER || key == ' ') {
         cycle_color(1);
         return true;
     }

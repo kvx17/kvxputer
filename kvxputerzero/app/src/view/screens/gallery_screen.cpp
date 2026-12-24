@@ -289,7 +289,8 @@ void GalleryScreen::start_scan() {
             for (size_t i = 0; i < photos.size() && !cancel_.load(); ++i) {
                 Thumb thumb;
                 std::string dec_err;
-                if (platform::decode_image_rgb565(photos[i], thumb.px, thumb.w, thumb.h, dec_err, 64 * 48)) {
+                if (platform::decode_image_rgb565(photos[i], thumb.px, thumb.w, thumb.h, dec_err,
+                                                 ui::kLarge ? 240 * 180 : 64 * 48)) {
                     thumb.ready = true;
                 }
                 publish(false, i, std::move(thumb));
@@ -564,7 +565,7 @@ void GalleryScreen::draw_grid() {
     auto* dst = static_cast<uint8_t*>(draw_->data);
     std::memset(dst, 0, static_cast<size_t>(stride_ * plot_h_));
 
-    const int hud_h = (hud_ && !lv_obj_has_flag(hud_, LV_OBJ_FLAG_HIDDEN)) ? 16 : 0;
+    const int hud_h = (hud_ && !lv_obj_has_flag(hud_, LV_OBJ_FLAG_HIDDEN)) ? ui::px(16) : 0;
     const int view_h = std::max(1, plot_h_ - hud_h);
     constexpr int kGap = ui::px(3);
     const int cell_w = std::max(8, (plot_w_ - kGap * (kCols + 1)) / kCols);
@@ -574,6 +575,11 @@ void GalleryScreen::draw_grid() {
     int cell_h = (view_h - kGap * (visible_rows + 1)) / std::max(1, visible_rows);
     while (visible_rows > 2 && cell_h < 30) {
         --visible_rows;
+        cell_h = (view_h - kGap * (visible_rows + 1)) / visible_rows;
+    }
+    if (ui::kLarge) {
+        // As many 4:3 cells as fit, then stretched to fill the height.
+        visible_rows = std::max(1, (view_h - kGap) / (cell_w * 3 / 4 + kGap));
         cell_h = (view_h - kGap * (visible_rows + 1)) / visible_rows;
     }
     cell_h = std::max(8, cell_h);

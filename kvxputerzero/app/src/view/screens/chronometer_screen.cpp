@@ -15,7 +15,7 @@ namespace {
 
 constexpr int kLapPanelW = (view::kScreenWidth * 25) / 100; // ~80px
 constexpr int kTimePanelW = view::kScreenWidth - kLapPanelW;
-constexpr int kVisibleLaps = 6;
+constexpr int kVisibleLaps = ui::kLarge ? 14 : 6;
 
 } // namespace
 

@@ -200,6 +200,13 @@ void WifiAnalyzerScreen::build() {
         lv_obj_set_size(canvas_, plot_w_, plot_h_);
         lv_obj_set_pos(canvas_, 0, kHeaderH);
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
+        if (ui::kLarge) {
+            lv_obj_add_flag(canvas_, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_flag(canvas_, LV_OBJ_FLAG_USER_1); // owns its drags + wheel
+            lv_obj_add_event_cb(canvas_, on_canvas_pointer, LV_EVENT_PRESSED, this);
+            lv_obj_add_event_cb(canvas_, on_canvas_pointer, LV_EVENT_PRESSING, this);
+            lv_obj_add_event_cb(canvas_, on_canvas_pointer, LV_EVENT_ROTARY, this);
+        }
     }
 
     // Tiny status tucked into the header area (right side) — Adv had no second status line.
@@ -591,9 +598,25 @@ void outline(lv_layer_t* layer, int x0, int y0, int x1, int y1, lv_color_t color
     lv_draw_rect(layer, &d, &a);
 }
 
-void text(lv_layer_t* layer, const lv_font_t* font, const std::string& s, int x0, int y0, int x1, lv_color_t color,
+// Shorten to fit max_w pixels, ending in "…".
+std::string fit_text(const lv_font_t* font, std::string s, int max_w) {
+    auto width = [&](const std::string& t) {
+        lv_point_t p{};
+        lv_text_get_size(&p, t.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        return static_cast<int>(p.x);
+    };
+    if (width(s) <= max_w) return s;
+    while (!s.empty() && width(s + "…") > max_w) {
+        s.pop_back();
+        while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back(); // whole UTF-8 chars
+    }
+    return s + "…";
+}
+
+void text(lv_layer_t* layer, const lv_font_t* font, const std::string& str, int x0, int y0, int x1, lv_color_t color,
           lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
-    if (!font || s.empty()) return;
+    if (!font || str.empty()) return;
+    const std::string s = fit_text(font, str, x1 - x0); // never draw past x1
     lv_draw_label_dsc_t d;
     lv_draw_label_dsc_init(&d);
     d.font = font;
@@ -607,6 +630,56 @@ void text(lv_layer_t* layer, const lv_font_t* font, const std::string& s, int x0
 }
 
 } // namespace
+
+void WifiAnalyzerScreen::scroll_band_list(int canvas_y, int rows) {
+    for (int b = 0; b < 2; ++b) {
+        if (canvas_y < band_y_[b][0] - ui::px(20) || canvas_y >= band_y_[b][1]) continue; // title counts too
+        const int max_off = std::max(0, ap_count_[b] - ap_rows_[b]);
+        const int off = std::clamp(ap_off_[b] + rows, 0, max_off);
+        if (off == ap_off_[b]) return;
+        ap_off_[b] = off;
+        draw_bars();
+        return;
+    }
+}
+
+void WifiAnalyzerScreen::on_canvas_pointer(lv_event_t* e) {
+    auto* self = static_cast<WifiAnalyzerScreen*>(lv_event_get_user_data(e));
+    lv_indev_t* indev = lv_indev_active();
+    if (!indev) {
+        for (lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i))
+            if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) indev = i;
+    }
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a;
+    lv_obj_get_coords(self->canvas_, &a);
+    const int cx = p.x - a.x1, cy = p.y - a.y1;
+    const int row_h = lv_font_get_line_height(self->chart_font_small_) + ui::px(1);
+    switch (lv_event_get_code(e)) {
+    case LV_EVENT_PRESSED:
+        self->drag_acc_ = 0;
+        break;
+    case LV_EVENT_PRESSING: { // finger up scrolls the list down, one row per row height
+        if (cx < self->list_x_) return;
+        lv_point_t v;
+        lv_indev_get_vect(indev, &v);
+        self->drag_acc_ -= v.y;
+        const int rows = self->drag_acc_ / row_h;
+        if (rows != 0) {
+            self->drag_acc_ -= rows * row_h;
+            self->scroll_band_list(cy, rows);
+        }
+        break;
+    }
+    case LV_EVENT_ROTARY:
+        self->scroll_band_list(cy, 3 * *static_cast<int32_t*>(lv_event_get_param(e)));
+        break;
+    default:
+        break;
+    }
+}
 
 void WifiAnalyzerScreen::draw_dual_bands() {
     platform::WifiAnalyzerState st;
@@ -715,9 +788,23 @@ void WifiAnalyzerScreen::draw_band(lv_layer_t* layer, const platform::WifiAnalyz
     const int rows = std::max(0, (y0 + h - top) / row_h);
     const int ch_w = ui::px(18);
     const int db_w = ui::px(24);
+    // Scroll window (large UI): touch drag / wheel move it, see on_canvas_pointer.
+    const int bi_ = band == 5 ? 1 : 0;
+    const int count = static_cast<int>(aps.size());
+    list_x_ = list_x;
+    ap_rows_[bi_] = rows;
+    ap_count_[bi_] = count;
+    band_y_[bi_][0] = top;
+    band_y_[bi_][1] = y0 + h;
+    ap_off_[bi_] = std::clamp(ap_off_[bi_], 0, std::max(0, count - rows));
+    const int off = ap_off_[bi_];
+    if (count > rows) { // where we are in the list, right-aligned on the title line
+        const std::string pos = sfmt("%d-%d / %d", off + 1, std::min(count, off + rows), count); // i18n-ignore: no words
+        text(layer, chart_font_small_, pos, list_x, y0 + ui::px(2), plot_w_ - pad, dim, LV_TEXT_ALIGN_RIGHT);
+    }
     int y = top;
-    for (int r = 0; r < rows && r < static_cast<int>(aps.size()); ++r) {
-        const auto* ap = aps[static_cast<size_t>(r)];
+    for (int r = 0; r < rows && off + r < count; ++r) {
+        const auto* ap = aps[static_cast<size_t>(off + r)];
         const std::string ssid = ap->ssid_len ? std::string(ap->ssid, ap->ssid_len) : tr("(hidden)");
         const bool on_nav = ap->channel == st.nav_ch && active;
         text(layer, chart_font_small_, std::to_string(ap->channel), list_x, y, list_x + ch_w, on_nav ? sec : dim);
@@ -956,10 +1043,22 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         return std::tuple{row, radio, name, band, channel, rssi, mark, pmf};
     };
 
+    // Large UI: a channel list says which channel it is, in a banner above the columns.
+    const int banner_h = (ui::kLarge && list_filter_) ? ui::px(20) : 0;
+    if (banner_h) {
+        const bool is5 = list_filter_ > 14;
+        const int mhz = is5 ? 5000 + 5 * list_filter_ : (list_filter_ == 14 ? 2484 : 2407 + 5 * list_filter_);
+        auto* banner = lv_label_create(list_cont_);
+        view::set_label_text(banner, sfmt(tr("Channel %d  ·  %s GHz  ·  %d MHz  ·  %d networks"), list_filter_,
+                                          is5 ? "5" : "2.4", mhz, count).c_str());
+        lv_obj_set_style_text_font(banner, chart_font_ ? chart_font_ : font, 0);
+        lv_obj_set_style_text_color(banner, is5 ? lv_color_hex(0x5AC8FA) : lv_color_hex(0xF0B429), 0);
+        lv_obj_set_pos(banner, ui::px(4), 0);
+    }
     auto* header_host = lv_obj_create(list_cont_);
     lv_obj_remove_style_all(header_host);
     lv_obj_set_size(header_host, ui::kUi.screen_width, ui::px(16));
-    lv_obj_set_pos(header_host, 0, 0);
+    lv_obj_set_pos(header_host, 0, banner_h);
     make_col_row(header_host, true);
 
     if (count == 0) {
@@ -967,10 +1066,10 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         view::set_label_text(lbl, tr("(no APs yet)"));
         lv_obj_set_style_text_font(lbl, font, 0);
         lv_obj_set_style_text_color(lbl, tok.ink_dim, 0);
-        lv_obj_set_pos(lbl, ui::px(8), ui::px(22));
+        lv_obj_set_pos(lbl, ui::px(8), ui::px(22) + banner_h);
     } else {
         constexpr int kRowH = ui::px(16);
-        constexpr int kListTop = ui::px(16);
+        const int kListTop = ui::px(16) + banner_h;
         const int body_h = plot_h_ - kListTop - ui::px(2);
         const int visible = std::max(1, body_h / kRowH);
         int start = list_sel_ - visible / 2;
@@ -1058,8 +1157,11 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         }
     }
     if (footer_lbl_) {
-        view::set_label_text(footer_lbl_, list_filter_ ? tr("ch filter  Ent=detail Esc=CH")
-                                                       : tr("all APs  Ent=detail Esc=CH"));
+        if (ui::kLarge && list_filter_)
+            view::set_label_text(footer_lbl_, sfmt(tr("channel %d  Enter detail  Esc channels"), list_filter_).c_str());
+        else
+            view::set_label_text(footer_lbl_, list_filter_ ? tr("ch filter  Ent=detail Esc=CH")
+                                                           : tr("all APs  Ent=detail Esc=CH"));
     }
 }
 
@@ -1146,16 +1248,15 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
             leave_mode();
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             scroll_ap_detail(18);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             scroll_ap_detail(-18);
             return true;
         }
-        if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT || key == 'z' || key == 'Z' || key == 'c' ||
-            key == 'C') {
+        if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'z') || ui::cp_arrow(key, 'c')) {
             return true;  // consume; do not leave the tab
         }
         if (key == 'n' || key == 'N' || key == LV_KEY_ENTER) {
@@ -1180,14 +1281,14 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
 
     if (strip_idx_ == kStripAp) {
         // Left/Right pan a wide list when it overflows; otherwise stay put.
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             if (ap_h_scroll_max_ > 0) {
                 ap_h_scroll_ = std::max(0, ap_h_scroll_ - 48);
                 refresh_list_ui();
             }
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             if (ap_h_scroll_max_ > 0) {
                 ap_h_scroll_ = std::min(ap_h_scroll_max_, ap_h_scroll_ + 48);
                 refresh_list_ui();
@@ -1195,12 +1296,12 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
             return true;
         }
         if (mode_ == Mode::Detail) return true;
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             list_sel_ = std::max(0, list_sel_ - 1);
             refresh_list_ui();
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             list_sel_++;
             refresh_list_ui();
             return true;
@@ -1219,7 +1320,7 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
     }
 
     // CH (bars): Left/Right step within the band and stop at the ends.
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const uint8_t band = state_.view_band == 5 ? 5 : 2;
         const int n = platform::wifi_analyzer_bin_count_band(state_, band);
@@ -1242,7 +1343,7 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         }
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const uint8_t band = state_.view_band == 5 ? 5 : 2;
         const int n = platform::wifi_analyzer_bin_count_band(state_, band);
@@ -1266,8 +1367,7 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         return true;
     }
     // Up/Down (and B) switch 2.4 ↔ 5 GHz.
-    if (key == LV_KEY_UP || key == LV_KEY_DOWN || key == 'f' || key == 'F' || key == 'x' ||
-        key == 'X' || key == 'b' || key == 'B') {
+    if (key == LV_KEY_UP || key == LV_KEY_DOWN || ui::cp_arrow(key, 'f') || ui::cp_arrow(key, 'x') || key == 'b' || key == 'B') {
         std::lock_guard<std::mutex> lock(data_mu_);
         platform::wifi_analyzer_toggle_band(state_);
         want_freq_ = state_.nav_freq;

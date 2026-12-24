@@ -105,7 +105,7 @@ void ClockWorldScreen::redraw(bool full) {
     else lv_label_set_text_fmt(search, "/%s", query_.c_str());
     view::align(search, LV_ALIGN_TOP_RIGHT, -ui::px(4), ui::px(2));
 
-    constexpr int max_rows = 5;
+    const int max_rows = ui::kLarge ? (view::kContentHeight - ui::px(18) - ui::px(16)) / ui::px(16) : 5;
     int start = selected_ - max_rows / 2;
     if (start < 0) start = 0;
     if (start > static_cast<int>(filtered_.size()) - max_rows)

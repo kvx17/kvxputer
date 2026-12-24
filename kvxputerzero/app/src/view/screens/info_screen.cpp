@@ -98,11 +98,16 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
     }
     int label_w = ui::px(64); // wide enough for the longest word, so that no label breaks inside a word
     for (const auto& f : fields) {
-        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, 116);
+        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, ui::px(116));
     }
+    shown_fields_ = fields;
     for (const auto& f : fields) {
-        auto* row = view::make_kv_row(panel_, view::detail_label(f.label),
-                                      view::detail_value(f.label, f.value).c_str(), font_, tok);
+        // Stored secrets (e.g. the saved Wi-Fi password) stay hidden until P (large profile;
+        // drop the ui::kLarge test to mask on every device).
+        const bool secret = ui::kLarge && f.label == "password" && !f.value.empty();
+        const std::string value = secret && !reveal_secrets_ ? std::string(tr("•••••••• (P to show)"))
+                                                             : view::detail_value(f.label, f.value);
+        auto* row = view::make_kv_row(panel_, view::detail_label(f.label), value.c_str(), font_, tok);
         lv_obj_set_width(lv_obj_get_child(row, 0), label_w);
         if (f.label == "PMF" && f.value == "none") {
             if (lv_obj_t* val = lv_obj_get_child(row, 1))
@@ -200,6 +205,11 @@ void InfoScreen::flush_pending() {
 bool InfoScreen::handle_key(uint32_t key) {
     if ((key == 'r' || key == 'R') && has_worker_ && !live_) {
         start_worker();
+        return true;
+    }
+    if (ui::kLarge && (key == 'p' || key == 'P')) {
+        reveal_secrets_ = !reveal_secrets_;
+        rebuild_fields(shown_fields_);
         return true;
     }
     if (key == LV_KEY_DOWN) {

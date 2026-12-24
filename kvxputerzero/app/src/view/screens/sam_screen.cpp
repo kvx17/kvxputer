@@ -60,7 +60,7 @@ void SamScreen::build() {
     make_header(content(), tr("Text to SAM"));
 
     auto* hint = lv_label_create(content());
-    lv_label_set_text(hint, tr("Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice."));
+    lv_label_set_text(hint, view::device_key_hint(tr("Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice.")));
     lv_obj_set_style_text_color(hint, tok.ink, 0);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -97,7 +97,7 @@ void SamScreen::on_shown() {
 
 const char* SamScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Type · Enter speak · Fn+F/X voice · Esc back");
+    return view::device_key_hint(tr("Type · Enter speak · Fn+F/X voice · Esc back"));
 }
 
 void SamScreen::load_saved_text() {

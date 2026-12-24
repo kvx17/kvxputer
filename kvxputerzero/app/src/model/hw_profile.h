@@ -37,6 +37,7 @@ inline bool tool_available(const ToolDesc& tool) {
         case ToolId::CapProbe:
         case ToolId::PahubScan:
         case ToolId::UnitScrollStatus:
+        case ToolId::GpsWdMaster: // ESP-NOW slaves need an ESP module on the Grove/Cap port
             return d.has_caps_bus;
         case ToolId::IButtonRead:
         case ToolId::IButtonHint:

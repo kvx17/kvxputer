@@ -31,6 +31,7 @@ private:
     lv_obj_t* scroll_{nullptr};
     lv_obj_t* underline_{nullptr};
     std::vector<lv_obj_t*> cells_;
+    int cell_w_{kCellW};
     int active_{0};
 };
 

@@ -68,6 +68,41 @@ void CalculatorScreen::build() {
     lv_obj_set_style_text_font(history_label_, font10, 0);
     lv_obj_set_style_text_color(history_label_, tok.ink_dim, 0);
 
+    if (ui::kLarge) { // HackberryPi: a touch / mouse keypad in the lower part, history above it
+        static const char* kMap[] = {"7", "8", "9", "/", LV_SYMBOL_BACKSPACE, "\n",
+                                     "4", "5", "6", "*", "(", "\n",
+                                     "1", "2", "3", "-", ")", "\n",
+                                     "0", ".", "^", "+", "=", ""};
+        const int pad_h = ui::px(150);
+        auto* pad = lv_buttonmatrix_create(content());
+        lv_buttonmatrix_set_map(pad, kMap);
+        lv_obj_set_size(pad, view::kScreenWidth - ui::px(8), pad_h);
+        lv_obj_align(pad, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
+        lv_obj_set_style_bg_opa(pad, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(pad, 0, 0);
+        lv_obj_set_style_pad_all(pad, 0, 0);
+        lv_obj_set_style_pad_gap(pad, ui::px(4), 0);
+        lv_obj_set_style_bg_color(pad, tok.surface, LV_PART_ITEMS);
+        lv_obj_set_style_bg_color(pad, tok.surface_sel, LV_PART_ITEMS | LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(pad, tok.ink, LV_PART_ITEMS);
+        lv_obj_set_style_text_font(pad, font, LV_PART_ITEMS);
+        lv_obj_set_style_radius(pad, ui::px(5), LV_PART_ITEMS);
+        lv_obj_set_style_shadow_width(pad, 0, LV_PART_ITEMS);
+        lv_obj_add_event_cb(
+            pad,
+            [](lv_event_t* e) {
+                auto* self = static_cast<CalculatorScreen*>(lv_event_get_user_data(e));
+                auto* m = static_cast<lv_obj_t*>(lv_event_get_target(e));
+                const char* t = lv_buttonmatrix_get_button_text(m, lv_buttonmatrix_get_selected_button(m));
+                if (!t || !self->input_ta_) return;
+                if (std::string(t) == LV_SYMBOL_BACKSPACE) lv_textarea_delete_char(self->input_ta_);
+                else if (t[0] == '=') self->evaluate_now();
+                else self->insert_char(t[0]);
+            },
+            LV_EVENT_VALUE_CHANGED, this);
+        lv_obj_set_height(history_label_, view::kContentHeight - ui::px(78) - pad_h - ui::px(6));
+    }
+
     help_.build(root(), assets(), tok);
     refresh_mode();
     refresh_history();
@@ -175,7 +210,7 @@ void CalculatorScreen::open_help() {
 
 const char* CalculatorScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Enter=run  Up=symbols  Sym=punctuation");
+    return view::device_key_hint(tr("Enter=run  Up=symbols  Sym=punctuation"));
 }
 
 std::array<view::widgets::ActionSlot, 5> CalculatorScreen::nav_actions() {

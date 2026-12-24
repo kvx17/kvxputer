@@ -383,16 +383,15 @@ bool MotionScreen::handle_key(uint32_t key) {
     }
 
     if (mode_ == Mode::List) {
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             move_list(-1);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             move_list(1);
             return true;
         }
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z' || key == LV_KEY_RIGHT || key == 'c' ||
-            key == 'C') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z') || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             return true;  // consume; table is single-axis for now
         }
         if (key == LV_KEY_ENTER || key == ' ' || key == LV_KEY_DEL) {

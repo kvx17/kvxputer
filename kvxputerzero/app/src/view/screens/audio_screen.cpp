@@ -270,9 +270,13 @@ void AudioScreen::draw() {
         const int mid = 12 + (h_ - 14) / 2;
         const int amp = (h_ - 16) / 2;
         int prev_y = mid;
-        for (size_t x = 0; x < wave.size() && static_cast<int>(x) < w_; ++x) {
-            const int y = mid - static_cast<int>(std::clamp(wave[x] * gain, -1.f, 1.f) * amp);
-            vline(data, stride_, w_, h_, static_cast<int>(x), prev_y, y, wc);
+        // Large profile: stretch the 300 samples over the whole canvas width.
+        const int cols = ui::kLarge ? w_ : std::min(static_cast<int>(wave.size()), w_);
+        for (int x = 0; x < cols && !wave.empty(); ++x) {
+            const size_t i = ui::kLarge ? static_cast<size_t>(x) * (wave.size() - 1) / std::max(1, cols - 1)
+                                        : static_cast<size_t>(x);
+            const int y = mid - static_cast<int>(std::clamp(wave[i] * gain, -1.f, 1.f) * amp);
+            vline(data, stride_, w_, h_, x, prev_y, y, wc);
             prev_y = y;
         }
     } else if (mode_ == Mode::Spectrum) {

@@ -32,6 +32,7 @@ struct MapTilePixels {
     std::vector<uint16_t> rgb565; // 256*256
     std::vector<MapPaintLabel> labels;
     bool from_online{false};
+    bool stand_in{false}; // drawn from a parent tile while the real one is fetched
     uint32_t last_use{0};
 };
 

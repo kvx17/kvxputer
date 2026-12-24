@@ -37,7 +37,7 @@ inline constexpr UiMetrics kUi{
     .screen_height = 720,
     .title_bar_height = 36,
     .nav_bar_height = 60,
-    .action_bar_height = 44,
+    .action_bar_height = 56, // touch-friendly icon bar (no key digits on this device)
     .min_touch_target = 44,
     .touch = true,
 };
@@ -55,6 +55,12 @@ inline constexpr UiMetrics kUi{
 #endif
 
 inline constexpr bool kLarge = KVX_UI_LARGE != 0;
+
+// Cardputer arrow-cluster letters (F up, X down, Z left, C right; some screens rotate them) used
+// as arrows. The HackberryPi keyboard has real arrows and WASD, so there they stay plain letters.
+constexpr bool cp_arrow(uint32_t key, char lower) {
+    return !kLarge && (key == static_cast<uint32_t>(lower) || key == static_cast<uint32_t>(lower - 32));
+}
 
 // Layout pixels: a size designed for the 320x170 panel, in this profile's pixels.
 constexpr int32_t px(int32_t v) { return v * kUi.scale; }

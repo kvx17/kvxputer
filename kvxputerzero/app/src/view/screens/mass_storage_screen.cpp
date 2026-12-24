@@ -1259,8 +1259,8 @@ void MassStorageScreen::finish_download(bool ok, const std::string& err) {
 
 bool MassStorageScreen::handle_key(uint32_t key) {
     if (msg_open_) {
-        if (key == 'f' || key == 'F' || key == LV_KEY_UP) msg_scroll(28);
-        else if (key == 'x' || key == 'X' || key == LV_KEY_DOWN) msg_scroll(-28);
+        if (ui::cp_arrow(key, 'f') || key == LV_KEY_UP) msg_scroll(28);
+        else if (ui::cp_arrow(key, 'x') || key == LV_KEY_DOWN) msg_scroll(-28);
         else if (key == LV_KEY_ESC || is_enter(key) || key == ' ') close_message_panel();
         return true;  // swallow everything else while the popup is up
     }
@@ -1286,8 +1286,8 @@ bool MassStorageScreen::handle_key(uint32_t key) {
         return true;  // swallow everything else while gating
     }
     if (phase_ == Phase::Active) {
-        if (key == 'f' || key == 'F' || key == LV_KEY_UP) { lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_ON); return true; }
-        if (key == 'x' || key == 'X' || key == LV_KEY_DOWN) { lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_ON); return true; }
+        if (ui::cp_arrow(key, 'f') || key == LV_KEY_UP) { lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_ON); return true; }
+        if (ui::cp_arrow(key, 'x') || key == LV_KEY_DOWN) { lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_ON); return true; }
         if (key == LV_KEY_ESC || is_enter(key)) stop_sharing();
         return true;
     }

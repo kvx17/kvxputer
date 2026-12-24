@@ -131,22 +131,22 @@ bool RfSendTestScreen::handle_key(uint32_t key) {
         start_tx();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         settings_.freq_hz = settings_.freq_hz > settings_.step_hz ? settings_.freq_hz - settings_.step_hz
                                                                   : settings_.freq_hz;
         (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         settings_.freq_hz += settings_.step_hz;
         (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         settings_.tx_duration_ms = std::min(2000, settings_.tx_duration_ms + 100);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         settings_.tx_duration_ms = std::max(100, settings_.tx_duration_ms - 100);
         return true;
     }

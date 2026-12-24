@@ -7756,8 +7756,10 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::IButtonRead);
         add_by_id(ToolId::Pn532KillerUart);
         add_by_id(ToolId::UartLlm);
-        e.push_back({tr("Unit Joystick"), [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
-        e.push_back({tr("PaHub presence"), [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
+        if (platform::kDevice.has_caps_bus) { // Grove I2C accessories
+            e.push_back({tr("Unit Joystick"), [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
+            e.push_back({tr("PaHub presence"), [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
+        }
     } else if (cid == "scripts") {
         add_by_id(ToolId::ScriptsRunner);
         add_by_id(ToolId::PcConnectScripts);
@@ -8750,6 +8752,10 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         // onboard channel scan itself does not need the helper.
         if (param == "ask_caps" && !platform::net_helpers_ready())
             return ask_net_caps(vm, assets, id, "");
+        // HackberryPi: a USB monitor adapter is selected but the helper cannot use it yet —
+        // ask for the password once instead of silently falling back to the onboard scan.
+        if (ui::kLarge && monitor_adapter_selected() && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, "");
         return make_wifi_analyzer(vm, assets);
     case ToolId::WifiConnect: return make_wifi_connect(vm, assets, st);
     case ToolId::WifiDisconnect: return make_wifi_disconnect(vm, assets, st);
@@ -8760,6 +8766,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
             return ask_net_caps(vm, assets, id, param);
         return make_wifi_ap_info(vm, assets);
     case ToolId::WifiJamDetect:
+        if (ui::kLarge && monitor_adapter_selected() && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, param);
         return make_jam_detect(vm, assets);
     case ToolId::WifiDeauthIds:
         if (monitor_adapter_selected() && !platform::net_helpers_ready())

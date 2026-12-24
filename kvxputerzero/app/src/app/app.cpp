@@ -1038,6 +1038,9 @@ private:
         if (kind == HoldKind::Exit) {
             if (view_model_.current_page() != model::AppPage::ChannelGrid) {
                 platform::deliver_screen_key(LV_KEY_ESC);
+            } else if (ui::kLarge) {
+                // HackberryPi: a short Esc on the main menu asks to exit (holding still exits).
+                platform::deliver_screen_key(LV_KEY_ESC);
             }
         } else if (kind == HoldKind::Lock) {
             if (suppress_tab_delivery_ || customize_chord_release_guard_) {
@@ -1168,6 +1171,56 @@ public:
                 LOG_WARN("ui script {} failed: {}", cmd, name);
             }
             wait_until_ = now + std::chrono::milliseconds(40);
+            return;
+        }
+        if (cmd == "drag") {
+            int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+            iss >> x0 >> y0 >> x1 >> y1;
+            // One pointer step per frame, like a real finger (LVGL samples the pointer per frame).
+            std::vector<std::string> steps{"_ptr down " + std::to_string(x0) + " " + std::to_string(y0)};
+            constexpr int kSteps = 12;
+            for (int i = 1; i <= kSteps; ++i)
+                steps.push_back("_ptr move " + std::to_string(x0 + (x1 - x0) * i / kSteps) + " " +
+                                std::to_string(y0 + (y1 - y0) * i / kSteps));
+            steps.push_back("_ptr up " + std::to_string(x1) + " " + std::to_string(y1));
+            lines_.insert(lines_.begin() + static_cast<long>(index_), steps.begin(), steps.end());
+            return;
+        }
+        if (cmd == "tap") {
+            int x = 0, y = 0;
+            iss >> x >> y;
+            const std::string at = " " + std::to_string(x) + " " + std::to_string(y);
+            const std::vector<std::string> steps{"_ptr down" + at, "_ptr up" + at};
+            lines_.insert(lines_.begin() + static_cast<long>(index_), steps.begin(), steps.end());
+            return;
+        }
+        if (cmd == "_ptr") {
+            std::string kind;
+            int x = 0, y = 0;
+            iss >> kind >> x >> y;
+            frame_.inject_pointer(kind, x, y);
+            wait_until_ = now + std::chrono::milliseconds(kind == "up" ? 120 : 20);
+            return;
+        }
+        if (cmd == "wheel") { // wheel x y notches_y [notches_x]
+            int x = 0, y = 0, wy = 0, wx = 0;
+            iss >> x >> y >> wy >> wx;
+            frame_.inject_wheel(x, y, wy, wx);
+            wait_until_ = now + std::chrono::milliseconds(200);
+            return;
+        }
+        if (cmd == "pinch") {
+            float d = 0;
+            iss >> d;
+            frame_.inject_pinch(d);
+            wait_until_ = now + std::chrono::milliseconds(120);
+            return;
+        }
+        if (cmd == "move") {
+            int x = 0, y = 0;
+            iss >> x >> y;
+            frame_.inject_move(x, y);
+            wait_until_ = now + std::chrono::milliseconds(120);
             return;
         }
         if (cmd == "type") {

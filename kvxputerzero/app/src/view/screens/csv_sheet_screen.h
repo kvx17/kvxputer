@@ -185,6 +185,8 @@ private:
     lv_obj_t* status_{nullptr};
     lv_obj_t* input_ta_{nullptr};
     lv_obj_t* grid_{nullptr};
+    lv_obj_t* preview_{nullptr}; // large profile, library mode: selected row's fields
+    void paint_preview();
     const lv_font_t* font_{nullptr};
 
     std::vector<Step> undo_;

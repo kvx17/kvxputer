@@ -61,6 +61,12 @@ private:
     std::array<lv_obj_t*, kSlots> slot_lbl_{};
     std::array<lv_obj_t*, kSlots> slot_icon_{};
     std::array<lv_obj_t*, kSlots> slot_val_{};
+    // Large profile: a "NEXT DAYS" row under the hourly strip on the Conditions page.
+    lv_obj_t* day_caption_{nullptr};
+    std::array<lv_obj_t*, kSlots> day_lbl_{};
+    std::array<lv_obj_t*, kSlots> day_icon_{};
+    std::array<lv_obj_t*, kSlots> day_val_{};
+    void fill_day_row(bool visible);
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};

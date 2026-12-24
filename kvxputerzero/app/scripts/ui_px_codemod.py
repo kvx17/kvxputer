@@ -32,6 +32,7 @@ DEFAULT_PATHS = [ROOT / "src" / "view", ROOT / "src" / "app"]
 SKIP_FILES = {
     "desktop_simulator_frame.cpp", "desktop_simulator_frame.h",
     "desktop_virtual_keypad.cpp", "desktop_virtual_keypad.h", "ui_profile.h",
+    "matrix_rain_hd.cpp", "matrix_rain_hd.h",  # written in real pixels for the large profile
 }
 
 # call name -> indexes of pixel arguments
@@ -69,6 +70,8 @@ CALLS: dict[str, tuple[int, ...]] = {
     "make_half_row": (0, 1, 2, 3),    # HomeControlPanel
     "style_status": (2,),             # TitleBar
     "make_rect": (1, 2, 3, 4),        # GuitarChordsScreen (parent, x, y, w, h, color)
+    "add_line": (1,),                 # MapScreen overlay (text, y)
+    "make_line": (0,),                # HomeLayoutScreen (y, title, out)
     "keys_.build": (3, 4),            # CalcKeyBar::build(parent, tokens, font, y, width, ...)
     "view::make_line_input": (3,),
     "make_line_input": (3,),

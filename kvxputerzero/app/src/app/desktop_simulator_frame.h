@@ -55,6 +55,8 @@ public:
     void begin_input_gate();
     void end_input_gate();
     bool input_gate_triggered() const { return gate_triggered_; }
+    // The intro gate or its short grace period after the intro is active.
+    bool gate_engaged() const;
     void bind_dark_mode(lv_subject_t* dark_mode_subject);
 
     // Deterministic desktop automation (KVX_UI_SCRIPT). Returns false if keypad missing.
@@ -62,6 +64,12 @@ public:
     bool inject_named_key_state(const std::string& name, bool pressed);
     bool inject_char(char ch);
     void inject_text(const std::string& text);
+    // UI script: a left-button drag in screen pixels, queued as SDL mouse events.
+    // One left-button pointer event: kind is "down", "up" or "move" (button held).
+    void inject_pointer(const std::string& kind, int x, int y);
+    void inject_move(int x, int y); // pointer moves with no button down (hover)
+    void inject_pinch(float d_dist);  // two-finger pinch step (+ spread, - pinch)
+    void inject_wheel(int x, int y, int wheel_y, int wheel_x); // pointer moves to x,y first
 
 private:
     static void flush_cb(lv_display_t* display, const lv_area_t* area, uint8_t* px_map);
@@ -78,6 +86,12 @@ private:
     bool merge_trackpad_select(const SDL_Event& event, bool& running);
     void update_pointer(int32_t window_x, int32_t window_y, bool pressed);
     void track_edge_swipe(int32_t x, int32_t y, bool pressed);
+    // Vertical swipe in the content area: arrow keys (swipe up = Down), unless LVGL is
+    // already scrolling a list under the finger.
+    void track_vertical_swipe(int32_t x, int32_t y, bool pressed, bool released);
+    // Large UI mouse wheel: scroll the LVGL list under the pointer, hand it to a widget that owns
+    // its drags (LV_EVENT_ROTARY), else arrow keys (Shift / tilt wheel = Left/Right).
+    bool wheel_scroll(int32_t wx, int32_t wy);
     void emit_physical_key(int32_t sdl_key, bool pressed);
     void render();
     void set_dark_mode(bool dark_mode);
@@ -98,6 +112,13 @@ private:
     int16_t encoder_diff_{0};
     bool pointer_pressed_{false};
     bool encoder_pressed_{false};
+    bool vswipe_tracking_{false};
+    bool vswipe_on_{false};
+    float pinch_acc_ = 0.0F;
+    int32_t vswipe_x_{0};
+    int32_t vswipe_y_{0};
+    int vswipe_sent_{0};
+    bool vswipe_horizontal_{false}; // sideways swipe: Left/Right keys (wardrive columns, …)
     bool swipe_active_{false};
     int32_t swipe_x_{0};
     int32_t swipe_y_{0};

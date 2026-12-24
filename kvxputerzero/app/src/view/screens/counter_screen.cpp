@@ -76,7 +76,10 @@ void CounterScreen::build() {
 
     hint_ = view::widgets::make_hint_bar(
         // i18n: max 316 px at 12
-        root, tr("1-8 pick  Up/Enter +1  Down -1  Z/C players  R reset"), label_font_, tok);
+        root,
+        ui::kLarge ? tr("Tap: pick, again +1  Up/Enter +1  Down -1  Z/C players  R reset")
+                   : tr("1-8 pick  Up/Enter +1  Down -1  Z/C players  R reset"),
+        label_font_, tok);
 
     rebuild_cells();
 }
@@ -117,6 +120,20 @@ void CounterScreen::rebuild_cells() {
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(box, ui::px(1), 0);
         lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+        if (ui::kLarge) { // touch: tap picks a player, tap the picked one again for +1
+            lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_user_data(box, reinterpret_cast<void*>(static_cast<intptr_t>(p)));
+            lv_obj_add_event_cb(
+                box,
+                [](lv_event_t* e) {
+                    auto* self = static_cast<CounterScreen*>(lv_event_get_user_data(e));
+                    const int idx = static_cast<int>(reinterpret_cast<intptr_t>(
+                        lv_obj_get_user_data(static_cast<lv_obj_t*>(lv_event_get_current_target(e)))));
+                    if (idx == self->sel_) self->add(1);
+                    else self->select(idx);
+                },
+                LV_EVENT_CLICKED, this);
+        }
 
         auto* name = lv_label_create(box);
         if (label_font_) lv_obj_set_style_text_font(name, label_font_, 0);

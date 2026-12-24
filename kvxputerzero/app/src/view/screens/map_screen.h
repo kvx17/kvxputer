@@ -84,6 +84,7 @@ private:
     void rebuild_panel_ui();
     void draw_map();
     void pan(int dx, int dy, bool accelerate);
+    static void on_canvas_touch(lv_event_t* e); // HackberryPi: drag pans, double tap zooms
     void zoom_by(int delta);
     void recenter_follow();
     void save_last_view();
@@ -233,6 +234,10 @@ private:
     lv_obj_t* status_lbl_{nullptr};
     lv_obj_t* attr_lbl_{nullptr};
     lv_obj_t* coord_lbl_{nullptr};
+    std::string where_from_tiles();
+    std::string where_text_;           // HackberryPi: nearest neighbourhood / city under the crosshair
+    double where_lat_{1000}, where_lon_{1000};
+    const lv_font_t* big_label_font_{nullptr}; // country / region names (large UI)
     int stride_{0};
     int cw_{0};
     int ch_{0};

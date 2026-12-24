@@ -629,7 +629,7 @@ void WorldRadioScreen::paint_countries_window() {
         return;
     }
 
-    constexpr int kVisible = 5;
+    constexpr int kVisible = ui::kLarge ? 12 : 5;
     if (selected_ < 0) selected_ = 0;
     if (selected_ >= n) selected_ = n - 1;
     if (n <= kVisible) country_window_ = 0;
@@ -703,7 +703,7 @@ void WorldRadioScreen::rebuild_countries_list() {
     }
 
     // Fixed pool — filter only repaints labels, never recreates hundreds of rows.
-    constexpr int kVisible = 5;
+    constexpr int kVisible = ui::kLarge ? 12 : 5;
     countries_virtual_ = true;
     for (int i = 0; i < kVisible; ++i) {
         rows_.push_back(view::make_list_row(list_, "", view::ICON_PDA_WORLD, font_, icon_font_, tok, 0,
@@ -1507,14 +1507,14 @@ bool WorldRadioScreen::handle_key(uint32_t key) {
             leave_tool();
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             if (selected_ > 0) {
                 --selected_;
                 refresh_list_selection();
             }
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             if (selected_ + 1 < static_cast<int>(rows_.size())) {
                 ++selected_;
                 refresh_list_selection();
@@ -1534,19 +1534,19 @@ bool WorldRadioScreen::handle_key(uint32_t key) {
             return true;
         }
         // Up/Down match map motion (press Up → view moves up / selection south).
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             rotate_globe(-1, 0);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             rotate_globe(1, 0);
             return true;
         }
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             rotate_globe(0, -1);
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             rotate_globe(0, 1);
             return true;
         }
@@ -1588,14 +1588,14 @@ bool WorldRadioScreen::handle_key(uint32_t key) {
         view_model().open_tool(model::ToolId::WorldRadio, "fav");
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (selected_ > 0) {
             --selected_;
             refresh_list_selection();
         }
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         if (selected_ + 1 < countries_nav_count()) {
             ++selected_;
             refresh_list_selection();
