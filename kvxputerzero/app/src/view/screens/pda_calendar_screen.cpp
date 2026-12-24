@@ -25,21 +25,21 @@ void PdaCalendarScreen::build() {
 
     grid_ = lv_obj_create(content());
     lv_obj_remove_style_all(grid_);
-    lv_obj_set_size(grid_, view::kScreenWidth, view::kContentHeight - 18);
-    lv_obj_align(grid_, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_set_size(grid_, view::kScreenWidth, view::kContentHeight - ui::px(18));
+    lv_obj_align(grid_, LV_ALIGN_TOP_MID, 0, ui::px(18));
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     const auto tok = tokens();
     header_label_ = lv_label_create(grid_);
     auto* font = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(header_label_, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(header_label_, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(header_label_, tok.ink, 0);
     lv_obj_align(header_label_, LV_ALIGN_TOP_MID, 0, 0);
 
     for (int i = 0; i < 7; ++i) {
         auto* l = lv_label_create(grid_);
         lv_label_set_text(l, view::weekday_letter(i).c_str());
-        lv_obj_set_style_text_font(l, font ? font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(l, font ? font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(l, tok.ink_dim, 0);
         // positions set in redraw
     }
@@ -47,11 +47,11 @@ void PdaCalendarScreen::build() {
     for (int d = 1; d <= 31; ++d) {
         auto* cell = lv_obj_create(grid_);
         lv_obj_remove_style_all(cell);
-        lv_obj_set_style_radius(cell, 3, 0);
+        lv_obj_set_style_radius(cell, ui::px(3), 0);
         lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(cell, 1, 0);
+        lv_obj_set_style_border_width(cell, ui::px(1), 0);
         auto* lab = lv_label_create(cell);
-        lv_obj_set_style_text_font(lab, font ? font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(lab, font ? font : KVX_FONT(14), 0);
         lv_obj_center(lab);
         cells_[d] = cell;
     }
@@ -70,19 +70,19 @@ void PdaCalendarScreen::redraw() {
         lv_label_set_text(header_label_, view::month_text(year_, month_).c_str());
     }
 
-    constexpr int margin = 4;
+    constexpr int margin = ui::px(4);
     const int grid_w = view::kScreenWidth - 2 * margin;
     const int cw = grid_w / 7;
-    const int wd_y = 14;
-    const int grid_top = wd_y + 16; // Hindi vowel signs hang below the weekday letters
+    const int wd_y = ui::px(14);
+    const int grid_top = wd_y + ui::px(16); // Hindi vowel signs hang below the weekday letters
     const int rows = 6;
-    const int footer_room = 10;
-    const int ch = (view::kContentHeight - 18 - grid_top - footer_room) / rows;
+    const int footer_room = ui::px(10);
+    const int ch = (view::kContentHeight - ui::px(18) - grid_top - footer_room) / rows;
 
     // weekday labels are children 1..7
     for (int i = 0; i < 7; ++i) {
         auto* l = lv_obj_get_child(grid_, 1 + i);
-        if (l) lv_obj_set_pos(l, margin + i * cw + cw / 2 - 4, wd_y);
+        if (l) lv_obj_set_pos(l, margin + i * cw + cw / 2 - ui::px(4), wd_y);
     }
 
     const int first_dow = tools::pda::day_of_week(year_, month_, 1);
@@ -105,19 +105,19 @@ void PdaCalendarScreen::redraw() {
         const int cell_index = first_dow + d - 1;
         const int r = cell_index / 7;
         const int c = cell_index % 7;
-        lv_obj_set_size(cell, cw - 2, ch - 2);
-        lv_obj_set_pos(cell, margin + c * cw + 1, grid_top + r * ch + 1);
+        lv_obj_set_size(cell, cw - ui::px(2), ch - ui::px(2));
+        lv_obj_set_pos(cell, margin + c * cw + ui::px(1), grid_top + r * ch + ui::px(1));
 
         const bool is_today =
             (now.tm_year + 1900 == year_ && now.tm_mon + 1 == month_ && now.tm_mday == d);
         const bool is_cursor = (d == day_);
         if (is_cursor) {
             lv_obj_set_style_bg_color(cell, tok.accent, 0);
-            lv_obj_set_style_border_width(cell, 1, 0);
+            lv_obj_set_style_border_width(cell, ui::px(1), 0);
             lv_obj_set_style_border_color(cell, tok.accent, 0);
         } else if (is_today) {
             lv_obj_set_style_bg_color(cell, tok.bg, 0);
-            lv_obj_set_style_border_width(cell, 1, 0);
+            lv_obj_set_style_border_width(cell, ui::px(1), 0);
             lv_obj_set_style_border_color(cell, tok.accent, 0);
         } else {
             lv_obj_set_style_bg_color(cell, tok.bg, 0);
@@ -210,7 +210,7 @@ void PdaDayScreen::build() {
     char title[32];
     std::snprintf(title, sizeof(title), "%s", date_.c_str());
     make_header(content(), title);
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
     reload();
 }
 
@@ -226,7 +226,7 @@ void PdaDayScreen::reload() {
     const auto tok = tokens();
     auto* font = assets().load_standard_font(14);
     auto add_row = [&](const char* text) {
-        auto* row = view::make_list_row(list_, text, nullptr, font ? font : &lv_font_montserrat_14,
+        auto* row = view::make_list_row(list_, text, nullptr, font ? font : KVX_FONT(14),
                                         nullptr, tok);
         rows_.push_back(row);
     };

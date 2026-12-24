@@ -75,7 +75,13 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
         const uint8_t bits = kDigit[d][row];
         for (int col = 0; col < 3; ++col) {
             const bool on = (bits >> (2 - col)) & 1;
-            put_px(data, stride, w, h, x + col, y + row, on ? fg : bg);
+            // Each dot is a scale x scale block in the large UI profile.
+            for (int sy = 0; sy < ui::kUi.scale; ++sy) {
+                for (int sx = 0; sx < ui::kUi.scale; ++sx) {
+                    put_px(data, stride, w, h, x + col * ui::kUi.scale + sx, y + row * ui::kUi.scale + sy,
+                           on ? fg : bg);
+                }
+            }
         }
     }
 }
@@ -88,8 +94,8 @@ void draw_label_chip(uint8_t* data, int stride, int pw, int ph, int x, int y, co
     const int pct = std::max(0, std::min(99, static_cast<int>(conf * 100.f + 0.5f)));
     std::snprintf(pct_buf, sizeof(pct_buf), "%d", pct);
     short_label += pct_buf;
-    const int chip_w = static_cast<int>(short_label.size()) * 4 + 2;
-    const int chip_h = 7;
+    const int chip_w = static_cast<int>(short_label.size()) * ui::px(4) + ui::px(2);
+    const int chip_h = ui::px(7);
     if (x < 0) x = 0;
     if (y < 0) y = 0;
     if (x + chip_w >= pw) return;
@@ -98,16 +104,16 @@ void draw_label_chip(uint8_t* data, int stride, int pw, int ph, int x, int y, co
             put_px(data, stride, pw, ph, x + xx, y + yy, bg);
         }
     }
-    int cx = x + 1;
+    int cx = x + ui::px(1);
     for (char ch : short_label) {
         if (ch >= 'A' && ch <= 'Z') {
-            draw_digit(data, stride, pw, ph, cx, y + 1, (ch - 'A') % 10, fg, bg);
+            draw_digit(data, stride, pw, ph, cx, y + ui::px(1), (ch - 'A') % 10, fg, bg);
         } else if (ch >= 'a' && ch <= 'z') {
-            draw_digit(data, stride, pw, ph, cx, y + 1, (ch - 'a') % 10, fg, bg);
+            draw_digit(data, stride, pw, ph, cx, y + ui::px(1), (ch - 'a') % 10, fg, bg);
         } else if (ch >= '0' && ch <= '9') {
-            draw_digit(data, stride, pw, ph, cx, y + 1, ch - '0', fg, bg);
+            draw_digit(data, stride, pw, ph, cx, y + ui::px(1), ch - '0', fg, bg);
         }
-        cx += 4;
+        cx += ui::px(4);
     }
 }
 
@@ -192,7 +198,7 @@ void AiVisionScreen::build() {
     lv_obj_set_style_text_color(status_lbl_, tok.accent, 0);
     const lv_font_t* font = assets().load_standard_font(11);
     if (font) lv_obj_set_style_text_font(status_lbl_, font, 0);
-    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
+    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(2));
 
     flip_note_ = tools::ai_camera_flip();
     std::string err;

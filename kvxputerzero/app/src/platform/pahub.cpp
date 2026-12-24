@@ -1,4 +1,5 @@
 #include "pahub.h"
+#include "device_traits.h"
 
 #include <cstdint>
 #include <fcntl.h>
@@ -12,7 +13,7 @@ namespace {
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_caps_bus; // no Cap bus on this device
 #endif
 
 bool probe_addr(int fd, uint8_t addr) {

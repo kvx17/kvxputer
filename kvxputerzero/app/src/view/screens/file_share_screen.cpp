@@ -51,14 +51,14 @@ void FileShareScreen::build() {
     make_header(content(), tr("File Share"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* small = assets().load_standard_font(10);
-    if (!small) small = &lv_font_montserrat_12;
+    if (!small) small = KVX_FONT(12);
 
-    constexpr int kTop = 22;
-    constexpr int kQrSize = 108;
-    constexpr int kLeftPad = 4;
-    constexpr int kRightX = 120;
+    constexpr int kTop = ui::px(22);
+    constexpr int kQrSize = ui::px(108);
+    constexpr int kLeftPad = ui::px(4);
+    constexpr int kRightX = ui::px(120);
 
     qr_image_ = lv_image_create(content());
     lv_obj_set_size(qr_image_, kQrSize, kQrSize);
@@ -75,7 +75,7 @@ void FileShareScreen::build() {
 
     auto make_kv = [&](int y, const char* key) {
         auto* lab = lv_label_create(content());
-        lv_obj_set_width(lab, view::kScreenWidth - kRightX - 4);
+        lv_obj_set_width(lab, view::kScreenWidth - kRightX - ui::px(4));
         lv_obj_align(lab, LV_ALIGN_TOP_LEFT, kRightX, y);
         lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_font(lab, font, 0);
@@ -91,8 +91,8 @@ void FileShareScreen::build() {
     refresh_labels();
 
     hint_label_ = lv_label_create(content());
-    lv_obj_set_width(hint_label_, view::kScreenWidth - kRightX - 4);
-    lv_obj_align(hint_label_, LV_ALIGN_TOP_LEFT, kRightX, kTop + 88);
+    lv_obj_set_width(hint_label_, view::kScreenWidth - kRightX - ui::px(4));
+    lv_obj_align(hint_label_, LV_ALIGN_TOP_LEFT, kRightX, kTop + ui::px(88));
     lv_label_set_long_mode(hint_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(hint_label_, small, 0);
     lv_obj_set_style_text_color(hint_label_, tok.ink_dim, 0);
@@ -132,7 +132,7 @@ void FileShareScreen::paint_qr(const std::string& url) {
         return;
     }
 
-    constexpr int kQrSize = 108;
+    constexpr int kQrSize = ui::px(108);
     ensure_qr_buffer(kQrSize, kQrSize);
     const uint32_t on = 0xFF000000u;
     const uint32_t off = 0xFFFFFFFFu;
@@ -144,7 +144,7 @@ void FileShareScreen::paint_qr(const std::string& url) {
         }
     }
 
-    const int margin = 2;
+    const int margin = ui::px(2);
     const int usable = kQrSize - margin * 2;
     const int scale = std::max(1, usable / matrix.size);
     const int drawn = scale * matrix.size;

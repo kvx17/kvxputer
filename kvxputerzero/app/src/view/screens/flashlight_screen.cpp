@@ -20,8 +20,8 @@ constexpr LampColor kColors[] = {
 };
 constexpr int kColorCount = static_cast<int>(sizeof(kColors) / sizeof(kColors[0]));
 
-constexpr int kSwatch = 20;
-constexpr int kSwatchGap = 14;
+constexpr int kSwatch = ui::px(20);
+constexpr int kSwatchGap = ui::px(14);
 
 } // namespace
 
@@ -59,9 +59,9 @@ void FlashlightScreen::build() {
 
     name_ = lv_label_create(lamp_);
     auto* big = assets().load_standard_font(40);
-    lv_obj_set_style_text_font(name_, big ? big : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(name_, big ? big : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(name_, lv_color_make(20, 20, 20), 0);
-    lv_obj_align(name_, LV_ALIGN_CENTER, 0, -16);
+    lv_obj_align(name_, LV_ALIGN_CENTER, 0, -ui::px(16));
 
     // Three swatch dots, centered as a row below the name.
     const int total = kColorCount * kSwatch + (kColorCount - 1) * kSwatchGap;
@@ -75,14 +75,14 @@ void FlashlightScreen::build() {
         lv_obj_set_style_bg_opa(swatch_[i], LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(swatch_[i], lv_color_make(20, 20, 20), 0);
         lv_obj_align(swatch_[i], LV_ALIGN_CENTER,
-                     start_x + i * (kSwatch + kSwatchGap) + kSwatch / 2 - view::kScreenWidth / 2, 28);
+                     start_x + i * (kSwatch + kSwatchGap) + kSwatch / 2 - view::kScreenWidth / 2, ui::px(28));
     }
 
     hint_ = lv_label_create(lamp_);
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, lv_color_make(40, 40, 40), 0);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -6);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(6));
     lv_obj_set_style_base_dir(hint_, view::language_dir(), 0);
     // i18n: max 312 px at 11
     lv_label_set_text(hint_, tr("F/X change color   Esc exit"));
@@ -126,7 +126,7 @@ void FlashlightScreen::apply_color() {
     if (name_) lv_label_set_text(name_, trc("lamp", c.name));
     for (int i = 0; i < kColorCount; ++i) {
         if (!swatch_[i]) continue;
-        lv_obj_set_style_border_width(swatch_[i], i == color_ ? 3 : 0, 0);
+        lv_obj_set_style_border_width(swatch_[i], i == color_ ? ui::px(3) : 0, 0);
     }
 }
 

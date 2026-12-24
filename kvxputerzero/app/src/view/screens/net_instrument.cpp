@@ -46,7 +46,7 @@ void put_px(uint8_t* d, int st, int w, int h, int x, int y, uint16_t c) {
     reinterpret_cast<uint16_t*>(d + y * st)[x] = c;
 }
 
-constexpr int kHeadW = 248;  // the first line of a tab ends before the status chip
+constexpr int kHeadW = ui::px(248);  // the first line of a tab ends before the status chip
 
 // A result as shown. The stored one stays English: it goes into netscans.txt.
 std::string shown_result(const std::string& text) {
@@ -269,10 +269,10 @@ void NetInstrument::build_placeholder(const char* text) {
     lv_obj_clean(body_);
     const auto tok = tokens();
     auto* l = lv_label_create(body_);
-    lv_obj_set_style_text_font(l, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(l, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(l, tok.ink_dim, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(l, view::kScreenWidth - 16);
+    lv_obj_set_width(l, view::kScreenWidth - ui::px(16));
     view::set_label_text(l, text);
 }
 
@@ -284,7 +284,7 @@ void NetInstrument::build_stat() {
         lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_ACTIVE);
     }
     const auto tok = tokens();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
 
     if (!iface_ready()) {
         auto* l = lv_label_create(body_);
@@ -308,7 +308,7 @@ void NetInstrument::build_stat() {
         lv_obj_set_style_text_font(l, sf, 0);
         lv_obj_set_style_text_color(l, color, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(l, view::kScreenWidth - 16);
+        lv_obj_set_width(l, view::kScreenWidth - ui::px(16));
         view::set_label_text(l, text);
     };
 
@@ -398,7 +398,7 @@ void NetInstrument::build_needs_assoc(const char* feature) {
     res_title_ = nullptr;
     detail_list_ = nullptr;
     const auto tok = tokens();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
     const lv_color_t red = lv_color_hex(0xE04030);
     auto* title = lv_label_create(body_);
     lv_obj_set_style_text_font(title, f, 0);
@@ -408,10 +408,10 @@ void NetInstrument::build_needs_assoc(const char* feature) {
     view::set_label_text(title, tr("Not connected to Wi-Fi"));
 
     auto* body = lv_label_create(body_);
-    lv_obj_set_style_text_font(body, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(body, small_font_ ? small_font_ : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(body, tok.ink, 0);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(body, view::kScreenWidth - 16);
+    lv_obj_set_width(body, view::kScreenWidth - ui::px(16));
     view::set_label_text(body, sfmt(tr("Connect to a network first to use %s.\n\n"
                                        "Open Network Actions (detail) or Wi-Fi Connect."),
                                     feature).c_str());
@@ -424,7 +424,7 @@ void NetInstrument::build_ping() {
     }
     lv_obj_clean(body_);
     const auto tok = tokens();
-    const lv_font_t* f = small_font_ ? small_font_ : &lv_font_montserrat_12;
+    const lv_font_t* f = small_font_ ? small_font_ : KVX_FONT(12);
 
     auto* tgt = lv_label_create(body_);
     lv_obj_set_style_text_font(tgt, f, 0);
@@ -434,7 +434,7 @@ void NetInstrument::build_ping() {
     view::set_label_text(tgt, sfmt(tr("%s  E edit  S run/stop  R restart  C clear"),
                                    host_.empty() ? "-" : host_.c_str()).c_str());
 
-    ping_w_ = view::kScreenWidth - 16;
+    ping_w_ = view::kScreenWidth - ui::px(16);
     lv_obj_update_layout(tgt);
     ping_h_ = lv_obj_get_height(tgt) > 20 ? 40 : 54;  // a header of two lines leaves less room
     if (ping_draw_ && (ping_draw_->header.w != static_cast<uint32_t>(ping_w_) ||
@@ -449,7 +449,7 @@ void NetInstrument::build_ping() {
         lv_canvas_set_draw_buf(ping_canvas_, ping_draw_);
         lv_obj_set_size(ping_canvas_, ping_w_, ping_h_);        // flex must not resize it
         lv_obj_set_style_flex_grow(ping_canvas_, 0, 0);
-        lv_obj_set_style_border_width(ping_canvas_, 1, 0);
+        lv_obj_set_style_border_width(ping_canvas_, ui::px(1), 0);
         lv_obj_set_style_border_color(ping_canvas_, tok.rule, 0);
         lv_obj_remove_flag(ping_canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
@@ -457,7 +457,7 @@ void NetInstrument::build_ping() {
     ping_stats_ = lv_label_create(body_);
     lv_obj_set_style_text_font(ping_stats_, f, 0);
     lv_obj_set_style_text_color(ping_stats_, tok.ink, 0);
-    lv_obj_set_width(ping_stats_, view::kScreenWidth - 16);
+    lv_obj_set_width(ping_stats_, view::kScreenWidth - ui::px(16));
     view::set_label_text(ping_stats_, tr("recv 0  loss 0%  avg - min - max -"));
     flush_probe();
 }
@@ -497,8 +497,8 @@ void NetInstrument::build_port() {
     lv_obj_clean(body_);
     port_cells_.clear();
     const auto tok = tokens();
-    const lv_font_t* small = small_font_ ? small_font_ : &lv_font_montserrat_12;
-    const lv_font_t* big = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* small = small_font_ ? small_font_ : KVX_FONT(12);
+    const lv_font_t* big = font_ ? font_ : KVX_FONT(14);
 
     auto* tgt = lv_label_create(body_);
     lv_obj_set_style_text_font(tgt, small, 0);
@@ -511,11 +511,11 @@ void NetInstrument::build_port() {
 
     auto* grid = lv_obj_create(body_);
     lv_obj_remove_style_all(grid);
-    lv_obj_set_width(grid, view::kScreenWidth - 10);
-    lv_obj_set_height(grid, view::kContentHeight - 56);
+    lv_obj_set_width(grid, view::kScreenWidth - ui::px(10));
+    lv_obj_set_height(grid, view::kContentHeight - ui::px(56));
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(grid, 3, 0);
-    lv_obj_set_style_pad_column(grid, 3, 0);
+    lv_obj_set_style_pad_row(grid, ui::px(3), 0);
+    lv_obj_set_style_pad_column(grid, ui::px(3), 0);
     lv_obj_set_scroll_dir(grid, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
 
@@ -524,11 +524,11 @@ void NetInstrument::build_port() {
         const bool plus = i >= static_cast<int>(ports_.size());
         auto* key = lv_obj_create(grid);
         lv_obj_remove_style_all(key);
-        lv_obj_set_size(key, 48, 30);
-        lv_obj_set_style_radius(key, 4, 0);
+        lv_obj_set_size(key, ui::px(48), ui::px(30));
+        lv_obj_set_style_radius(key, ui::px(4), 0);
         lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(key, tok.surface, 0);
-        lv_obj_set_style_border_width(key, 1, 0);
+        lv_obj_set_style_border_width(key, ui::px(1), 0);
         lv_obj_clear_flag(key, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_flex_flow(key, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(key, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -579,7 +579,7 @@ void NetInstrument::restyle_ports() {
             namec = s == 1 ? tok.accent : tok.ink_dim;
         }
         lv_obj_set_style_border_color(key, border, 0);
-        lv_obj_set_style_border_width(key, sel ? 2 : 1, 0);
+        lv_obj_set_style_border_width(key, sel ? ui::px(2) : ui::px(1), 0);
         auto* num = lv_obj_get_child(key, 0);
         auto* nm = lv_obj_get_child(key, 1);
         if (num) lv_obj_set_style_text_color(num, numc, 0);
@@ -605,7 +605,7 @@ void NetInstrument::port_edit_selected() {
     lv_obj_clean(body_);
     port_cells_.clear();
     const auto tok = tokens();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
     auto* h = lv_label_create(body_);
     lv_obj_set_style_text_font(h, small_font_ ? small_font_ : f, 0);
     lv_obj_set_style_text_color(h, tok.ink_dim, 0);
@@ -614,7 +614,7 @@ void NetInstrument::port_edit_selected() {
     input_ = lv_label_create(body_);
     lv_obj_set_style_text_font(input_, f, 0);
     lv_obj_set_style_text_color(input_, tok.accent, 0);
-    lv_obj_set_width(input_, view::kScreenWidth - 16);
+    lv_obj_set_width(input_, view::kScreenWidth - ui::px(16));
     lv_label_set_text(input_, (edit_buf_ + "_").c_str());
 }
 
@@ -631,18 +631,18 @@ void NetInstrument::build_net() {
 
 lv_obj_t* NetInstrument::make_table_row(lv_obj_t* parent, bool header) {
     const auto tok = tokens();
-    const lv_font_t* f = small_font_ ? small_font_ : &lv_font_montserrat_12;
-    const int row_w = view::kScreenWidth - 10;
+    const lv_font_t* f = small_font_ ? small_font_ : KVX_FONT(12);
+    const int row_w = view::kScreenWidth - ui::px(10);
     const int clip_w = std::max(40, row_w - table_w0_ - 4);
 
     auto* row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, row_w, 16);
+    lv_obj_set_size(row, row_w, ui::px(16));
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     // Frozen first column (IP / VLAN id / Kind …).
     auto* freeze = lv_label_create(row);
-    lv_obj_set_pos(freeze, 2, 1);
+    lv_obj_set_pos(freeze, ui::px(2), ui::px(1));
     lv_obj_set_width(freeze, table_w0_);
     lv_label_set_long_mode(freeze, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(freeze, f, 0);
@@ -652,19 +652,19 @@ lv_obj_t* NetInstrument::make_table_row(lv_obj_t* parent, bool header) {
     // Clip window for the wide scrollable columns (children clipped to this box).
     auto* clip = lv_obj_create(row);
     lv_obj_remove_style_all(clip);
-    lv_obj_set_pos(clip, table_w0_ + 4, 0);
-    lv_obj_set_size(clip, clip_w, 16);
+    lv_obj_set_pos(clip, table_w0_ + ui::px(4), 0);
+    lv_obj_set_size(clip, clip_w, ui::px(16));
     lv_obj_clear_flag(clip, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(clip, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
     auto* inner = lv_obj_create(clip);
     lv_obj_remove_style_all(inner);
-    const int inner_w = table_w1_ + table_w2_ + table_w3_ + 8;
-    lv_obj_set_size(inner, inner_w, 16);
+    const int inner_w = table_w1_ + table_w2_ + table_w3_ + ui::px(8);
+    lv_obj_set_size(inner, inner_w, ui::px(16));
     lv_obj_set_pos(inner, -h_scroll_, 0);
     lv_obj_set_flex_flow(inner, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(inner, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(inner, 2, 0);
+    lv_obj_set_style_pad_column(inner, ui::px(2), 0);
     lv_obj_clear_flag(inner, LV_OBJ_FLAG_SCROLLABLE);
     res_h_inners_.push_back(inner);
 
@@ -683,7 +683,7 @@ lv_obj_t* NetInstrument::make_table_row(lv_obj_t* parent, bool header) {
 
     if (header) {
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_width(row, ui::px(1), 0);
         lv_obj_set_style_border_color(row, tok.rule, 0);
         lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
     }
@@ -726,13 +726,13 @@ void NetInstrument::make_result_table(const char* header, const char* h0, const 
     table_w1_ = w1;
     table_w2_ = w2;
     table_w3_ = w3;
-    const int row_w = view::kScreenWidth - 10;
+    const int row_w = view::kScreenWidth - ui::px(10);
     const int clip_w = std::max(40, row_w - table_w0_ - 4);
-    const int inner_w = table_w1_ + table_w2_ + table_w3_ + 8;
+    const int inner_w = table_w1_ + table_w2_ + table_w3_ + ui::px(8);
     h_scroll_max_ = std::max(0, inner_w - clip_w);
 
     const auto tok = tokens();
-    const lv_font_t* f = small_font_ ? small_font_ : &lv_font_montserrat_12;
+    const lv_font_t* f = small_font_ ? small_font_ : KVX_FONT(12);
     res_title_ = lv_label_create(body_);
     lv_obj_set_style_text_font(res_title_, f, 0);
     lv_obj_set_style_text_color(res_title_, tok.ink, 0);
@@ -752,9 +752,9 @@ void NetInstrument::make_result_table(const char* header, const char* h0, const 
 
     res_list_ = lv_obj_create(body_);
     lv_obj_remove_style_all(res_list_);
-    lv_obj_set_width(res_list_, view::kScreenWidth - 8);
+    lv_obj_set_width(res_list_, view::kScreenWidth - ui::px(8));
     lv_obj_set_flex_grow(res_list_, 1);
-    lv_obj_set_style_min_height(res_list_, 40, 0);
+    lv_obj_set_style_min_height(res_list_, ui::px(40), 0);
     lv_obj_set_flex_flow(res_list_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(res_list_, 0, 0);
     lv_obj_set_scroll_dir(res_list_, LV_DIR_VER);
@@ -799,7 +799,7 @@ void NetInstrument::set_table_rows(const std::vector<ResultRow>& rows) {
         lv_obj_set_style_bg_color(row, tok.surface_sel, 0);
         lv_obj_set_style_bg_opa(row, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_width(row, ui::px(1), 0);
         lv_obj_set_style_border_color(row, sel ? tok.accent : tok.rule, 0);
         lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
         const lv_color_t ink = sel ? tok.ink : tok.ink_dim;
@@ -1020,7 +1020,7 @@ void NetInstrument::append_log_row(const std::string& note) {
 void NetInstrument::build_log() {
     lv_obj_clean(body_);
     const auto tok = tokens();
-    const lv_font_t* f = small_font_ ? small_font_ : &lv_font_montserrat_12;
+    const lv_font_t* f = small_font_ ? small_font_ : KVX_FONT(12);
     auto* hdr = lv_label_create(body_);
     lv_obj_set_style_text_font(hdr, f, 0);
     lv_obj_set_style_text_color(hdr, tok.accent, 0);
@@ -1054,7 +1054,7 @@ void NetInstrument::build_log() {
     lv_obj_set_style_text_font(b, f, 0);
     lv_obj_set_style_text_color(b, tok.ink, 0);
     lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(b, view::kScreenWidth - 16);
+    lv_obj_set_width(b, view::kScreenWidth - ui::px(16));
     view::set_label_text(b, body.c_str());
 }
 
@@ -1074,7 +1074,7 @@ void NetInstrument::begin_edit() {
     port_cells_.clear();
     lv_obj_clean(body_);
     const auto tok = tokens();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
     auto* h = lv_label_create(body_);
     lv_obj_set_style_text_font(h, small_font_ ? small_font_ : f, 0);
     lv_obj_set_style_text_color(h, tok.ink_dim, 0);
@@ -1087,7 +1087,7 @@ void NetInstrument::begin_edit() {
     lv_obj_set_style_text_font(input_, f, 0);
     lv_obj_set_style_text_color(input_, tok.accent, 0);
     lv_label_set_long_mode(input_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(input_, view::kScreenWidth - 16);
+    lv_obj_set_width(input_, view::kScreenWidth - ui::px(16));
     lv_label_set_text(input_, (edit_buf_ + "_").c_str());
 }
 
@@ -1446,7 +1446,7 @@ void NetInstrument::flush_probe() {
         for (int x = 1; x < ping_w_ - 1; x += 6) put_px(d, ping_stride_, ping_w_, ping_h_, x, mid, grid);
         for (int i = 0; i < show; ++i) {
             const float v = rtts[static_cast<size_t>(n - show + i)];
-            const int x = 1 + i * bw;
+            const int x = ui::px(1) + i * bw;
             if (v < 0.f) {  // lost: red X from the top
                 for (int k = 0; k < 6; ++k) {
                     put_px(d, ping_stride_, ping_w_, ping_h_, x + k % 3, 1 + k, red);
@@ -1597,7 +1597,7 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
     res_rows_.clear();
     res_h_inners_.clear();
     const auto tok = tokens();
-    const lv_font_t* f = small_font_ ? small_font_ : &lv_font_montserrat_12;
+    const lv_font_t* f = small_font_ ? small_font_ : KVX_FONT(12);
 
     auto* hdr = lv_label_create(body_);
     lv_obj_set_style_text_font(hdr, f, 0);
@@ -1611,12 +1611,12 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
 
     detail_list_ = lv_obj_create(body_);
     lv_obj_remove_style_all(detail_list_);
-    lv_obj_set_width(detail_list_, view::kScreenWidth - 8);
+    lv_obj_set_width(detail_list_, view::kScreenWidth - ui::px(8));
     lv_obj_set_flex_grow(detail_list_, 1);
-    lv_obj_set_style_min_height(detail_list_, 36, 0);
+    lv_obj_set_style_min_height(detail_list_, ui::px(36), 0);
     lv_obj_set_flex_flow(detail_list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(detail_list_, 1, 0);
-    lv_obj_set_style_pad_bottom(detail_list_, 4, 0);
+    lv_obj_set_style_pad_row(detail_list_, ui::px(1), 0);
+    lv_obj_set_style_pad_bottom(detail_list_, ui::px(4), 0);
     lv_obj_set_scroll_dir(detail_list_, LV_DIR_VER);
     lv_obj_add_flag(detail_list_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(detail_list_, LV_SCROLLBAR_MODE_ACTIVE);
@@ -1640,7 +1640,7 @@ void NetInstrument::show_item_detail(const ResultRow& row) {
     lv_obj_set_style_text_font(detail_actions_, f, 0);
     lv_obj_set_style_text_color(detail_actions_,
                                 on_network_actions_ ? tok.accent : tok.ink_dim, 0);
-    lv_obj_set_width(detail_actions_, view::kScreenWidth - 16);
+    lv_obj_set_width(detail_actions_, view::kScreenWidth - ui::px(16));
     lv_label_set_long_mode(detail_actions_, LV_LABEL_LONG_DOT);
     view::set_label_text(detail_actions_, on_network_actions_ ? tr("N / Check  >  Network Actions") : "");
 }
@@ -1689,10 +1689,10 @@ void NetInstrument::prompt_save_on_exit(ExitDest dest) {
     res_rows_.clear();
     const auto tok = tokens();
     auto* l = lv_label_create(body_);
-    lv_obj_set_style_text_font(l, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(l, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(l, tok.ink, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(l, view::kScreenWidth - 16);
+    lv_obj_set_width(l, view::kScreenWidth - ui::px(16));
     view::set_label_text(l, tr("Save scan results?\n\nEnter = save    Esc = discard"));
     view::set_status_pill(chip_, tr("save?"), view::StatusPillKind::Busy, tok);
 }
@@ -1973,11 +1973,11 @@ bool NetInstrument::handle_key(uint32_t key) {
     }
     if (tab_ == Stat) {
         if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
-            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, 24, LV_ANIM_OFF);
+            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_OFF);
             return true;
         }
         if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
-            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, -24, LV_ANIM_OFF);
+            if (body_ && lv_obj_is_valid(body_)) lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_OFF);
             return true;
         }
     }

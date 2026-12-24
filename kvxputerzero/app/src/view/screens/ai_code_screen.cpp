@@ -18,20 +18,20 @@ AiCodeScreen::AiCodeScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 void AiCodeScreen::build() {
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
 
     make_header(content(), tr("Code projects"));
     status_ = lv_label_create(content());
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(18));
     view::set_label_text(status_, tr("Enter open · N new · D delete"));
 
-    list_ = view::make_list(content(), 34);
-    name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_obj_align(name_input_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    list_ = view::make_list(content(), ui::px(34));
+    name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
+    lv_obj_align(name_input_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     view::set_placeholder(name_input_, tr("project name…"));
     lv_textarea_set_max_length(name_input_, 32);
     lv_obj_add_flag(name_input_, LV_OBJ_FLAG_HIDDEN);
@@ -57,7 +57,7 @@ void AiCodeScreen::rebuild_list() {
     if (list_) lv_obj_clean(list_);
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
     const std::string active = tools::ai_code_active_project();
 

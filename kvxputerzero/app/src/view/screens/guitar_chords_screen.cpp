@@ -142,31 +142,31 @@ void GuitarChordsScreen::build() {
     name_label_ = lv_label_create(root);
     if (name_font_) lv_obj_set_style_text_font(name_label_, name_font_, 0);
     lv_obj_set_style_text_color(name_label_, tok.ink, 0);
-    lv_obj_set_pos(name_label_, 10, 20);
+    lv_obj_set_pos(name_label_, ui::px(10), ui::px(20));
 
     quality_label_ = lv_label_create(root);
     if (label_font_) lv_obj_set_style_text_font(quality_label_, label_font_, 0);
     lv_obj_set_style_text_color(quality_label_, tok.accent, 0);
-    lv_obj_set_pos(quality_label_, 12, 48);
+    lv_obj_set_pos(quality_label_, ui::px(12), ui::px(48));
 
     notes_label_ = lv_label_create(root);
     if (label_font_) lv_obj_set_style_text_font(notes_label_, label_font_, 0);
     lv_obj_set_style_text_color(notes_label_, tok.ink_dim, 0);
-    lv_obj_set_pos(notes_label_, 12, 66);
+    lv_obj_set_pos(notes_label_, ui::px(12), ui::px(66));
 
     voicing_label_ = lv_label_create(root);
     if (small_font_) lv_obj_set_style_text_font(voicing_label_, small_font_, 0);
     lv_obj_set_style_text_color(voicing_label_, tok.ink_dim, 0);
-    lv_obj_set_width(voicing_label_, 180);
+    lv_obj_set_width(voicing_label_, ui::px(180));
     lv_label_set_long_mode(voicing_label_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(voicing_label_, 12, 86);
+    lv_obj_set_pos(voicing_label_, ui::px(12), ui::px(86));
 
     prog_label_ = lv_label_create(root);
     if (small_font_) lv_obj_set_style_text_font(prog_label_, small_font_, 0);
     lv_obj_set_style_text_color(prog_label_, tok.main, 0);
-    lv_obj_set_width(prog_label_, 180);
+    lv_obj_set_width(prog_label_, ui::px(180));
     lv_label_set_long_mode(prog_label_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(prog_label_, 12, 102);
+    lv_obj_set_pos(prog_label_, ui::px(12), ui::px(102));
 
     board_ = lv_obj_create(root);
     lv_obj_remove_style_all(board_);
@@ -240,13 +240,13 @@ void GuitarChordsScreen::draw() {
     }
 
     // ---- Fretboard geometry ----
-    const int sGap = practice_ ? 32 : 18;
-    const int fGap = practice_ ? 24 : 15;
-    const int dot = practice_ ? 18 : 12;
-    const int top = practice_ ? 44 : 34;
+    const int sGap = practice_ ? ui::px(32) : ui::px(18);
+    const int fGap = practice_ ? ui::px(24) : ui::px(15);
+    const int dot = practice_ ? ui::px(18) : ui::px(12);
+    const int top = practice_ ? ui::px(44) : ui::px(34);
     const int boardX = practice_             ? (view::kScreenWidth - (kStrings - 1) * sGap) / 2
-                       : view::is_rtl(content()) ? view::kScreenWidth - 196 - (kStrings - 1) * sGap
-                                                 : 196;
+                       : view::is_rtl(content()) ? view::kScreenWidth - ui::px(196) - (kStrings - 1) * sGap
+                                                 : ui::px(196);
     auto string_x = [&](int i) {
         const int pos = left_handed_ ? (kStrings - 1 - i) : i;
         return boardX + pos * sGap;
@@ -269,11 +269,11 @@ void GuitarChordsScreen::draw() {
 
     for (int j = 0; j <= fretsShown; ++j) {
         const int y = top + j * fGap;
-        const int h = (j == 0 && show_nut) ? 3 : 1;
-        make_rect(board_, xlo, y, (xhi - xlo) + 1, h, tok.rule);
+        const int h = (j == 0 && show_nut) ? ui::px(3) : ui::px(1);
+        make_rect(board_, xlo, y, (xhi - xlo) + ui::px(1), h, tok.rule);
     }
     for (int i = 0; i < kStrings; ++i)
-        make_rect(board_, string_x(i), top, 1, bottom - top, tok.rule);
+        make_rect(board_, string_x(i), top, ui::px(1), bottom - top, tok.rule);
 
     if (!show_nut) {
         auto* fl = lv_label_create(board_);
@@ -282,7 +282,7 @@ void GuitarChordsScreen::draw() {
         char fb[8];
         std::snprintf(fb, sizeof(fb), "%dfr", start); // i18n-ignore: chord chart notation
         lv_label_set_text(fl, fb);
-        lv_obj_set_pos(fl, xlo - 24, top + 1);
+        lv_obj_set_pos(fl, xlo - ui::px(24), top + ui::px(1));
     }
 
     // Open / muted markers.
@@ -293,7 +293,7 @@ void GuitarChordsScreen::draw() {
         if (mark_font_) lv_obj_set_style_text_font(lbl, mark_font_, 0);
         lv_obj_set_style_text_color(lbl, s.fret[i] < 0 ? tok.ink_dim : tok.ink, 0);
         lv_label_set_text(lbl, m);
-        lv_obj_set_pos(lbl, string_x(i) - 3, top - 14);
+        lv_obj_set_pos(lbl, string_x(i) - ui::px(3), top - ui::px(14));
     }
 
     // Barre bar.
@@ -499,11 +499,11 @@ void GuitarChordsScreen::open_options_menu() {
 bool GuitarChordsScreen::handle_key(uint32_t key) {
     if (help_open_) {
         if (help_list_ && (key == LV_KEY_DOWN || key == LV_KEY_RIGHT)) {
-            lv_obj_scroll_by(help_list_, 0, -18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, -ui::px(18), LV_ANIM_OFF);
             return true;
         }
         if (help_list_ && (key == LV_KEY_UP || key == LV_KEY_LEFT)) {
-            lv_obj_scroll_by(help_list_, 0, 18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, ui::px(18), LV_ANIM_OFF);
             return true;
         }
         set_help(false);
@@ -553,14 +553,14 @@ void GuitarChordsScreen::build_help() {
     const auto tok = tokens();
     auto* panel = lv_obj_create(help_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 300, 156);
+    lv_obj_set_size(panel, ui::px(300), ui::px(156));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_pad_all(panel, 8, 0);
+    lv_obj_set_style_border_width(panel, ui::px(1), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(8), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title_font = assets().load_standard_font(14);
@@ -575,14 +575,14 @@ void GuitarChordsScreen::build_help() {
     lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
-    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, ui::px(2));
 
     help_list_ = lv_obj_create(panel);
     lv_obj_remove_style_all(help_list_);
-    lv_obj_set_size(help_list_, 284, 124);
+    lv_obj_set_size(help_list_, ui::px(284), ui::px(124));
     lv_obj_align(help_list_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(help_list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(help_list_, 1, 0);
+    lv_obj_set_style_pad_row(help_list_, ui::px(1), 0);
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -615,8 +615,8 @@ void GuitarChordsScreen::build_help() {
                                "Chord shapes assume standard tuning."));
     lv_obj_set_style_text_color(text, tok.ink, 0);
     if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
-    lv_obj_set_style_text_line_space(text, 1, 0);
-    lv_obj_set_width(text, 276);
+    lv_obj_set_style_text_line_space(text, ui::px(1), 0);
+    lv_obj_set_width(text, ui::px(276));
     lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 

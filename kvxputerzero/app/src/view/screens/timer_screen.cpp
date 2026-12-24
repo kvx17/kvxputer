@@ -45,21 +45,21 @@ void TimerScreen::build() {
     auto* font = assets().load_standard_font(46);
     if (!font) font = assets().load_standard_font(40);
     label_ = lv_label_create(content());
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(label_, tokens().ink, 0);
-    lv_obj_set_width(label_, view::kScreenWidth - 8);
+    lv_obj_set_width(label_, view::kScreenWidth - ui::px(8));
     lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(label_, LV_ALIGN_CENTER, 0, -6);
+    lv_obj_align(label_, LV_ALIGN_CENTER, 0, -ui::px(6));
     refresh_label();
 
     hint_ = lv_label_create(content());
     auto* hint_font = assets().load_standard_font(10);
-    lv_obj_set_style_text_font(hint_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, hint_font ? hint_font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, tokens().ink_dim, 0);
-    lv_obj_set_width(hint_, view::kScreenWidth - 8);
+    lv_obj_set_width(hint_, view::kScreenWidth - ui::px(8));
     lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(hint_, LV_LABEL_LONG_CLIP);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     update_hint();
 
     tick_ = lv_timer_create(on_tick, 50, this);

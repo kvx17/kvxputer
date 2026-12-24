@@ -52,15 +52,15 @@ void KeysScreen::build() {
     auto* big_font = assets().load_standard_font(40);
 
     big_ = view::widgets::make_readout(root, big_font, tok);
-    lv_obj_align(big_, LV_ALIGN_CENTER, 0, -22);
+    lv_obj_align(big_, LV_ALIGN_CENTER, 0, -ui::px(22));
 
     code_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_align(code_, LV_ALIGN_CENTER, 0, 14);
+    lv_obj_align(code_, LV_ALIGN_CENTER, 0, ui::px(14));
 
     recent_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_set_width(recent_, view::kScreenWidth - 12);
+    lv_obj_set_width(recent_, view::kScreenWidth - ui::px(12));
     lv_obj_set_style_text_align(recent_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(recent_, LV_ALIGN_CENTER, 0, 40);
+    lv_obj_align(recent_, LV_ALIGN_CENTER, 0, ui::px(40));
 
     hint_ = view::widgets::make_hint_bar(root, tr("Press any key   Esc x2 to exit"), font, tok);
 

@@ -27,10 +27,10 @@ void poll_cb(lv_timer_t* t) {
     if (self) self->flush_pending();
 }
 
-constexpr int kRowH = 16;
-constexpr int kHeaderY = 18;  // detail panel under title bar
-constexpr int kStatusY = 18;  // status line tight under title
-constexpr int kListTop = 30;  // table flush under status (no wasted gap)
+constexpr int kRowH = ui::px(16);
+constexpr int kHeaderY = ui::px(18);  // detail panel under title bar
+constexpr int kStatusY = ui::px(18);  // status line tight under title
+constexpr int kListTop = ui::px(30);  // table flush under status (no wasted gap)
 
 std::string lower_copy(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -151,7 +151,7 @@ void WardriveScreen::rebuild_table_chrome() {
 }
 
 int WardriveScreen::measure_text_px(const std::string& text) const {
-    const lv_font_t* font = font_ ? font_ : &lv_font_montserrat_12;
+    const lv_font_t* font = font_ ? font_ : KVX_FONT(12);
     // Method column uses the icon font when present.
     lv_point_t size{};
     lv_text_get_size(&size, text.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -212,7 +212,7 @@ void WardriveScreen::rebuild_col_widths() {
         if (icon_col) {
             const lv_font_t* font = icon_font_ ? icon_font_ : font_;
             lv_point_t size{};
-            lv_text_get_size(&size, text.c_str(), font ? font : &lv_font_montserrat_12, 0, 0, LV_COORD_MAX,
+            lv_text_get_size(&size, text.c_str(), font ? font : KVX_FONT(12), 0, 0, LV_COORD_MAX,
                              LV_TEXT_FLAG_NONE);
             need = std::max(18, static_cast<int>(size.x) + 8);
         } else {
@@ -318,7 +318,7 @@ void WardriveScreen::build() {
     make_header(content(), title_.c_str());
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
-    if (!font_) font_ = &lv_font_montserrat_12;
+    if (!font_) font_ = KVX_FONT(12);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 12);
 
     gps_label_ = lv_label_create(content());
@@ -326,15 +326,15 @@ void WardriveScreen::build() {
     lv_obj_set_style_text_font(gps_label_, font_, 0);
     lv_obj_set_style_text_color(gps_label_, tok.ink_dim, 0);
     lv_label_set_long_mode(gps_label_, LV_LABEL_LONG_CLIP);
-    lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+    lv_obj_align(gps_label_, LV_ALIGN_TOP_LEFT, ui::px(4), kStatusY);
 
     status_label_ = lv_label_create(content());
     view::set_label_text(status_label_, tr("starting..."));
     lv_obj_set_style_text_color(status_label_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(status_label_, font_, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(status_label_, view::kScreenWidth - 8);
-    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, kStatusY);
+    lv_obj_set_width(status_label_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, ui::px(4), kStatusY);
 
     grid_ = lv_obj_create(content());
     lv_obj_remove_style_all(grid_);
@@ -346,13 +346,13 @@ void WardriveScreen::build() {
     view::set_label_text(empty_label_, tr("Scanning…"));
     lv_obj_set_style_text_font(empty_label_, font_, 0);
     lv_obj_set_style_text_color(empty_label_, tok.ink_dim, 0);
-    lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, 8, kListTop + kRowH + 6);
+    lv_obj_align(empty_label_, LV_ALIGN_TOP_LEFT, ui::px(8), kListTop + kRowH + ui::px(6));
 
     detail_ = view::make_panel(content(), kHeaderY, tok);
     lv_obj_set_style_base_dir(detail_, view::language_dir(), 0);
-    lv_obj_set_style_pad_top(detail_, 2, 0);
-    lv_obj_set_style_pad_bottom(detail_, 2, 0);
-    lv_obj_set_style_pad_row(detail_, 1, 0);
+    lv_obj_set_style_pad_top(detail_, ui::px(2), 0);
+    lv_obj_set_style_pad_bottom(detail_, ui::px(2), 0);
+    lv_obj_set_style_pad_row(detail_, ui::px(1), 0);
     lv_obj_add_flag(detail_, LV_OBJ_FLAG_HIDDEN);
 
     blank_cover_ = lv_obj_create(root());
@@ -455,7 +455,7 @@ void WardriveScreen::refresh_table() {
                                0);
         lv_obj_set_style_bg_color(box, tok.surface_sel, 0);
         lv_obj_set_style_border_side(box, LV_BORDER_SIDE_FULL, 0);
-        lv_obj_set_style_border_width(box, selected ? 1 : 0, 0);
+        lv_obj_set_style_border_width(box, selected ? ui::px(1) : 0, 0);
         lv_obj_set_style_border_color(box, tok.accent, 0);
         lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
         const int paint_row = header ? 0 : (data_row + 1);
@@ -470,14 +470,14 @@ void WardriveScreen::refresh_table() {
             device_col && row ? view::device_mark_icon(row->mark.c_str(), row->vendor.c_str()) : nullptr;
         const lv_color_t ink = header ? tok.ink_dim : (row_sel ? tok.ink : tok.ink_dim);
         const lv_color_t color = header ? tok.ink_dim : cell_color(col, row, ink);
-        int text_x = 2;
+        int text_x = ui::px(2);
         int text_w = std::max(1, w - 4);
         if (mark_icon && icon_font_) {
             auto* glyph = lv_label_create(box);
             lv_label_set_text(glyph, mark_icon);
             lv_obj_set_style_text_font(glyph, icon_font_, 0);
             lv_obj_set_style_text_color(glyph, color, 0);
-            lv_obj_align(glyph, LV_ALIGN_LEFT_MID, 1, 0);
+            lv_obj_align(glyph, LV_ALIGN_LEFT_MID, ui::px(1), 0);
             text_x = 16;
             text_w = std::max(1, w - 18);
         }
@@ -506,7 +506,7 @@ void WardriveScreen::refresh_table() {
     lv_obj_set_size(head, view::kScreenWidth, kRowH);
     lv_obj_set_pos(head, 0, 0);
     lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(head, 1, 0);
+    lv_obj_set_style_border_width(head, ui::px(1), 0);
     lv_obj_set_style_border_color(head, tok.rule, 0);
     lv_obj_set_style_border_opa(head, LV_OPA_COVER, 0);
     paint_line(head, 0, true);
@@ -520,7 +520,7 @@ void WardriveScreen::refresh_table() {
         lv_obj_set_pos(line, 0, kRowH + r * kRowH);
         if (index == selected_) {
             lv_obj_set_style_border_side(line, LV_BORDER_SIDE_BOTTOM, 0);
-            lv_obj_set_style_border_width(line, 1, 0);
+            lv_obj_set_style_border_width(line, ui::px(1), 0);
             lv_obj_set_style_border_color(line, tok.accent, 0);
             lv_obj_set_style_border_opa(line, LV_OPA_COVER, 0);
         }
@@ -535,7 +535,7 @@ void WardriveScreen::refresh_table() {
 
 void WardriveScreen::move_selection(int delta) {
     if (expanded_) {
-        if (detail_) lv_obj_scroll_by(detail_, 0, delta > 0 ? -14 : 14, LV_ANIM_OFF);
+        if (detail_) lv_obj_scroll_by(detail_, 0, delta > 0 ? -ui::px(14) : ui::px(14), LV_ANIM_OFF);
         return;
     }
     if (rows_.empty()) return;
@@ -572,7 +572,7 @@ void WardriveScreen::rebuild_detail() {
         detail_values_.push_back(lv_obj_get_child(made, 1));
         return;
     }
-    int label_w = 64;
+    int label_w = ui::px(64);
     for (const auto& field : row->details) {
         label_w = std::clamp(view::widest_word(view::detail_label(field.first), font_), label_w, 116);
     }
@@ -773,7 +773,7 @@ void WardriveScreen::apply_status_line(const std::string& status) {
         lv_obj_align(label, rtl ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, rtl ? -x : x, kStatusY);
     };
     auto place_status = [&](int x) {
-        lv_obj_set_width(status_label_, rtl ? LV_SIZE_CONTENT : std::max(40, view::kScreenWidth - x - 4));
+        lv_obj_set_width(status_label_, rtl ? LV_SIZE_CONTENT : std::max(ui::px(40), view::kScreenWidth - x - ui::px(4)));
         place(status_label_, x);
     };
     if (gps_label_) {
@@ -789,7 +789,7 @@ void WardriveScreen::apply_status_line(const std::string& status) {
             place(gps_label_, 4);
             lv_obj_update_layout(gps_label_);
             const lv_coord_t gps_w = lv_obj_get_width(gps_label_);
-            const int rest_x = 4 + static_cast<int>(gps_w) + 6;
+            const int rest_x = ui::px(4) + static_cast<int>(gps_w) + ui::px(6);
             place_status(rest_x);
             view::set_label_text(status_label_, tr(rest.c_str()));
         }
@@ -814,36 +814,36 @@ void WardriveScreen::ensure_stats_overlay() {
     lv_obj_add_event_cb(stats_backdrop_, stats_backdrop_clicked, LV_EVENT_CLICKED, this);
     lv_obj_add_flag(stats_backdrop_, LV_OBJ_FLAG_HIDDEN);
 
-    constexpr int kPanelW = view::kScreenWidth - 8;
-    constexpr int kPanelH = view::kScreenHeight - 8;
+    constexpr int kPanelW = view::kScreenWidth - ui::px(8);
+    constexpr int kPanelH = view::kScreenHeight - ui::px(8);
     stats_panel_ = lv_obj_create(stats_backdrop_);
     lv_obj_remove_style_all(stats_panel_);
     lv_obj_set_style_base_dir(stats_panel_, view::language_dir(), 0);
     lv_obj_set_size(stats_panel_, kPanelW, kPanelH);
     lv_obj_center(stats_panel_);
-    lv_obj_set_style_radius(stats_panel_, 6, 0);
+    lv_obj_set_style_radius(stats_panel_, ui::px(6), 0);
     lv_obj_set_style_bg_color(stats_panel_, tok.surface, 0);
     lv_obj_set_style_bg_opa(stats_panel_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(stats_panel_, 1, 0);
+    lv_obj_set_style_border_width(stats_panel_, ui::px(1), 0);
     lv_obj_set_style_border_color(stats_panel_, tok.accent, 0);
-    lv_obj_set_style_pad_all(stats_panel_, 6, 0);
+    lv_obj_set_style_pad_all(stats_panel_, ui::px(6), 0);
     lv_obj_clear_flag(stats_panel_, LV_OBJ_FLAG_SCROLLABLE);
 
     stats_title_ = lv_label_create(stats_panel_);
-    lv_obj_set_style_text_font(stats_title_, font_ ? font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(stats_title_, font_ ? font_ : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(stats_title_, tok.ink_dim, 0);
     lv_label_set_long_mode(stats_title_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(stats_title_, kPanelW - 12);
+    lv_obj_set_width(stats_title_, kPanelW - ui::px(12));
     lv_obj_align(stats_title_, LV_ALIGN_TOP_LEFT, 0, 0);
 
     stats_grid_ = lv_obj_create(stats_panel_);
     lv_obj_remove_style_all(stats_grid_);
-    lv_obj_set_size(stats_grid_, kPanelW - 12, kPanelH - 28);
-    lv_obj_align(stats_grid_, LV_ALIGN_TOP_LEFT, 0, 18);
+    lv_obj_set_size(stats_grid_, kPanelW - ui::px(12), kPanelH - ui::px(28));
+    lv_obj_align(stats_grid_, LV_ALIGN_TOP_LEFT, 0, ui::px(18));
     lv_obj_set_flex_flow(stats_grid_, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(stats_grid_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(stats_grid_, 2, 0);
-    lv_obj_set_style_pad_column(stats_grid_, 4, 0);
+    lv_obj_set_style_pad_row(stats_grid_, ui::px(2), 0);
+    lv_obj_set_style_pad_column(stats_grid_, ui::px(4), 0);
     lv_obj_clear_flag(stats_grid_, LV_OBJ_FLAG_SCROLLABLE);
 }
 
@@ -872,10 +872,10 @@ void WardriveScreen::show_stats_grid(std::string title,
     lv_obj_set_scroll_dir(stats_grid_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(stats_grid_, LV_SCROLLBAR_MODE_AUTO);
 
-    auto* body_font = font_ ? font_ : &lv_font_montserrat_12;
+    auto* body_font = font_ ? font_ : KVX_FONT(12);
     const int line_h = std::max(12, static_cast<int>(lv_font_get_line_height(body_font)));
-    constexpr int kRowW = view::kScreenWidth - 8 - 12;
-    constexpr int kKeyW = 108;
+    constexpr int kRowW = view::kScreenWidth - ui::px(8) - ui::px(12);
+    constexpr int kKeyW = ui::px(108);
     for (const auto& f : fields) {
         auto* row = lv_obj_create(stats_grid_);
         lv_obj_remove_style_all(row);
@@ -895,7 +895,7 @@ void WardriveScreen::show_stats_grid(std::string title,
         lv_obj_set_style_text_font(val, body_font, 0);
         lv_obj_set_style_text_color(val, tok.ink, 0);
         lv_label_set_long_mode(val, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(val, kRowW - kKeyW - 6);
+        lv_obj_set_width(val, kRowW - kKeyW - ui::px(6));
         lv_obj_align(val, LV_ALIGN_RIGHT_MID, 0, 0);
     }
     lv_obj_scroll_to_y(stats_grid_, 0, LV_ANIM_OFF);
@@ -1064,11 +1064,11 @@ bool WardriveScreen::handle_key(uint32_t key) {
         // 5/7 are the action-bar up/down keys. They never reach the bar while this
         // overlay is up, because the key is consumed here.
         if (stats_grid_ && (key == LV_KEY_DOWN || key == '7' || key == LV_KEY_NEXT)) {
-            lv_obj_scroll_by(stats_grid_, 0, -24, LV_ANIM_OFF);
+            lv_obj_scroll_by(stats_grid_, 0, -ui::px(24), LV_ANIM_OFF);
             return true;
         }
         if (stats_grid_ && (key == LV_KEY_UP || key == '5' || key == LV_KEY_PREV)) {
-            lv_obj_scroll_by(stats_grid_, 0, 24, LV_ANIM_OFF);
+            lv_obj_scroll_by(stats_grid_, 0, ui::px(24), LV_ANIM_OFF);
             return true;
         }
         return true; // swallow while overlay is up

@@ -6,9 +6,10 @@
 
 #pragma once
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "lvgl.h"
+#include "theme.h"
 
 #include <cstdint>
 #include <memory>
@@ -25,12 +26,17 @@ namespace app {
 class AssetManager;
 class DesktopVirtualKeypad;
 
+// SDL host window. Compact profile: the Cardputer bezel with the screen inset and a
+// clickable virtual keypad (desktop simulator). Large profile: a bare window the
+// size of the UI (fullscreen on SDL devices such as the HackberryPi CM5); the host
+// keyboard still feeds the same Cardputer key router through the virtual keypad.
 class DesktopSimulatorFrame {
 public:
-    static constexpr int kWidth   = 630;
-    static constexpr int kHeight  = 405;
-    static constexpr int kScreenX = 155;
-    static constexpr int kScreenY = 21;
+    static constexpr bool kBezel  = !ui::kLarge;
+    static constexpr int kWidth   = kBezel ? 630 : view::kScreenWidth;
+    static constexpr int kHeight  = kBezel ? 405 : view::kScreenHeight;
+    static constexpr int kScreenX = kBezel ? 155 : 0;
+    static constexpr int kScreenY = kBezel ? 21 : 0;
 
     explicit DesktopSimulatorFrame(const AssetManager& assets);
     ~DesktopSimulatorFrame();
@@ -60,6 +66,7 @@ private:
     SDL_Texture* load_png_texture(const char* path);
     void handle_event(const SDL_Event& event, bool& running);
     void update_pointer(int32_t window_x, int32_t window_y, bool pressed);
+    void track_edge_swipe(int32_t x, int32_t y, bool pressed);
     void emit_physical_key(int32_t sdl_key, bool pressed);
     void render();
     void set_dark_mode(bool dark_mode);
@@ -80,6 +87,10 @@ private:
     int16_t encoder_diff_{0};
     bool pointer_pressed_{false};
     bool encoder_pressed_{false};
+    bool swipe_active_{false};
+    int32_t swipe_x_{0};
+    int32_t swipe_y_{0};
+    uint32_t swipe_ticks_{0};
     bool dark_mode_{false};
     bool initialized_{false};
     // SDL TEXTINPUT echo to suppress after KEYDOWN already emitted the glyph.

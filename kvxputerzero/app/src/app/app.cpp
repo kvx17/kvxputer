@@ -41,7 +41,7 @@
 #include <unordered_set>
 #include <vector>
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 #include "desktop_simulator_frame.h"
 #endif
 
@@ -184,9 +184,9 @@ private:
 
         auto* box = lv_obj_create(modal_);
         lv_obj_remove_style_all(box);
-        lv_obj_set_size(box, view::kScreenWidth - 24, 70);
+        lv_obj_set_size(box, view::kScreenWidth - ui::px(24), ui::px(70));
         lv_obj_center(box);
-        lv_obj_set_style_radius(box, 8, 0);
+        lv_obj_set_style_radius(box, ui::px(8), 0);
         lv_obj_set_style_bg_color(box, lv_color_hex(model::kPriDefault), 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
 
@@ -194,22 +194,22 @@ private:
         auto* title = lv_label_create(box);
         lv_label_set_text(title, tr("ALARM"));
         lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_font(title, font ? font : &lv_font_montserrat_14, 0);
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
+        lv_obj_set_style_text_font(title, font ? font : KVX_FONT(14), 0);
+        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, ui::px(8));
 
         auto* body = lv_label_create(box);
         lv_label_set_text(body, tools::pda::alarm_label(due).c_str());
         lv_obj_set_style_text_color(body, lv_color_hex(0x00FC00), 0);
-        lv_obj_set_style_text_font(body, font ? font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(body, font ? font : KVX_FONT(14), 0);
         lv_label_set_long_mode(body, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(body, view::kScreenWidth - 40);
-        lv_obj_align(body, LV_ALIGN_CENTER, 0, 4);
+        lv_obj_set_width(body, view::kScreenWidth - ui::px(40));
+        lv_obj_align(body, LV_ALIGN_CENTER, 0, ui::px(4));
 
         auto* hint = lv_label_create(box);
         lv_label_set_text(hint, tr("Any key dismisses"));
         lv_obj_set_style_text_color(hint, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_font(hint, font ? font : &lv_font_montserrat_14, 0);
-        lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -6);
+        lv_obj_set_style_text_font(hint, font ? font : KVX_FONT(14), 0);
+        lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(6));
     }
 
     void dismiss_and_mark() {
@@ -260,7 +260,7 @@ public:
     }
 
 private:
-    static constexpr int kTrackW = 200;
+    static constexpr int kTrackW = ui::px(200);
 
     void ensure() {
         if (root_ && lv_obj_is_valid(root_)) return;
@@ -270,12 +270,12 @@ private:
         const auto tok = view::make_tokens(view_model_.pri_color(), view_model_.sec_color(), view_model_.bg_color());
         root_ = lv_obj_create(parent);
         lv_obj_remove_style_all(root_);
-        lv_obj_set_size(root_, 240, 44);
-        lv_obj_align(root_, LV_ALIGN_CENTER, 0, 8);
-        lv_obj_set_style_radius(root_, 8, 0);
+        lv_obj_set_size(root_, ui::px(240), ui::px(44));
+        lv_obj_align(root_, LV_ALIGN_CENTER, 0, ui::px(8));
+        lv_obj_set_style_radius(root_, ui::px(8), 0);
         lv_obj_set_style_bg_color(root_, tok.surface, 0);
         lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(root_, 1, 0);
+        lv_obj_set_style_border_width(root_, ui::px(1), 0);
         lv_obj_set_style_border_color(root_, tok.main, 0);
         lv_obj_set_style_border_opa(root_, LV_OPA_COVER, 0);
         lv_obj_clear_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
@@ -283,24 +283,24 @@ private:
 
         label_ = lv_label_create(root_);
         auto* font = assets_.load_standard_font(12);
-        lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(label_, tok.ink, 0);
-        lv_obj_align(label_, LV_ALIGN_TOP_MID, 0, 4);
+        lv_obj_align(label_, LV_ALIGN_TOP_MID, 0, ui::px(4));
 
         auto* track = lv_obj_create(root_);
         lv_obj_remove_style_all(track);
-        lv_obj_set_size(track, kTrackW, 8);
-        lv_obj_align(track, LV_ALIGN_BOTTOM_MID, 0, -8);
-        lv_obj_set_style_radius(track, 3, 0);
+        lv_obj_set_size(track, kTrackW, ui::px(8));
+        lv_obj_align(track, LV_ALIGN_BOTTOM_MID, 0, -ui::px(8));
+        lv_obj_set_style_radius(track, ui::px(3), 0);
         lv_obj_set_style_bg_color(track, tok.rule, 0);
         lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
         lv_obj_clear_flag(track, LV_OBJ_FLAG_SCROLLABLE);
 
         fill_ = lv_obj_create(track);
         lv_obj_remove_style_all(fill_);
-        lv_obj_set_size(fill_, 0, 8);
+        lv_obj_set_size(fill_, 0, ui::px(8));
         lv_obj_align(fill_, LV_ALIGN_LEFT_MID, 0, 0);
-        lv_obj_set_style_radius(fill_, 3, 0);
+        lv_obj_set_style_radius(fill_, ui::px(3), 0);
         lv_obj_set_style_bg_color(fill_, tok.accent, 0);
         lv_obj_set_style_bg_opa(fill_, LV_OPA_COVER, 0);
         lv_obj_clear_flag(fill_, LV_OBJ_FLAG_SCROLLABLE);
@@ -371,7 +371,7 @@ public:
     }
 
 private:
-    static constexpr int kTrackW = 200;
+    static constexpr int kTrackW = ui::px(200);
 
     void ensure() {
         if (cover_ && lv_obj_is_valid(cover_)) return;
@@ -394,12 +394,12 @@ private:
 
         prompt_ = lv_obj_create(parent);
         lv_obj_remove_style_all(prompt_);
-        lv_obj_set_size(prompt_, 248, 62);
+        lv_obj_set_size(prompt_, ui::px(248), ui::px(62));
         lv_obj_align(prompt_, LV_ALIGN_CENTER, 0, 0);
-        lv_obj_set_style_radius(prompt_, 8, 0);
+        lv_obj_set_style_radius(prompt_, ui::px(8), 0);
         lv_obj_set_style_bg_color(prompt_, tok.surface, 0);
         lv_obj_set_style_bg_opa(prompt_, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(prompt_, 1, 0);
+        lv_obj_set_style_border_width(prompt_, ui::px(1), 0);
         lv_obj_set_style_border_color(prompt_, tok.main, 0);
         lv_obj_set_style_border_opa(prompt_, LV_OPA_COVER, 0);
         lv_obj_clear_flag(prompt_, LV_OBJ_FLAG_SCROLLABLE);
@@ -409,15 +409,15 @@ private:
         auto* label = lv_label_create(prompt_);
         prompt_label_ = label;
         auto* font = assets_.load_standard_font(12);
-        lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(label, tok.ink, 0);
-        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 8);
+        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, ui::px(8));
 
         track_ = lv_obj_create(prompt_);
         lv_obj_remove_style_all(track_);
-        lv_obj_set_size(track_, kTrackW, 8);
-        lv_obj_align(track_, LV_ALIGN_BOTTOM_MID, 0, -10);
-        lv_obj_set_style_radius(track_, 3, 0);
+        lv_obj_set_size(track_, kTrackW, ui::px(8));
+        lv_obj_align(track_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(10));
+        lv_obj_set_style_radius(track_, ui::px(3), 0);
         lv_obj_set_style_bg_color(track_, tok.rule, 0);
         lv_obj_set_style_bg_opa(track_, LV_OPA_COVER, 0);
         lv_obj_clear_flag(track_, LV_OBJ_FLAG_SCROLLABLE);
@@ -425,9 +425,9 @@ private:
 
         fill_ = lv_obj_create(track_);
         lv_obj_remove_style_all(fill_);
-        lv_obj_set_size(fill_, 0, 8);
+        lv_obj_set_size(fill_, 0, ui::px(8));
         lv_obj_align(fill_, LV_ALIGN_LEFT_MID, 0, 0);
-        lv_obj_set_style_radius(fill_, 3, 0);
+        lv_obj_set_style_radius(fill_, ui::px(3), 0);
         lv_obj_set_style_bg_color(fill_, tok.accent, 0);
         lv_obj_set_style_bg_opa(fill_, LV_OPA_COVER, 0);
         lv_obj_clear_flag(fill_, LV_OBJ_FLAG_SCROLLABLE);
@@ -1098,7 +1098,7 @@ private:
     std::string pending_tap_id_;
 };
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 // Deterministic key/shot/theme automation driven by KVX_UI_SCRIPT.
 class UiScriptRunner {
 public:
@@ -1429,7 +1429,7 @@ private:
 };
 #endif
 
-#if !USE_DESKTOP
+#if !KVX_SDL_HOST
 // Prefer the build-time path, then the CardputerZero LCD symlink, then fb1/fb0.
 const char* resolve_framebuffer_device() {
     static const char* cached = nullptr;
@@ -1533,7 +1533,7 @@ int Application::run() {
         LOG_WARN("no config at {}; using defaults", loaded_config_path);
     }
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
     DesktopSimulatorFrame simulator_frame(assets);
     auto* display = simulator_frame.display();
 #else
@@ -1549,19 +1549,19 @@ int Application::run() {
                            view_model.is_dark_mode(),
                            standard_font ? standard_font : LV_FONT_DEFAULT);
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
     simulator_frame.bind_dark_mode(view_model.dark_mode_subject());
 #endif
 
     // Matrix rain + KVXPUTER wordmark. Any key skips.
-#if USE_DESKTOP
+#if KVX_SDL_HOST
     set_boot_event_pump([](void* user_data) {
                             return static_cast<DesktopSimulatorFrame*>(user_data)->process_events();
                         },
                         &simulator_frame);
 #endif
     play_boot_splash(assets);
-#if USE_DESKTOP
+#if KVX_SDL_HOST
     set_boot_event_pump(nullptr, nullptr);
 #endif
 
@@ -1592,7 +1592,7 @@ int Application::run() {
     LOG_INFO("LVGL app started at {}x{}", lv_display_get_horizontal_resolution(display),
              lv_display_get_vertical_resolution(display));
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
     // Direct tool open for deep-stage automation (navigation preferred for audits).
     if (const char* open_tool = std::getenv("KVX_OPEN_TOOL")) {
         std::string key = open_tool;
@@ -1624,12 +1624,12 @@ int Application::run() {
     int auto_shot_frames = auto_shot ? 12 : -1;
 
     while (running
-#if USE_DESKTOP
+#if KVX_SDL_HOST
            && simulator_frame.process_events()
 #endif
     ) {
         lv_timer_handler();
-#if USE_DESKTOP
+#if KVX_SDL_HOST
         if (ui_script) ui_script->tick();
 #endif
         for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev; indev = lv_indev_get_next(indev)) {

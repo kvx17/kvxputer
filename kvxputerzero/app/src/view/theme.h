@@ -7,14 +7,16 @@
 #pragma once
 
 #include "lvgl.h"
+#include "ui_profile.h"
 
 namespace view {
 
-constexpr int kScreenWidth     = 320;
-constexpr int kScreenHeight    = 170;
-constexpr int kTitleBarHeight  = 18;  // status: time / wifi / battery
-constexpr int kNavBarHeight    = 30;
-constexpr int kActionBarHeight = 18;  // key 4–8 hints
+// Profile metrics (ui_profile.h). Compact: 320x170, bars 18/30/18.
+constexpr int kScreenWidth     = ui::kUi.screen_width;
+constexpr int kScreenHeight    = ui::kUi.screen_height;
+constexpr int kTitleBarHeight  = ui::kUi.title_bar_height;  // status: time / wifi / battery
+constexpr int kNavBarHeight    = ui::kUi.nav_bar_height;
+constexpr int kActionBarHeight = ui::kUi.action_bar_height; // key 4–8 hints
 
 // Usable area between status TitleBar and bottom ActionBar.
 constexpr int kContentHeight = kScreenHeight - kTitleBarHeight - kActionBarHeight;

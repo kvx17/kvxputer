@@ -81,6 +81,7 @@ struct EvdevKeypad {
     uint32_t router_key{0};
     bool router_pressed{false};
 };
+void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data);
 #endif
 
 size_t nav_key_to_index(uint32_t key) {
@@ -245,7 +246,11 @@ void key_event_cb(lv_event_t* event) {
     }
 
 #if !USE_DESKTOP
-    auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
+    // SDL host builds (KVX_SDL_HOST) also route a virtual keypad here; only
+    // evdev indevs carry an EvdevKeypad.
+    auto* keypad = lv_indev_get_read_cb(indev) == evdev_read_cb
+                       ? static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev))
+                       : nullptr;
     if (keypad) {
         // LVGL emits LV_EVENT_KEY on every poll, even when evdev had no new event.
         if (!keypad->router_event_pending) {

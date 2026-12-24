@@ -80,20 +80,20 @@ void MetronomeScreen::build() {
     chip_ = view::widgets::make_status_chip(root, tr("STOPPED"), view::StatusPillKind::Idle, font, tok);
 
     bpm_lbl_ = view::widgets::make_readout(root, big, tok);
-    lv_obj_align(bpm_lbl_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_align(bpm_lbl_, LV_ALIGN_TOP_MID, 0, ui::px(20));
 
     beat_cap_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_align(beat_cap_, LV_ALIGN_TOP_MID, 0, 60);
+    lv_obj_align(beat_cap_, LV_ALIGN_TOP_MID, 0, ui::px(60));
 
     cw_ = 200;
-    ch_ = view::kContentHeight - 96;
+    ch_ = view::kContentHeight - ui::px(96);
     if (ch_ < 50) ch_ = 50;
     draw_ = lv_draw_buf_create(cw_, ch_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_align(canvas_, LV_ALIGN_BOTTOM_MID, 0, -20);
+        lv_obj_align(canvas_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(20));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 

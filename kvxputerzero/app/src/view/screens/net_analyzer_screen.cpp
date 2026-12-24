@@ -41,10 +41,10 @@ void NetAnalyzerScreen::build() {
 
     body_ = lv_obj_create(root);
     lv_obj_remove_style_all(body_);
-    lv_obj_set_pos(body_, 4, 20);
-    lv_obj_set_size(body_, view::kScreenWidth - 8, view::kContentHeight - 38);
+    lv_obj_set_pos(body_, ui::px(4), ui::px(20));
+    lv_obj_set_size(body_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(38));
     lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(body_, 2, 0);
+    lv_obj_set_style_pad_row(body_, ui::px(2), 0);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_OFF);
 

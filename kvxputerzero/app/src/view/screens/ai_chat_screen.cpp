@@ -15,9 +15,9 @@ namespace screen {
 namespace {
 
 constexpr int kMaxLines = 80;
-constexpr int kHeaderH = 18;
-constexpr int kStatusH = 14;
-constexpr int kGap = 4;
+constexpr int kHeaderH = ui::px(18);
+constexpr int kStatusH = ui::px(14);
+constexpr int kGap = ui::px(4);
 
 enum class TurnKind { User, Think, Answer };
 
@@ -64,7 +64,7 @@ void paint_turns(lv_obj_t* box, const std::string& raw, const lv_font_t* font, i
         auto* lb = lv_label_create(box);
         lv_label_set_long_mode(lb, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(lb, label_w);
-        lv_obj_set_style_text_font(lb, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lb, font ? font : KVX_FONT(12), 0);
         const uint32_t hex = b.kind == TurnKind::User ? 0xE6A23C
                              : b.kind == TurnKind::Think ? 0xA3A3A3
                                                          : 0x8EC8FF;
@@ -94,7 +94,7 @@ AiChatScreen::~AiChatScreen() {
 void AiChatScreen::build() {
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
 
     const std::string active = tools::ai_active_model_key();
     const std::string title = active.empty() ? tr("Chat") : i18n::join(tr("Chat"), " · ", active);
@@ -103,15 +103,15 @@ void AiChatScreen::build() {
     transcript_ = lv_obj_create(content());
     lv_obj_set_style_bg_color(transcript_, tok.surface, 0);
     lv_obj_set_style_bg_opa(transcript_, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(transcript_, 4, 0);
-    lv_obj_set_style_radius(transcript_, 4, 0);
-    lv_obj_set_style_border_width(transcript_, 2, 0);
+    lv_obj_set_style_pad_all(transcript_, ui::px(4), 0);
+    lv_obj_set_style_radius(transcript_, ui::px(4), 0);
+    lv_obj_set_style_border_width(transcript_, ui::px(2), 0);
     lv_obj_set_style_border_color(transcript_, tok.rule, 0);
     lv_obj_add_flag(transcript_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(transcript_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(transcript_, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_flex_flow(transcript_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(transcript_, 2, 0);
+    lv_obj_set_style_pad_row(transcript_, ui::px(2), 0);
     lv_obj_set_style_text_font(transcript_, font, 0);
 
     status_ = lv_label_create(content());
@@ -129,11 +129,11 @@ void AiChatScreen::build() {
     lv_obj_set_style_text_color(input_, tok.ink, 0);
     lv_obj_set_style_bg_color(input_, tok.surface, 0);
     lv_obj_set_style_bg_opa(input_, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(input_, 4, 0);
-    lv_obj_set_style_radius(input_, 4, 0);
+    lv_obj_set_style_pad_all(input_, ui::px(4), 0);
+    lv_obj_set_style_radius(input_, ui::px(4), 0);
     lv_obj_add_flag(input_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(input_, LV_DIR_VER);
-    lv_obj_set_style_border_width(input_, 2, 0);
+    lv_obj_set_style_border_width(input_, ui::px(2), 0);
     lv_obj_set_style_border_color(input_, tok.rule, 0);
 
     apply_layout();
@@ -147,25 +147,25 @@ void AiChatScreen::apply_layout() {
     // No key bar on this screen. Title/status bar stays.
     hide_action_bar();
     const int content_h = view::kScreenHeight - view::kTitleBarHeight;
-    const int body_top = kHeaderH + 2;
+    const int body_top = kHeaderH + ui::px(2);
     const int usable = content_h - body_top - 2;
 
     if (fullscreen_) {
         if (focus_ == Focus::Transcript) {
             lv_obj_clear_flag(transcript_, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_size(transcript_, view::kScreenWidth - 8, usable - kStatusH - 2);
-            lv_obj_align(transcript_, LV_ALIGN_TOP_LEFT, 4, body_top);
+            lv_obj_set_size(transcript_, view::kScreenWidth - ui::px(8), usable - kStatusH - ui::px(2));
+            lv_obj_align(transcript_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top);
             lv_obj_add_flag(input_, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(transcript_, LV_OBJ_FLAG_HIDDEN);
             lv_obj_clear_flag(input_, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_size(input_, view::kScreenWidth - 8, usable - kStatusH - 2);
+            lv_obj_set_size(input_, view::kScreenWidth - ui::px(8), usable - kStatusH - ui::px(2));
             lv_textarea_set_one_line(input_, false);
             lv_obj_set_scroll_dir(input_, LV_DIR_VER);
-            lv_obj_align(input_, LV_ALIGN_TOP_LEFT, 4, body_top);
+            lv_obj_align(input_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top);
         }
-        lv_obj_set_width(status_, view::kScreenWidth - 8);
-        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, body_top + usable - kStatusH);
+        lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top + usable - kStatusH);
     } else {
         lv_obj_clear_flag(transcript_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(input_, LV_OBJ_FLAG_HIDDEN);
@@ -177,15 +177,15 @@ void AiChatScreen::apply_layout() {
         const int input_h = std::max(36, usable - kGap - chat_h);
         const int log_h = std::max(28, chat_h - kStatusH);
 
-        lv_obj_set_size(transcript_, view::kScreenWidth - 8, log_h);
-        lv_obj_align(transcript_, LV_ALIGN_TOP_LEFT, 4, body_top);
+        lv_obj_set_size(transcript_, view::kScreenWidth - ui::px(8), log_h);
+        lv_obj_align(transcript_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top);
 
-        lv_obj_set_width(status_, view::kScreenWidth - 8);
-        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, body_top + log_h);
+        lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top + log_h);
 
-        lv_obj_set_size(input_, view::kScreenWidth - 8, input_h);
+        lv_obj_set_size(input_, view::kScreenWidth - ui::px(8), input_h);
         lv_obj_set_height(input_, input_h);
-        lv_obj_align(input_, LV_ALIGN_TOP_LEFT, 4, body_top + chat_h + kGap);
+        lv_obj_align(input_, LV_ALIGN_TOP_LEFT, ui::px(4), body_top + chat_h + kGap);
     }
     // Refresh focus chrome without rebuilding the action bar (build() runs before it exists).
     const auto tok = tokens();

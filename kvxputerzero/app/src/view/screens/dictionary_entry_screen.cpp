@@ -19,7 +19,7 @@
 namespace screen {
 namespace {
 
-constexpr int kScrollStep = 24;
+constexpr int kScrollStep = ui::px(24);
 
 const char* pos_word(tools::dictionary::Pos p) {
     switch (p) {
@@ -36,9 +36,9 @@ lv_obj_t* make_chip(lv_obj_t* parent, const char* text, bool active, const view:
     auto* chip = lv_obj_create(parent);
     lv_obj_remove_style_all(chip);
     lv_obj_set_size(chip, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_radius(chip, 3, 0);
-    lv_obj_set_style_pad_hor(chip, 4, 0);
-    lv_obj_set_style_pad_ver(chip, 1, 0);
+    lv_obj_set_style_radius(chip, ui::px(3), 0);
+    lv_obj_set_style_pad_hor(chip, ui::px(4), 0);
+    lv_obj_set_style_pad_ver(chip, ui::px(1), 0);
     lv_obj_set_style_bg_opa(chip, active ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_color(chip, active ? tok.accent : tok.bg, 0);
     lv_obj_clear_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
@@ -149,48 +149,48 @@ void DictionaryEntryScreen::build() {
     credit_.build(root(), assets(), tok);
 
     const lv_font_t* font14 = assets().load_standard_font(14);
-    if (!font14) font14 = &lv_font_montserrat_14;
+    if (!font14) font14 = KVX_FONT(14);
     const lv_font_t* font12 = assets().load_standard_font(12);
-    if (!font12) font12 = &lv_font_montserrat_12;
+    if (!font12) font12 = KVX_FONT(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
     const lv_font_t* italic = assets().load_font("NotoSans-Italic.ttf", 11);
     if (!italic) italic = font10;
 
     headword_ = lv_label_create(content());
     lv_obj_set_style_text_font(headword_, font14, 0);
     lv_obj_set_style_text_color(headword_, tok.ink, 0);
-    lv_obj_set_width(headword_, view::kScreenWidth - 8);
+    lv_obj_set_width(headword_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(headword_, LV_LABEL_LONG_DOT);
-    lv_obj_align(headword_, LV_ALIGN_TOP_LEFT, 4, 0);
+    lv_obj_align(headword_, LV_ALIGN_TOP_LEFT, ui::px(4), 0);
 
     pron_ = lv_label_create(content());
     lv_obj_set_style_text_font(pron_, italic, 0);
     lv_obj_set_style_text_color(pron_, tok.accent, 0);
-    lv_obj_set_width(pron_, view::kScreenWidth - 8);
+    lv_obj_set_width(pron_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(pron_, LV_LABEL_LONG_DOT);
-    lv_obj_align(pron_, LV_ALIGN_TOP_LEFT, 4, 16);
+    lv_obj_align(pron_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(16));
 
     chips_ = lv_obj_create(content());
     lv_obj_remove_style_all(chips_);
-    lv_obj_set_size(chips_, view::kScreenWidth - 8, 16);
+    lv_obj_set_size(chips_, view::kScreenWidth - ui::px(8), ui::px(16));
     lv_obj_set_flex_flow(chips_, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(chips_, 3, 0);
+    lv_obj_set_style_pad_column(chips_, ui::px(3), 0);
     lv_obj_set_flex_align(chips_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(chips_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_align(chips_, LV_ALIGN_TOP_LEFT, 4, 30);
+    lv_obj_align(chips_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(30));
 
     footer_ = lv_label_create(content());
     lv_obj_set_style_text_font(footer_, font10, 0);
     lv_obj_set_style_text_color(footer_, tok.ink_dim, 0);
-    lv_obj_set_width(footer_, view::kScreenWidth - 8);
-    lv_obj_align(footer_, LV_ALIGN_BOTTOM_LEFT, 4, -1);
+    lv_obj_set_width(footer_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(footer_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(1));
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
     lv_obj_set_width(body_, view::kScreenWidth);
     // No flex on the scroll parent — a single wrapped label (see rebuild_ui).
-    lv_obj_set_style_pad_hor(body_, 4, 0);
+    lv_obj_set_style_pad_hor(body_, ui::px(4), 0);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_OFF);
@@ -236,9 +236,9 @@ void DictionaryEntryScreen::rebuild_filters() {
 void DictionaryEntryScreen::rebuild_ui() {
     const auto tok = tokens();
     const lv_font_t* font12 = assets().load_standard_font(12);
-    if (!font12) font12 = &lv_font_montserrat_12;
+    if (!font12) font12 = KVX_FONT(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
     const lv_font_t* italic = assets().load_font("NotoSans-Italic.ttf", 11);
     if (!italic) italic = font10;
 
@@ -254,7 +254,7 @@ void DictionaryEntryScreen::rebuild_ui() {
         }
     }
 
-    const int chips_y = have_pron ? 30 : 16;
+    const int chips_y = have_pron ? ui::px(30) : ui::px(16);
     if (chips_) lv_obj_set_y(chips_, chips_y);
 
     while (chips_ && lv_obj_get_child_count(chips_) > 0) {
@@ -268,8 +268,8 @@ void DictionaryEntryScreen::rebuild_ui() {
         }
     }
 
-    const int body_y = chips_y + 18;
-    const int body_h = std::max(20, view::kContentHeight - body_y - 12);
+    const int body_y = chips_y + ui::px(18);
+    const int body_h = std::max(ui::px(20), view::kContentHeight - body_y - ui::px(12));
     if (body_) {
         lv_obj_set_pos(body_, 0, body_y);
         lv_obj_set_size(body_, view::kScreenWidth, body_h);
@@ -356,7 +356,7 @@ void DictionaryEntryScreen::rebuild_ui() {
         lv_label_set_text(lab, text.c_str());
         lv_obj_set_style_text_font(lab, font12, 0);
         lv_obj_set_style_text_color(lab, tok.ink, 0);
-        lv_obj_set_width(lab, view::kScreenWidth - 12);
+        lv_obj_set_width(lab, view::kScreenWidth - ui::px(12));
         lv_obj_set_height(lab, LV_SIZE_CONTENT);
         lv_label_set_long_mode(lab, LV_LABEL_LONG_WRAP);
         lv_obj_align(lab, LV_ALIGN_TOP_LEFT, 0, 0);

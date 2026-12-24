@@ -16,20 +16,20 @@
 namespace view::widgets {
 namespace {
 
-constexpr int kPanelW = 292;
-constexpr int kPanelH = 128;
-constexpr int kRowH = 17;
-constexpr int kBarTrackH = 6;
-constexpr int kPctReserve = 36; // room for "100%" / "Mute"
-constexpr int kPlusW = 16;
-constexpr int kBarLeft = 40; // icon + minus
+constexpr int kPanelW = ui::px(292);
+constexpr int kPanelH = ui::px(128);
+constexpr int kRowH = ui::px(17);
+constexpr int kBarTrackH = ui::px(6);
+constexpr int kPctReserve = ui::px(36); // room for "100%" / "Mute"
+constexpr int kPlusW = ui::px(16);
+constexpr int kBarLeft = ui::px(40); // icon + minus
 
 void style_row(lv_obj_t* obj, const view::KvxTokens& tok, bool focused) {
     if (!obj) return;
-    lv_obj_set_style_radius(obj, 4, 0);
+    lv_obj_set_style_radius(obj, ui::px(4), 0);
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(obj, focused ? tok.surface_sel : tok.surface, 0);
-    lv_obj_set_style_border_width(obj, focused ? 2 : 0, 0);
+    lv_obj_set_style_border_width(obj, focused ? ui::px(2) : 0, 0);
     lv_obj_set_style_border_color(obj, tok.accent, 0);
 }
 
@@ -60,8 +60,8 @@ void HomeControlPanel::set_customize_label(const std::string& label) {
 lv_obj_t* HomeControlPanel::make_focus_row(int y, int h) {
     auto* row = lv_obj_create(panel_);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, kPanelW - 8, h);
-    lv_obj_set_pos(row, 4, y);
+    lv_obj_set_size(row, kPanelW - ui::px(8), h);
+    lv_obj_set_pos(row, ui::px(4), y);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     return row;
 }
@@ -78,7 +78,7 @@ lv_obj_t* HomeControlPanel::make_half_row(int x, int y, int w, int h) {
 void HomeControlPanel::build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t*& val,
                                         const char* icon, lv_color_t accent, const lv_font_t* font,
                                         const lv_font_t* icon_font) {
-    const int row_w = kPanelW - 8;
+    const int row_w = kPanelW - ui::px(8);
     bar_track_w_ = std::max(40, row_w - kBarLeft - kPlusW - 4 - kPctReserve - 4);
 
     auto* lead = lv_label_create(row);
@@ -100,11 +100,11 @@ void HomeControlPanel::build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t
     lv_obj_set_style_text_color(plus, accent, 0);
     lv_obj_set_style_text_color(val, tokens_.ink, 0);
 
-    lv_obj_align(lead, LV_ALIGN_LEFT_MID, 4, 0);
-    lv_obj_align(minus, LV_ALIGN_LEFT_MID, 24, 0);
+    lv_obj_align(lead, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+    lv_obj_align(minus, LV_ALIGN_LEFT_MID, ui::px(24), 0);
     lv_obj_remove_style_all(track);
     lv_obj_set_size(track, bar_track_w_, kBarTrackH);
-    lv_obj_set_style_radius(track, 3, 0);
+    lv_obj_set_style_radius(track, ui::px(3), 0);
     lv_obj_set_style_bg_color(track, tokens_.rule, 0);
     lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
     lv_obj_align(track, LV_ALIGN_LEFT_MID, kBarLeft, 0);
@@ -112,13 +112,13 @@ void HomeControlPanel::build_slider_row(lv_obj_t* row, lv_obj_t*& fill, lv_obj_t
     fill = lv_obj_create(track);
     lv_obj_remove_style_all(fill);
     lv_obj_set_height(fill, kBarTrackH);
-    lv_obj_set_style_radius(fill, 3, 0);
+    lv_obj_set_style_radius(fill, ui::px(3), 0);
     lv_obj_set_style_bg_color(fill, accent, 0);
     lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
     lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
 
-    lv_obj_align(plus, LV_ALIGN_LEFT_MID, kBarLeft + bar_track_w_ + 4, 0);
-    view::align(val, LV_ALIGN_RIGHT_MID, -4, 0);
+    lv_obj_align(plus, LV_ALIGN_LEFT_MID, kBarLeft + bar_track_w_ + ui::px(4), 0);
+    view::align(val, LV_ALIGN_RIGHT_MID, -ui::px(4), 0);
 }
 
 void HomeControlPanel::open(const view::KvxTokens& tokens) {
@@ -144,8 +144,8 @@ void HomeControlPanel::open(const view::KvxTokens& tokens) {
         lv_obj_remove_style_all(panel_);
         lv_obj_set_size(panel_, kPanelW, kPanelH);
         lv_obj_center(panel_);
-        lv_obj_set_style_radius(panel_, 8, 0);
-        lv_obj_set_style_border_width(panel_, 1, 0);
+        lv_obj_set_style_radius(panel_, ui::px(8), 0);
+        lv_obj_set_style_border_width(panel_, ui::px(1), 0);
         lv_obj_set_style_pad_all(panel_, 0, 0);
         lv_obj_clear_flag(panel_, LV_OBJ_FLAG_SCROLLABLE);
     }
@@ -174,7 +174,7 @@ void HomeControlPanel::rebuild() {
 
     auto* f10 = assets_.load_standard_font(10);
     auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", 14);
-    const lv_font_t* font = f10 ? f10 : &lv_font_montserrat_12;
+    const lv_font_t* font = f10 ? f10 : KVX_FONT(12);
 
     const bool wifi_on = platform::wifi_radio_is_on();
     const bool ble_on = platform::ble_power_is_on();
@@ -187,7 +187,7 @@ void HomeControlPanel::rebuild() {
     const int half = (kPanelW - 12) / 2;
 
     // Row 0: Wi-Fi | BLE power toggles
-    wifi_row_ = make_half_row(4, 2, half, kRowH);
+    wifi_row_ = make_half_row(ui::px(4), ui::px(2), half, kRowH);
     wifi_icon_ = lv_label_create(wifi_row_);
     wifi_text_ = lv_label_create(wifi_row_);
     if (icon_font) lv_obj_set_style_text_font(wifi_icon_, icon_font, 0);
@@ -196,10 +196,10 @@ void HomeControlPanel::rebuild() {
     lv_obj_set_style_text_color(wifi_icon_, wifi_on ? green : red, 0);
     lv_label_set_text(wifi_text_, wifi_on ? tr("Wi-Fi ON") : tr("Wi-Fi OFF"));
     lv_obj_set_style_text_color(wifi_text_, tokens_.ink, 0);
-    lv_obj_align(wifi_icon_, LV_ALIGN_LEFT_MID, 4, 0);
-    lv_obj_align(wifi_text_, LV_ALIGN_LEFT_MID, 22, 0);
+    lv_obj_align(wifi_icon_, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+    lv_obj_align(wifi_text_, LV_ALIGN_LEFT_MID, ui::px(22), 0);
 
-    ble_row_ = make_half_row(4 + half + 4, 2, half, kRowH);
+    ble_row_ = make_half_row(ui::px(4) + half + ui::px(4), ui::px(2), half, kRowH);
     ble_icon_ = lv_label_create(ble_row_);
     ble_text_ = lv_label_create(ble_row_);
     if (icon_font) lv_obj_set_style_text_font(ble_icon_, icon_font, 0);
@@ -208,11 +208,11 @@ void HomeControlPanel::rebuild() {
     lv_obj_set_style_text_color(ble_icon_, ble_on ? blue : red, 0);
     lv_label_set_text(ble_text_, ble_on ? tr("BT ON") : tr("BT OFF"));
     lv_obj_set_style_text_color(ble_text_, tokens_.ink, 0);
-    lv_obj_align(ble_icon_, LV_ALIGN_LEFT_MID, 4, 0);
-    lv_obj_align(ble_text_, LV_ALIGN_LEFT_MID, 22, 0);
+    lv_obj_align(ble_icon_, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+    lv_obj_align(ble_text_, LV_ALIGN_LEFT_MID, ui::px(22), 0);
 
     // Row 1: Wi-Fi Settings | BLE Settings (under the radio icons)
-    wifi_settings_row_ = make_half_row(4, 2 + kRowH + 1, half, kRowH);
+    wifi_settings_row_ = make_half_row(ui::px(4), ui::px(2) + kRowH + ui::px(1), half, kRowH);
     {
         auto* gear = lv_label_create(wifi_settings_row_);
         auto* st = lv_label_create(wifi_settings_row_);
@@ -222,11 +222,11 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_color(gear, green, 0);
         lv_label_set_text(st, tr("Wi-Fi Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
-        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
-        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
-    ble_settings_row_ = make_half_row(4 + half + 4, 2 + kRowH + 1, half, kRowH);
+    ble_settings_row_ = make_half_row(ui::px(4) + half + ui::px(4), ui::px(2) + kRowH + ui::px(1), half, kRowH);
     {
         auto* gear = lv_label_create(ble_settings_row_);
         auto* st = lv_label_create(ble_settings_row_);
@@ -236,8 +236,8 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_color(gear, blue, 0);
         lv_label_set_text(st, tr("BLE Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
-        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
-        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
     const int slider_y0 = 2 + 2 * (kRowH + 1);
@@ -245,11 +245,11 @@ void HomeControlPanel::rebuild() {
     build_slider_row(bright_row_, bright_fill_, bright_val_, view::ICON_SUN_BRIGHT, amber, font,
                      icon_font);
 
-    vol_row_ = make_focus_row(slider_y0 + kRowH + 1, kRowH);
+    vol_row_ = make_focus_row(slider_y0 + kRowH + ui::px(1), kRowH);
     build_slider_row(vol_row_, vol_fill_, vol_val_, view::ICON_SPEAKER, grey, font, icon_font);
 
-    const int action_y = slider_y0 + 2 * (kRowH + 1);
-    settings_row_ = make_half_row(4, action_y, half, kRowH);
+    const int action_y = slider_y0 + 2 * (kRowH + ui::px(1));
+    settings_row_ = make_half_row(ui::px(4), action_y, half, kRowH);
     {
         auto* gear = lv_label_create(settings_row_);
         auto* st = lv_label_create(settings_row_);
@@ -259,11 +259,11 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_color(gear, tokens_.ink, 0);
         lv_label_set_text(st, tr("Settings"));
         lv_obj_set_style_text_color(st, tokens_.ink, 0);
-        lv_obj_align(gear, LV_ALIGN_LEFT_MID, 4, 0);
-        lv_obj_align(st, LV_ALIGN_LEFT_MID, 22, 0);
+        lv_obj_align(gear, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+        lv_obj_align(st, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
-    customize_row_ = make_half_row(4 + half + 4, action_y, half, kRowH);
+    customize_row_ = make_half_row(ui::px(4) + half + ui::px(4), action_y, half, kRowH);
     {
         auto* star = lv_label_create(customize_row_);
         customize_lbl_ = lv_label_create(customize_row_);
@@ -273,17 +273,17 @@ void HomeControlPanel::rebuild() {
         lv_obj_set_style_text_color(star, amber, 0);
         lv_label_set_text(customize_lbl_, customize_label_.c_str());
         lv_label_set_long_mode(customize_lbl_, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(customize_lbl_, half - 28, lv_font_get_line_height(font));
+        lv_obj_set_size(customize_lbl_, half - ui::px(28), lv_font_get_line_height(font));
         lv_obj_set_style_text_color(customize_lbl_, tokens_.ink, 0);
-        lv_obj_align(star, LV_ALIGN_LEFT_MID, 4, 0);
-        lv_obj_align(customize_lbl_, LV_ALIGN_LEFT_MID, 22, 0);
+        lv_obj_align(star, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+        lv_obj_align(customize_lbl_, LV_ALIGN_LEFT_MID, ui::px(22), 0);
     }
 
     auto* hint = lv_label_create(panel_);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_obj_set_style_text_color(hint, tokens_.ink_dim, 0);
     lv_label_set_text(hint, tr("OK toggle/open/mute  Z/C slide  Esc close"));
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
 
     update_bars();
     paint_focus();

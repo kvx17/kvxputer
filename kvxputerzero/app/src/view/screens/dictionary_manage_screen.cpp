@@ -16,9 +16,9 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = 18;
-constexpr int kRowGap = 2;
-constexpr int kListTop = 38; // below the status line
+constexpr int kRowH = ui::px(18);
+constexpr int kRowGap = ui::px(2);
+constexpr int kListTop = ui::px(38); // below the status line
 
 std::string format_size(uint64_t bytes) {
     char buf[32];
@@ -54,16 +54,16 @@ void DictionaryManageScreen::build() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     status_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.accent, 0);
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
     lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
 
-    const int avail = view::kContentHeight - kListTop - 2;
+    const int avail = view::kContentHeight - kListTop - ui::px(2);
     visible_ = std::max(1, avail / (kRowH + kRowGap));
     if (visible_ > 6) visible_ = 6;
 
@@ -181,7 +181,7 @@ void DictionaryManageScreen::rebuild() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     int start = 0;
     if (static_cast<int>(rows_.size()) > visible_) {
@@ -195,9 +195,9 @@ void DictionaryManageScreen::rebuild() {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(list_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         const bool on = i == selected_;
         const bool header = r.kind == Kind::Header;
@@ -226,7 +226,7 @@ void DictionaryManageScreen::rebuild() {
         lv_obj_set_style_text_color(label,
                                     header ? tok.accent : (on ? tok.ink : tok.ink_dim), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
 }

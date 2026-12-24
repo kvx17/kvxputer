@@ -15,9 +15,9 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = 18;
-constexpr int kRowGap = 2;
-constexpr int kListTop = 36;
+constexpr int kRowH = ui::px(18);
+constexpr int kRowGap = ui::px(2);
+constexpr int kListTop = ui::px(36);
 
 std::string format_size(uint64_t bytes) {
     char buf[32];
@@ -51,21 +51,21 @@ void DictionaryLanguagesScreen::build() {
     make_header(content(), tr("Languages"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
-    input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+    input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
     view::set_placeholder(input_, tr("Filter packs"));
-    lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, ui::px(20));
 
     status_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.accent, 0);
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
-    lv_obj_align(status_, LV_ALIGN_BOTTOM_LEFT, 4, -1);
+    lv_obj_align(status_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(1));
     lv_label_set_text(status_, "");
 
-    const int avail = view::kContentHeight - kListTop - 14;
+    const int avail = view::kContentHeight - kListTop - ui::px(14);
     visible_ = std::max(1, avail / (kRowH + kRowGap));
     if (visible_ > 5) visible_ = 5;
 
@@ -176,14 +176,14 @@ void DictionaryLanguagesScreen::rebuild() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     if (shown_.empty()) {
         auto* row = lv_label_create(list_);
         lv_label_set_text(row, all_.empty() ? tr("No packs in index") : tr("No matches"));
         lv_obj_set_style_text_font(row, font, 0);
         lv_obj_set_style_text_color(row, tok.ink_dim, 0);
-        lv_obj_set_style_pad_left(row, 8, 0);
+        lv_obj_set_style_pad_left(row, ui::px(8), 0);
         return;
     }
 
@@ -199,9 +199,9 @@ void DictionaryLanguagesScreen::rebuild() {
         const auto& p = shown_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(list_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         const bool on = i == selected_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -224,7 +224,7 @@ void DictionaryLanguagesScreen::rebuild() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
 }

@@ -14,9 +14,9 @@ namespace {
 void style_row(lv_obj_t* obj, const view::KvxTokens& tok, bool focused) {
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(obj, focused ? tok.surface_sel : tok.surface, 0);
-    lv_obj_set_style_border_width(obj, focused ? 2 : 0, 0);
+    lv_obj_set_style_border_width(obj, focused ? ui::px(2) : 0, 0);
     lv_obj_set_style_border_color(obj, tok.accent, 0);
-    lv_obj_set_style_radius(obj, 4, 0);
+    lv_obj_set_style_radius(obj, ui::px(4), 0);
 }
 
 } // namespace
@@ -35,25 +35,25 @@ void HomeLayoutScreen::build() {
     auto* root = content();
     const auto tok = tokens();
     auto* font = assets().load_standard_font(11);
-    const lv_font_t* f = font ? font : &lv_font_montserrat_12;
+    const lv_font_t* f = font ? font : KVX_FONT(12);
 
     make_header(root, tr("Home layout"));
 
     auto make_line = [&](int y, const char* title, lv_obj_t** value_out) {
         auto* row = lv_obj_create(root);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, 16);
-        lv_obj_set_pos(row, 4, y);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), ui::px(16));
+        lv_obj_set_pos(row, ui::px(4), y);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         auto* t = lv_label_create(row);
         lv_obj_set_style_text_font(t, f, 0);
         lv_obj_set_style_text_color(t, tok.ink, 0);
         lv_label_set_text(t, title);
-        lv_obj_align(t, LV_ALIGN_LEFT_MID, 4, 0);
+        lv_obj_align(t, LV_ALIGN_LEFT_MID, ui::px(4), 0);
         auto* v = lv_label_create(row);
         lv_obj_set_style_text_font(v, f, 0);
         lv_obj_set_style_text_color(v, tok.ink, 0);
-        view::align(v, LV_ALIGN_RIGHT_MID, -4, 0);
+        view::align(v, LV_ALIGN_RIGHT_MID, -ui::px(4), 0);
         *value_out = v;
         focus_objs_.push_back(row);
         return row;
@@ -66,19 +66,19 @@ void HomeLayoutScreen::build() {
 
     table_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(table_btn_);
-    lv_obj_set_size(table_btn_, view::kScreenWidth - 8, 16);
-    lv_obj_set_pos(table_btn_, 4, 92);
+    lv_obj_set_size(table_btn_, view::kScreenWidth - ui::px(8), ui::px(16));
+    lv_obj_set_pos(table_btn_, ui::px(4), ui::px(92));
     auto* tl = lv_label_create(table_btn_);
     lv_obj_set_style_text_font(tl, f, 0);
     lv_obj_set_style_text_color(tl, tok.ink, 0);
     lv_label_set_text(tl, tr("Edit order / labels…"));
-    lv_obj_align(tl, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(tl, LV_ALIGN_LEFT_MID, ui::px(4), 0);
     focus_objs_.push_back(table_btn_);
 
     confirm_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(confirm_btn_);
-    lv_obj_set_size(confirm_btn_, 150, 16);
-    lv_obj_set_pos(confirm_btn_, 4, 110);
+    lv_obj_set_size(confirm_btn_, ui::px(150), ui::px(16));
+    lv_obj_set_pos(confirm_btn_, ui::px(4), ui::px(110));
     auto* cl = lv_label_create(confirm_btn_);
     lv_obj_set_style_text_font(cl, f, 0);
     lv_obj_set_style_text_color(cl, tok.ink, 0);
@@ -88,8 +88,8 @@ void HomeLayoutScreen::build() {
 
     reset_btn_ = lv_obj_create(root);
     lv_obj_remove_style_all(reset_btn_);
-    lv_obj_set_size(reset_btn_, 150, 16);
-    lv_obj_set_pos(reset_btn_, 166, 110);
+    lv_obj_set_size(reset_btn_, ui::px(150), ui::px(16));
+    lv_obj_set_pos(reset_btn_, ui::px(166), ui::px(110));
     auto* rl = lv_label_create(reset_btn_);
     lv_obj_set_style_text_font(rl, f, 0);
     lv_obj_set_style_text_color(rl, tok.ink, 0);
@@ -104,17 +104,17 @@ void HomeLayoutScreen::build() {
     // put preview to the right of steppers.
     preview_ = lv_obj_create(root);
     lv_obj_remove_style_all(preview_);
-    lv_obj_set_size(preview_, 140, 70);
-    lv_obj_set_pos(preview_, 176, 20);
+    lv_obj_set_size(preview_, ui::px(140), ui::px(70));
+    lv_obj_set_pos(preview_, ui::px(176), ui::px(20));
     lv_obj_set_style_bg_color(preview_, tok.bg, 0);
     lv_obj_set_style_bg_opa(preview_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(preview_, 1, 0);
+    lv_obj_set_style_border_width(preview_, ui::px(1), 0);
     lv_obj_set_style_border_color(preview_, tok.rule, 0);
     lv_obj_clear_flag(preview_, LV_OBJ_FLAG_SCROLLABLE);
 
     // Move steppers to left half.
     for (size_t i = 0; i < 4 && i < focus_objs_.size(); ++i) {
-        lv_obj_set_width(focus_objs_[i], 168);
+        lv_obj_set_width(focus_objs_[i], ui::px(168));
     }
 
     rebuild_preview();
@@ -138,8 +138,8 @@ void HomeLayoutScreen::rebuild_preview() {
     if (!preview_) return;
 
     const auto tok = tokens();
-    const int box_w = 140;
-    const int box_h = 70;
+    const int box_w = ui::px(140);
+    const int box_h = ui::px(70);
     // Scale full home grid metrics (including margins) into preview box.
     const int full_w = view::kScreenWidth;
     const int full_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
@@ -164,7 +164,7 @@ void HomeLayoutScreen::rebuild_preview() {
         lv_obj_set_pos(cell, x, y);
         lv_obj_set_style_bg_color(cell, tok.surface, 0);
         lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(cell, 1, 0);
+        lv_obj_set_style_border_width(cell, ui::px(1), 0);
         lv_obj_set_style_border_color(cell, tok.rule, 0);
         preview_cells_.push_back(cell);
     }

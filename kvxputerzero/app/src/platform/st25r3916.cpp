@@ -1,4 +1,5 @@
 #include "st25r3916.h"
+#include "device_traits.h"
 
 #include "cap_detect.h"
 #include "cap_power.h"
@@ -24,7 +25,7 @@ namespace {
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_caps_bus; // no Cap bus on this device
 #endif
 
 // Cap-CC1101 Cap-Bus NFC_CS on Cardputer Zero EXT pin 5 = BCM GPIO22.

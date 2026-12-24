@@ -1,5 +1,6 @@
 #include "home_layout.h"
 
+#include "hw_profile.h"
 #include "i18n.h"
 #include "launch_catalog.h"
 #include "../tools/user_paths.h"
@@ -18,8 +19,9 @@
 namespace model {
 namespace {
 
+// Unknown ids and channels this device cannot run are dropped from saved layouts.
 bool known_channel(const std::string& id) {
-    return HomeLayout::catalog_index(id) >= 0;
+    return HomeLayout::catalog_index(id) >= 0 && channel_available(id.c_str());
 }
 
 std::vector<std::string> read_string_array(const char* js, const jsmntok_t* t, int arr_i) {
@@ -77,7 +79,9 @@ HomeLayout HomeLayout::catalog_default() {
     L.last_page = 0;
     L.order.clear();
     L.order.reserve(kChannelCount);
-    for (size_t i = 0; i < kChannelCount; ++i) L.order.emplace_back(kChannels[i].id);
+    for (size_t i = 0; i < kChannelCount; ++i) {
+        if (channel_available(kChannels[i].id)) L.order.emplace_back(kChannels[i].id);
+    }
     L.hidden.clear();
     L.labels.clear();
     L.favorites.clear();
@@ -113,7 +117,7 @@ void HomeLayout::normalize() {
     }
     for (size_t i = 0; i < kChannelCount; ++i) {
         const std::string id = kChannels[i].id;
-        if (seen.count(id)) continue;
+        if (seen.count(id) || !channel_available(id.c_str())) continue;
         // Insert missing channels at catalog position (e.g. uhf right after rfid),
         // not always at the end of a saved layout.
         size_t insert_at = cleaned.size();

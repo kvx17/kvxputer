@@ -7,8 +7,10 @@
 #include "device_status.h"
 
 #include "cap_power.h"
+#include "device_traits.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
@@ -21,6 +23,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <vector>
 #include <sys/ioctl.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -102,6 +105,87 @@ void read_battery(DeviceStatus& status) {
                                   battery_state == "Charging";
         return;
     }
+}
+
+// MAX17048 fuel gauge (HackberryPi CM5). There is no kernel driver, so it is read
+// over i2c-dev. The bus number varies with the overlay setup: honour
+// ~/.config/kvxputerzero/i2c_battery.txt ("13" or "/dev/i2c-13"), else scan for a
+// chip at 0x36 whose VERSION register reads 0x001x.
+constexpr uint8_t kMax17048Addr = 0x36;
+
+bool max17048_read16(int fd, uint8_t reg, uint16_t& out) {
+    if (::write(fd, &reg, 1) != 1) return false;
+    uint8_t b[2]{};
+    if (::read(fd, b, 2) != 2) return false;
+    out = static_cast<uint16_t>((b[0] << 8) | b[1]); // MSB first on the wire
+    return true;
+}
+
+int max17048_open(const std::string& path) {
+    const int fd = ::open(path.c_str(), O_RDWR | O_CLOEXEC);
+    if (fd < 0) return -1;
+    if (ioctl(fd, I2C_SLAVE, kMax17048Addr) < 0) {
+        ::close(fd);
+        return -1;
+    }
+    uint16_t version = 0;
+    if (!max17048_read16(fd, 0x08, version) || (version & 0xfff0) != 0x0010) {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+std::string max17048_bus_override() {
+    const char* home = std::getenv("HOME");
+    if (!home || !*home) return {};
+    std::ifstream in(std::string(home) + "/.config/kvxputerzero/i2c_battery.txt");
+    std::string line;
+    if (!std::getline(in, line)) return {};
+    line = trim(line);
+    if (line.empty()) return {};
+    return line[0] == '/' ? line : "/dev/i2c-" + line;
+}
+
+void read_battery_max17048(DeviceStatus& status) {
+    static std::mutex mu;
+    static std::string bus;
+    static std::chrono::steady_clock::time_point next_scan{};
+    std::lock_guard<std::mutex> lock(mu);
+
+    int fd = bus.empty() ? -1 : max17048_open(bus);
+    if (fd < 0) {
+        bus.clear();
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_scan) return;
+        next_scan = now + std::chrono::seconds(30);
+        std::vector<std::string> candidates;
+        if (auto forced = max17048_bus_override(); !forced.empty()) candidates.push_back(forced);
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator("/dev", ec)) {
+            const auto name = entry.path().filename().string();
+            if (name.rfind("i2c-", 0) == 0) candidates.push_back(entry.path().string());
+        }
+        for (const auto& path : candidates) {
+            fd = max17048_open(path);
+            if (fd >= 0) {
+                bus = path;
+                break;
+            }
+        }
+        if (fd < 0) return;
+    }
+
+    uint16_t soc = 0;
+    uint16_t crate = 0;
+    const bool ok = max17048_read16(fd, 0x04, soc);
+    const bool have_rate = max17048_read16(fd, 0x16, crate);
+    ::close(fd);
+    if (!ok) return;
+    status.battery_present = true;
+    status.battery_percent = std::clamp<int32_t>(soc >> 8, 0, 100); // 1/256 % per LSB
+    // CRATE is signed, 0.208 %/h per LSB. Charging shows as a clearly positive rate.
+    status.battery_charging = have_rate && static_cast<int16_t>(crate) > 5;
 }
 
 void read_wifi_strength(DeviceStatus& status, const std::string& interface_name) {
@@ -270,6 +354,11 @@ void refresh_accessories(bool& cap_out, bool& grove_out) {
     (void)cap;
     (void)grove;
 #else
+    if (!kDevice.has_caps_bus) {
+        std::lock_guard<std::mutex> lock(cache.mu);
+        cache.cap = cache.grove = cap_out = grove_out = false;
+        return;
+    }
     // Cap session already on the bus ⇒ something is present; do not fight SPI.
     if (cap_session_held()) {
         cap = true;
@@ -326,7 +415,10 @@ DeviceStatus read_device_status() {
 #else
     DeviceStatus status;
     read_network(status);
-    read_battery(status);
+    if (kDevice.battery_source == BatterySource::Max17048I2c) {
+        read_battery_max17048(status);
+    }
+    if (!status.battery_present) read_battery(status);
     read_mem(status);
     read_disk(status);
     read_cpu(status);

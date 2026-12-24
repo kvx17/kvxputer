@@ -76,34 +76,34 @@ void AudioScreen::build() {
 
     header_ = lv_label_create(root);
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(header_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(header_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(header_, tok.ink, 0);
-    lv_obj_set_pos(header_, 4, 22);
-    lv_obj_set_width(header_, 312);
+    lv_obj_set_pos(header_, ui::px(4), ui::px(22));
+    lv_obj_set_width(header_, (ui::kUi.screen_width - ui::px(8)));
 
-    w_ = 320;
-    h_ = view::kContentHeight - 60;
+    w_ = ui::kUi.screen_width;
+    h_ = view::kContentHeight - ui::px(60);
     if (h_ < 40) h_ = 40;
     draw_ = lv_draw_buf_create(w_, h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 0, 38);
+        lv_obj_set_pos(canvas_, 0, ui::px(38));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
     note_ = lv_label_create(root);
     auto* big = assets().load_standard_font(40);
-    lv_obj_set_style_text_font(note_, big ? big : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(note_, big ? big : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(note_, tok.accent, 0);
-    lv_obj_align(note_, LV_ALIGN_CENTER, 0, -6);
+    lv_obj_align(note_, LV_ALIGN_CENTER, 0, -ui::px(6));
     lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
 
     hint_ = lv_label_create(root);
-    lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
     // i18n: max 312 px at 11
     lv_label_set_text(hint_, tr("Tab mode   Enter rec   Esc back"));
 

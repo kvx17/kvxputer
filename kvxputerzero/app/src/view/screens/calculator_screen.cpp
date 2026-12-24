@@ -32,38 +32,38 @@ void CalculatorScreen::build() {
     make_header(content(), tr("Calculator"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
 
     example_label_ = lv_label_create(content());
     view::set_label_text(example_label_, sfmt(tr("e.g.  %s"),
                                               i18n::ltr("sin(30)+sqrt(2)   ans*pi").c_str()).c_str()); // i18n-ignore: input
-    lv_obj_set_pos(example_label_, 4, 20);
-    lv_obj_set_width(example_label_, view::kScreenWidth - 8);
+    lv_obj_set_pos(example_label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(example_label_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(example_label_, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(example_label_, font10, 0);
     lv_obj_set_style_text_color(example_label_, tok.ink_dim, 0);
 
     keys_.build(
-        content(), tok, font10, 34, view::kScreenWidth - 8, "./-+*(),",
+        content(), tok, font10, ui::px(34), view::kScreenWidth - ui::px(8), "./-+*(),",
         [this](char ch) { insert_char(ch); }, state_.deg_mode ? "DEG" : "RAD",
         [this]() { toggle_mode(); });
 
-    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
     view::set_placeholder(input_ta_, tr("expression"));
     lv_textarea_set_max_length(input_ta_, 96);
     const auto sci = tools::calcpersist::load_scientific();
     // Do not reuse eng-calc work_input (e.g. a MAC) as the expression.
     lv_textarea_set_text(input_ta_, sci.last_expr.c_str());
-    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 54);
+    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, ui::px(54));
     lv_obj_set_style_border_color(input_ta_, tok.accent, 0);
-    lv_obj_set_style_border_width(input_ta_, 2, 0);
+    lv_obj_set_style_border_width(input_ta_, ui::px(2), 0);
     lv_obj_set_style_bg_color(input_ta_, tok.surface_sel, 0);
 
     history_label_ = lv_label_create(content());
-    lv_obj_set_pos(history_label_, 4, 76);
-    lv_obj_set_size(history_label_, view::kScreenWidth - 8, view::kContentHeight - 78);
+    lv_obj_set_pos(history_label_, ui::px(4), ui::px(76));
+    lv_obj_set_size(history_label_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(78));
     lv_label_set_long_mode(history_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(history_label_, font10, 0);
     lv_obj_set_style_text_color(history_label_, tok.ink_dim, 0);

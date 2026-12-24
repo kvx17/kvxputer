@@ -18,6 +18,7 @@
 
 #include "i18n.h"
 #include "tool_screens.h"
+#include "hw_profile.h"
 
 #include "cap_networks.h"
 #include "redteam_install.h"
@@ -5275,23 +5276,23 @@ protected:
         make_header(content(), tr("Search"));
         const auto tok = tokens();
         const lv_font_t* font = assets().load_standard_font(12);
-        if (!font) font = &lv_font_montserrat_12;
+        if (!font) font = KVX_FONT(12);
 
         status_ = lv_label_create(content());
         view::set_label_text(status_, tr("Scanning library"));
         lv_obj_set_style_text_color(status_, tok.ink, 0);
         lv_obj_set_style_text_font(status_, font, 0);
         lv_label_set_long_mode(status_, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(status_, view::kScreenWidth - 8);
-        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 22);
+        lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(22));
 
         auto* hint = lv_label_create(content());
         view::set_label_text(hint, query_.empty() ? tr("Type a name") : query_.c_str());
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
         lv_obj_set_style_text_font(hint, font, 0);
         lv_label_set_long_mode(hint, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(hint, view::kScreenWidth - 8);
-        lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 4, 42);
+        lv_obj_set_width(hint, view::kScreenWidth - ui::px(8));
+        lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(42));
 
         cancel_.store(false);
         scanned_.store(0);
@@ -7709,7 +7710,7 @@ std::string tool_help_text(model::ToolId id) { return tool_help(id); }
 std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     const auto& ch = vm.current_channel();
     const std::string cid = ch.id ? ch.id : "";
-    const auto tools = model::tools_for_channel(ch.id);
+    const auto tools = model::available_tools_for_channel(ch.id);
     std::vector<MenuEntry> e;
 
     auto add_tool = [&](const model::ToolDesc* d) {

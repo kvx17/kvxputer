@@ -1,6 +1,7 @@
 #pragma once
 
 #include "action_bar.h"
+#include "ui_profile.h"
 #include "home_layout.h"
 #include "kvx_screen.h"
 
@@ -37,9 +38,9 @@ private:
     void begin_edit_label();
     void end_edit_label(bool apply);
 
-    static constexpr int kHeaderY = 20;
-    static constexpr int kListTop = 36;
-    static constexpr int kRowH = 16;
+    static constexpr int kHeaderY = ui::px(20);
+    static constexpr int kListTop = ui::px(36);
+    static constexpr int kRowH = ui::px(16);
 
     lv_obj_t* header_ = nullptr;
     lv_obj_t* list_ = nullptr;

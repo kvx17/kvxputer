@@ -1,4 +1,5 @@
 #include "cap_power.h"
+#include "device_traits.h"
 
 #include "gpio_line.h"
 #include "spi_device.h"
@@ -18,10 +19,11 @@
 namespace platform {
 namespace {
 
+// No Cap rails / GPIO to drive: the desktop simulator, or a device without them.
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_cap_power_rails;
 #endif
 
 constexpr char kExt5vLed[] = "ext_5v_out";
@@ -568,6 +570,9 @@ void release_cap_power(bool preserve_ext5v) {
 
 bool enable_grove_uart_power(std::string& error) {
     error.clear();
+    // Without switched rails, UART modules hang off USB serial adapters that are
+    // always powered: nothing to enable.
+    if constexpr (!kDevice.has_cap_power_rails) return true;
     if (kDesktop) {
         error = "Grove not present";
         return false;

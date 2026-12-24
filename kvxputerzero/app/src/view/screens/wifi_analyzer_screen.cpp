@@ -95,12 +95,17 @@ constexpr uint8_t kDigit[10][5] = {
     {0x7, 0x5, 0x7, 0x1, 0x7}, // 9
 };
 
+// 3x5 digits; each dot is a scale x scale block in the large UI profile.
 void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, uint16_t c) {
     if (d < 0 || d > 9) return;
+    constexpr int dot = ui::kUi.scale;
     for (int row = 0; row < 5; ++row) {
         const uint8_t bits = kDigit[d][row];
         for (int col = 0; col < 3; ++col) {
-            if (bits & (1 << (2 - col))) put_px(data, stride, w, h, x + col, y + row, c);
+            if (!(bits & (1 << (2 - col)))) continue;
+            for (int sy = 0; sy < dot; ++sy) {
+                for (int sx = 0; sx < dot; ++sx) put_px(data, stride, w, h, x + col * dot + sx, y + row * dot + sy, c);
+            }
         }
     }
 }
@@ -108,13 +113,13 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_ch_label(uint8_t* data, int stride, int w, int h, int x, int y, uint8_t ch, uint16_t c) {
     if (ch >= 100) {
         draw_digit(data, stride, w, h, x, y, ch / 100, c);
-        draw_digit(data, stride, w, h, x + 4, y, (ch / 10) % 10, c);
-        draw_digit(data, stride, w, h, x + 8, y, ch % 10, c);
+        draw_digit(data, stride, w, h, x + ui::px(4), y, (ch / 10) % 10, c);
+        draw_digit(data, stride, w, h, x + ui::px(8), y, ch % 10, c);
     } else if (ch >= 10) {
-        draw_digit(data, stride, w, h, x + 2, y, ch / 10, c);
-        draw_digit(data, stride, w, h, x + 6, y, ch % 10, c);
+        draw_digit(data, stride, w, h, x + ui::px(2), y, ch / 10, c);
+        draw_digit(data, stride, w, h, x + ui::px(6), y, ch % 10, c);
     } else {
-        draw_digit(data, stride, w, h, x + 4, y, ch, c);
+        draw_digit(data, stride, w, h, x + ui::px(4), y, ch, c);
     }
 }
 
@@ -174,10 +179,10 @@ void WifiAnalyzerScreen::build() {
     const lv_font_t* icon = assets().load_font("Phosphor-Fill.ttf", 14);
 
     // Plot fills the content area under the header, above the footer and tab strip.
-    constexpr int kHeaderH = 18;
-    constexpr int kFooterH = 12;
+    constexpr int kHeaderH = ui::px(18);
+    constexpr int kFooterH = ui::px(12);
     constexpr int kStripH = view::widgets::TabStrip::kStripH;
-    plot_w_ = 320;
+    plot_w_ = ui::kUi.screen_width;
     plot_h_ = view::kContentHeight - kHeaderH - kFooterH - kStripH;
     draw_ = lv_draw_buf_create(plot_w_, plot_h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
@@ -192,27 +197,27 @@ void WifiAnalyzerScreen::build() {
     // Tiny status tucked into the header area (right side) — Adv had no second status line.
     status_lbl_ = lv_label_create(root);
     view::set_label_text(status_lbl_, trc("state", "scan"));
-    lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(status_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
-    lv_obj_set_pos(status_lbl_, 200, 2);
-    lv_obj_set_width(status_lbl_, 116);
+    lv_obj_set_pos(status_lbl_, ui::px(200), ui::px(2));
+    lv_obj_set_width(status_lbl_, ui::px(116));
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
 
     footer_lbl_ = lv_label_create(root);
     lv_label_set_text(footer_lbl_, "");
-    lv_obj_set_style_text_font(footer_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(footer_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink, 0);
-    lv_obj_set_pos(footer_lbl_, 8, view::kContentHeight - kStripH - kFooterH);
-    lv_obj_set_width(footer_lbl_, 304);
+    lv_obj_set_pos(footer_lbl_, ui::px(8), view::kContentHeight - kStripH - kFooterH);
+    lv_obj_set_width(footer_lbl_, ui::px(304));
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
 
     list_cont_ = lv_obj_create(root);
     lv_obj_set_pos(list_cont_, 0, kHeaderH);
-    lv_obj_set_size(list_cont_, 320, plot_h_);
+    lv_obj_set_size(list_cont_, ui::kUi.screen_width, plot_h_);
     lv_obj_set_style_bg_opa(list_cont_, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(list_cont_, tok.bg, 0);
     lv_obj_set_style_border_width(list_cont_, 0, 0);
-    lv_obj_set_style_pad_all(list_cont_, 2, 0);
+    lv_obj_set_style_pad_all(list_cont_, ui::px(2), 0);
     lv_obj_add_flag(list_cont_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(list_cont_, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -221,10 +226,10 @@ void WifiAnalyzerScreen::build() {
 
     probe_body_ = lv_obj_create(root);
     lv_obj_remove_style_all(probe_body_);
-    lv_obj_set_pos(probe_body_, 4, 20);
-    lv_obj_set_size(probe_body_, view::kScreenWidth - 8, view::kContentHeight - 38);
+    lv_obj_set_pos(probe_body_, ui::px(4), ui::px(20));
+    lv_obj_set_size(probe_body_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(38));
     lv_obj_set_flex_flow(probe_body_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(probe_body_, 2, 0);
+    lv_obj_set_style_pad_row(probe_body_, ui::px(2), 0);
     lv_obj_set_scroll_dir(probe_body_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(probe_body_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(probe_body_, LV_OBJ_FLAG_HIDDEN);
@@ -571,10 +576,10 @@ void WifiAnalyzerScreen::draw_bars() {
     const uint8_t band = st.view_band == 5 ? 5 : 2;
     const int nch = std::max(1, platform::wifi_analyzer_bin_count_band(st, band));
 
-    const int x0 = 8;
-    const int top = 4;
-    const int labelH = 8;
-    const int baseline = plot_h_ - labelH - 2;
+    const int x0 = ui::px(8);
+    const int top = ui::px(4);
+    const int labelH = ui::px(8);
+    const int baseline = plot_h_ - labelH - ui::px(2);
     const int plotH = std::max(8, baseline - top);
     const int plotW = plot_w_ - 2 * x0;
     const int slot = plotW / nch;
@@ -607,9 +612,9 @@ void WifiAnalyzerScreen::draw_bars() {
         }
 
         const uint16_t label_col = isNav ? sec : pri;
-        const int label_w = bin.channel >= 100 ? 11 : 7;
+        const int label_w = bin.channel >= 100 ? ui::px(11) : ui::px(7);
         draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - label_w) / 2),
-                      baseline + 2, bin.channel, label_col);
+                      baseline + ui::px(2), bin.channel, label_col);
     }
 
     if (canvas_) {
@@ -651,7 +656,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
     lv_obj_clean(list_cont_);
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 12);
     const lv_font_t* font10 = assets().load_standard_font(10);
 
@@ -668,18 +673,18 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         view::set_label_text(hdr, tr("AP detail   Up/Dn scroll  N=Actions"));
         lv_obj_set_style_text_font(hdr, font10 ? font10 : font, 0);
         lv_obj_set_style_text_color(hdr, tok.ink, 0);
-        lv_obj_set_pos(hdr, 4, 2);
-        lv_obj_set_width(hdr, 312);
+        lv_obj_set_pos(hdr, ui::px(4), ui::px(2));
+        lv_obj_set_width(hdr, (ui::kUi.screen_width - ui::px(8)));
         lv_label_set_long_mode(hdr, LV_LABEL_LONG_DOT);
 
         detail_scroll_ = lv_obj_create(list_cont_);
         lv_obj_remove_style_all(detail_scroll_);
-        lv_obj_set_pos(detail_scroll_, 0, 16);
-        lv_obj_set_size(detail_scroll_, 320, plot_h_ - 32);
+        lv_obj_set_pos(detail_scroll_, 0, ui::px(16));
+        lv_obj_set_size(detail_scroll_, ui::kUi.screen_width, plot_h_ - ui::px(32));
         lv_obj_set_flex_flow(detail_scroll_, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(detail_scroll_, 1, 0);
-        lv_obj_set_style_pad_left(detail_scroll_, 4, 0);
-        lv_obj_set_style_pad_right(detail_scroll_, 4, 0);
+        lv_obj_set_style_pad_row(detail_scroll_, ui::px(1), 0);
+        lv_obj_set_style_pad_left(detail_scroll_, ui::px(4), 0);
+        lv_obj_set_style_pad_right(detail_scroll_, ui::px(4), 0);
         lv_obj_set_scroll_dir(detail_scroll_, LV_DIR_VER);
         lv_obj_add_flag(detail_scroll_, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scrollbar_mode(detail_scroll_, LV_SCROLLBAR_MODE_ACTIVE);
@@ -700,8 +705,8 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         view::set_label_text(acts, tr("N / Check  >  Network Actions"));
         lv_obj_set_style_text_font(acts, font10 ? font10 : font, 0);
         lv_obj_set_style_text_color(acts, tok.accent, 0);
-        lv_obj_set_pos(acts, 4, plot_h_ - 14);
-        lv_obj_set_width(acts, 312);
+        lv_obj_set_pos(acts, ui::px(4), plot_h_ - ui::px(14));
+        lv_obj_set_width(acts, (ui::kUi.screen_width - ui::px(8)));
         if (footer_lbl_) view::set_label_text(footer_lbl_, tr("Esc=list"));
         return;
     }
@@ -717,11 +722,11 @@ void WifiAnalyzerScreen::refresh_list_ui() {
     auto make_col_row = [&](lv_obj_t* parent, bool header) {
         auto* row = lv_obj_create(parent);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, 316, 16);
+        lv_obj_set_size(row, (ui::kUi.screen_width - ui::px(4)), ui::px(16));
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(row, 2, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_style_pad_column(row, ui::px(2), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         auto add = [&](int w, const lv_font_t* f) {
             auto* label = lv_label_create(row);
@@ -755,7 +760,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             lv_obj_set_style_text_color(mark, tok.ink_dim, 0);
             lv_obj_set_style_text_color(pmf, tok.ink_dim, 0);
             lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-            lv_obj_set_style_border_width(row, 1, 0);
+            lv_obj_set_style_border_width(row, ui::px(1), 0);
             lv_obj_set_style_border_color(row, tok.rule, 0);
             lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
         }
@@ -764,7 +769,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
 
     auto* header_host = lv_obj_create(list_cont_);
     lv_obj_remove_style_all(header_host);
-    lv_obj_set_size(header_host, 320, 16);
+    lv_obj_set_size(header_host, ui::kUi.screen_width, ui::px(16));
     lv_obj_set_pos(header_host, 0, 0);
     make_col_row(header_host, true);
 
@@ -773,11 +778,11 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         view::set_label_text(lbl, tr("(no APs yet)"));
         lv_obj_set_style_text_font(lbl, font, 0);
         lv_obj_set_style_text_color(lbl, tok.ink_dim, 0);
-        lv_obj_set_pos(lbl, 8, 22);
+        lv_obj_set_pos(lbl, ui::px(8), ui::px(22));
     } else {
-        constexpr int kRowH = 16;
-        constexpr int kListTop = 16;
-        const int body_h = plot_h_ - kListTop - 2;
+        constexpr int kRowH = ui::px(16);
+        constexpr int kListTop = ui::px(16);
+        const int body_h = plot_h_ - kListTop - ui::px(2);
         const int visible = std::max(1, body_h / kRowH);
         int start = list_sel_ - visible / 2;
         if (start < 0) start = 0;
@@ -785,7 +790,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
 
         auto* list = lv_obj_create(list_cont_);
         lv_obj_remove_style_all(list);
-        lv_obj_set_size(list, 320, body_h);
+        lv_obj_set_size(list, ui::kUi.screen_width, body_h);
         lv_obj_set_pos(list, 0, kListTop);
         lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_style_pad_row(list, 0, 0);
@@ -857,7 +862,7 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             lv_obj_set_style_bg_color(r, tok.surface_sel, 0);
             lv_obj_set_style_bg_opa(r, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
-            lv_obj_set_style_border_width(r, 1, 0);
+            lv_obj_set_style_border_width(r, ui::px(1), 0);
             lv_obj_set_style_border_color(r, selected ? tok.accent : tok.rule, 0);
             lv_obj_set_style_border_opa(r, LV_OPA_COVER, 0);
             (void)r;
@@ -1183,13 +1188,13 @@ void WifiAnalyzerScreen::build_scan_modal() {
     const auto tok = tokens();
     scan_modal_ = lv_obj_create(root());
     lv_obj_remove_style_all(scan_modal_);
-    lv_obj_set_size(scan_modal_, 150, 72);
+    lv_obj_set_size(scan_modal_, ui::px(150), ui::px(72));
     lv_obj_center(scan_modal_);
-    lv_obj_set_style_radius(scan_modal_, 10, 0);
+    lv_obj_set_style_radius(scan_modal_, ui::px(10), 0);
     lv_obj_set_style_bg_color(scan_modal_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(scan_modal_, LV_OPA_80, 0);
     lv_obj_set_style_border_color(scan_modal_, tok.accent, 0);
-    lv_obj_set_style_border_width(scan_modal_, 1, 0);
+    lv_obj_set_style_border_width(scan_modal_, ui::px(1), 0);
     lv_obj_clear_flag(scan_modal_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(scan_modal_, LV_OBJ_FLAG_HIDDEN);
 
@@ -1198,14 +1203,14 @@ void WifiAnalyzerScreen::build_scan_modal() {
     lv_label_set_text(scan_modal_icon_, view::ICON_CH_WIFI);
     if (icon_font) lv_obj_set_style_text_font(scan_modal_icon_, icon_font, 0);
     lv_obj_set_style_text_color(scan_modal_icon_, tok.accent, 0);
-    lv_obj_align(scan_modal_icon_, LV_ALIGN_TOP_MID, 0, 8);
+    lv_obj_align(scan_modal_icon_, LV_ALIGN_TOP_MID, 0, ui::px(8));
 
     auto* font = assets().load_standard_font(13);
     scan_modal_lbl_ = lv_label_create(scan_modal_);
     view::set_label_text(scan_modal_lbl_, tr("Scanning…"));
     if (font) lv_obj_set_style_text_font(scan_modal_lbl_, font, 0);
     lv_obj_set_style_text_color(scan_modal_lbl_, tok.ink, 0);
-    lv_obj_align(scan_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -10);
+    lv_obj_align(scan_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(10));
 }
 
 void WifiAnalyzerScreen::scan_anim_cb(lv_timer_t* t) {

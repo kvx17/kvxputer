@@ -109,8 +109,8 @@ TitleBar::~TitleBar() {
 
 void TitleBar::layout_status_widths(bool meters_on) {
     // One-line title with a moderately compact meter cluster (between tight and loose).
-    if (title_label_) lv_obj_set_width(title_label_, meters_on ? 92 : 124);
-    if (status_row_) lv_obj_set_size(status_row_, meters_on ? 224 : 192, LV_PCT(100));
+    if (title_label_) lv_obj_set_width(title_label_, meters_on ? ui::px(92) : ui::px(124));
+    if (status_row_) lv_obj_set_size(status_row_, meters_on ? ui::px(224) : ui::px(192), LV_PCT(100));
 }
 
 void TitleBar::build() {
@@ -129,7 +129,7 @@ void TitleBar::build() {
     lv_obj_align(core_obj_, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_SCROLLABLE);
     view::style_bar(core_obj_, tokens);
-    lv_obj_set_style_border_width(core_obj_, 1, 0);
+    lv_obj_set_style_border_width(core_obj_, ui::px(1), 0);
     lv_obj_set_style_border_side(core_obj_, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_color(core_obj_, tokens.rule, 0);
     lv_obj_set_style_border_opa(core_obj_, LV_OPA_COVER, 0);
@@ -138,29 +138,29 @@ void TitleBar::build() {
     lv_label_bind_text(title_label_, view_model_.title_subject(), nullptr);
     lv_label_set_long_mode(title_label_, LV_LABEL_LONG_DOT);
     const lv_font_t* title_font = assets_.load_standard_font(10);
-    lv_obj_set_style_text_font(title_label_, title_font ? title_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(title_label_, title_font ? title_font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(title_label_, tokens.ink, 0);
-    lv_obj_set_height(title_label_, 14);
-    lv_obj_set_style_max_height(title_label_, 14, 0);
-    lv_obj_align(title_label_, LV_ALIGN_LEFT_MID, 3, 0);
+    lv_obj_set_height(title_label_, ui::px(14));
+    lv_obj_set_style_max_height(title_label_, ui::px(14), 0);
+    lv_obj_align(title_label_, LV_ALIGN_LEFT_MID, ui::px(3), 0);
 
     status_row_ = lv_obj_create(core_obj_);
     lv_obj_remove_style_all(status_row_);
-    lv_obj_align(status_row_, LV_ALIGN_RIGHT_MID, -2, 0);
+    lv_obj_align(status_row_, LV_ALIGN_RIGHT_MID, -ui::px(2), 0);
     lv_obj_set_flex_flow(status_row_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(status_row_, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(status_row_, 1, 0);
+    lv_obj_set_style_pad_column(status_row_, ui::px(1), 0);
     lv_obj_clear_flag(status_row_, LV_OBJ_FLAG_SCROLLABLE);
     layout_status_widths(meters_on_);
 
     const lv_font_t* icon_font = assets_.load_font("Phosphor-Fill.ttf", 11);
     if (!icon_font) {
-        icon_font = &lv_font_montserrat_12;
+        icon_font = KVX_FONT(12);
     }
     const lv_font_t* status_font =
         assets_.load_standard_font(10, app::StandardFontWeight::Regular);
     if (!status_font) {
-        status_font = &lv_font_montserrat_12;
+        status_font = KVX_FONT(12);
     }
     auto style_status = [&](lv_obj_t* label, const lv_font_t* font, int32_t width) {
         lv_obj_set_width(label, width);
@@ -170,51 +170,51 @@ void TitleBar::build() {
     };
 
     playing_label_ = lv_label_create(status_row_);
-    style_status(playing_label_, icon_font, 11);
+    style_status(playing_label_, icon_font, ui::px(11));
     lv_label_set_text(playing_label_, ICON_PLAY);
     set_visible(playing_label_, false);
 
     wifi_label_ = lv_label_create(status_row_);
-    style_status(wifi_label_, icon_font, 11);
+    style_status(wifi_label_, icon_font, ui::px(11));
     bluetooth_label_ = lv_label_create(status_row_);
-    style_status(bluetooth_label_, icon_font, 11);
+    style_status(bluetooth_label_, icon_font, ui::px(11));
     ethernet_label_ = lv_label_create(status_row_);
-    style_status(ethernet_label_, icon_font, 11);
+    style_status(ethernet_label_, icon_font, ui::px(11));
 
     circuitry_label_ = lv_label_create(status_row_);
-    style_status(circuitry_label_, icon_font, 11);
+    style_status(circuitry_label_, icon_font, ui::px(11));
     lv_label_set_text(circuitry_label_, ICON_CIRCUITRY);
     set_visible(circuitry_label_, false);
 
     plugs_label_ = lv_label_create(status_row_);
-    style_status(plugs_label_, icon_font, 11);
+    style_status(plugs_label_, icon_font, ui::px(11));
     lv_label_set_text(plugs_label_, ICON_PLUGS);
     set_visible(plugs_label_, false);
 
     cpu_icon_label_ = lv_label_create(status_row_);
-    style_status(cpu_icon_label_, icon_font, 11);
+    style_status(cpu_icon_label_, icon_font, ui::px(11));
     lv_label_set_text(cpu_icon_label_, ICON_CPU);
     cpu_pct_label_ = lv_label_create(status_row_);
-    style_status(cpu_pct_label_, status_font, 16);
+    style_status(cpu_pct_label_, status_font, ui::px(16));
 
     mem_icon_label_ = lv_label_create(status_row_);
-    style_status(mem_icon_label_, icon_font, 11);
+    style_status(mem_icon_label_, icon_font, ui::px(11));
     lv_label_set_text(mem_icon_label_, ICON_MEMORY);
     mem_pct_label_ = lv_label_create(status_row_);
-    style_status(mem_pct_label_, status_font, 16);
+    style_status(mem_pct_label_, status_font, ui::px(16));
 
     disk_icon_label_ = lv_label_create(status_row_);
-    style_status(disk_icon_label_, icon_font, 11);
+    style_status(disk_icon_label_, icon_font, ui::px(11));
     lv_label_set_text(disk_icon_label_, ICON_DATABASE);
     disk_pct_label_ = lv_label_create(status_row_);
-    style_status(disk_pct_label_, status_font, 16);
+    style_status(disk_pct_label_, status_font, ui::px(16));
 
     battery_icon_label_ = lv_label_create(status_row_);
-    style_status(battery_icon_label_, icon_font, 11);
+    style_status(battery_icon_label_, icon_font, ui::px(11));
     battery_percent_label_ = lv_label_create(status_row_);
-    style_status(battery_percent_label_, status_font, 22);
+    style_status(battery_percent_label_, status_font, ui::px(22));
     time_label_ = lv_label_create(status_row_);
-    style_status(time_label_, status_font, 28);
+    style_status(time_label_, status_font, ui::px(28));
 
     refresh_time();
     refresh_device_status();

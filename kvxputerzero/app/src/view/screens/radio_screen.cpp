@@ -44,18 +44,18 @@ void RadioScreen::build() {
 
     header_ = lv_label_create(root);
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(header_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(header_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(header_, tok.ink_dim, 0);
-    lv_obj_set_pos(header_, 4, 22);
-    lv_obj_set_width(header_, 312);
+    lv_obj_set_pos(header_, ui::px(4), ui::px(22));
+    lv_obj_set_width(header_, (ui::kUi.screen_width - ui::px(8)));
 
     body_ = lv_label_create(root);
     auto* bfont = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(body_, bfont ? bfont : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(body_, bfont ? bfont : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(body_, tok.ink, 0);
     lv_obj_set_style_base_dir(body_, LV_BASE_DIR_AUTO, 0); // a message or the list of names
-    lv_obj_set_pos(body_, 4, 38);
-    lv_obj_set_width(body_, 312);
+    lv_obj_set_pos(body_, ui::px(4), ui::px(38));
+    lv_obj_set_width(body_, (ui::kUi.screen_width - ui::px(8)));
     lv_label_set_long_mode(body_, LV_LABEL_LONG_CLIP);
 
     w_ = view::kScreenWidth;
@@ -65,15 +65,15 @@ void RadioScreen::build() {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 0, 50);
+        lv_obj_set_pos(canvas_, 0, ui::px(50));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(canvas_, LV_OBJ_FLAG_HIDDEN);
     }
 
     hint_ = lv_label_create(root);
-    lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
     // i18n: max 312 px at 11
     lv_label_set_text(hint_, tr("Up/Down select   Enter watch   Esc back"));
 

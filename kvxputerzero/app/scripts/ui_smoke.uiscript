@@ -1,0 +1,142 @@
+# Screenshot sweep used by scripts/ui_sweep.sh (KVX_UI_SCRIPT). One command per line:
+# wait <ms> | key <name> | type <text> | shot <name> | theme dark|light | page <name>
+# open <tool_key[:stage]> | launch <ch:id|page:id|tool:key> | home | quit
+theme dark
+wait 600
+home
+wait 300
+shot 01-home
+key right
+wait 150
+shot 02-home-focus
+key down
+wait 150
+shot 03-home-focus-down
+launch ch:wifi
+wait 300
+shot 10-channel-wifi
+home
+launch ch:ble
+wait 300
+shot 11-channel-ble
+home
+launch ch:netops
+wait 300
+shot 12-channel-netops
+home
+launch ch:ai
+wait 300
+shot 13-channel-ai
+home
+launch ch:others
+wait 300
+shot 14-channel-tools
+home
+launch ch:multimedia
+wait 300
+shot 15-channel-multimedia
+home
+launch ch:gps
+wait 300
+shot 16-channel-gps
+home
+launch ch:config
+wait 300
+shot 17-channel-config
+home
+page search
+wait 300
+shot 20-search
+home
+page about
+wait 300
+shot 21-about
+home
+page calculator
+wait 300
+shot 22-calculator
+home
+page clock
+wait 300
+shot 23-clock
+home
+page pda
+wait 300
+shot 24-pda
+home
+page pda_calendar
+wait 300
+shot 25-pda-calendar
+home
+page pda_world_clock
+wait 300
+shot 26-pda-world-clock
+home
+page timer
+wait 300
+shot 27-timer
+home
+page passgen
+wait 300
+shot 28-passgen
+home
+page totp
+wait 300
+shot 29-totp
+home
+page engcalc
+wait 300
+shot 30-engcalc
+home
+page brightness
+wait 300
+shot 31-brightness
+home
+page language
+wait 300
+shot 32-language
+home
+page counter
+wait 300
+shot 33-counter
+home
+page guitar
+wait 300
+shot 34-guitar
+home
+open elements
+wait 400
+shot 40-elements
+home
+open cvss
+wait 400
+shot 41-cvss
+home
+open dictionary
+wait 400
+shot 42-dictionary
+home
+launch page:ai_chat
+wait 400
+shot 43-ai-chat
+home
+launch page:ai_models
+wait 400
+shot 44-ai-models
+home
+launch page:ai_code
+wait 400
+shot 45-ai-code
+home
+open wifi_analyzer
+wait 600
+shot 46-wifi-analyzer
+home
+launch page:system
+wait 600
+shot 48-system
+home
+theme light
+wait 300
+shot 90-home-light
+quit

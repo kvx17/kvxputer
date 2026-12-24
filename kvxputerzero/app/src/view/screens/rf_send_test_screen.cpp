@@ -30,16 +30,16 @@ void RfSendTestScreen::build() {
     make_header(root, tr("Carrier Test"));
 
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 6, 24);
-    lv_obj_set_width(label_, 308);
+    lv_obj_set_pos(label_, ui::px(6), ui::px(24));
+    lv_obj_set_width(label_, ui::px(308));
     auto* font = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
 
     status_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(status_lbl_, 6, 100);
-    lv_obj_set_width(status_lbl_, 308);
-    lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(status_lbl_, ui::px(6), ui::px(100));
+    lv_obj_set_width(status_lbl_, ui::px(308));
+    lv_obj_set_style_text_font(status_lbl_, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(status_lbl_, tok.accent, 0);
 
     (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);

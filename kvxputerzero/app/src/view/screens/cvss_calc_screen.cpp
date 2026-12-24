@@ -12,7 +12,7 @@ namespace screen {
 namespace {
 constexpr int kColX[2] = {6, 162};
 constexpr int kRowY0 = 58;
-constexpr int kRowH = 17;
+constexpr int kRowH = ui::px(17);
 } // namespace
 
 CvssCalcScreen::CvssCalcScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets,
@@ -28,33 +28,33 @@ void CvssCalcScreen::build() {
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
     small_ = assets().load_standard_font(10);
-    if (!font_) font_ = &lv_font_montserrat_12;
+    if (!font_) font_ = KVX_FONT(12);
     if (!small_) small_ = font_;
     const lv_font_t* big = assets().load_standard_font(18);
-    if (!big) big = &lv_font_montserrat_14;
+    if (!big) big = KVX_FONT(14);
 
     score_ = view::widgets::make_readout(content(), big, tok);
-    lv_obj_set_pos(score_, 6, 22);
+    lv_obj_set_pos(score_, ui::px(6), ui::px(22));
 
     severity_ = lv_label_create(content());
     lv_obj_set_style_text_font(severity_, font_, 0);
-    lv_obj_set_pos(severity_, 92, 28);
+    lv_obj_set_pos(severity_, ui::px(92), ui::px(28));
 
     vector_ = lv_label_create(content());
     lv_obj_set_style_text_font(vector_, small_, 0);
     lv_obj_set_style_text_color(vector_, tok.ink_dim, 0);
     lv_label_set_long_mode(vector_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(vector_, view::kScreenWidth - 12);
-    lv_obj_set_pos(vector_, 6, 44);
+    lv_obj_set_width(vector_, view::kScreenWidth - ui::px(12));
+    lv_obj_set_pos(vector_, ui::px(6), ui::px(44));
 
     const auto& metrics = tools::cvss::metrics31();
     rows_.assign(metrics.size(), nullptr);
     for (size_t i = 0; i < metrics.size(); ++i) {
         lv_obj_t* lbl = lv_label_create(content());
         lv_obj_set_style_text_font(lbl, font_, 0);
-        lv_obj_set_style_pad_hor(lbl, 3, 0);
-        lv_obj_set_style_radius(lbl, 2, 0);
-        lv_obj_set_width(lbl, 150);
+        lv_obj_set_style_pad_hor(lbl, ui::px(3), 0);
+        lv_obj_set_style_radius(lbl, ui::px(2), 0);
+        lv_obj_set_width(lbl, ui::px(150));
         const int col = (i < 4) ? 0 : 1;
         const int row = static_cast<int>(i) % 4;
         lv_obj_set_pos(lbl, kColX[col], kRowY0 + row * kRowH);

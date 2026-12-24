@@ -68,8 +68,8 @@ void NavBar::build() {
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(core_obj_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(core_obj_, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_left(core_obj_, 8, 0);
-    lv_obj_set_style_pad_right(core_obj_, 8, 0);
+    lv_obj_set_style_pad_left(core_obj_, ui::px(8), 0);
+    lv_obj_set_style_pad_right(core_obj_, ui::px(8), 0);
     reactive::bind_theme(core_obj_, view_model_.dark_mode_subject(), reactive::ThemeRole::Bar);
 
     create_icon_buttons();
@@ -85,16 +85,16 @@ void NavBar::create_shortcut_hints() {
     lv_obj_set_size(shortcut_bar_, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(shortcut_bar_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(shortcut_bar_, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_hor(shortcut_bar_, 10, 0);
+    lv_obj_set_style_pad_hor(shortcut_bar_, ui::px(10), 0);
     lv_obj_clear_flag(shortcut_bar_, LV_OBJ_FLAG_SCROLLABLE);
 
     const lv_font_t* key_font = assets_.load_standard_font(14);
     if (!key_font) {
-        key_font = &lv_font_montserrat_14;
+        key_font = KVX_FONT(14);
     }
     const lv_font_t* text_font = assets_.load_standard_font(14, app::StandardFontWeight::Regular);
     if (!text_font) {
-        text_font = &lv_font_montserrat_14;
+        text_font = KVX_FONT(14);
     }
 
     for (size_t index = 0; index < kButterShortcuts.size(); ++index) {
@@ -104,7 +104,7 @@ void NavBar::create_shortcut_hints() {
         lv_obj_set_size(item, LV_SIZE_CONTENT, LV_PCT(100));
         lv_obj_set_flex_flow(item, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(item, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(item, 3, 0);
+        lv_obj_set_style_pad_column(item, ui::px(3), 0);
         lv_obj_clear_flag(item, LV_OBJ_FLAG_SCROLLABLE);
 
         auto* key = lv_label_create(item);
@@ -130,7 +130,7 @@ void NavBar::create_icon_buttons() {
                                                         32,
                                                         24,
                                                         "",
-                                                        icon_font_ ? icon_font_ : &lv_font_montserrat_14,
+                                                        icon_font_ ? icon_font_ : KVX_FONT(14),
                                                         light_color,
                                                         dark_color,
                                                         nullptr,

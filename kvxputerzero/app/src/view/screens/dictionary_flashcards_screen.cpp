@@ -23,7 +23,7 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = 18;
+constexpr int kRowH = ui::px(18);
 
 const char* pos_name(int f) {
     switch (f) {
@@ -86,25 +86,25 @@ void DictionaryFlashcardsScreen::build() {
     make_header(content(), tr("Flash Cards"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     stats_ = lv_label_create(content());
     lv_obj_set_style_text_font(stats_, font, 0);
     lv_obj_set_style_text_color(stats_, tok.accent, 0);
-    lv_obj_set_width(stats_, view::kScreenWidth - 8);
-    lv_obj_set_height(stats_, 14);
+    lv_obj_set_width(stats_, view::kScreenWidth - ui::px(8));
+    lv_obj_set_height(stats_, ui::px(14));
     lv_label_set_long_mode(stats_, LV_LABEL_LONG_DOT);
-    lv_obj_align(stats_, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_align(stats_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
     lv_label_set_text(stats_, "");
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
     if (const auto* note_font = assets().load_standard_font(14)) lv_obj_set_style_text_font(body_, note_font, 0);
-    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 36);
-    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, 36);
+    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - ui::px(36));
+    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, ui::px(36));
     lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(body_, 2, 0);
-    lv_obj_set_style_pad_hor(body_, 4, 0);
+    lv_obj_set_style_pad_row(body_, ui::px(2), 0);
+    lv_obj_set_style_pad_hor(body_, ui::px(4), 0);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_OFF);
     // Menus stay non-scrolling; review enables scroll when the answer/definition is shown.
@@ -228,7 +228,7 @@ void DictionaryFlashcardsScreen::refresh_stats() {
 bool DictionaryFlashcardsScreen::font_can_draw(const std::string& text) {
     if (text.empty()) return false;
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     size_t i = 0;
     while (i < text.size()) {
         uint32_t cp = 0;
@@ -304,15 +304,15 @@ void DictionaryFlashcardsScreen::rebuild_mode_select() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -322,7 +322,7 @@ void DictionaryFlashcardsScreen::rebuild_mode_select() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -391,7 +391,7 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
 
     const int visible = 5;
@@ -404,9 +404,9 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         const bool on = i == sel_;
         const bool header = r.kind == PickKind::Header;
@@ -435,7 +435,7 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, header ? tok.accent : (on ? tok.ink : tok.ink_dim), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -462,15 +462,15 @@ void DictionaryFlashcardsScreen::rebuild_list_pick() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on && r.kind != PickKind::Header ? LV_OPA_COVER : LV_OPA_TRANSP,
                                 0);
@@ -480,7 +480,7 @@ void DictionaryFlashcardsScreen::rebuild_list_pick() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -505,7 +505,7 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
     const int visible = 5;
     int start = 0;
@@ -516,9 +516,9 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
@@ -527,7 +527,7 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -558,7 +558,7 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
     const int visible = 5;
     int start = 0;
@@ -569,9 +569,9 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
@@ -580,7 +580,7 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -599,7 +599,7 @@ void DictionaryFlashcardsScreen::rebuild_name_list() {
     auto* note = lv_label_create(body_);
     lv_label_set_text(note, adding_word_to_list_ ? tr("Type lemma · Enter adds")
                                                  : tr("Type list name · Enter save"));
-    lv_obj_set_style_text_font(note, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(note, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(note, tok.ink_dim, 0);
     refresh_stats();
     rebuild_action_bar();
@@ -615,7 +615,7 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
     while (lv_obj_get_child_count(body_) > 0) lv_obj_delete(lv_obj_get_child(body_, 0));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     refresh_stats();
 
     std::string dir = direction_ == 0 ? lang_a_ + " -> " + lang_b_ : lang_b_ + " -> " + lang_a_;
@@ -633,9 +633,9 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
     for (int i = 0; i < n; ++i) {
         auto* row = lv_obj_create(body_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
         const bool on = i == setup_sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
@@ -644,7 +644,7 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
         lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, on ? tok.ink : tok.ink_dim, 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
     rebuild_action_bar();
@@ -1283,14 +1283,14 @@ void DictionaryFlashcardsScreen::rebuild_review() {
     const lv_font_t* font14 = assets().load_standard_font(14);
     const lv_font_t* font12 = assets().load_standard_font(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font16) font16 = font14 ? font14 : &lv_font_montserrat_14;
-    if (!font14) font14 = &lv_font_montserrat_14;
-    if (!font12) font12 = &lv_font_montserrat_12;
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font16) font16 = font14 ? font14 : KVX_FONT(14);
+    if (!font14) font14 = KVX_FONT(14);
+    if (!font12) font12 = KVX_FONT(12);
+    if (!font10) font10 = KVX_FONT(12);
     if (!font_guess) font_guess = font16;
     refresh_stats();
 
-    const int content_w = view::kScreenWidth - 8;
+    const int content_w = view::kScreenWidth - ui::px(8);
 
     const lv_font_t* font_ans = assets().load_standard_font(28);
     if (!font_ans) font_ans = assets().load_standard_font(24);
@@ -1302,7 +1302,7 @@ void DictionaryFlashcardsScreen::rebuild_review() {
         lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_scroll_to_y(body_, 0, LV_ANIM_OFF);
 
-        int y = 2;
+        int y = ui::px(2);
         auto add_lab = [&](const std::string& text, const lv_font_t* font, lv_color_t color) {
             if (text.empty()) return;
             auto* lab = lv_label_create(body_);

@@ -27,9 +27,9 @@ namespace screen {
 namespace {
 
 // Content below the in-screen header is ~116px; keep the disc inside that strip.
-constexpr int kGlobeW = 110;
-constexpr int kGlobeH = 110;
-constexpr int kGlobeTop = 20; // below make_header (18px)
+constexpr int kGlobeW = ui::px(110);
+constexpr int kGlobeH = ui::px(110);
+constexpr int kGlobeTop = ui::px(20); // below make_header (18px)
 constexpr int kRadii[] = {25, 50, 100, 200, 500, 1000};
 constexpr int kRadiusCount = 6;
 constexpr int kZoomMin = 1;
@@ -133,12 +133,12 @@ MiniBtn make_mini_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_fon
     MiniBtn b;
     b.box = lv_obj_create(parent);
     lv_obj_remove_style_all(b.box);
-    lv_obj_set_size(b.box, 36, 28);
+    lv_obj_set_size(b.box, ui::px(36), ui::px(28));
     lv_obj_set_pos(b.box, x, y);
     lv_obj_set_style_bg_color(b.box, tok.bar, 0);
     lv_obj_set_style_bg_opa(b.box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(b.box, 3, 0);
-    lv_obj_set_style_border_width(b.box, 1, 0);
+    lv_obj_set_style_radius(b.box, ui::px(3), 0);
+    lv_obj_set_style_border_width(b.box, ui::px(1), 0);
     lv_obj_set_style_border_color(b.box, tok.accent, 0);
     lv_obj_clear_flag(b.box, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -146,7 +146,7 @@ MiniBtn make_mini_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_fon
     lv_label_set_text(b.icon, icon);
     lv_obj_set_style_text_font(b.icon, icon_font, 0);
     lv_obj_set_style_text_color(b.icon, tok.accent, 0);
-    lv_obj_align(b.icon, LV_ALIGN_TOP_MID, 0, 1);
+    lv_obj_align(b.icon, LV_ALIGN_TOP_MID, 0, ui::px(1));
 
     b.key = lv_label_create(b.box);
     lv_label_set_text(b.key, key_label);
@@ -180,18 +180,18 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
 
     m.panel = lv_obj_create(m.root);
     lv_obj_remove_style_all(m.panel);
-    lv_obj_set_size(m.panel, 280, 148);
+    lv_obj_set_size(m.panel, ui::px(280), ui::px(148));
     lv_obj_center(m.panel);
     lv_obj_set_style_bg_color(m.panel, tokens.surface, 0);
     lv_obj_set_style_bg_opa(m.panel, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(m.panel, 6, 0);
-    lv_obj_set_style_border_width(m.panel, 1, 0);
+    lv_obj_set_style_radius(m.panel, ui::px(6), 0);
+    lv_obj_set_style_border_width(m.panel, ui::px(1), 0);
     lv_obj_set_style_border_color(m.panel, tokens.accent, 0);
-    lv_obj_set_style_pad_all(m.panel, 6, 0);
+    lv_obj_set_style_pad_all(m.panel, ui::px(6), 0);
     lv_obj_clear_flag(m.panel, LV_OBJ_FLAG_SCROLLABLE);
 
     const lv_font_t* font = assets.load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* small = assets.load_standard_font(10);
     if (!small) small = font;
     const lv_font_t* icon_font = assets.load_font("Phosphor-Fill.ttf", 12);
@@ -199,12 +199,12 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
 
     auto mk = [&](lv_obj_t*& out, int y, const lv_font_t* f) {
         out = lv_label_create(m.panel);
-        lv_obj_set_width(out, 264);
+        lv_obj_set_width(out, ui::px(264));
         lv_label_set_long_mode(out, LV_LABEL_LONG_DOT);
         lv_obj_set_style_base_dir(out, LV_BASE_DIR_AUTO, 0); // translated or a station
         lv_obj_set_style_text_font(out, f, 0);
         lv_obj_set_style_text_color(out, tokens.ink, 0);
-        lv_obj_align(out, LV_ALIGN_TOP_LEFT, 4, y);
+        lv_obj_align(out, LV_ALIGN_TOP_LEFT, ui::px(4), y);
         lv_label_set_text(out, "");
     };
     mk(m.name, 0, font);
@@ -214,14 +214,14 @@ void world_radio_mini_ensure(app::AssetManager& assets, viewmodel::BaseViewModel
     mk(m.vol, 58, small);
 
     // Packed 36×28 buttons: 3-across with 8px gaps, centered in 268px content.
-    constexpr int kBtn = 36;
-    constexpr int kGap = 8;
+    constexpr int kBtn = ui::px(36);
+    constexpr int kGap = ui::px(8);
     constexpr int kRowW = 3 * kBtn + 2 * kGap; // 124
-    constexpr int kContentW = 268;
+    constexpr int kContentW = ui::px(268);
     const int x0 = (kContentW - kRowW) / 2; // ~72
     const int x1 = x0 + kBtn + kGap;
     const int x2 = x1 + kBtn + kGap;
-    constexpr int y0 = 74;
+    constexpr int y0 = ui::px(74);
     constexpr int y1 = 108;
 
     // Transport: W prev · Q/Space play · E next
@@ -459,7 +459,7 @@ void WorldRadioScreen::build() {
     country_index_.clear();
 
     font_ = assets().load_standard_font(12);
-    if (!font_) font_ = &lv_font_montserrat_12;
+    if (!font_) font_ = KVX_FONT(12);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 14);
     if (!icon_font_) icon_font_ = font_;
 
@@ -494,7 +494,7 @@ std::string WorldRadioScreen::station_detail(const platform::RadioStation& s) co
 
 void WorldRadioScreen::build_home() {
     make_header(content(), tr("World Radios"));
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
     const auto tok = tokens();
     struct Item {
         const char* label;
@@ -521,7 +521,7 @@ void WorldRadioScreen::build_home() {
 void WorldRadioScreen::build_results() {
     auto& sess = platform::world_radio_session();
     make_header(content(), sess.results_title.empty() ? tr("Results") : trunc(sess.results_title, 22).c_str());
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
 
     const auto tok = tokens();
     rows_.clear();
@@ -533,7 +533,7 @@ void WorldRadioScreen::build_results() {
         lv_label_set_text(loading_label_, "|");
         lv_obj_set_style_text_font(loading_label_, font_, 0);
         lv_obj_set_style_text_color(loading_label_, tok.accent, 0);
-        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -2);
+        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     } else if (sess.results.empty()) {
         rows_.push_back(view::make_list_row(list_, tr("(no stations)"), view::ICON_INFO, font_, icon_font_, tok));
     } else {
@@ -555,14 +555,14 @@ void WorldRadioScreen::build_countries() {
     make_header(content(), tr("Countries"));
     const auto tok = tokens();
 
-    filter_input_ = view::make_line_input(content(), tok, font_, view::kScreenWidth - 8);
+    filter_input_ = view::make_line_input(content(), tok, font_, view::kScreenWidth - ui::px(8));
     view::set_placeholder(filter_input_, tr("Filter countries"));
     lv_textarea_set_text(filter_input_, sess.country_filter.c_str());
-    lv_obj_align(filter_input_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_align(filter_input_, LV_ALIGN_TOP_MID, 0, ui::px(20));
     platform::set_text_entry(true);
     text_entry_ = true;
 
-    list_ = view::make_list(content(), 42);
+    list_ = view::make_list(content(), ui::px(42));
     rebuild_countries_list();
 }
 
@@ -679,7 +679,7 @@ void WorldRadioScreen::rebuild_countries_list() {
         lv_label_set_text(loading_label_, "|");
         lv_obj_set_style_text_font(loading_label_, font_, 0);
         lv_obj_set_style_text_color(loading_label_, tok.accent, 0);
-        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -2);
+        lv_obj_align(loading_label_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
         selected_ = 0;
         refresh_list_selection();
         return;
@@ -722,14 +722,14 @@ void WorldRadioScreen::build_globe() {
         lv_canvas_set_draw_buf(canvas_, draw_buf_);
         lv_obj_set_size(canvas_, kGlobeW, kGlobeH);
         // Top-left under the content header — never overlap the status/title bars.
-        lv_obj_align(canvas_, LV_ALIGN_TOP_LEFT, 2, kGlobeTop);
+        lv_obj_align(canvas_, LV_ALIGN_TOP_LEFT, ui::px(2), kGlobeTop);
     }
     globe_info_ = lv_label_create(content());
-    lv_obj_set_width(globe_info_, 196);
+    lv_obj_set_width(globe_info_, ui::px(196));
     lv_label_set_long_mode(globe_info_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(globe_info_, font_, 0);
     lv_obj_set_style_text_color(globe_info_, tokens().ink, 0);
-    lv_obj_align(globe_info_, LV_ALIGN_TOP_LEFT, kGlobeW + 8, kGlobeTop + 4);
+    lv_obj_align(globe_info_, LV_ALIGN_TOP_LEFT, kGlobeW + ui::px(8), kGlobeTop + ui::px(4));
     snap_to_capital();
     draw_globe();
     (void)sess;
@@ -825,7 +825,7 @@ void WorldRadioScreen::draw_globe() {
 void WorldRadioScreen::build_favorites() {
     auto& sess = platform::world_radio_session();
     make_header(content(), sess.fav_show_recent ? tr("Recent") : tr("Favorites"));
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
 
     const auto& src = sess.fav_show_recent ? sess.store.recents : sess.store.favorites;
     const auto tok = tokens();
@@ -868,7 +868,7 @@ void WorldRadioScreen::build_settings() {
     auto& sess = platform::world_radio_session();
     auto& set = sess.store.settings;
     make_header(content(), tr("Settings"));
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
     const auto tok = tokens();
     auto add = [&](const std::string& label) {
         rows_.push_back(view::make_list_row(list_, label.c_str(), view::ICON_CH_CONFIG, font_, icon_font_, tok));

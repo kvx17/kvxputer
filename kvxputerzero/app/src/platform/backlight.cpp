@@ -123,7 +123,10 @@ bool write_brightness_percent(int32_t percent) {
     if (!read_int_file(dir / "max_brightness", max_v) || max_v <= 0) {
         return false;
     }
-    const int32_t raw = (percent * max_v + 50) / 100;
+    int32_t raw = (percent * max_v + 50) / 100;
+    // On/off backlights (max_brightness 1, e.g. the HackberryPi CM5 DPI panel) must not
+    // round a dim level down to off.
+    if (percent > 0) raw = std::max<int32_t>(raw, 1);
     return write_int_file(dir / "brightness", std::clamp(raw, 0, max_v));
 #endif
 }

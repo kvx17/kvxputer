@@ -6,7 +6,7 @@
 
 #include "desktop_simulator_frame.h"
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "asset_manager.h"
 #include "desktop_virtual_keypad.h"
@@ -18,6 +18,7 @@
 #include <png.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -65,6 +66,7 @@ uint32_t map_control_key(SDL_Keycode key) {
         case SDLK_PRINTSCREEN:
             return platform::kKeyPrintScreen;
         case SDLK_HELP:
+        case SDLK_F1:
             return platform::kKeyHelp;
         case SDLK_KP_4:
             return '4';
@@ -177,12 +179,20 @@ bool DesktopSimulatorFrame::initialize_sdl() {
         return false;
     }
 
+    Uint32 window_flags = SDL_WINDOW_ALLOW_HIGHDPI;
+#if KVX_DEVICE_HACKBERRY_CM5
+    // On the device the UI owns the panel; KVX_WINDOWED=1 keeps a normal window.
+    const char* windowed = std::getenv("KVX_WINDOWED");
+    if (!windowed || windowed[0] == '\0' || windowed[0] == '0') {
+        window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    }
+#endif
     window_ = SDL_CreateWindow("kvxputerzero",
                                SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED,
                                kWidth,
                                kHeight,
-                               SDL_WINDOW_ALLOW_HIGHDPI);
+                               window_flags);
     if (!window_) {
         LOG_ERROR("SDL_CreateWindow failed: {}", SDL_GetError());
         return false;
@@ -220,6 +230,10 @@ bool DesktopSimulatorFrame::initialize_sdl() {
 }
 
 bool DesktopSimulatorFrame::load_shell_textures(const AssetManager& assets) {
+    if constexpr (!kBezel) {
+        LV_UNUSED(assets);
+        return true;
+    }
     const auto light_path = assets.resolve("images/cp0-light.png");
     const auto dark_path = assets.resolve("images/cp0-dark.png");
     if (light_path.empty() || dark_path.empty()) {
@@ -448,8 +462,13 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
                 const bool in_screen = x >= kScreenRect.x && x < kScreenRect.x + kScreenRect.w &&
                                        y >= kScreenRect.y && y < kScreenRect.y + kScreenRect.h;
                 update_pointer(event.button.x, event.button.y, pressed && in_screen);
-                keypad_->handle_pointer(x, y, pressed);
+                if constexpr (kBezel) keypad_->handle_pointer(x, y, pressed);
+                if constexpr (!kBezel) track_edge_swipe(x, y, pressed);
                 render();
+            }
+            else if (event.button.button == SDL_BUTTON_RIGHT && !kBezel) {
+                // Right click / two-finger tap: the Tab context menu, like the keypad.
+                emit_physical_key(static_cast<int32_t>(platform::kKeyTab), pressed);
             }
             else if (event.button.button == SDL_BUTTON_MIDDLE) {
                 encoder_pressed_ = pressed;
@@ -541,6 +560,27 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
     }
 }
 
+// Touch back gesture: a swipe that starts at the left edge and travels right is Esc.
+// Only edge swipes count, so map panning and horizontal scrolling keep working.
+void DesktopSimulatorFrame::track_edge_swipe(int32_t x, int32_t y, bool pressed) {
+    const int32_t edge = ui::px(14);
+    const int32_t travel = view::kScreenWidth / 5;
+    if (pressed) {
+        swipe_active_ = x < edge;
+        swipe_x_ = x;
+        swipe_y_ = y;
+        swipe_ticks_ = SDL_GetTicks();
+        return;
+    }
+    if (!swipe_active_) return;
+    swipe_active_ = false;
+    const bool fast = SDL_GetTicks() - swipe_ticks_ < 800;
+    if (fast && x - swipe_x_ > travel && std::abs(y - swipe_y_) < travel) {
+        emit_physical_key(static_cast<int32_t>(LV_KEY_ESC), true);
+        emit_physical_key(static_cast<int32_t>(LV_KEY_ESC), false);
+    }
+}
+
 void DesktopSimulatorFrame::update_pointer(int32_t window_x, int32_t window_y, bool pressed) {
     float logical_x = 0.0F;
     float logical_y = 0.0F;
@@ -568,9 +608,11 @@ void DesktopSimulatorFrame::render() {
 
     SDL_SetRenderDrawColor(renderer_, 0x20, 0x21, 0x24, 0xff);
     SDL_RenderClear(renderer_);
-    auto* shell = dark_mode_ ? dark_texture_ : light_texture_;
-    if (shell) SDL_RenderCopy(renderer_, shell, nullptr, nullptr);
-    if (keypad_) keypad_->render(renderer_);
+    if constexpr (kBezel) {
+        auto* shell = dark_mode_ ? dark_texture_ : light_texture_;
+        if (shell) SDL_RenderCopy(renderer_, shell, nullptr, nullptr);
+        if (keypad_) keypad_->render(renderer_);
+    }
     if (lvgl_texture_) SDL_RenderCopy(renderer_, lvgl_texture_, nullptr, &kScreenRect);
     SDL_RenderPresent(renderer_);
 }

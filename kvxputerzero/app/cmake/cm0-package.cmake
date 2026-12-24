@@ -2,26 +2,49 @@
 # SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
 #
 # SPDX-License-Identifier: MIT
-# Packaging and install layout for CardputerZero Debian builds.
+# Packaging and install layout for the device Debian builds. One package per
+# device (KVX_DEVICE): "kvxputerzero" for the Cardputer Zero, "kvxputerzero-hackberry"
+# for the HackberryPi CM5. Both install /usr/bin/kvxputerzero, so they conflict.
 
 include(GNUInstallDirs)
 
-set(APP_DISPLAY_NAME "kvxputerzero")
+if(KVX_DEVICE_HACKBERRY_CM5)
+    set(APP_DISPLAY_NAME "kvxputerzero-hackberry")
+    set(APP_OTHER_DEVICE_PACKAGE "kvxputerzero")
+else()
+    set(APP_DISPLAY_NAME "kvxputerzero")
+    set(APP_OTHER_DEVICE_PACKAGE "kvxputerzero-hackberry")
+endif()
 # FORCE so bumping the string in-tree always wins over a stale CMakeCache entry.
 set(APP_DEBIAN_REVISION "rev1" CACHE STRING "Debian package revision/vendor suffix" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
 set(APP_MAINTAINER "kvx <kvx@users.noreply.github.com>")
-set(APP_PACKAGE_DESCRIPTION "kvxputer toolkit shell for Cardputer Zero")
-set(APP_INSTALL_SYSTEMD_SERVICE ON CACHE BOOL "Install a systemd service file for embedded deployments")
+if(KVX_DEVICE_HACKBERRY_CM5)
+    set(APP_PACKAGE_DESCRIPTION "kvxputer toolkit for HackberryPi CM5 (720x720 touch UI)")
+    # Runs as a desktop app inside the user's X11/Wayland session, not a system unit.
+    set(_app_default_service OFF)
+else()
+    set(APP_PACKAGE_DESCRIPTION "kvxputer toolkit shell for Cardputer Zero")
+    set(_app_default_service ON)
+endif()
+set(APP_INSTALL_SYSTEMD_SERVICE ${_app_default_service} CACHE BOOL "Install a systemd service file for embedded deployments")
 
 set(APP_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/package")
-configure_file(
-    "${CMAKE_CURRENT_LIST_DIR}/templates/app.desktop.in"
-    "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
-    @ONLY
-)
+if(KVX_DEVICE_HACKBERRY_CM5)
+    configure_file(
+        "${CMAKE_CURRENT_LIST_DIR}/templates/hackberry/kvxputerzero.desktop.in"
+        "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
+        @ONLY
+    )
+else()
+    configure_file(
+        "${CMAKE_CURRENT_LIST_DIR}/templates/app.desktop.in"
+        "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
+        @ONLY
+    )
+endif()
 
 if(APP_INSTALL_SYSTEMD_SERVICE)
     configure_file(
@@ -31,7 +54,11 @@ if(APP_INSTALL_SYSTEMD_SERVICE)
     )
 endif()
 
-set(_cm0_runtime_targets ${PROJECT_NAME} ${PROJECT_NAME}-nfctest)
+set(_cm0_runtime_targets ${PROJECT_NAME})
+if(NOT KVX_DEVICE_HACKBERRY_CM5)
+    # Cap ST25 bring-up harness: Cardputer hardware only.
+    list(APPEND _cm0_runtime_targets ${PROJECT_NAME}-nfctest)
+endif()
 if(TARGET ${PROJECT_NAME}-cli)
     list(APPEND _cm0_runtime_targets ${PROJECT_NAME}-cli)
 endif()
@@ -45,15 +72,18 @@ install(TARGETS ${PROJECT_NAME}-wifimon
 install(TARGETS ${PROJECT_NAME}-blescan
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
-install(TARGETS ${PROJECT_NAME}-hidgadget
-    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
-)
-install(TARGETS ${PROJECT_NAME}-msgadget
-    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
-)
-install(TARGETS ${PROJECT_NAME}-floppy
-    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
-)
+# USB gadget helpers only matter on boards with a device-mode USB port.
+if(NOT KVX_DEVICE_HACKBERRY_CM5)
+    install(TARGETS ${PROJECT_NAME}-hidgadget
+        RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+    )
+    install(TARGETS ${PROJECT_NAME}-msgadget
+        RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+    )
+    install(TARGETS ${PROJECT_NAME}-floppy
+        RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
+    )
+endif()
 install(TARGETS ${PROJECT_NAME}-netdiag
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/kvxputerzero
 )
@@ -137,15 +167,34 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wordnet-license.txt")
         RENAME "wordnet-license.txt"
     )
 endif()
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/share/images"
-    FILES_MATCHING
-    PATTERN "kvxputerzero*.png"
-)
+if(NOT KVX_DEVICE_HACKBERRY_CM5)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/share/images"
+        FILES_MATCHING
+        PATTERN "kvxputerzero*.png"
+    )
+endif()
 
-install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/applications"
-)
+if(KVX_DEVICE_HACKBERRY_CM5)
+    # Desktop menu entry + icon; the same entry is offered for autostart
+    # (cp /usr/share/kvxputerzero/autostart/kvxputerzero.desktop ~/.config/autostart/).
+    install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+    )
+    install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/autostart"
+    )
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/kvxputerzero.png"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/pixmaps"
+    )
+    install(FILES "${CMAKE_CURRENT_LIST_DIR}/templates/hackberry/99-kvxputerzero-backlight.rules"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/udev/rules.d"
+    )
+else()
+    install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/applications"
+    )
+endif()
 
 if(APP_INSTALL_SYSTEMD_SERVICE)
     install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.service"
@@ -201,6 +250,10 @@ set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcamera0.8 | libcamera0.7 | libcamera0.6 
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()
+if(APP_USE_SDL)
+    string(APPEND APP_DEBIAN_DEPENDS ", libsdl2-2.0-0, pulseaudio-utils")
+endif()
+set(CPACK_DEBIAN_PACKAGE_CONFLICTS "${APP_OTHER_DEVICE_PACKAGE}")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "${APP_DEBIAN_DEPENDS}")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)

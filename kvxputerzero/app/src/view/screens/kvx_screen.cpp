@@ -130,20 +130,20 @@ void KvxScreen::show_toast(const std::string& text, uint32_t duration_ms) {
         lv_obj_set_style_bg_color(toast_, tok.surface, 0);
         lv_obj_set_style_bg_opa(toast_, LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(toast_, tok.accent, 0);
-        lv_obj_set_style_border_width(toast_, 1, 0);
-        lv_obj_set_style_radius(toast_, 6, 0);
-        lv_obj_set_style_pad_hor(toast_, 10, 0);
-        lv_obj_set_style_pad_ver(toast_, 6, 0);
+        lv_obj_set_style_border_width(toast_, ui::px(1), 0);
+        lv_obj_set_style_radius(toast_, ui::px(6), 0);
+        lv_obj_set_style_pad_hor(toast_, ui::px(10), 0);
+        lv_obj_set_style_pad_ver(toast_, ui::px(6), 0);
         lv_obj_set_style_text_color(toast_, tok.ink, 0);
         if (auto* f = assets_.load_standard_font(12)) lv_obj_set_style_text_font(toast_, f, 0);
-        lv_obj_set_style_max_width(toast_, view::kScreenWidth - 24, 0);
+        lv_obj_set_style_max_width(toast_, view::kScreenWidth - ui::px(24), 0);
         lv_label_set_long_mode(toast_, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(toast_, view::kScreenWidth - 24);
+        lv_obj_set_width(toast_, view::kScreenWidth - ui::px(24));
         lv_obj_set_style_text_align(toast_, LV_TEXT_ALIGN_CENTER, 0);
     }
     lv_obj_set_style_base_dir(toast_, i18n::has_rtl_letters(text) ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
     lv_label_set_text(toast_, text.c_str());
-    lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -34);
+    lv_obj_align(toast_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(34));
     lv_obj_clear_flag(toast_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(toast_);
     if (toast_timer_) {
@@ -172,13 +172,13 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
 
     auto* bar = lv_obj_create(parent);
     lv_obj_remove_style_all(bar);
-    lv_obj_set_size(bar, view::kScreenWidth, 18);
+    lv_obj_set_size(bar, view::kScreenWidth, ui::px(18));
     lv_obj_align(bar, LV_ALIGN_TOP_MID, 0, 0);
     view::style_bar(bar, tok);
 
     auto* underline = lv_obj_create(bar);
     lv_obj_remove_style_all(underline);
-    lv_obj_set_size(underline, view::kScreenWidth, 2);
+    lv_obj_set_size(underline, view::kScreenWidth, ui::px(2));
     lv_obj_align(underline, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(underline, tok.main, 0);
     lv_obj_set_style_bg_opa(underline, LV_OPA_COVER, 0);
@@ -190,30 +190,30 @@ lv_obj_t* KvxScreen::make_header(lv_obj_t* parent, const char* title) {
         lv_obj_set_style_text_font(caret, icon_font, 0);
     }
     lv_obj_set_style_text_color(caret, tok.accent, 0);
-    lv_obj_align(caret, LV_ALIGN_LEFT_MID, 4, -1);
+    lv_obj_align(caret, LV_ALIGN_LEFT_MID, ui::px(4), -ui::px(1));
 
     auto* label = lv_label_create(bar);
     view::set_label_text(label, title ? title : "");
     lv_obj_set_style_text_color(label, tok.ink, 0);
     auto* font = assets_.load_standard_font(12);
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(14), 0);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(label, view::kScreenWidth - 18 - 40, // caret on the left, Esc badge on the right
-                    lv_font_get_line_height(font ? font : &lv_font_montserrat_14));
-    lv_obj_align(label, LV_ALIGN_LEFT_MID, 18, -1);
+    lv_obj_set_size(label, view::kScreenWidth - ui::px(18) - ui::px(40), // caret on the left, Esc badge on the right
+                    lv_font_get_line_height(font ? font : KVX_FONT(14)));
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, ui::px(18), -ui::px(1));
 
     auto* esc = lv_label_create(bar);
     lv_label_set_text(esc, "Esc");
     auto* esc_font = assets_.load_standard_font(10);
-    lv_obj_set_style_text_font(esc, esc_font ? esc_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(esc, esc_font ? esc_font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(esc, tok.ink_dim, 0);
-    lv_obj_set_style_pad_hor(esc, 4, 0);
-    lv_obj_set_style_pad_ver(esc, 1, 0);
-    lv_obj_set_style_radius(esc, 3, 0);
-    lv_obj_set_style_border_width(esc, 1, 0);
+    lv_obj_set_style_pad_hor(esc, ui::px(4), 0);
+    lv_obj_set_style_pad_ver(esc, ui::px(1), 0);
+    lv_obj_set_style_radius(esc, ui::px(3), 0);
+    lv_obj_set_style_border_width(esc, ui::px(1), 0);
     lv_obj_set_style_border_color(esc, tok.rule, 0);
     lv_obj_set_style_border_opa(esc, LV_OPA_COVER, 0);
-    view::align(esc, LV_ALIGN_RIGHT_MID, -6, -1);
+    view::align(esc, LV_ALIGN_RIGHT_MID, -ui::px(6), -ui::px(1));
     lv_obj_add_flag(esc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(
         esc,

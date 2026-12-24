@@ -10,10 +10,10 @@
 namespace view::widgets {
 
 namespace {
-constexpr int kPanelW = 214;
-constexpr int kRowH = 28;
-constexpr int kTitleH = 20;
-constexpr int kMaxPanelH = 150;
+constexpr int kPanelW = ui::px(214);
+constexpr int kRowH = ui::px(28);
+constexpr int kTitleH = ui::px(20);
+constexpr int kMaxPanelH = ui::px(150);
 } // namespace
 
 std::unordered_map<std::string, std::pair<int, int>> ContextMenu::s_cursor_by_title_;
@@ -57,22 +57,22 @@ void ContextMenu::open(const std::string& title, std::vector<ContextAction> acti
         panel_ = lv_obj_create(backdrop_);
         lv_obj_remove_style_all(panel_);
         lv_obj_set_width(panel_, kPanelW);
-        lv_obj_set_style_radius(panel_, 8, 0);
-        lv_obj_set_style_border_width(panel_, 1, 0);
-        lv_obj_set_style_pad_all(panel_, 6, 0);
+        lv_obj_set_style_radius(panel_, ui::px(8), 0);
+        lv_obj_set_style_border_width(panel_, ui::px(1), 0);
+        lv_obj_set_style_pad_all(panel_, ui::px(6), 0);
         lv_obj_clear_flag(panel_, LV_OBJ_FLAG_SCROLLABLE);
 
         title_lbl_ = lv_label_create(panel_);
-        lv_obj_align(title_lbl_, LV_ALIGN_TOP_LEFT, 2, 0);
+        lv_obj_align(title_lbl_, LV_ALIGN_TOP_LEFT, ui::px(2), 0);
         lv_label_set_long_mode(title_lbl_, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(title_lbl_, kPanelW - 16);
+        lv_obj_set_width(title_lbl_, kPanelW - ui::px(16));
 
         list_ = lv_obj_create(panel_);
         lv_obj_remove_style_all(list_);
-        lv_obj_set_width(list_, kPanelW - 12);
+        lv_obj_set_width(list_, kPanelW - ui::px(12));
         lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 0, kTitleH);
         lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(list_, 3, 0);
+        lv_obj_set_style_pad_row(list_, ui::px(3), 0);
         lv_obj_set_scroll_dir(list_, LV_DIR_VER);
         lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
     }
@@ -96,7 +96,7 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
     auto* icon_font = assets_.load_font("Phosphor-Fill.ttf", 14);
 
     lv_label_set_text(title_lbl_, "");
-    lv_obj_set_style_text_font(title_lbl_, title_font ? title_font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(title_lbl_, title_font ? title_font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(title_lbl_, tokens.ink_dim, 0);
 
     lv_obj_clean(list_);
@@ -105,14 +105,14 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
     const int n = static_cast<int>(actions_.size());
     const int list_h = std::min(n * kRowH + 4, kMaxPanelH - kTitleH - 12);
     lv_obj_set_height(list_, list_h);
-    lv_obj_set_height(panel_, kTitleH + list_h + 12);
+    lv_obj_set_height(panel_, kTitleH + list_h + ui::px(12));
     lv_obj_center(panel_);
 
     for (const auto& a : actions_) {
         const char* icon = a.icon ? a.icon : view::ICON_INFO;
         const uint32_t swatch = a.destructive ? 0xFF4A4A : 0;
         auto* row = view::make_list_row(list_, a.label.c_str(), icon,
-                                        row_font ? row_font : &lv_font_montserrat_14, icon_font, tokens,
+                                        row_font ? row_font : KVX_FONT(14), icon_font, tokens,
                                         swatch);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(rows_.size())));

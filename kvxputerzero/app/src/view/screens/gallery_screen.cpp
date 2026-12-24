@@ -209,7 +209,7 @@ void GalleryScreen::build() {
 
     hud_ = lv_obj_create(root);
     lv_obj_remove_style_all(hud_);
-    lv_obj_set_size(hud_, plot_w_, 16);
+    lv_obj_set_size(hud_, plot_w_, ui::px(16));
     lv_obj_align(hud_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(hud_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(hud_, LV_OPA_60, 0);
@@ -219,7 +219,7 @@ void GalleryScreen::build() {
     status_lbl_ = lv_label_create(hud_);
     lv_obj_set_style_text_color(status_lbl_, tok.ink, 0);
     if (font) lv_obj_set_style_text_font(status_lbl_, font, 0);
-    lv_obj_align(status_lbl_, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(status_lbl_, LV_ALIGN_LEFT_MID, ui::px(4), 0);
     lv_label_set_text(status_lbl_, tr("Scanning Pictures…"));
 
     start_scan();
@@ -566,7 +566,7 @@ void GalleryScreen::draw_grid() {
 
     const int hud_h = (hud_ && !lv_obj_has_flag(hud_, LV_OBJ_FLAG_HIDDEN)) ? 16 : 0;
     const int view_h = std::max(1, plot_h_ - hud_h);
-    constexpr int kGap = 3;
+    constexpr int kGap = ui::px(3);
     const int cell_w = std::max(8, (plot_w_ - kGap * (kCols + 1)) / kCols);
     // Split the free vertical space into as many rows as stay readable, so a
     // single strip does not leave the rest of the screen empty.

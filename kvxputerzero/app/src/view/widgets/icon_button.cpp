@@ -12,9 +12,9 @@
 namespace view::widgets {
 namespace {
 
-constexpr int32_t kIndicatorWidth  = 2;
-constexpr int32_t kIndicatorHeight = 6;
-constexpr int32_t kLabelY          = -3;
+constexpr int32_t kIndicatorWidth  = ui::px(2);
+constexpr int32_t kIndicatorHeight = ui::px(6);
+constexpr int32_t kLabelY          = ui::px(-3);
 constexpr int32_t kIndicatorY      = 0;
 
 } // namespace

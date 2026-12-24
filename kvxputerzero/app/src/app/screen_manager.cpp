@@ -12,6 +12,7 @@
 #include "camera_settings_screen.h"
 #include "channel_grid_screen.h"
 #include "channel_registry.h"
+#include "device_traits.h"
 #include "home_layout_screen.h"
 #include "home_layout_table_screen.h"
 #include "clock_face_screen.h"
@@ -261,8 +262,10 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({tr("Keys"), [this]() { view_model_.open_keys(); }, view::ICON_CH_TOOLS});
         add({tr("Counter"), [this]() { view_model_.open_counter(); }, view::ICON_MENU_COMBO, 0, "page:counter"});
         add({tr("QR Scan"), [this]() { view_model_.open_qr_scan(); }, view::ICON_MENU_QR});
-        add({tr("Level"), [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
-        add({tr("Motion"), [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
+        if (platform::kDevice.has_imu) {
+            add({tr("Level"), [this]() { view_model_.open_level(); }, view::ICON_COMPASS});
+            add({tr("Motion"), [this]() { view_model_.open_motion(); }, view::ICON_CH_TOOLS});
+        }
         add({tr("System"), [this]() { view_model_.open_system_info(); }, view::ICON_LINUX_LOGO});
         add({tr("Tone Dialer"), [this]() { view_model_.open_tool(model::ToolId::Dtmf); },
              view::tool_icon(model::ToolId::Dtmf), 0, "tool:dtmf"});
@@ -274,8 +277,10 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::tool_icon(model::ToolId::Mqtt), 0, "tool:mqtt"});
         add({tr("Drone ID"), [this]() { view_model_.open_tool(model::ToolId::DroneId); },
              view::tool_icon(model::ToolId::DroneId), 0, "tool:drone_id"});
-        add({tr("iButton"), [this]() { view_model_.open_tool(model::ToolId::IButtonHint); },
-             view::tool_icon(model::ToolId::IButtonHint), 0, "tool:ibutton"});
+        if (platform::kDevice.has_1wire) {
+            add({tr("iButton"), [this]() { view_model_.open_tool(model::ToolId::IButtonHint); },
+                 view::tool_icon(model::ToolId::IButtonHint), 0, "tool:ibutton"});
+        }
         return std::make_unique<OptionsListScreen>(view_model_, assets_, tr("Tools"), std::move(entries));
     }
 
@@ -347,11 +352,15 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
         add({tr("Models folder (SD)"), nullptr, view::ICON_CH_FILES, 0, "", models_dir});
         add({tr("Active model"), [this]() { view_model_.show_page(model::AppPage::AiModels); },
              view::ICON_DATABASE, 0, "", active.empty() ? std::string(tr("(none)")) : active});
-        add({tr("RAM note"), [this]() { view_model_.show_page(model::AppPage::AiRamNote); },
-             view::ICON_MEMORY});
-        const bool power_on = tools::ai_power_mode_active();
-        add({power_on ? tr("Power mode: ON") : tr("Power mode: OFF"), nullptr, view::ICON_BAT_CHARGING,
-             power_on ? 0x39FF14u : 0u});
+        // RAM note and Power mode (gpu_mem in config.txt) are about the 512 MB Cardputer Zero.
+        const bool power_mode = platform::kDevice.has_gpu_mem_power_mode;
+        const bool power_on = power_mode && tools::ai_power_mode_active();
+        if (power_mode) {
+            add({tr("RAM note"), [this]() { view_model_.show_page(model::AppPage::AiRamNote); },
+                 view::ICON_MEMORY});
+            add({power_on ? tr("Power mode: ON") : tr("Power mode: OFF"), nullptr, view::ICON_BAT_CHARGING,
+                 power_on ? 0x39FF14u : 0u});
+        }
         const bool flip = tools::ai_camera_flip();
         add({flip ? tr("Camera flip: ON") : tr("Camera flip: OFF"),
              [this]() {
@@ -361,7 +370,7 @@ std::unique_ptr<screen::KvxScreen> ScreenManager::make_screen(model::AppPage pag
              view::ICON_CH_CAMERA});
         auto screen =
             std::make_unique<OptionsListScreen>(view_model_, assets_, tr("AI Settings"), std::move(entries));
-        const int power_idx = 3;
+        const int power_idx = power_mode ? 3 : -1;
         screen->set_context_provider(
             [this, power_idx, power_on](int idx) -> std::vector<view::widgets::ContextAction> {
                 if (idx != power_idx) return {};

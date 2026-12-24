@@ -73,7 +73,7 @@ void PdaListScreen::maybe_offer_import() {
 
 void PdaListScreen::build() {
     make_header(content(), title_for(view_model().model().pda_kind()));
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
     reload();
     maybe_offer_import();
 }
@@ -150,7 +150,7 @@ void PdaListScreen::reload() {
         auto* row = view::make_list_row(list_,
                                         labels_[i].c_str(),
                                         nullptr,
-                                        font ? font : &lv_font_montserrat_14,
+                                        font ? font : KVX_FONT(14),
                                         nullptr,
                                         tok);
         rows_.push_back(row);
@@ -444,8 +444,8 @@ void PdaListScreen::ensure_pass_modal() {
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(14);
     const lv_font_t* small = assets().load_standard_font(11);
-    if (!font) font = &lv_font_montserrat_14;
-    if (!small) small = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(14);
+    if (!small) small = KVX_FONT(12);
 
     pass_overlay_ = lv_obj_create(root());
     lv_obj_remove_style_all(pass_overlay_);
@@ -457,14 +457,14 @@ void PdaListScreen::ensure_pass_modal() {
 
     auto* panel = lv_obj_create(pass_overlay_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 292, 118);
+    lv_obj_set_size(panel, ui::px(292), ui::px(118));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, ui::px(2), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(10), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     pass_title_ = lv_label_create(panel);
@@ -475,16 +475,16 @@ void PdaListScreen::ensure_pass_modal() {
     pass_note_ = lv_label_create(panel);
     lv_obj_set_style_text_font(pass_note_, small, 0);
     lv_obj_set_style_text_color(pass_note_, tok.ink_dim, 0);
-    lv_obj_set_width(pass_note_, 268);
+    lv_obj_set_width(pass_note_, ui::px(268));
     lv_label_set_long_mode(pass_note_, LV_LABEL_LONG_WRAP);
-    lv_obj_align(pass_note_, LV_ALIGN_TOP_LEFT, 0, 20);
+    lv_obj_align(pass_note_, LV_ALIGN_TOP_LEFT, 0, ui::px(20));
 
-    pass_ta_ = view::make_line_input(panel, tok, small, 268);
+    pass_ta_ = view::make_line_input(panel, tok, small, ui::px(268));
     lv_textarea_set_password_mode(pass_ta_, true);
     lv_textarea_set_password_show_time(pass_ta_, 0);
     lv_obj_set_style_border_color(pass_ta_, tok.accent, LV_PART_MAIN);
-    lv_obj_set_style_border_width(pass_ta_, 2, LV_PART_MAIN);
-    lv_obj_align(pass_ta_, LV_ALIGN_LEFT_MID, 0, 12);
+    lv_obj_set_style_border_width(pass_ta_, ui::px(2), LV_PART_MAIN);
+    lv_obj_align(pass_ta_, LV_ALIGN_LEFT_MID, 0, ui::px(12));
 
     auto* keys = lv_label_create(panel);
     lv_obj_set_style_text_font(keys, small, 0);

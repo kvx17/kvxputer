@@ -3,6 +3,7 @@
 
 #include "audio.h"
 #include "cap_power.h"
+#include "device_traits.h"
 #include "uart_session.h"
 
 #include <algorithm>
@@ -133,7 +134,12 @@ bool UartBytePort::read_some(std::vector<uint8_t>& out, int timeout_ms, std::str
 
 UhfSession::UhfSession(std::shared_ptr<UhfBytePort> port, bool enable_power)
     : port_(std::move(port)), enable_power_(enable_power) {
-    if (!port_) port_ = std::make_shared<UartBytePort>("/dev/serial0", 115200);
+    if (!port_) {
+        // Grove UART on the Cardputer; a USB-UART adapter on devices without one.
+        const std::string path =
+            kDevice.has_cap_power_rails ? "/dev/serial0" : UartSession::default_grove_uart();
+        port_ = std::make_shared<UartBytePort>(path, 115200);
+    }
 }
 
 UhfSession::~UhfSession() {

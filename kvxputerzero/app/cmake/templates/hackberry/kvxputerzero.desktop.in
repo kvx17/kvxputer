@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KVXputer
+GenericName=Pocket toolkit
+Comment=@APP_PACKAGE_DESCRIPTION@
+Exec=/usr/bin/@PROJECT_NAME@
+Icon=@PROJECT_NAME@
+Terminal=false
+Categories=Utility;Network;
+Keywords=kvxputer;toolkit;wifi;ble;ai;
+StartupNotify=false

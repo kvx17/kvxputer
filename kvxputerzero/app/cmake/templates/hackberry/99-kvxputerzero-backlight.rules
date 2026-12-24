@@ -1,0 +1,4 @@
+# Let the kvxputerzero UI dim / blank the HackberryPi CM5 panel (Config > Brightness,
+# idle dim) without root. Members of "video" already have write access on most images;
+# this covers images where the session user is not in that group.
+ACTION=="add|change", SUBSYSTEM=="backlight", RUN+="/bin/chmod 0666 /sys/class/backlight/%k/brightness"

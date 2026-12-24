@@ -28,18 +28,18 @@ AiModelsScreen::~AiModelsScreen() {
 void AiModelsScreen::build() {
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
 
     make_header(content(), tr("Models"));
     status_ = lv_label_create(content());
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(18));
     view::set_label_text(status_, "");
 
-    list_ = view::make_list(content(), 34);
+    list_ = view::make_list(content(), ui::px(34));
     bind_escape_back();
     rebuild_list();
     timer_ = lv_timer_create(tick_cb, 200, this);
@@ -113,7 +113,7 @@ void AiModelsScreen::rebuild_list() {
     if (list_) lv_obj_clean(list_);
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
 
     const std::uint64_t free_mb = tools::ai_models_free_bytes() / (1024ull * 1024ull);

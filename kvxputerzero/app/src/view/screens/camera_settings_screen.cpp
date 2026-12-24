@@ -95,23 +95,23 @@ void CameraSettingsScreen::build() {
 
     list_ = lv_obj_create(root);
     lv_obj_remove_style_all(list_);
-    lv_obj_set_pos(list_, 4, 20);
-    lv_obj_set_size(list_, view::kScreenWidth - 8, view::kContentHeight - 22);
+    lv_obj_set_pos(list_, ui::px(4), ui::px(20));
+    lv_obj_set_size(list_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(22));
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 3, 0);
+    lv_obj_set_style_pad_row(list_, ui::px(3), 0);
     lv_obj_set_scroll_dir(list_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
 
     hint_ = lv_label_create(root);
-    lv_obj_set_style_text_font(hint_, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(hint_, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(hint_, tok.ink, 0);
     lv_label_set_long_mode(hint_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(hint_, view::kScreenWidth - 16);
-    lv_obj_set_pos(hint_, 8, 24);
+    lv_obj_set_width(hint_, view::kScreenWidth - ui::px(16));
+    lv_obj_set_pos(hint_, ui::px(8), ui::px(24));
     lv_obj_add_flag(hint_, LV_OBJ_FLAG_HIDDEN);
 
-    input_ = view::make_line_input(root, tok, font_, view::kScreenWidth - 16);
-    lv_obj_set_pos(input_, 8, 52);
+    input_ = view::make_line_input(root, tok, font_, view::kScreenWidth - ui::px(16));
+    lv_obj_set_pos(input_, ui::px(8), ui::px(52));
     lv_obj_add_flag(input_, LV_OBJ_FLAG_HIDDEN);
 
     rebuild();
@@ -121,7 +121,7 @@ void CameraSettingsScreen::rebuild() {
     const auto tok = tokens();
     lv_obj_clean(list_);
     rows_.clear();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
     auto add = [&](const std::string& text, const char* icon) {
         rows_.push_back(view::make_list_row(list_, text.c_str(), icon, f, icon_font_, tok));
     };
@@ -234,7 +234,7 @@ void CameraSettingsScreen::begin_edit(int target) {
                                        : tr("Video folder path.\nBlank = default (%s)."), dflt.c_str());
     lv_label_set_text(hint_, msg.c_str());
     lv_obj_update_layout(hint_);
-    lv_obj_set_y(input_, std::max<int32_t>(52, 24 + lv_obj_get_height(hint_))); // below a wrapped path
+    lv_obj_set_y(input_, std::max<int32_t>(ui::px(52), ui::px(24) + lv_obj_get_height(hint_))); // below a wrapped path
     lv_textarea_set_text(input_, cur.c_str());
     rebuild_action_bar();
 }

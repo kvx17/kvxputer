@@ -44,12 +44,12 @@ private:
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{320};
+    int plot_w_{ui::kUi.screen_width};
     int plot_h_{view::kContentHeight};
     int fit_x_{0};
     int fit_y_{0};
-    int fit_w_{320};
-    int fit_h_{134};
+    int fit_w_{ui::kUi.screen_width};
+    int fit_h_{ui::kUi.screen_height - ui::kUi.title_bar_height - ui::kUi.action_bar_height};
 
     lv_obj_t* status_lbl_{nullptr};
     lv_timer_t* timer_{nullptr};

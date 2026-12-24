@@ -112,19 +112,19 @@ void RfRecordScreen::build() {
 
     auto* font = assets().load_standard_font(11);
     auto* font_sm = assets().load_standard_font(10);
-    const lv_font_t* use = font ? font : &lv_font_montserrat_12;
-    const lv_font_t* use_sm = font_sm ? font_sm : &lv_font_montserrat_12;
+    const lv_font_t* use = font ? font : KVX_FONT(12);
+    const lv_font_t* use_sm = font_sm ? font_sm : KVX_FONT(12);
 
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 4, 18);
-    lv_obj_set_width(label_, 312);
+    lv_obj_set_pos(label_, ui::px(4), ui::px(18));
+    lv_obj_set_width(label_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(label_, use, 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
 
     footer_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(footer_lbl_, 4, view::kContentHeight - 12);
-    lv_obj_set_width(footer_lbl_, 312);
+    lv_obj_set_pos(footer_lbl_, ui::px(4), view::kContentHeight - ui::px(12));
+    lv_obj_set_width(footer_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(footer_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
@@ -132,11 +132,11 @@ void RfRecordScreen::build() {
     view::set_label_text(footer_lbl_, tr("Soft: Back  Trim-  Arm/Save  Trim+  Home"));
 
     // Fill everything between status text and footer — was a tiny unset canvas before.
-    constexpr int kLabelH = 36;
-    constexpr int kFooterH = 12;
+    constexpr int kLabelH = ui::px(36);
+    constexpr int kFooterH = ui::px(12);
     plot_top_y_ = 18 + kLabelH;
-    plot_w_ = 312;
-    plot_h_ = std::max(48, view::kContentHeight - plot_top_y_ - kFooterH - 2);
+    plot_w_ = ui::kUi.screen_width - ui::px(8);
+    plot_h_ = std::max(ui::px(48), view::kContentHeight - plot_top_y_ - kFooterH - ui::px(2));
 
     draw_ = lv_draw_buf_create(plot_w_, plot_h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
@@ -144,7 +144,7 @@ void RfRecordScreen::build() {
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
         lv_obj_set_size(canvas_, plot_w_, plot_h_);
-        lv_obj_set_pos(canvas_, 4, plot_top_y_);
+        lv_obj_set_pos(canvas_, ui::px(4), plot_top_y_);
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
         clear_canvas(pack565(10, 12, 16));
     }
@@ -218,12 +218,12 @@ void RfRecordScreen::draw_scope() {
 
     clear_canvas(bg);
 
-    constexpr int kLeft = 2;
-    constexpr int kBottom = 2;
-    const int plot_top = 2;
-    const int plot_bottom = plot_h_ - kBottom - 1;
+    constexpr int kLeft = ui::px(2);
+    constexpr int kBottom = ui::px(2);
+    const int plot_top = ui::px(2);
+    const int plot_bottom = plot_h_ - kBottom - ui::px(1);
     const int plot_left = kLeft;
-    const int plot_right = plot_w_ - 3;
+    const int plot_right = plot_w_ - ui::px(3);
     const int inner_h = std::max(8, plot_bottom - plot_top);
 
     if (phase_ == Phase::Preview && !timings_.empty()) {
@@ -242,7 +242,7 @@ void RfRecordScreen::draw_scope() {
             acc += w;
             const int x1 = plot_left + static_cast<int>(acc * (plot_right - plot_left) / total);
             const bool high = timings_[i] > 0;
-            const int y0 = high ? plot_top + 4 : mid;
+            const int y0 = high ? plot_top + ui::px(4) : mid;
             const int y1 = high ? mid : plot_bottom - 2;
             const uint16_t c = high ? mark : space;
             for (int x = x0; x <= x1 && x <= plot_right; ++x) {

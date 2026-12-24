@@ -70,8 +70,8 @@ void CounterScreen::build() {
     // Leave a gap below the counters so the hint bar / controls stay clear.
     grid_ = lv_obj_create(root);
     lv_obj_remove_style_all(grid_);
-    lv_obj_set_pos(grid_, 0, 22);
-    lv_obj_set_size(grid_, view::kScreenWidth, view::kContentHeight - 22 - 20);
+    lv_obj_set_pos(grid_, 0, ui::px(22));
+    lv_obj_set_size(grid_, view::kScreenWidth, view::kContentHeight - ui::px(22) - ui::px(20));
     lv_obj_clear_flag(grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     hint_ = view::widgets::make_hint_bar(
@@ -95,7 +95,7 @@ void CounterScreen::rebuild_cells() {
     const int cols = (players_ + rows - 1) / rows;  // ceil
     const int area_w = view::kScreenWidth;
     // Match the grid height (header + hint reserve) so row 2 never covers the hint.
-    const int area_h = view::kContentHeight - 22 - 20;
+    const int area_h = view::kContentHeight - ui::px(22) - ui::px(20);
     const int cell_w = area_w / cols;
     const int cell_h = area_h / rows;
     const lv_font_t* num_font = players_ == 1 ? num_big_ : (rows == 1 ? num_med_ : num_small_);
@@ -110,21 +110,21 @@ void CounterScreen::rebuild_cells() {
 
         auto* box = lv_obj_create(grid_);
         lv_obj_remove_style_all(box);
-        lv_obj_set_pos(box, x + 3, y + 3);
-        lv_obj_set_size(box, cell_w - 6, cell_h - 6);
-        lv_obj_set_style_radius(box, 6, 0);
+        lv_obj_set_pos(box, x + ui::px(3), y + ui::px(3));
+        lv_obj_set_size(box, cell_w - ui::px(6), cell_h - ui::px(6));
+        lv_obj_set_style_radius(box, ui::px(6), 0);
         lv_obj_set_style_bg_color(box, tok.surface, 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(box, 1, 0);
+        lv_obj_set_style_border_width(box, ui::px(1), 0);
         lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
 
         auto* name = lv_label_create(box);
         if (label_font_) lv_obj_set_style_text_font(name, label_font_, 0);
-        lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 2);
+        lv_obj_align(name, LV_ALIGN_TOP_MID, 0, ui::px(2));
 
         auto* value = lv_label_create(box);
         if (num_font) lv_obj_set_style_text_font(value, num_font, 0);
-        lv_obj_align(value, LV_ALIGN_CENTER, 0, players_ == 1 ? 0 : 6);
+        lv_obj_align(value, LV_ALIGN_CENTER, 0, players_ == 1 ? 0 : ui::px(6));
 
         cells_[static_cast<size_t>(p)] = {box, name, value};
     }
@@ -139,7 +139,7 @@ void CounterScreen::refresh() {
         // With a single counter there is nothing to pick, so don't show it as selected.
         const bool active = players_ > 1 && p == sel_;
         lv_obj_set_style_border_color(c.box, active ? tok.accent : tok.rule, 0);
-        lv_obj_set_style_border_width(c.box, active ? 2 : 1, 0);
+        lv_obj_set_style_border_width(c.box, active ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_bg_color(c.box, active ? tok.surface_sel : tok.surface, 0);
         if (c.name) {
             lv_label_set_text(c.name, sfmt(tr("P%d"), p + 1).c_str());

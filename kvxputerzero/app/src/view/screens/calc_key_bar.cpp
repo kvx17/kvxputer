@@ -5,8 +5,8 @@
 namespace screen {
 namespace {
 
-constexpr int kChipH = 16;
-constexpr int kChipMinW = 22;
+constexpr int kChipH = ui::px(16);
+constexpr int kChipMinW = ui::px(22);
 
 } // namespace
 
@@ -32,11 +32,11 @@ void CalcKeyBar::build(lv_obj_t* parent,
 
     row_ = lv_obj_create(parent);
     lv_obj_remove_style_all(row_);
-    lv_obj_set_size(row_, width, kChipH + 2);
-    lv_obj_set_pos(row_, 4, y);
+    lv_obj_set_size(row_, width, kChipH + ui::px(2));
+    lv_obj_set_pos(row_, ui::px(4), y);
     lv_obj_set_flex_flow(row_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row_, 3, 0);
+    lv_obj_set_style_pad_column(row_, ui::px(3), 0);
     lv_obj_clear_flag(row_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto make_chip = [&](const char* text, void* user) -> lv_obj_t* {
@@ -44,15 +44,15 @@ void CalcKeyBar::build(lv_obj_t* parent,
         lv_obj_remove_style_all(btn);
         lv_obj_set_size(btn, LV_SIZE_CONTENT, kChipH);
         lv_obj_set_style_min_width(btn, kChipMinW, 0);
-        lv_obj_set_style_pad_hor(btn, 5, 0);
-        lv_obj_set_style_radius(btn, 3, 0);
-        lv_obj_set_style_border_width(btn, 1, 0);
+        lv_obj_set_style_pad_hor(btn, ui::px(5), 0);
+        lv_obj_set_style_radius(btn, ui::px(3), 0);
+        lv_obj_set_style_border_width(btn, ui::px(1), 0);
         lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(btn, user);
 
         auto* lab = lv_label_create(btn);
         lv_label_set_text(lab, text);
-        lv_obj_set_style_text_font(lab, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lab, font ? font : KVX_FONT(12), 0);
         lv_obj_center(lab);
 
         lv_obj_add_event_cb(

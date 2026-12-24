@@ -181,9 +181,9 @@ void LevelScreen::build() {
     if (!imu_ok_) {
         notice_ = lv_label_create(root);
         auto* font = assets().load_standard_font(13);
-        lv_obj_set_style_text_font(notice_, font ? font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(notice_, font ? font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(notice_, tok.ink, 0);
-        lv_obj_set_width(notice_, 300);
+        lv_obj_set_width(notice_, ui::px(300));
         lv_label_set_long_mode(notice_, LV_LABEL_LONG_WRAP);
         lv_obj_align(notice_, LV_ALIGN_CENTER, 0, 0);
         lv_obj_set_style_base_dir(notice_, view::language_dir(), 0);
@@ -200,29 +200,29 @@ void LevelScreen::build() {
     tabs_.build(root, 20, {tr("Level"), tr("Angle"), tr("Compass")}, font, tok);
 
     w_ = 120;
-    h_ = view::kContentHeight - 46;
+    h_ = view::kContentHeight - ui::px(46);
     if (h_ < 60) h_ = 60;
     draw_ = lv_draw_buf_create(w_, h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 8, 40);
+        lv_obj_set_pos(canvas_, ui::px(8), ui::px(40));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
     // Right column (x=146, w=170): compact readout + caption + 2 hint rows that
     // clear the action bar (pad_bottom). Hints use a smaller font / zero gap.
-    constexpr int col_x = 146;
-    constexpr int col_w = 170;
-    constexpr int col_top = 40;
+    constexpr int col_x = ui::px(146);
+    constexpr int col_w = ui::px(170);
+    constexpr int col_top = ui::px(40);
     constexpr int gap = 0;
     constexpr int pad_bottom = 0;
     const lv_font_t* big_font = assets().load_standard_font(24);
-    const lv_font_t* use_font = font ? font : &lv_font_montserrat_12;
+    const lv_font_t* use_font = font ? font : KVX_FONT(12);
     const lv_font_t* hint_font = assets().load_standard_font(10);
     const lv_font_t* use_hint = hint_font ? hint_font : use_font;
-    const int big_lh = lv_font_get_line_height(big_font ? big_font : &lv_font_montserrat_28);
+    const int big_lh = lv_font_get_line_height(big_font ? big_font : KVX_FONT(28));
     const int cap_lh = lv_font_get_line_height(use_font);
     const int hint_lh = lv_font_get_line_height(use_hint);
 
@@ -510,7 +510,7 @@ void LevelScreen::draw() {
                     const float t = (static_cast<float>(b) - rose_.value - 90.f) * kPi / 180.f;
                     const bool card = (b % 90 == 0);
                     const bool major = (b % 45 == 0);
-                    const int inset = card ? 16 : (major ? 11 : 7);
+                    const int inset = card ? ui::px(16) : (major ? ui::px(11) : ui::px(7));
                     const uint16_t col = (b == 0) ? north : (card ? pack565(200, 210, 230) : ringc);
                     line(data, stride_, w_, h_, cx + static_cast<int>(std::cos(t) * (R - inset)),
                          cy + static_cast<int>(std::sin(t) * (R - inset)),
@@ -526,10 +526,10 @@ void LevelScreen::draw() {
                 // North needle (triangle pointing to N on the rose).
                 const float nt = (0.f - rose_.value - 90.f) * kPi / 180.f;
                 const float ct = std::cos(nt), st = std::sin(nt);
-                const int tip_x = cx + static_cast<int>(ct * (R - 18));
-                const int tip_y = cy + static_cast<int>(st * (R - 18));
-                const int base_x = cx + static_cast<int>(ct * 4);
-                const int base_y = cy + static_cast<int>(st * 4);
+                const int tip_x = cx + static_cast<int>(ct * (R - ui::px(18)));
+                const int tip_y = cy + static_cast<int>(st * (R - ui::px(18)));
+                const int base_x = cx + static_cast<int>(ct * ui::px(4));
+                const int base_y = cy + static_cast<int>(st * ui::px(4));
                 const int px = static_cast<int>(-st * 5), py = static_cast<int>(ct * 5);
                 triangle(data, stride_, w_, h_, tip_x, tip_y, base_x + px, base_y + py, base_x - px,
                          base_y - py, north);

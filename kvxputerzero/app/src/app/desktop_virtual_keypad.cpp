@@ -6,7 +6,7 @@
 
 #include "desktop_virtual_keypad.h"
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "logger.h"
 #include "linux_input.h"

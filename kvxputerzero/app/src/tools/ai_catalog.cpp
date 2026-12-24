@@ -53,6 +53,18 @@ constexpr CatalogRow kCatalog[] = {
     {"qwen2.5-coder-0.5b", "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf", "Qwen2.5 Coder 0.5B", 469,
      AiFitTag::Storage,
      "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"},
+#if KVX_DEVICE_HACKBERRY_CM5
+    // CM5 (4x A76, 4-16 GB): 1.5B-3B Q4 models run at chat speed.
+    {"qwen3-1.7b", "Qwen3-1.7B-Q4_K_M.gguf", "Qwen3 1.7B", 1107, AiFitTag::Storage,
+     "unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"},
+    {"qwen2.5-1.5b", "qwen2.5-1.5b-instruct-q4_k_m.gguf", "Qwen2.5 1.5B", 1066, AiFitTag::Storage,
+     "Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"},
+    {"qwen2.5-coder-1.5b", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", "Qwen2.5 Coder 1.5B", 1066,
+     AiFitTag::Storage,
+     "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"},
+    {"llama3.2-3b", "Llama-3.2-3B-Instruct-Q4_K_M.gguf", "Llama 3.2 3B", 1926, AiFitTag::Storage,
+     "bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"},
+#endif
     {"yolox-nano", "yolox_nano.onnx", "YOLOX nano", 4, AiFitTag::Vision,
      "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx"},
     {"yolox-tiny", "yolox_tiny.onnx", "YOLOX tiny", 19, AiFitTag::Vision,
@@ -159,9 +171,16 @@ static std::string size_label(int mb) { return i18n::ltr(std::to_string(mb) + " 
 
 const char* ai_fit_label(AiFitTag tag) {
     switch (tag) {
+#if KVX_DEVICE_HACKBERRY_CM5
+    // No gpu_mem / Power mode juggling on the CM5: every catalog model fits in RAM.
+    case AiFitTag::StockRam:
+    case AiFitTag::PowerMode:
+    case AiFitTag::Storage: return tr("fits in RAM");
+#else
     case AiFitTag::StockRam: return tr("stock RAM");
     case AiFitTag::PowerMode: return tr("needs Power mode");
     case AiFitTag::Storage: return tr("from storage");
+#endif
     case AiFitTag::Vision: return tr("vision");
     case AiFitTag::Local: return tr("local file");
     }
@@ -397,10 +416,18 @@ void ai_set_camera_flip(bool flip) {
 }
 
 std::string ai_device_skills_text() {
+#if KVX_DEVICE_HACKBERRY_CM5
+    return "You write short shell or Python scripts for a HackberryPi CM5 handheld "
+           "(Raspberry Pi CM5, Linux arm64, Parrot OS).\n"
+           "Prefer small scripts. Do not add commentary inside saved files.\n"
+           "Useful commands: nmcli, hostname -I, free -m, df -h /, vcgencmd measure_temp, "
+           "i2cget -y 13 0x36 0x04 w (battery SOC), rpicam-still, pw-record, bluetoothctl.\n";
+#else
     return "You write short shell or Python scripts for a Cardputer Zero (Linux arm64, 512 MB RAM).\n"
            "Prefer small scripts. Do not add commentary inside saved files.\n"
            "Useful commands: nmcli, hostname -I, free -m, df -h /, vcgencmd measure_temp, "
            "cat /sys/class/power_supply/*/capacity, rpicam-still, pw-record, ir-ctl.\n";
+#endif
 }
 
 } // namespace tools

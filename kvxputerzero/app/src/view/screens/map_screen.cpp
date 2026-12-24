@@ -828,7 +828,7 @@ const tools::MapLayerPoint* MapScreen::selected_layer_point() const {
 }
 
 bool MapScreen::select_nearest_layer_point(bool pois_only) {
-    constexpr int kMagnetPx = 40;
+    constexpr int kMagnetPx = ui::px(40);
     if (cw_ <= 0 || ch_ <= 0) return false;
     const int cx = cw_ / 2, cy = ch_ / 2;
     double cpx = 0, cpy = 0;
@@ -1564,9 +1564,9 @@ void MapScreen::build() {
     }
 
     status_lbl_ = lv_label_create(root);
-    lv_obj_set_style_text_font(status_lbl_, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(status_lbl_, small_font_ ? small_font_ : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(status_lbl_, lv_color_hex(0xe6e6e6), 0);
-    lv_obj_align(status_lbl_, LV_ALIGN_TOP_RIGHT, -4, 2);
+    lv_obj_align(status_lbl_, LV_ALIGN_TOP_RIGHT, -ui::px(4), ui::px(2));
     lv_label_set_text(status_lbl_, "");
 
     overlay_ = lv_obj_create(root);
@@ -1947,7 +1947,7 @@ void MapScreen::draw_map() {
     {
         const uint16_t ink = theme_ == Theme::Day ? pack565(20, 24, 28) : pack565(245, 245, 245);
         const uint16_t halo = theme_ == Theme::Day ? pack565(240, 240, 240) : pack565(10, 12, 16);
-        const lv_font_t* lab_font = small_font_ ? small_font_ : (font_ ? font_ : &lv_font_montserrat_12);
+        const lv_font_t* lab_font = small_font_ ? small_font_ : (font_ ? font_ : KVX_FONT(12));
         const int max_label_w = std::max(40, cw_ - 16);
         const int line_h = static_cast<int>(lv_font_get_line_height(lab_font));
         auto draw_label = [&](int x, int y, const std::string& raw) {
@@ -2157,7 +2157,7 @@ void MapScreen::draw_map() {
 
     // Crosshair — larger with outline for contrast on busy tiles
     const int cx = cw_ / 2, cy = ch_ / 2;
-    constexpr int kCross = 12;
+    constexpr int kCross = ui::px(12);
     const uint16_t outline = pack565(0, 0, 0);
     for (int t = -1; t <= 1; ++t) {
         line(data, stride_, cw_, ch_, cx - kCross, cy + t, cx + kCross, cy + t, outline);
@@ -2182,12 +2182,12 @@ void MapScreen::draw_map() {
     const int bar_w = std::clamp(static_cast<int>(std::lround(target / mpp)), 24, cw_ / 2);
     constexpr int kGlyphScale = 1;
     constexpr int kTextH = 7 * kGlyphScale;
-    constexpr int kBarH = 3;
-    constexpr int kTickH = 5;
+    constexpr int kBarH = ui::px(3);
+    constexpr int kTickH = ui::px(5);
     const std::string dist = format_distance(target);
     const int text_w = scale_text_width(dist.c_str(), kGlyphScale);
     const int plate_w = std::max(bar_w, text_w) + 6;
-    const int plate_h = kTextH + kTickH + 5;
+    const int plate_h = kTextH + kTickH + ui::px(5);
     const int px0 = 4;
     const int py0 = ch_ - plate_h - 2;
     const uint16_t plate = pack565(16, 18, 22);
@@ -2218,10 +2218,10 @@ void MapScreen::draw_map() {
     auto ensure_lbl = [&](lv_obj_t*& lbl, lv_align_t al, int xoff, int yoff) {
         if (!lbl || !lv_obj_is_valid(lbl)) {
             lbl = lv_label_create(content());
-            lv_obj_set_style_text_font(lbl, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+            lv_obj_set_style_text_font(lbl, small_font_ ? small_font_ : KVX_FONT(12), 0);
             lv_obj_set_style_bg_opa(lbl, LV_OPA_50, 0);
             lv_obj_set_style_bg_color(lbl, lv_color_hex(0x000000), 0);
-            lv_obj_set_style_pad_hor(lbl, 2, 0);
+            lv_obj_set_style_pad_hor(lbl, ui::px(2), 0);
         }
         lv_obj_set_style_text_color(lbl, lv_color_make(fg_r, fg_g, fg_b), 0);
         lv_obj_align(lbl, al, xoff, yoff);
@@ -2526,7 +2526,7 @@ void MapScreen::open_context() {
 void MapScreen::rebuild_panel_ui() {
     if (!overlay_) return;
     lv_obj_clean(overlay_);
-    auto* font = font_ ? font_ : &lv_font_montserrat_12;
+    auto* font = font_ ? font_ : KVX_FONT(12);
     auto* small = small_font_ ? small_font_ : font;
     auto add_line = [&](const std::string& t, int y, bool large = false) {
         auto* l = lv_label_create(overlay_);
@@ -2534,8 +2534,8 @@ void MapScreen::rebuild_panel_ui() {
         lv_obj_set_style_text_color(l, lv_color_hex(0xe6e6e6), 0);
         if (i18n::is_rtl()) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
         view::set_label_text(l, t.c_str());
-        lv_obj_set_pos(l, 6, y);
-        lv_obj_set_width(l, cw_ - 12);
+        lv_obj_set_pos(l, ui::px(6), y);
+        lv_obj_set_width(l, cw_ - ui::px(12));
         lv_label_set_long_mode(l, large ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_CLIP);
         return l;
     };
@@ -2562,9 +2562,9 @@ void MapScreen::rebuild_panel_ui() {
         for (size_t i = 0; i < vis.size(); ++i)
             if (vis[i] == pack_sel_) vis_i = static_cast<int>(i);
 
-        constexpr int kRowH = 16;
-        const int list_top = 16;
-        const int list_bottom = ch_ - 16;
+        constexpr int kRowH = ui::px(16);
+        const int list_top = ui::px(16);
+        const int list_bottom = ch_ - ui::px(16);
         const int rows_fit = std::max(1, (list_bottom - list_top) / kRowH);
         int start = 0;
         if (static_cast<int>(vis.size()) > rows_fit) {
@@ -2596,12 +2596,12 @@ void MapScreen::rebuild_panel_ui() {
             const int y = list_top + r * kRowH;
             if (sel) {
                 auto* bar = lv_obj_create(overlay_);
-                lv_obj_set_size(bar, cw_ - 4, kRowH);
-                lv_obj_set_pos(bar, 2, y);
+                lv_obj_set_size(bar, cw_ - ui::px(4), kRowH);
+                lv_obj_set_pos(bar, ui::px(2), y);
                 lv_obj_set_style_bg_color(bar, tk.surface_sel, 0);
                 lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
                 lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_LEFT, 0);
-                lv_obj_set_style_border_width(bar, 2, 0);
+                lv_obj_set_style_border_width(bar, ui::px(2), 0);
                 lv_obj_set_style_border_color(bar, tk.accent, 0);
                 lv_obj_set_style_pad_all(bar, 0, 0);
                 lv_obj_set_style_radius(bar, 0, 0);
@@ -2641,10 +2641,10 @@ void MapScreen::rebuild_panel_ui() {
         } else {
             filter = typing_buf_.empty() ? tr("Type to filter  * = installed") : ("> " + typing_buf_);
         }
-        lv_obj_set_width(foot, cw_ - 8);
+        lv_obj_set_width(foot, cw_ - ui::px(8));
         lv_label_set_long_mode(foot, LV_LABEL_LONG_DOT);
         view::set_label_text(foot, filter.c_str());
-        lv_obj_set_pos(foot, 4, ch_ - 14);
+        lv_obj_set_pos(foot, ui::px(4), ch_ - ui::px(14));
         return;
     }
     if (panel_ == Panel::Places) {
@@ -2671,14 +2671,14 @@ void MapScreen::rebuild_panel_ui() {
             return places_[a].name < places_[b].name;
         });
         if (place_sel_ >= static_cast<int>(order.size())) place_sel_ = 0;
-        int y = 22;
+        int y = ui::px(22);
         for (size_t oi = 0; oi < order.size() && y < ch_ - 20; ++oi) {
             const auto& p = places_[order[oi]];
             char buf[96];
             std::snprintf(buf, sizeof(buf), "%s%s%s", (int)oi == place_sel_ ? "> " : "  ",
                           p.pinned ? "*" : "", p.name.c_str());
             add_line(buf, y);
-            y += 16;
+            y += ui::px(16);
         }
         if (order.empty()) add_line(tr("(no places — S on map)"), 22);
         return;
@@ -2728,7 +2728,7 @@ void MapScreen::rebuild_panel_ui() {
         lv_obj_set_size(list, cw_, ch_);
         lv_obj_set_pos(list, 0, 0);
         lv_obj_set_style_base_dir(list, view::language_dir(), 0);
-        const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_12;
+        const lv_font_t* f = font_ ? font_ : KVX_FONT(12);
         const char* theme_s =
             theme_ == Theme::Day ? tr("day") : theme_ == Theme::Contrast ? tr("contrast") : tr("night");
         const char* units_s = units_ == Units::Imperial ? tr("imperial") : tr("metric");
@@ -2757,9 +2757,9 @@ void MapScreen::rebuild_panel_ui() {
     if (panel_ == Panel::Search) {
         // Packs/wardrive-style table: columns + windowed scroll around selection.
         const auto tk = tokens();
-        constexpr int kRowH = 16;
-        const int list_top = 16;
-        const int list_bottom = ch_ - 16;
+        constexpr int kRowH = ui::px(16);
+        const int list_top = ui::px(16);
+        const int list_bottom = ch_ - ui::px(16);
         const int rows_fit = std::max(1, (list_bottom - list_top) / kRowH);
         int start = 0;
         if (static_cast<int>(search_hits_.size()) > rows_fit) {
@@ -2769,11 +2769,11 @@ void MapScreen::rebuild_panel_ui() {
                 start = static_cast<int>(search_hits_.size()) - rows_fit;
         }
 
-        constexpr int kKindW = 44;
-        constexpr int kCityW = 96;
+        constexpr int kKindW = ui::px(44);
+        constexpr int kCityW = ui::px(96);
         const int name_w = std::max(64, cw_ - 12 - kKindW - kCityW - 8);
-        const int kind_x = 6 + name_w + 2;
-        const int city_x = kind_x + kKindW + 2;
+        const int kind_x = ui::px(6) + name_w + ui::px(2);
+        const int city_x = kind_x + kKindW + ui::px(2);
         auto place = [&](const char* text, int x, int y, int w, lv_color_t color, lv_text_align_t align) {
             auto* l = lv_label_create(overlay_);
             lv_obj_set_style_text_font(l, small, 0);
@@ -2803,12 +2803,12 @@ void MapScreen::rebuild_panel_ui() {
                 const int y = list_top + r * kRowH;
                 if (sel) {
                     auto* bar = lv_obj_create(overlay_);
-                    lv_obj_set_size(bar, cw_ - 4, kRowH);
-                    lv_obj_set_pos(bar, 2, y);
+                    lv_obj_set_size(bar, cw_ - ui::px(4), kRowH);
+                    lv_obj_set_pos(bar, ui::px(2), y);
                     lv_obj_set_style_bg_color(bar, tk.surface_sel, 0);
                     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
                     lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_LEFT, 0);
-                    lv_obj_set_style_border_width(bar, 2, 0);
+                    lv_obj_set_style_border_width(bar, ui::px(2), 0);
                     lv_obj_set_style_border_color(bar, tk.accent, 0);
                     lv_obj_set_style_pad_all(bar, 0, 0);
                     lv_obj_set_style_radius(bar, 0, 0);
@@ -2835,12 +2835,12 @@ void MapScreen::rebuild_panel_ui() {
         auto* foot = lv_label_create(overlay_);
         lv_obj_set_style_text_font(foot, small, 0);
         lv_obj_set_style_text_color(foot, tk.ink, 0);
-        lv_obj_set_width(foot, cw_ - 8);
+        lv_obj_set_width(foot, cw_ - ui::px(8));
         lv_label_set_long_mode(foot, LV_LABEL_LONG_DOT);
         const std::string filter =
             typing_buf_.empty() ? tr("Type to search  arrows=pick  Enter") : ("> " + typing_buf_);
         view::set_label_text(foot, filter.c_str());
-        lv_obj_set_pos(foot, 4, ch_ - 14);
+        lv_obj_set_pos(foot, ui::px(4), ch_ - ui::px(14));
         return;
     }
     if (panel_ == Panel::Measure) {
@@ -2866,7 +2866,7 @@ void MapScreen::rebuild_panel_ui() {
             return;
         }
         add_line(pt->label.empty() ? tr("Capture") : pt->label, 4);
-        int y = 22;
+        int y = ui::px(22);
         std::string rest = pt->detail;
         while (!rest.empty() && y < ch_ - 20) {
             const auto nl = rest.find('\n');
@@ -2876,7 +2876,7 @@ void MapScreen::rebuild_panel_ui() {
             if (selected_layer_ == 3 && colon != std::string::npos)
                 line = view::detail_label(line.substr(0, colon)) + line.substr(colon);
             add_line(line, y);
-            y += 14;
+            y += ui::px(14);
             if (nl == std::string::npos) break;
             rest = rest.substr(nl + 1);
         }
@@ -2925,21 +2925,21 @@ void MapScreen::rebuild_panel_ui() {
         if (deleting) detail = sfmt(tr("Removing tiles… %us"), static_cast<unsigned>(lv_tick_elaps(delete_anim_ms_) / 1000));
         if (detail.empty()) detail = tr("Working…");
         auto* det = add_line(detail, 42, true);
-        lv_obj_set_width(det, cw_ - 12);
+        lv_obj_set_width(det, cw_ - ui::px(12));
         // A back-and-forth sweep for delete (indeterminate); the real % otherwise.
         const int pct = deleting ? static_cast<int>((lv_tick_elaps(delete_anim_ms_) / 15) % 100)
                                  : pack_prog_pct_.load();
         auto* bar = lv_bar_create(overlay_);
-        lv_obj_set_size(bar, cw_ - 16, 14);
-        lv_obj_set_pos(bar, 8, 78);
+        lv_obj_set_size(bar, cw_ - ui::px(16), ui::px(14));
+        lv_obj_set_pos(bar, ui::px(8), ui::px(78));
         lv_bar_set_range(bar, 0, 100);
         lv_bar_set_value(bar, pct, LV_ANIM_OFF);
         lv_obj_set_style_bg_color(bar, tok.surface, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_radius(bar, 2, LV_PART_MAIN);
+        lv_obj_set_style_radius(bar, ui::px(2), LV_PART_MAIN);
         lv_obj_set_style_bg_color(bar, tok.accent, LV_PART_INDICATOR);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-        lv_obj_set_style_radius(bar, 2, LV_PART_INDICATOR);
+        lv_obj_set_style_radius(bar, ui::px(2), LV_PART_INDICATOR);
         if (!deleting) {  // a moving % number would be misleading for an indeterminate delete
             char pct_s[16];
             std::snprintf(pct_s, sizeof(pct_s), "%d%%", pct);

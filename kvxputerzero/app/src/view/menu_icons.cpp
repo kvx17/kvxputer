@@ -1,4 +1,5 @@
 #include "menu_icons.h"
+#include "ui_profile.h"
 
 #include "i18n.h"
 #include "ui_const.h"
@@ -327,8 +328,8 @@ void add_target_icon(lv_obj_t* row, const lv_font_t* icon_font, const KvxTokens&
     if (!menu && tokens.light_bg) {
         parent = lv_obj_create(row);
         lv_obj_remove_style_all(parent);
-        lv_obj_set_size(parent, 14, 14);
-        lv_obj_set_style_radius(parent, 3, 0);
+        lv_obj_set_size(parent, ui::px(14), ui::px(14));
+        lv_obj_set_style_radius(parent, ui::px(3), 0);
         lv_obj_set_style_bg_color(parent, lv_color_hex(0x202020), 0);
         lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
         (is_rtl(parent) ? lv_obj_set_style_margin_left : lv_obj_set_style_margin_right)(parent, 4, 0);

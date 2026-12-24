@@ -44,39 +44,39 @@ void ChronometerScreen::build() {
     make_header(content(), tr("Chronometer"));
     const auto tok = tokens();
 
-    const int body_h = view::kContentHeight - 20 - 14; // under header, above hint
+    const int body_h = view::kContentHeight - ui::px(20) - ui::px(14); // under header, above hint
     auto* time_panel = lv_obj_create(content());
     lv_obj_remove_style_all(time_panel);
-    lv_obj_set_size(time_panel, kTimePanelW - 4, body_h);
-    lv_obj_set_pos(time_panel, 2, 20);
+    lv_obj_set_size(time_panel, kTimePanelW - ui::px(4), body_h);
+    lv_obj_set_pos(time_panel, ui::px(2), ui::px(20));
     lv_obj_clear_flag(time_panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* font = assets().load_standard_font(36);
     if (!font) font = assets().load_standard_font(32);
     label_ = lv_label_create(time_panel);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
-    lv_obj_set_width(label_, kTimePanelW - 8);
+    lv_obj_set_width(label_, kTimePanelW - ui::px(8));
     lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(label_, LV_ALIGN_CENTER, 0, 0);
     refresh_label();
 
     laps_panel_ = lv_obj_create(content());
     lv_obj_remove_style_all(laps_panel_);
-    lv_obj_set_size(laps_panel_, kLapPanelW - 4, body_h);
-    lv_obj_set_pos(laps_panel_, kTimePanelW, 20);
-    lv_obj_set_style_border_width(laps_panel_, 1, 0);
+    lv_obj_set_size(laps_panel_, kLapPanelW - ui::px(4), body_h);
+    lv_obj_set_pos(laps_panel_, kTimePanelW, ui::px(20));
+    lv_obj_set_style_border_width(laps_panel_, ui::px(1), 0);
     lv_obj_set_style_border_color(laps_panel_, tok.rule, 0);
-    lv_obj_set_style_pad_all(laps_panel_, 3, 0);
+    lv_obj_set_style_pad_all(laps_panel_, ui::px(3), 0);
     lv_obj_set_scroll_dir(laps_panel_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(laps_panel_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(laps_panel_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* lap_font = assets().load_standard_font(11);
     laps_label_ = lv_label_create(laps_panel_);
-    lv_obj_set_style_text_font(laps_label_, lap_font ? lap_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(laps_label_, lap_font ? lap_font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(laps_label_, tok.ink_dim, 0);
-    lv_obj_set_width(laps_label_, kLapPanelW - 12);
+    lv_obj_set_width(laps_label_, kLapPanelW - ui::px(12));
     lv_obj_set_style_text_align(laps_label_, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_long_mode(laps_label_, LV_LABEL_LONG_WRAP);
     lv_obj_align(laps_label_, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -84,12 +84,12 @@ void ChronometerScreen::build() {
 
     hint_ = lv_label_create(content());
     auto* hint_font = assets().load_standard_font(10);
-    lv_obj_set_style_text_font(hint_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, hint_font ? hint_font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
-    lv_obj_set_width(hint_, view::kScreenWidth - 8);
+    lv_obj_set_width(hint_, view::kScreenWidth - ui::px(8));
     lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(hint_, LV_LABEL_LONG_CLIP);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     update_hint();
 
     tick_ = lv_timer_create(on_tick, 50, this);

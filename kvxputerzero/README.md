@@ -29,6 +29,7 @@ On launch the app plays a matrix rain with the **KVXPUTER** wordmark for five se
 - [SSH CLI](#ssh-cli)
 - [Run on a PC (desktop emulator)](#run-on-a-pc-desktop-emulator)
 - [Install on Cardputer Zero](#install-on-cardputer-zero)
+- [HackberryPi CM5 build](#hackberrypi-cm5-build)
 - [Where things live](#where-things-live)
 - [License](#license)
 
@@ -579,6 +580,20 @@ rm -rf ~/.config/kvxputerzero
 ```
 
 Publishing to the Cardputer Zero Store is separate. Store metadata is [`app/app-builder.json`](app/app-builder.json).
+
+---
+
+## HackberryPi CM5 build
+
+The same code also builds for the [HackberryPi CM5](https://github.com/ZitaoTech/HackberryPiCM5). That build has a native 720×720 touch UI, runs fullscreen in your desktop session, and leaves out the apps that need Cardputer-only hardware. On the device:
+
+```bash
+cd kvxputerzero/app
+cmake --workflow --preset hackberrycm5
+sudo apt install -y ./dist/kvxputerzero-hackberry_*_arm64.deb
+```
+
+Build dependencies, controls, the list of hidden apps, and battery/backlight setup are in [`docs/hackberry-cm5.md`](docs/hackberry-cm5.md).
 
 ---
 

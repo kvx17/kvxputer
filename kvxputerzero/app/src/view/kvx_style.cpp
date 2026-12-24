@@ -147,7 +147,7 @@ void apply_tile_state(lv_obj_t* tile,
     const bool selected = state.selected;
     lv_obj_set_style_bg_color(tile, selected ? tokens.surface_sel : tokens.surface, 0);
     if (selected) {
-        lv_obj_set_style_border_width(tile, 2, 0);
+        lv_obj_set_style_border_width(tile, ui::px(2), 0);
         lv_obj_set_style_border_color(tile, tokens.accent, 0);
     } else {
         lv_obj_set_style_border_width(tile, 0, 0);
@@ -189,11 +189,11 @@ lv_obj_t* make_list(lv_obj_t* parent, int top) {
     lv_obj_set_size(list, kScreenWidth, kContentHeight - top);
     lv_obj_align(list, LV_ALIGN_TOP_MID, 0, top);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list, 2, 0);
-    lv_obj_set_style_pad_top(list, 4, 0);
-    lv_obj_set_style_pad_bottom(list, 4, 0);
-    lv_obj_set_style_pad_left(list, 6, 0);
-    lv_obj_set_style_pad_right(list, 6, 0);
+    lv_obj_set_style_pad_row(list, ui::px(2), 0);
+    lv_obj_set_style_pad_top(list, ui::px(4), 0);
+    lv_obj_set_style_pad_bottom(list, ui::px(4), 0);
+    lv_obj_set_style_pad_left(list, ui::px(6), 0);
+    lv_obj_set_style_pad_right(list, ui::px(6), 0);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
     return list;
 }
@@ -209,14 +209,14 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* detail_font) {
     auto* row = lv_obj_create(list);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, kScreenWidth - 12, 22);
-    lv_obj_set_style_radius(row, 5, 0);
+    lv_obj_set_size(row, kScreenWidth - ui::px(12), ui::px(22));
+    lv_obj_set_style_radius(row, ui::px(5), 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
-    set_pad_start(row, 8);
+    set_pad_start(row, ui::px(8));
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 6, 0);
+    lv_obj_set_style_pad_column(row, ui::px(6), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     if (icon && icon[0] != '\0') {
@@ -247,8 +247,8 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     lv_obj_set_user_data(label, reinterpret_cast<void*>(has_detail ? kRoleLabelStatic : kRoleLabel));
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT); // apply_row_state scrolls the selected row
     lv_obj_set_flex_grow(label, 1);
-    lv_obj_set_height(label, lv_font_get_line_height(font ? font : &lv_font_montserrat_14));
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_height(label, lv_font_get_line_height(font ? font : KVX_FONT(14)));
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(label, has_detail ? tokens.accent : tokens.ink_dim, 0);
 
     if (has_detail) {
@@ -256,7 +256,7 @@ lv_obj_t* make_list_row(lv_obj_t* list,
         set_label_text(det, detail);
         lv_obj_set_user_data(det, reinterpret_cast<void*>(kRoleLabelStatic));
         lv_label_set_long_mode(det, LV_LABEL_LONG_CLIP);
-        lv_obj_set_style_text_font(det, detail_font ? detail_font : (font ? font : &lv_font_montserrat_14), 0);
+        lv_obj_set_style_text_font(det, detail_font ? detail_font : (font ? font : KVX_FONT(14)), 0);
         lv_obj_set_style_text_color(det, tokens.ink_dim, 0);
     }
 
@@ -268,7 +268,7 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
     if (!row) return;
     lv_obj_set_style_bg_color(row, selected ? tokens.surface_sel : tokens.surface, 0);
     if (selected) {
-        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_width(row, ui::px(1), 0);
         lv_obj_set_style_border_color(row, tokens.accent, 0);
     } else {
         lv_obj_set_style_border_width(row, 0, 0);
@@ -326,7 +326,7 @@ void append_row_inline_icons(lv_obj_t* row,
             lv_label_set_text(plus, "+");
             // Same role/color as the flanking icons so selection keeps them matched.
             lv_obj_set_user_data(plus, reinterpret_cast<void*>(kRoleIcon));
-            lv_obj_set_style_text_font(plus, font ? font : &lv_font_montserrat_14, 0);
+            lv_obj_set_style_text_font(plus, font ? font : KVX_FONT(14), 0);
             lv_obj_set_style_text_color(plus, tokens.icon_idle, 0);
         }
         auto* ic = lv_label_create(row);
@@ -344,13 +344,13 @@ void apply_log_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) 
     lv_obj_set_style_radius(row, 0, 0);
     lv_obj_set_style_border_side(row, LV_BORDER_SIDE_LEFT, 0);
     if (selected) {
-        lv_obj_set_style_border_width(row, 2, 0);
+        lv_obj_set_style_border_width(row, ui::px(2), 0);
         lv_obj_set_style_border_color(row, tokens.accent, 0);
         lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
-        lv_obj_set_style_pad_left(row, 6, 0);
+        lv_obj_set_style_pad_left(row, ui::px(6), 0);
     } else {
         lv_obj_set_style_border_width(row, 0, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
     }
     if (auto* label = row_child_by_role(row, kRoleLabel)) {
         lv_obj_set_style_text_color(label, selected ? tokens.ink : tokens.ink_dim, 0);
@@ -364,18 +364,18 @@ void apply_log_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) 
 lv_obj_t* make_log_row(lv_obj_t* list, const lv_font_t* font, const KvxTokens& tokens) {
     auto* row = lv_obj_create(list);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, kScreenWidth - 12, 14);
+    lv_obj_set_size(row, kScreenWidth - ui::px(12), ui::px(14));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_left(row, 4, 0);
+    lv_obj_set_style_pad_left(row, ui::px(4), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* label = lv_label_create(row);
     lv_label_set_text(label, "");
     lv_obj_set_user_data(label, reinterpret_cast<void*>(kRoleLabel));
     lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(label, kScreenWidth - 22);
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_width(label, kScreenWidth - ui::px(22));
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label, tokens.ink_dim, 0);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     return row;
@@ -384,19 +384,19 @@ lv_obj_t* make_log_row(lv_obj_t* list, const lv_font_t* font, const KvxTokens& t
 lv_obj_t* make_panel(lv_obj_t* parent, int top, const KvxTokens& tokens) {
     auto* panel = lv_obj_create(parent);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, kScreenWidth - 8, kContentHeight - top - 2);
+    lv_obj_set_size(panel, kScreenWidth - ui::px(8), kContentHeight - top - ui::px(2));
     lv_obj_align(panel, LV_ALIGN_TOP_MID, 0, top);
-    lv_obj_set_style_radius(panel, 5, 0);
+    lv_obj_set_style_radius(panel, ui::px(5), 0);
     lv_obj_set_style_bg_color(panel, tokens.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(panel, 0, 0);
-    lv_obj_set_style_pad_left(panel, 8, 0);
-    lv_obj_set_style_pad_right(panel, 8, 0);
-    lv_obj_set_style_pad_top(panel, 8, 0);
-    lv_obj_set_style_pad_bottom(panel, 10, 0);
+    lv_obj_set_style_pad_left(panel, ui::px(8), 0);
+    lv_obj_set_style_pad_right(panel, ui::px(8), 0);
+    lv_obj_set_style_pad_top(panel, ui::px(8), 0);
+    lv_obj_set_style_pad_bottom(panel, ui::px(10), 0);
     lv_obj_set_style_clip_corner(panel, true, 0);
     lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(panel, 2, 0);
+    lv_obj_set_style_pad_row(panel, ui::px(2), 0);
     lv_obj_add_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(panel, LV_DIR_VER);
     return panel;
@@ -407,12 +407,12 @@ lv_obj_t* make_doc_body(lv_obj_t* panel, const lv_font_t* font, const KvxTokens&
     lv_label_set_text(label, "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_base_dir(label, LV_BASE_DIR_AUTO, 0); // translated or English
-    lv_obj_set_width(label, kScreenWidth - 24);
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_width(label, kScreenWidth - ui::px(24));
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label, tokens.ink, 0);
     // Margins keep glyphs inside the rounded clip while the panel scrolls.
-    lv_obj_set_style_margin_top(label, 2, 0);
-    lv_obj_set_style_margin_bottom(label, 4, 0);
+    lv_obj_set_style_margin_top(label, ui::px(2), 0);
+    lv_obj_set_style_margin_bottom(label, ui::px(4), 0);
     return label;
 }
 
@@ -427,22 +427,22 @@ lv_obj_t* make_kv_row(lv_obj_t* parent,
     lv_obj_set_height(row, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_column(row, 6, 0);
-    lv_obj_set_style_pad_top(row, 1, 0);
-    lv_obj_set_style_pad_bottom(row, 1, 0);
+    lv_obj_set_style_pad_column(row, ui::px(6), 0);
+    lv_obj_set_style_pad_top(row, ui::px(1), 0);
+    lv_obj_set_style_pad_bottom(row, ui::px(1), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* key = lv_label_create(row);
     lv_label_set_text(key, label ? label : "");
-    lv_obj_set_style_text_font(key, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(key, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(key, tokens.ink_dim, 0);
-    lv_obj_set_width(key, 64);
+    lv_obj_set_width(key, ui::px(64));
     lv_label_set_long_mode(key, LV_LABEL_LONG_WRAP);
 
     auto* val = lv_label_create(row);
     set_label_text(val, value ? value : "");
     lv_obj_set_user_data(val, reinterpret_cast<void*>(kRoleLabel));
-    lv_obj_set_style_text_font(val, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(val, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(val, tokens.ink, 0);
     lv_obj_set_flex_grow(val, 1);
     // Wrap so long GPS/power errors stay readable on the 320px panel (scrolls).
@@ -477,19 +477,19 @@ lv_obj_t* make_status_pill(lv_obj_t* parent,
                            const KvxTokens& tokens) {
     auto* pill = lv_obj_create(parent);
     lv_obj_remove_style_all(pill);
-    lv_obj_set_height(pill, 14);
+    lv_obj_set_height(pill, ui::px(14));
     lv_obj_set_width(pill, LV_SIZE_CONTENT);
-    lv_obj_set_style_radius(pill, 4, 0);
+    lv_obj_set_style_radius(pill, ui::px(4), 0);
     lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_left(pill, 6, 0);
-    lv_obj_set_style_pad_right(pill, 6, 0);
-    lv_obj_set_style_pad_top(pill, 1, 0);
-    lv_obj_set_style_pad_bottom(pill, 1, 0);
+    lv_obj_set_style_pad_left(pill, ui::px(6), 0);
+    lv_obj_set_style_pad_right(pill, ui::px(6), 0);
+    lv_obj_set_style_pad_top(pill, ui::px(1), 0);
+    lv_obj_set_style_pad_bottom(pill, ui::px(1), 0);
     lv_obj_clear_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* label = lv_label_create(pill);
     lv_label_set_text(label, text ? text : "");
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
     lv_obj_align(label, LV_ALIGN_CENTER, 0, 0);
 
     set_status_pill(pill, text, kind, tokens);
@@ -510,15 +510,15 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
                           const KvxTokens& tokens,
                           const lv_font_t* font,
                           int width) {
-    const lv_font_t* use = font ? font : &lv_font_montserrat_12;
+    const lv_font_t* use = font ? font : KVX_FONT(12);
     // CJK faces report a tall em box. ASCII entry fits Montserrat, and the
     // glyphs stay inside a single row on this panel.
     if (lv_font_get_line_height(use) > 16) {
-        use = &lv_font_montserrat_12;
+        use = KVX_FONT(12);
     }
     const int line = lv_font_get_line_height(use);
-    constexpr int kPadV = 2;
-    constexpr int kBorder = 1;
+    constexpr int kPadV = ui::px(2);
+    constexpr int kBorder = ui::px(1);
 
     auto* ta = lv_textarea_create(parent);
     lv_obj_set_width(ta, width);
@@ -527,9 +527,9 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     lv_obj_set_style_text_font(ta, use, LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_pad_top(ta, kPadV, LV_PART_MAIN);
     lv_obj_set_style_pad_bottom(ta, kPadV, LV_PART_MAIN);
-    lv_obj_set_style_pad_left(ta, 4, LV_PART_MAIN);
-    lv_obj_set_style_pad_right(ta, 4, LV_PART_MAIN);
-    lv_obj_set_style_radius(ta, 3, LV_PART_MAIN);
+    lv_obj_set_style_pad_left(ta, ui::px(4), LV_PART_MAIN);
+    lv_obj_set_style_pad_right(ta, ui::px(4), LV_PART_MAIN);
+    lv_obj_set_style_radius(ta, ui::px(3), LV_PART_MAIN);
     lv_obj_set_style_border_width(ta, kBorder, LV_PART_MAIN);
     lv_obj_set_style_border_color(ta, tokens.main, LV_PART_MAIN);
     lv_obj_set_style_bg_color(ta, tokens.surface, LV_PART_MAIN);
@@ -542,7 +542,7 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     lv_obj_set_style_bg_color(ta, tokens.accent, LV_PART_CURSOR);
     lv_obj_set_style_bg_color(ta, tokens.accent, LV_PART_CURSOR | LV_STATE_FOCUSED);
     // Theme cursor border is DPI-scaled and taller than this row.
-    lv_obj_set_style_border_width(ta, 1, LV_PART_CURSOR);
+    lv_obj_set_style_border_width(ta, ui::px(1), LV_PART_CURSOR);
     lv_obj_set_style_pad_all(ta, 0, LV_PART_CURSOR);
 
     // one_line replaces any height with LV_SIZE_CONTENT. Set the row height after.
@@ -551,7 +551,7 @@ lv_obj_t* make_line_input(lv_obj_t* parent,
     // theme draws a faint scrollbar on the right edge of the field.
     // kBorderSlack covers a caller that thickens the border after this returns
     // (the password field uses a 2px border).
-    constexpr int kBorderSlack = 2;
+    constexpr int kBorderSlack = ui::px(2);
     lv_textarea_set_one_line(ta, true);
     lv_obj_set_height(ta, line + kPadV * 2 + kBorder * 2 + kBorderSlack);
     lv_obj_set_scrollbar_mode(ta, LV_SCROLLBAR_MODE_OFF);

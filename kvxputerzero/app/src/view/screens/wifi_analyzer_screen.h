@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui_profile.h"
 #include "kvx_screen.h"
 #include "net_instrument.h"
 #include "tab_strip.h"
@@ -92,7 +93,7 @@ private:
     lv_obj_t* scan_modal_icon_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{320};
+    int plot_w_{ui::kUi.screen_width};
     int plot_h_{100};
     int ap_h_scroll_{0};
     int ap_h_scroll_max_{0};

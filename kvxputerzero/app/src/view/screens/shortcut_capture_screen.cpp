@@ -27,32 +27,32 @@ void ShortcutCaptureScreen::build() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     auto* which = lv_label_create(content());
     const std::string name = tr(target ? target->label.c_str() : N_("Pick an app"));
     const std::string line = sfmt(hold ? tr("Hold 3s opens %s") : tr("Tap opens %s"), name.c_str());
     lv_label_set_text(which, line.c_str());
-    lv_obj_set_width(which, view::kScreenWidth - 12);
+    lv_obj_set_width(which, view::kScreenWidth - ui::px(12));
     lv_label_set_long_mode(which, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(which, font, 0);
     lv_obj_set_style_text_color(which, tok.ink, 0);
-    lv_obj_align(which, LV_ALIGN_TOP_LEFT, 6, 24);
+    lv_obj_align(which, LV_ALIGN_TOP_LEFT, ui::px(6), ui::px(24));
 
     auto* hint = lv_label_create(content());
     lv_label_set_text(hint, tr("Press a letter. 4-8, F X Z C, Ok, Esc, Space and Tab stay reserved."));
-    lv_obj_set_width(hint, view::kScreenWidth - 12);
+    lv_obj_set_width(hint, view::kScreenWidth - ui::px(12));
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 6, 46);
+    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(6), ui::px(46));
 
     status_ = lv_label_create(content());
     lv_label_set_text(status_, tr("Waiting for a key"));
-    lv_obj_set_width(status_, view::kScreenWidth - 12);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(12));
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.accent, 0);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 6, 92);
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(6), ui::px(92));
 }
 
 bool ShortcutCaptureScreen::handle_key(uint32_t key) {

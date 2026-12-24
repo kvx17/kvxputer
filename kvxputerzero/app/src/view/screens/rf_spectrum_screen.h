@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui_profile.h"
 #include "cc1101.h"
 #include "kvx_screen.h"
 #include "rf_settings.h"
@@ -121,7 +122,7 @@ private:
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{320};
+    int plot_w_{ui::kUi.screen_width};
     int plot_h_{100};
     int water_h_{0};
     bool auto_scale_{true};

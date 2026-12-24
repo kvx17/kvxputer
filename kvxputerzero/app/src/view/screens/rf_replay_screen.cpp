@@ -40,11 +40,11 @@ void RfReplayScreen::build() {
     make_header(root, library_mode_ ? tr("Protocol Library") : tr("Replay / Custom"));
 
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 4, 20);
-    lv_obj_set_width(label_, 312);
-    lv_obj_set_height(label_, 110);
+    lv_obj_set_pos(label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(label_, (ui::kUi.screen_width - ui::px(8)));
+    lv_obj_set_height(label_, ui::px(110));
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
 

@@ -63,22 +63,22 @@ void draw_text(uint8_t* data, int stride, int w, int h, int x, int y, const char
     int cx = x;
     for (const char* p = s; p && *p; ++p) {
         if (*p == ' ') {
-            cx += 3;
+            cx += ui::px(3);
             continue;
         }
         if (*p == '.') {
             put_px(data, stride, w, h, cx + 1, y + 4, c);
-            cx += 3;
+            cx += ui::px(3);
             continue;
         }
         if (*p == '-') {
             hline(data, stride, w, h, cx, y + 2, cx + 2, c);
-            cx += 4;
+            cx += ui::px(4);
             continue;
         }
         if (*p >= '0' && *p <= '9') {
             draw_digit(data, stride, w, h, cx, y, *p - '0', c);
-            cx += 4;
+            cx += ui::px(4);
         }
     }
 }
@@ -105,41 +105,41 @@ void RfListenScreen::build() {
 
     auto* font = assets().load_standard_font(12);
     auto* font_sm = assets().load_standard_font(10);
-    const lv_font_t* use = font ? font : &lv_font_montserrat_14;
-    const lv_font_t* use_sm = font_sm ? font_sm : &lv_font_montserrat_12;
+    const lv_font_t* use = font ? font : KVX_FONT(14);
+    const lv_font_t* use_sm = font_sm ? font_sm : KVX_FONT(12);
 
     tuned_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(tuned_lbl_, 4, 18);
-    lv_obj_set_width(tuned_lbl_, 312);
+    lv_obj_set_pos(tuned_lbl_, ui::px(4), ui::px(18));
+    lv_obj_set_width(tuned_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(tuned_lbl_, use, 0);
     lv_obj_set_style_text_color(tuned_lbl_, tok.accent, 0);
     lv_label_set_long_mode(tuned_lbl_, LV_LABEL_LONG_CLIP);
 
     signal_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(signal_lbl_, 4, 34);
-    lv_obj_set_width(signal_lbl_, 312);
+    lv_obj_set_pos(signal_lbl_, ui::px(4), ui::px(34));
+    lv_obj_set_width(signal_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(signal_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(signal_lbl_, tok.ink, 0);
     lv_label_set_long_mode(signal_lbl_, LV_LABEL_LONG_CLIP);
 
     bar_scale_ = lv_label_create(root);
-    lv_obj_set_pos(bar_scale_, 4, 48);
-    lv_obj_set_width(bar_scale_, 312);
+    lv_obj_set_pos(bar_scale_, ui::px(4), ui::px(48));
+    lv_obj_set_width(bar_scale_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(bar_scale_, use_sm, 0);
     lv_obj_set_style_text_color(bar_scale_, tok.ink_dim, 0);
     view::set_label_text(bar_scale_, sfmt("RSSI  %s                         %s", tr("weak"), tr("strong")).c_str()); // i18n-ignore: signal scale, words translated separately
 
     bar_bg_ = lv_obj_create(root);
     lv_obj_remove_style_all(bar_bg_);
-    lv_obj_set_size(bar_bg_, 312, 12);
-    lv_obj_set_pos(bar_bg_, 4, 62);
+    lv_obj_set_size(bar_bg_, (ui::kUi.screen_width - ui::px(8)), ui::px(12));
+    lv_obj_set_pos(bar_bg_, ui::px(4), ui::px(62));
     lv_obj_set_style_bg_color(bar_bg_, tok.surface, 0);
     lv_obj_set_style_bg_opa(bar_bg_, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(bar_bg_, 2, 0);
+    lv_obj_set_style_radius(bar_bg_, ui::px(2), 0);
 
     bar_fg_ = lv_obj_create(bar_bg_);
     lv_obj_remove_style_all(bar_fg_);
-    lv_obj_set_size(bar_fg_, 2, 12);
+    lv_obj_set_size(bar_fg_, ui::px(2), ui::px(12));
     lv_obj_set_pos(bar_fg_, 0, 0);
     lv_obj_set_style_bg_color(bar_fg_, tok.main, 0);
     lv_obj_set_style_bg_opa(bar_fg_, LV_OPA_COVER, 0);
@@ -152,12 +152,12 @@ void RfListenScreen::build() {
         mini_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(mini_, mini_buf_);
         lv_obj_set_size(mini_, mini_w_, mini_h_);
-        lv_obj_set_pos(mini_, 4, 78);
+        lv_obj_set_pos(mini_, ui::px(4), ui::px(78));
     }
 
     footer_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(footer_lbl_, 4, view::kContentHeight - 12);
-    lv_obj_set_width(footer_lbl_, 312);
+    lv_obj_set_pos(footer_lbl_, ui::px(4), view::kContentHeight - ui::px(12));
+    lv_obj_set_width(footer_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(footer_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
@@ -188,7 +188,7 @@ void RfListenScreen::update_bar() {
     // Map −110…−30 dBm across the bar so typical Sub-GHz levels fill usefully.
     const float t = std::clamp((rssi_dbm_ + 110) / 80.f, 0.f, 1.f);
     if (bar_fg_) {
-        lv_obj_set_width(bar_fg_, std::max(2, static_cast<int>(312 * t)));
+        lv_obj_set_width(bar_fg_, std::max(ui::px(2), static_cast<int>(ui::px(312) * t)));
         // Green when strong, yellow mid, dim when weak.
         lv_color_t col;
         if (rssi_dbm_ >= settings_.threshold_dbm) col = lv_color_hex(0x63e2b7);
@@ -214,13 +214,13 @@ void RfListenScreen::draw_mini() {
         for (int x = 0; x < mini_w_; ++x) row[x] = bg;
     }
 
-    constexpr int kLeft = 2;
-    constexpr int kRightPad = 2;
-    constexpr int kBottom = 8;
-    const int plot_top = 10;
-    const int plot_bottom = mini_h_ - kBottom - 1;
+    constexpr int kLeft = ui::px(2);
+    constexpr int kRightPad = ui::px(2);
+    constexpr int kBottom = ui::px(8);
+    const int plot_top = ui::px(10);
+    const int plot_bottom = mini_h_ - kBottom - ui::px(1);
     const int plot_left = kLeft;
-    const int plot_right = mini_w_ - kRightPad - 1;
+    const int plot_right = mini_w_ - kRightPad - ui::px(1);
 
     // Title strip
     draw_text(data, mini_stride_, mini_w_, mini_h_, 2, 1, "near", ink_dim);

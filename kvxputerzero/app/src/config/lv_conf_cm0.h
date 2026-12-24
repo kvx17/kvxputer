@@ -5,6 +5,9 @@
  *====================*/
 
 #define LV_COLOR_DEPTH                     32
+#if KVX_UI_LARGE
+#define LV_DPI_DEF                         260 /* theme LV_DPX() paddings at 2x */
+#endif
 #define LV_COLOR_16_SWAP                   0
 
 /*====================
@@ -13,7 +16,11 @@
 
 #define LV_USE_STDLIB_MALLOC               LV_STDLIB_BUILTIN
 
+#if KVX_UI_LARGE
+#define LV_MEM_SIZE                        (96U * 1024U * 1024U)
+#else
 #define LV_MEM_SIZE                        (32U * 1024U * 1024U)
+#endif
 
 #define LV_USE_FLOAT                       1
 
@@ -95,7 +102,11 @@
 #define LV_USE_BIDI                        1
 #define LV_USE_ARABIC_PERSIAN_CHARS        1
 #define LV_USE_SNAPSHOT                    1
+#if KVX_UI_LARGE
+#define LV_FREETYPE_CACHE_FT_GLYPH_CNT     1024
+#else
 #define LV_FREETYPE_CACHE_FT_GLYPH_CNT     256
+#endif
 
 #define LV_USE_TINY_TTF                    0
 
@@ -107,6 +118,13 @@
 #define LV_FONT_MONTSERRAT_20              1
 #define LV_FONT_MONTSERRAT_24              1
 #define LV_FONT_MONTSERRAT_28              1
+#if KVX_UI_LARGE
+/* Large UI profile (720x720): 2x built-ins behind KVX_FONT(), bigger caches. */
+#define LV_FONT_MONTSERRAT_32              1
+#define LV_FONT_MONTSERRAT_36              1
+#define LV_FONT_MONTSERRAT_40              1
+#define LV_FONT_MONTSERRAT_48              1
+#endif
 #define LV_USE_FONT_PLACEHOLDER            1
 
 /*====================

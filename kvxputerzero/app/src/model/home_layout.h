@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../view/ui_profile.h"
+
 #include "channel_registry.h"
 
 #include <cstdint>
@@ -22,18 +24,21 @@ enum class HomeBoot {
     Favorites,
 };
 
+// Pixel metrics follow the UI profile (ui::px); kIconPx / kLabelPx are font sizes,
+// which AssetManager scales itself. The large (square, touch) profile defaults to a
+// 4x4 grid of big tiles.
 struct HomeGridMetrics {
-    static constexpr int kMarginX = 6;
-    static constexpr int kMarginTop = 4;
-    static constexpr int kGap = 4;
-    static constexpr int kFooterH = 14;
+    static constexpr int kMarginX = ui::px(6);
+    static constexpr int kMarginTop = ui::px(4);
+    static constexpr int kGap = ui::px(4);
+    static constexpr int kFooterH = ui::px(14);
     static constexpr int kMinCols = 1;
     static constexpr int kMaxCols = 8;
     static constexpr int kMinRows = 1;
     static constexpr int kMaxRows = 6;
-    static constexpr int kDefaultCols = 3;
-    static constexpr int kDefaultRows = 2;
-    static constexpr int kIconPx = 28;
+    static constexpr int kDefaultCols = ui::kLarge ? 4 : 3;
+    static constexpr int kDefaultRows = ui::kLarge ? 4 : 2;
+    static constexpr int kIconPx = ui::kLarge ? 36 : 28;
     static constexpr int kLabelPx = 11;
 
     int cols = kDefaultCols;
@@ -45,7 +50,7 @@ struct HomeGridMetrics {
         if (cols < 1) cols = 1;
         if (rows < 1) rows = 1;
         cell_w = (box_w - 2 * kMarginX - kGap * (cols - 1)) / cols;
-        cell_h = (box_h - kMarginTop - kGap * (rows - 1) - 2) / rows;
+        cell_h = (box_h - kMarginTop - kGap * (rows - 1) - ui::px(2)) / rows;
         if (cell_w < 1) cell_w = 1;
         if (cell_h < 1) cell_h = 1;
     }

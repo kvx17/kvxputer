@@ -13,9 +13,9 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = 18;
-constexpr int kRowGap = 2;
-constexpr int kInputY = 2;
+constexpr int kRowH = ui::px(18);
+constexpr int kRowGap = ui::px(2);
+constexpr int kInputY = ui::px(2);
 
 } // namespace
 
@@ -38,15 +38,15 @@ void ShortcutPickScreen::build() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
-    input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+    input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
     view::set_placeholder(input_, tr("Type to filter"));
     lv_textarea_set_text(input_, "");
     lv_obj_align(input_, LV_ALIGN_TOP_MID, 0, kInputY);
     lv_obj_update_layout(input_);
 
-    const int list_y = lv_obj_get_y(input_) + lv_obj_get_height(input_) + 2;
+    const int list_y = lv_obj_get_y(input_) + lv_obj_get_height(input_) + ui::px(2);
     const int avail = view::kContentHeight - list_y;
     const int stride = kRowH + kRowGap;
     visible_ = stride > 0 ? avail / stride : 1;
@@ -79,9 +79,9 @@ void ShortcutPickScreen::rebuild() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* small = assets().load_standard_font(10);
-    if (!small) small = &lv_font_montserrat_12;
+    if (!small) small = KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 12);
 
     if (shown_.empty()) {
@@ -89,7 +89,7 @@ void ShortcutPickScreen::rebuild() {
         lv_label_set_text(note, tr("No matches"));
         lv_obj_set_style_text_font(note, font, 0);
         lv_obj_set_style_text_color(note, tok.ink_dim, 0);
-        view::set_pad_start(note, 8);
+        view::set_pad_start(note, ui::px(8));
         return;
     }
 
@@ -105,10 +105,10 @@ void ShortcutPickScreen::rebuild() {
         const auto* t = shown_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(list_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 12, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 6, 0);
-        lv_obj_set_style_pad_right(row, 6, 0);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(12), kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(6), 0);
+        lv_obj_set_style_pad_right(row, ui::px(6), 0);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);

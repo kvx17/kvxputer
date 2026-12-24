@@ -1,6 +1,7 @@
 #include "gps_fix.h"
 
 #include "cap_power.h"
+#include "device_traits.h"
 
 #include <arpa/inet.h>
 #include <cctype>
@@ -28,6 +29,16 @@ constexpr bool kDesktop = false;
 #endif
 
 bool cancelled(bool* cancel) { return cancel && *cancel; }
+
+// Empty NMEA path: the Cap/Unit UART on the Cardputer, else the first USB GPS
+// (u-blox and most receivers enumerate as ttyACM*, CH340/CP210x bridges as ttyUSB*).
+std::string default_gps_tty() {
+    if (kDevice.has_cap_power_rails) return "/dev/serial0";
+    for (const char* p : {"/dev/ttyACM0", "/dev/ttyUSB0", "/dev/ttyACM1", "/dev/ttyUSB1", "/dev/serial0"}) {
+        if (::access(p, F_OK) == 0) return p;
+    }
+    return "/dev/ttyACM0";
+}
 
 std::vector<std::string> split_csv(const std::string& s) {
     std::vector<std::string> out;
@@ -204,7 +215,7 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
         std::lock_guard<std::mutex> lock(mu_);
         st_ = GpsSessionState{};
         st_.baud = baud > 0 ? baud : 115200;
-        st_.path = nmea_tty.empty() ? "/dev/serial0" : nmea_tty;
+        st_.path = nmea_tty.empty() ? default_gps_tty() : nmea_tty;
         st_.source_label = gps_source_name(source);
         st_.hardware_label = gps_hardware_label(hardware);
     }
@@ -216,7 +227,8 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
         return false;
     }
     // Both attachments speak NMEA on /dev/serial0 @ 115200; power rails differ.
-    {
+    // Devices without switched rails (USB GPS) skip this.
+    if (kDevice.has_cap_power_rails) {
         std::string perr;
         bool powered = false;
         if (hardware == GpsHardware::CapLoRa) {
@@ -237,7 +249,7 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
     stop_ = false;
     running_ = true;
     thr_ = std::thread([this, source, nmea_tty, baud, hardware]() {
-        thread_main(source, nmea_tty.empty() ? "/dev/serial0" : nmea_tty, baud > 0 ? baud : 115200,
+        thread_main(source, nmea_tty.empty() ? default_gps_tty() : nmea_tty, baud > 0 ? baud : 115200,
                     hardware);
     });
     return true;
@@ -625,7 +637,8 @@ void GpsSession::thread_main(GpsSource source, std::string nmea_tty, int baud, G
         else if (sel < 0 && errno != EINTR) break;
 
         // scrolld may reclaim Grove as I2C; only touch sysfs when needed (see enable_*).
-        if (std::chrono::steady_clock::now() - last_power_touch > std::chrono::seconds(5)) {
+        if (kDevice.has_cap_power_rails &&
+            std::chrono::steady_clock::now() - last_power_touch > std::chrono::seconds(5)) {
             last_power_touch = std::chrono::steady_clock::now();
             std::string perr;
             if (hardware == GpsHardware::UnitGpsV11) (void)enable_grove_uart_power(perr);

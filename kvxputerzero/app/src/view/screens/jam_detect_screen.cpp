@@ -70,12 +70,17 @@ constexpr uint8_t kDigit[10][5] = {
     {0x7, 0x5, 0x7, 0x1, 0x7},
 };
 
+// 3x5 digits; each dot is a scale x scale block in the large UI profile.
 void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, uint16_t c) {
     if (d < 0 || d > 9) return;
+    constexpr int dot = ui::kUi.scale;
     for (int row = 0; row < 5; ++row) {
         const uint8_t bits = kDigit[d][row];
         for (int col = 0; col < 3; ++col) {
-            if (bits & (1 << (2 - col))) put_px(data, stride, w, h, x + col, y + row, c);
+            if (!(bits & (1 << (2 - col)))) continue;
+            for (int sy = 0; sy < dot; ++sy) {
+                for (int sx = 0; sx < dot; ++sx) put_px(data, stride, w, h, x + col * dot + sx, y + row * dot + sy, c);
+            }
         }
     }
 }
@@ -83,9 +88,9 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_ch_label(uint8_t* data, int stride, int w, int h, int x, int y, uint8_t ch, uint16_t c) {
     if (ch >= 10) {
         draw_digit(data, stride, w, h, x, y, ch / 10, c);
-        draw_digit(data, stride, w, h, x + 4, y, ch % 10, c);
+        draw_digit(data, stride, w, h, x + ui::px(4), y, ch % 10, c);
     } else {
-        draw_digit(data, stride, w, h, x + 2, y, ch, c);
+        draw_digit(data, stride, w, h, x + ui::px(2), y, ch, c);
     }
 }
 
@@ -134,9 +139,9 @@ void JamDetectScreen::build() {
     make_header(root, tr("Jam Detect"));
 
     auto* font = assets().load_standard_font(10);
-    constexpr int kHeaderH = 18;
-    constexpr int kFooterH = 12;
-    plot_w_ = 320;
+    constexpr int kHeaderH = ui::px(18);
+    constexpr int kFooterH = ui::px(12);
+    plot_w_ = ui::kUi.screen_width;
     plot_h_ = view::kContentHeight - kHeaderH - kFooterH;
     draw_ = lv_draw_buf_create(plot_w_, plot_h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
@@ -150,18 +155,18 @@ void JamDetectScreen::build() {
 
     status_lbl_ = lv_label_create(root);
     lv_label_set_text(status_lbl_, "…");
-    lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(status_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
-    lv_obj_set_pos(status_lbl_, 180, 2);
-    lv_obj_set_width(status_lbl_, 136);
+    lv_obj_set_pos(status_lbl_, ui::px(180), ui::px(2));
+    lv_obj_set_width(status_lbl_, ui::px(136));
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
 
     footer_lbl_ = lv_label_create(root);
     lv_label_set_text(footer_lbl_, "");
-    lv_obj_set_style_text_font(footer_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(footer_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink, 0);
-    lv_obj_set_pos(footer_lbl_, 8, view::kContentHeight - kFooterH);
-    lv_obj_set_width(footer_lbl_, 304);
+    lv_obj_set_pos(footer_lbl_, ui::px(8), view::kContentHeight - kFooterH);
+    lv_obj_set_width(footer_lbl_, ui::px(304));
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
 
     draw_bars();
@@ -396,10 +401,10 @@ void JamDetectScreen::draw_bars() {
     }
 
     const int nch = std::max(1, platform::wifi_analyzer_bin_count_band(st, 2));
-    const int x0 = 8;
-    const int top = 4;
-    const int labelH = 8;
-    const int baseline = plot_h_ - labelH - 2;
+    const int x0 = ui::px(8);
+    const int top = ui::px(4);
+    const int labelH = ui::px(8);
+    const int baseline = plot_h_ - labelH - ui::px(2);
     const int plotH = std::max(8, baseline - top);
     const int plotW = plot_w_ - 2 * x0;
     const int slot = plotW / nch;
@@ -429,7 +434,7 @@ void JamDetectScreen::draw_bars() {
         if (ph > 0) {
             hline(data, stride_, plot_w_, plot_h_, bx, baseline - ph, bx + barW - 1, white);
         }
-        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7) / 2), baseline + 2,
+        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - ui::px(7)) / 2), baseline + ui::px(2),
                       bin.channel, hot ? alert_col : pri);
     }
 

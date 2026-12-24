@@ -19,8 +19,8 @@
 namespace screen {
 namespace {
 
-constexpr int kBarX = 96;
-constexpr int kBarW = 150;
+constexpr int kBarX = ui::px(96);
+constexpr int kBarW = ui::px(150);
 
 void read_mem(long& total_mb, long& avail_mb) {
     total_mb = avail_mb = -1;
@@ -90,42 +90,42 @@ void SystemScreen::build() {
         {tr("Volume"), &vol_val_, &vol_bar_, true},
     };
 
-    int y = 42;  // start below the top-right status chip so no value collides with it
+    int y = ui::px(42);  // start below the top-right status chip so no value collides with it
     for (auto& sp : specs) {
         auto* lbl = lv_label_create(root);
-        lv_obj_set_style_text_font(lbl, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lbl, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(lbl, tok.ink_dim, 0);
         lv_label_set_text(lbl, sp.label);
-        lv_obj_set_pos(lbl, 8, y);
+        lv_obj_set_pos(lbl, ui::px(8), y);
 
         if (sp.bar) {
             auto* track = lv_obj_create(root);
             lv_obj_remove_style_all(track);
-            lv_obj_set_size(track, kBarW, 8);
-            lv_obj_set_pos(track, kBarX, y + 3);
-            lv_obj_set_style_radius(track, 4, 0);
+            lv_obj_set_size(track, kBarW, ui::px(8));
+            lv_obj_set_pos(track, kBarX, y + ui::px(3));
+            lv_obj_set_style_radius(track, ui::px(4), 0);
             lv_obj_set_style_bg_color(track, tok.surface, 0);
             lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
 
             auto* fill = lv_obj_create(track);
             lv_obj_remove_style_all(fill);
-            lv_obj_set_size(fill, 0, 8);
+            lv_obj_set_size(fill, 0, ui::px(8));
             lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
-            lv_obj_set_style_radius(fill, 4, 0);
+            lv_obj_set_style_radius(fill, ui::px(4), 0);
             lv_obj_set_style_bg_color(fill, sp.adjustable ? tok.accent : tok.main, 0);
             lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
             *sp.bar = fill;
         }
 
         auto* val = lv_label_create(root);
-        lv_obj_set_style_text_font(val, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(val, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(val, sp.adjustable ? tok.accent : tok.ink, 0);
-        lv_obj_set_width(val, 60);
+        lv_obj_set_width(val, ui::px(60));
         lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_align(val, LV_ALIGN_TOP_RIGHT, -6, y);
+        lv_obj_align(val, LV_ALIGN_TOP_RIGHT, -ui::px(6), y);
         *sp.value = val;
 
-        y += 18;
+        y += ui::px(18);
     }
 
     help_.build(root, assets(), tok);

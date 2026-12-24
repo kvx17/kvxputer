@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kvx_style.h"
+#include "ui_profile.h"
 #include "lvgl.h"
 
 #include <vector>
@@ -12,8 +13,8 @@ namespace view::widgets {
 // cell stays fully on screen. Eight cells fill 320px and do not scroll.
 class TabStrip {
 public:
-    static constexpr int kCellW = 40;
-    static constexpr int kStripH = 14;
+    static constexpr int kCellW = ui::px(40);
+    static constexpr int kStripH = ui::px(14);
 
     TabStrip(lv_obj_t* parent, const std::vector<const char*>& labels, const lv_font_t* font,
              const view::KvxTokens& tokens, int y);

@@ -23,8 +23,8 @@ using platform::massstorage::Backing;
 using platform::massstorage::Kind;
 using platform::massstorage::LinkState;
 
-constexpr int kStatusY = 18;
-constexpr int kStatusH = 14;
+constexpr int kStatusY = ui::px(18);
+constexpr int kStatusH = ui::px(14);
 constexpr int kBodyY = kStatusY + kStatusH;
 constexpr int kBodyH = view::kContentHeight - kBodyY;
 
@@ -97,17 +97,17 @@ void MassStorageScreen::build() {
     make_header(content(), tr("USB Mass Storage"));
     const auto tok = tokens();
     const lv_font_t* f10 = assets().load_standard_font(10);
-    if (!f10) f10 = &lv_font_montserrat_12;
+    if (!f10) f10 = KVX_FONT(12);
 
     status_lbl_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_lbl_, f10, 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(status_lbl_, view::kScreenWidth - 110);
-    lv_obj_set_pos(status_lbl_, 6, kStatusY + 1);
+    lv_obj_set_width(status_lbl_, view::kScreenWidth - ui::px(110));
+    lv_obj_set_pos(status_lbl_, ui::px(6), kStatusY + ui::px(1));
 
     pill_ = view::make_status_pill(content(), "", view::StatusPillKind::Idle, f10, tok);
-    view::align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    view::align(pill_, LV_ALIGN_TOP_RIGHT, -ui::px(4), kStatusY);
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
@@ -234,22 +234,22 @@ void MassStorageScreen::open_message_panel(const std::string& text, bool error) 
     lv_obj_set_pos(msg_panel_, 0, kStatusY);
     lv_obj_set_style_bg_color(msg_panel_, tok.surface, 0);
     lv_obj_set_style_bg_opa(msg_panel_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(msg_panel_, 1, 0);
+    lv_obj_set_style_border_width(msg_panel_, ui::px(1), 0);
     lv_obj_set_style_border_color(msg_panel_, error ? lv_color_hex(0xE05050) : tok.accent, 0);
-    lv_obj_set_style_radius(msg_panel_, 4, 0);
+    lv_obj_set_style_radius(msg_panel_, ui::px(4), 0);
     lv_obj_clear_flag(msg_panel_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title = lv_label_create(msg_panel_);
     lv_label_set_text(title, error ? LV_SYMBOL_WARNING "  Error" : tr("Message")); // i18n-ignore: error
-    lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(title, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(title, error ? lv_color_hex(0xE05050) : tok.accent, 0);
-    lv_obj_set_pos(title, 6, 3);
+    lv_obj_set_pos(title, ui::px(6), ui::px(3));
 
-    const int top = 18;
+    const int top = ui::px(18);
     msg_box_ = lv_obj_create(msg_panel_);
     lv_obj_remove_style_all(msg_box_);
-    lv_obj_set_size(msg_box_, view::kScreenWidth - 10, view::kContentHeight - kStatusY - top - 4);
-    lv_obj_set_pos(msg_box_, 5, top);
+    lv_obj_set_size(msg_box_, view::kScreenWidth - ui::px(10), view::kContentHeight - kStatusY - top - ui::px(4));
+    lv_obj_set_pos(msg_box_, ui::px(5), top);
     lv_obj_add_flag(msg_box_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(msg_box_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(msg_box_, LV_SCROLLBAR_MODE_AUTO);
@@ -257,9 +257,9 @@ void MassStorageScreen::open_message_panel(const std::string& text, bool error) 
     auto* body_lbl = lv_label_create(msg_box_);
     lv_obj_set_style_base_dir(body_lbl, LV_BASE_DIR_AUTO, 0); // English errors, translated notes
     lv_label_set_text(body_lbl, text.c_str());
-    lv_obj_set_style_text_font(body_lbl, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(body_lbl, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(body_lbl, tok.ink, 0);
-    lv_obj_set_width(body_lbl, view::kScreenWidth - 18);
+    lv_obj_set_width(body_lbl, view::kScreenWidth - ui::px(18));
     lv_label_set_long_mode(body_lbl, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(body_lbl, 0, 0);
 
@@ -324,7 +324,7 @@ void MassStorageScreen::refresh_status() {
         kind = view::StatusPillKind::Busy;
     }
     view::set_status_pill(pill_, trc("USB", pill), kind, tok);
-    view::align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    view::align(pill_, LV_ALIGN_TOP_RIGHT, -ui::px(4), kStatusY);
 }
 
 // --- shared list ---------------------------------------------------------------------
@@ -338,11 +338,11 @@ void MassStorageScreen::build_list(const std::vector<Row>& rows) {
     lv_obj_set_size(list_, view::kScreenWidth, kBodyH);
     lv_obj_set_pos(list_, 0, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
-    lv_obj_set_style_pad_top(list_, 2, 0);
-    lv_obj_set_style_pad_bottom(list_, 2, 0);
-    lv_obj_set_style_pad_left(list_, 6, 0);
-    lv_obj_set_style_pad_right(list_, 6, 0);
+    lv_obj_set_style_pad_row(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_top(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_bottom(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_left(list_, ui::px(6), 0);
+    lv_obj_set_style_pad_right(list_, ui::px(6), 0);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
     for (const auto& r : rows_) {
@@ -400,9 +400,9 @@ void MassStorageScreen::build_menu() {
         const lv_font_t* f10 = assets().load_standard_font(10);
         auto* hint = lv_label_create(body_);
         lv_label_set_text(hint, tr("No SD card or images yet. Create or mount one."));
-        lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-        lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
+        lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, ui::px(8), -ui::px(1));
     }
 }
 
@@ -475,67 +475,67 @@ void MassStorageScreen::build_prereq() {
     // --- schematic: the Zero with arrows to the switch and the USB-C port ---
     auto* pic = lv_obj_create(body_);
     lv_obj_remove_style_all(pic);
-    lv_obj_set_size(pic, view::kScreenWidth, 52);
+    lv_obj_set_size(pic, view::kScreenWidth, ui::px(52));
     lv_obj_set_pos(pic, 0, 0);
     lv_obj_set_style_base_dir(pic, LV_BASE_DIR_LTR, 0); // the real device, never mirrored
     auto* dev = lv_obj_create(pic);
     lv_obj_remove_style_all(dev);
-    lv_obj_set_size(dev, 120, 38);
-    lv_obj_set_pos(dev, 100, 8);
-    lv_obj_set_style_radius(dev, 6, 0);
+    lv_obj_set_size(dev, ui::px(120), ui::px(38));
+    lv_obj_set_pos(dev, ui::px(100), ui::px(8));
+    lv_obj_set_style_radius(dev, ui::px(6), 0);
     lv_obj_set_style_bg_color(dev, tok.surface, 0);
     lv_obj_set_style_bg_opa(dev, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(dev, 1, 0);
+    lv_obj_set_style_border_width(dev, ui::px(1), 0);
     lv_obj_set_style_border_color(dev, tok.rule, 0);
     lv_obj_clear_flag(dev, LV_OBJ_FLAG_SCROLLABLE);
     auto* devname = lv_label_create(dev);
     lv_label_set_text(devname, "Cardputer\nZero"); // i18n-ignore: name
     lv_obj_set_style_text_align(devname, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(devname, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(devname, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(devname, tok.ink_dim, 0);
     lv_obj_center(devname);
 
     // Switch marker on the device's top-left; slides UP to Slave.
     auto* sw = lv_obj_create(dev);
     lv_obj_remove_style_all(sw);
-    lv_obj_set_size(sw, 12, 12);
-    lv_obj_set_pos(sw, 6, 4);
-    lv_obj_set_style_radius(sw, 2, 0);
+    lv_obj_set_size(sw, ui::px(12), ui::px(12));
+    lv_obj_set_pos(sw, ui::px(6), ui::px(4));
+    lv_obj_set_style_radius(sw, ui::px(2), 0);
     lv_obj_set_style_bg_color(sw, slave_ok ? ok : todo, 0);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
 
     // Arrow + label above the switch.
     auto* sw_arrow = lv_label_create(pic);
     lv_label_set_text(sw_arrow, LV_SYMBOL_UP);
-    lv_obj_set_style_text_font(sw_arrow, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(sw_arrow, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(sw_arrow, slave_ok ? ok : todo, 0);
-    lv_obj_set_pos(sw_arrow, 6, 0);
+    lv_obj_set_pos(sw_arrow, ui::px(6), 0);
     auto* sw_lbl = lv_label_create(pic);
     lv_obj_set_style_base_dir(sw_lbl, LV_BASE_DIR_AUTO, 0);
     // i18n: each line max 90 px at 10, left of the drawing
     lv_label_set_text(sw_lbl, tr("1. Side switch\n   UP = Slave"));
-    lv_obj_set_style_text_font(sw_lbl, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(sw_lbl, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(sw_lbl, tok.ink, 0);
-    lv_obj_set_pos(sw_lbl, 6, 16);
+    lv_obj_set_pos(sw_lbl, ui::px(6), ui::px(16));
 
     // USB-C port marker on the device's right edge + arrow to the PC.
     auto* usb = lv_label_create(pic);
     lv_label_set_text(usb, LV_SYMBOL_USB);
-    lv_obj_set_style_text_font(usb, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(usb, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(usb, host_ok ? ok : tok.ink, 0);
-    lv_obj_set_pos(usb, 224, 18);
+    lv_obj_set_pos(usb, ui::px(224), ui::px(18));
     auto* usb_arrow = lv_label_create(pic);
     lv_label_set_text(usb_arrow, LV_SYMBOL_RIGHT);
-    lv_obj_set_style_text_font(usb_arrow, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(usb_arrow, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(usb_arrow, host_ok ? ok : todo, 0);
-    lv_obj_set_pos(usb_arrow, 242, 18);
+    lv_obj_set_pos(usb_arrow, ui::px(242), ui::px(18));
     auto* usb_lbl = lv_label_create(pic);
     lv_obj_set_style_base_dir(usb_lbl, LV_BASE_DIR_AUTO, 0);
     // i18n: each line max 56 px at 10, right of the drawing
     lv_label_set_text(usb_lbl, tr("2. RIGHT\n   USB-C\n   to PC"));
-    lv_obj_set_style_text_font(usb_lbl, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(usb_lbl, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(usb_lbl, tok.ink, 0);
-    lv_obj_set_pos(usb_lbl, 262, 10);
+    lv_obj_set_pos(usb_lbl, ui::px(262), ui::px(10));
 
     // --- checklist ---
     struct Chk {
@@ -548,20 +548,20 @@ void MassStorageScreen::build_prereq() {
                           : (slave_ok ? (started_ ? tr("Waiting for the computer...") : tr("Starting USB gadget..."))
                                       : tr("Then plug the right USB-C into the PC"))},
     };
-    int y = 52;
+    int y = ui::px(52);
     for (const auto& c : checks) {
         auto* mark = lv_label_create(body_);
         lv_label_set_text(mark, c.ok ? LV_SYMBOL_OK : LV_SYMBOL_WARNING);
-        lv_obj_set_style_text_font(mark, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mark, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(mark, c.ok ? ok : todo, 0);
-        lv_obj_set_pos(mark, 8, y);
+        lv_obj_set_pos(mark, ui::px(8), y);
         auto* label = lv_label_create(body_);
         lv_label_set_text(label, c.text.c_str());
-        lv_obj_set_style_text_font(label, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(label, c.ok ? tok.ink_dim : tok.ink, 0);
-        lv_obj_set_width(label, view::kScreenWidth - 36);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(36));
         lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_pos(label, 28, y);
+        lv_obj_set_pos(label, ui::px(28), y);
         lv_obj_update_layout(label);
         y += std::max(16, static_cast<int>(lv_obj_get_height(label))) + 4;
     }
@@ -569,9 +569,9 @@ void MassStorageScreen::build_prereq() {
     auto* hint = lv_label_create(body_);
     // i18n: max 304 px at 10
     lv_label_set_text(hint, tr("Continues automatically when both are OK   ·   Esc: cancel"));
-    lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, ui::px(8), -ui::px(1));
 }
 
 void MassStorageScreen::prereq_tick() {
@@ -622,15 +622,15 @@ void MassStorageScreen::build_active() {
     const lv_font_t* f10 = assets().load_standard_font(10);
     const auto st = platform::massstorage::status();
 
-    int y = 4;
+    int y = ui::px(4);
     auto line = [&](const std::string& text, lv_color_t col, const lv_font_t* font) {
         auto* l = lv_label_create(body_);
         lv_label_set_text(l, text.c_str());
-        lv_obj_set_style_text_font(l, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(l, font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(l, col, 0);
-        lv_obj_set_width(l, view::kScreenWidth - 16);
+        lv_obj_set_width(l, view::kScreenWidth - ui::px(16));
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-        lv_obj_set_pos(l, 8, y);
+        lv_obj_set_pos(l, ui::px(8), y);
         lv_obj_update_layout(l);
         y += std::max(14, static_cast<int>(lv_obj_get_height(l))) + 3;
     };
@@ -643,7 +643,7 @@ void MassStorageScreen::build_active() {
         if (b.kind == Kind::Block && b.read_only && b.label.find("Linux") != std::string::npos) linux_ro = true; // i18n-ignore: compared
     }
 
-    y += 2;
+    y += ui::px(2);
     if (linux_ro) {
         // ext4/btrfs/etc. from a live disk won't auto-mount on a PC; give the fix.
         line(tr("Linux disk won't auto-mount on the PC. On a Linux host read it with:\n"
@@ -651,7 +651,7 @@ void MassStorageScreen::build_active() {
              lv_color_hex(0xF0A020), f10);
     }
 
-    y += 2;
+    y += ui::px(2);
     const char* msg = nullptr;
     lv_color_t col = tok.ink;
     switch (st.state) {
@@ -673,9 +673,9 @@ void MassStorageScreen::build_active() {
 
     auto* hint = lv_label_create(body_);
     lv_label_set_text(hint, tr("Enter / Esc: stop sharing & return"));
-    lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, ui::px(8), -ui::px(1));
 }
 
 void MassStorageScreen::start_sharing() {
@@ -919,29 +919,29 @@ void MassStorageScreen::build_edit() {
     const lv_font_t* f10 = assets().load_standard_font(10);
     auto* title = lv_label_create(body_);
     lv_label_set_text(title, edit_title_.c_str());
-    lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(title, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
-    lv_obj_set_pos(title, 8, 6);
+    lv_obj_set_pos(title, ui::px(8), ui::px(6));
 
     auto* box = lv_obj_create(body_);
     lv_obj_remove_style_all(box);
-    lv_obj_set_size(box, view::kScreenWidth - 16, 26);
-    lv_obj_set_pos(box, 8, 28);
-    lv_obj_set_style_radius(box, 5, 0);
+    lv_obj_set_size(box, view::kScreenWidth - ui::px(16), ui::px(26));
+    lv_obj_set_pos(box, ui::px(8), ui::px(28));
+    lv_obj_set_style_radius(box, ui::px(5), 0);
     lv_obj_set_style_bg_color(box, tok.surface_sel, 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_width(box, ui::px(1), 0);
     lv_obj_set_style_border_color(box, tok.accent, 0);
     edit_lbl_ = lv_label_create(box);
-    lv_obj_set_style_text_font(edit_lbl_, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(edit_lbl_, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(edit_lbl_, tok.ink, 0);
-    lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, 6, 0);
+    lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, ui::px(6), 0);
 
     auto* hint = lv_label_create(body_);
     lv_label_set_text(hint, tr("Enter confirm   Esc cancel   Bksp delete"));
-    lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_set_pos(hint, 8, 62);
+    lv_obj_set_pos(hint, ui::px(8), ui::px(62));
     refresh_edit();
 }
 
@@ -1102,18 +1102,18 @@ void MassStorageScreen::build_confirm_dl() {
     const lv_font_t* f12 = assets().load_standard_font(12);
     auto* title = lv_label_create(body_);
     lv_label_set_text(title, tr("Download this ISO?"));
-    lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(title, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
-    lv_obj_set_pos(title, 8, 4);
+    lv_obj_set_pos(title, ui::px(8), ui::px(4));
 
     auto add_line = [&](int y, const std::string& t) {
         auto* l = lv_label_create(body_);
         lv_label_set_text(l, t.c_str());
-        lv_obj_set_style_text_font(l, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(l, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(l, tok.ink_dim, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(l, view::kScreenWidth - 16);
-        lv_obj_set_pos(l, 8, y);
+        lv_obj_set_width(l, view::kScreenWidth - ui::px(16));
+        lv_obj_set_pos(l, ui::px(8), y);
     };
     add_line(22, pending_dl_.name + (pending_dl_.version.empty() ? "" : (" " + pending_dl_.version)));
     add_line(38, pending_dl_.filename);
@@ -1126,12 +1126,12 @@ void MassStorageScreen::build_confirm_dl() {
     rows_ = rows;
     list_ = lv_obj_create(body_);
     lv_obj_remove_style_all(list_);
-    lv_obj_set_size(list_, view::kScreenWidth, kBodyH - 72);
-    lv_obj_set_pos(list_, 0, 72);
+    lv_obj_set_size(list_, view::kScreenWidth, kBodyH - ui::px(72));
+    lv_obj_set_pos(list_, 0, ui::px(72));
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
-    lv_obj_set_style_pad_left(list_, 6, 0);
-    lv_obj_set_style_pad_right(list_, 6, 0);
+    lv_obj_set_style_pad_row(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_left(list_, ui::px(6), 0);
+    lv_obj_set_style_pad_right(list_, ui::px(6), 0);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
     for (const auto& r : rows_) {
         view::make_list_row(list_, r.text.c_str(), nullptr, f12, nullptr, tok);
@@ -1143,47 +1143,47 @@ void MassStorageScreen::build_confirm_dl() {
 void MassStorageScreen::build_downloading() {
     const auto tok = tokens();
     const lv_font_t* f12 = assets().load_standard_font(12);
-    if (!f12) f12 = &lv_font_montserrat_12;
+    if (!f12) f12 = KVX_FONT(12);
 
     auto* title = lv_label_create(body_);
     lv_label_set_text(title, pending_dl_.filename.c_str());
     lv_obj_set_style_text_font(title, f12, 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(title, view::kScreenWidth - 16);
-    lv_obj_set_pos(title, 8, 6);
+    lv_obj_set_width(title, view::kScreenWidth - ui::px(16));
+    lv_obj_set_pos(title, ui::px(8), ui::px(6));
 
     dl_bar_ = lv_bar_create(body_);
-    lv_obj_set_size(dl_bar_, view::kScreenWidth - 24, 14);
-    lv_obj_set_pos(dl_bar_, 12, 28);
+    lv_obj_set_size(dl_bar_, view::kScreenWidth - ui::px(24), ui::px(14));
+    lv_obj_set_pos(dl_bar_, ui::px(12), ui::px(28));
     lv_bar_set_range(dl_bar_, 0, 100);
     lv_bar_set_value(dl_bar_, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(dl_bar_, tok.surface, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(dl_bar_, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(dl_bar_, 2, LV_PART_MAIN);
+    lv_obj_set_style_radius(dl_bar_, ui::px(2), LV_PART_MAIN);
     lv_obj_set_style_bg_color(dl_bar_, tok.accent, LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(dl_bar_, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(dl_bar_, 2, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(dl_bar_, ui::px(2), LV_PART_INDICATOR);
 
     dl_pct_lbl_ = lv_label_create(body_);
     lv_label_set_text(dl_pct_lbl_, "0%");
     lv_obj_set_style_text_font(dl_pct_lbl_, f12, 0);
     lv_obj_set_style_text_color(dl_pct_lbl_, tok.accent, 0);
-    lv_obj_set_pos(dl_pct_lbl_, 12, 48);
+    lv_obj_set_pos(dl_pct_lbl_, ui::px(12), ui::px(48));
 
     dl_detail_lbl_ = lv_label_create(body_);
     lv_label_set_text(dl_detail_lbl_, "");
     lv_obj_set_style_text_font(dl_detail_lbl_, f12, 0);
     lv_obj_set_style_text_color(dl_detail_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(dl_detail_lbl_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(dl_detail_lbl_, view::kScreenWidth - 72);
-    lv_obj_set_pos(dl_detail_lbl_, 64, 48);
+    lv_obj_set_width(dl_detail_lbl_, view::kScreenWidth - ui::px(72));
+    lv_obj_set_pos(dl_detail_lbl_, ui::px(64), ui::px(48));
 
     auto* hint = lv_label_create(body_);
     lv_label_set_text(hint, tr("Esc cancels"));
     lv_obj_set_style_text_font(hint, f12, 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_set_pos(hint, 12, 68);
+    lv_obj_set_pos(hint, ui::px(12), ui::px(68));
 
     refresh_download_progress();
 }
@@ -1286,8 +1286,8 @@ bool MassStorageScreen::handle_key(uint32_t key) {
         return true;  // swallow everything else while gating
     }
     if (phase_ == Phase::Active) {
-        if (key == 'f' || key == 'F' || key == LV_KEY_UP) { lv_obj_scroll_by(body_, 0, 24, LV_ANIM_ON); return true; }
-        if (key == 'x' || key == 'X' || key == LV_KEY_DOWN) { lv_obj_scroll_by(body_, 0, -24, LV_ANIM_ON); return true; }
+        if (key == 'f' || key == 'F' || key == LV_KEY_UP) { lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_ON); return true; }
+        if (key == 'x' || key == 'X' || key == LV_KEY_DOWN) { lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_ON); return true; }
         if (key == LV_KEY_ESC || is_enter(key)) stop_sharing();
         return true;
     }
@@ -1337,9 +1337,9 @@ std::array<view::widgets::ActionSlot, 5> MassStorageScreen::nav_actions() {
     if (phase_ == Phase::Active) {
         return {{
             {},
-            {view::ICON_CARET_UP, [this]() { lv_obj_scroll_by(body_, 0, 24, LV_ANIM_ON); }},
+            {view::ICON_CARET_UP, [this]() { lv_obj_scroll_by(body_, 0, ui::px(24), LV_ANIM_ON); }},
             {view::ICON_STOP, [this]() { stop_sharing(); }},
-            {view::ICON_CARET_DOWN, [this]() { lv_obj_scroll_by(body_, 0, -24, LV_ANIM_ON); }},
+            {view::ICON_CARET_DOWN, [this]() { lv_obj_scroll_by(body_, 0, -ui::px(24), LV_ANIM_ON); }},
             {},
         }};
     }

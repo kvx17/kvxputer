@@ -85,11 +85,11 @@ void PdaHubScreen::build() {
     make_header(content(), tr("PDA"));
 
     const auto tok = tokens();
-    constexpr int margin = 6;
-    constexpr int gap = 4;
-    constexpr int footer_h = 14;
-    const int grid_top = 20;
-    const int grid_h = view::kContentHeight - grid_top - footer_h - 2;
+    constexpr int margin = ui::px(6);
+    constexpr int gap = ui::px(4);
+    constexpr int footer_h = ui::px(14);
+    const int grid_top = ui::px(20);
+    const int grid_h = view::kContentHeight - grid_top - footer_h - ui::px(2);
     const int cell_w = (view::kScreenWidth - 2 * margin - (kCols - 1) * gap) / kCols;
     const int cell_h = (grid_h - (kRows - 1) * gap) / kRows;
 
@@ -104,7 +104,7 @@ void PdaHubScreen::build() {
         const int y = grid_top + row * (cell_h + gap);
 
         auto* tile = lv_obj_create(content());
-        view::style_tile(tile, 8);
+        view::style_tile(tile, ui::px(8));
         lv_obj_set_size(tile, cell_w, cell_h);
         lv_obj_set_pos(tile, x, y);
 
@@ -118,27 +118,27 @@ void PdaHubScreen::build() {
             }
         }
         lv_label_set_text(digit, dig);
-        lv_obj_set_style_text_font(digit, font10 ? font10 : &lv_font_montserrat_12, 0);
-        lv_obj_set_style_pad_hor(digit, 2, 0);
-        lv_obj_set_style_radius(digit, 3, 0);
+        lv_obj_set_style_text_font(digit, font10 ? font10 : KVX_FONT(12), 0);
+        lv_obj_set_style_pad_hor(digit, ui::px(2), 0);
+        lv_obj_set_style_radius(digit, ui::px(3), 0);
         lv_obj_set_style_bg_opa(digit, LV_OPA_40, 0);
         lv_obj_set_style_bg_color(digit, tok.rule, 0);
-        lv_obj_align(digit, LV_ALIGN_TOP_LEFT, 3, 2);
+        lv_obj_align(digit, LV_ALIGN_TOP_LEFT, ui::px(3), ui::px(2));
 
         auto* icon = lv_label_create(tile);
         lv_label_set_text(icon, pda_icon(id));
         if (icon_font) {
             lv_obj_set_style_text_font(icon, icon_font, 0);
         }
-        lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 8);
+        lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, ui::px(8));
 
         auto* label = lv_label_create(tile);
         lv_label_set_text(label, tr(short_label(id)));
-        lv_obj_set_style_text_font(label, font11 ? font11 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, font11 ? font11 : KVX_FONT(12), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(label, cell_w - 6);
+        lv_obj_set_width(label, cell_w - ui::px(6));
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -3);
+        lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -ui::px(3));
 
         tiles_[id] = tile;
         tile_digits_[id] = digit;
@@ -147,9 +147,9 @@ void PdaHubScreen::build() {
     }
 
     footer_ = lv_label_create(content());
-    lv_obj_set_style_text_font(footer_, font10 ? font10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(footer_, font10 ? font10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(footer_, tok.ink_dim, 0);
-    lv_obj_align(footer_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(footer_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     refresh();
 }
 
@@ -223,8 +223,8 @@ void PdaHubScreen::ensure_vault_modal() {
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(14);
     const lv_font_t* small = assets().load_standard_font(11);
-    if (!font) font = &lv_font_montserrat_14;
-    if (!small) small = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(14);
+    if (!small) small = KVX_FONT(12);
 
     vault_overlay_ = lv_obj_create(root());
     lv_obj_remove_style_all(vault_overlay_);
@@ -236,14 +236,14 @@ void PdaHubScreen::ensure_vault_modal() {
 
     auto* panel = lv_obj_create(vault_overlay_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 292, 118);
+    lv_obj_set_size(panel, ui::px(292), ui::px(118));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, ui::px(2), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(10), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     vault_title_ = lv_label_create(panel);
@@ -254,16 +254,16 @@ void PdaHubScreen::ensure_vault_modal() {
     vault_note_ = lv_label_create(panel);
     lv_obj_set_style_text_font(vault_note_, small, 0);
     lv_obj_set_style_text_color(vault_note_, tok.ink_dim, 0);
-    lv_obj_set_width(vault_note_, 268);
+    lv_obj_set_width(vault_note_, ui::px(268));
     lv_label_set_long_mode(vault_note_, LV_LABEL_LONG_WRAP);
-    lv_obj_align(vault_note_, LV_ALIGN_TOP_LEFT, 0, 20);
+    lv_obj_align(vault_note_, LV_ALIGN_TOP_LEFT, 0, ui::px(20));
 
-    unlock_ta_ = view::make_line_input(panel, tok, small, 268);
+    unlock_ta_ = view::make_line_input(panel, tok, small, ui::px(268));
     lv_textarea_set_password_mode(unlock_ta_, true);
     lv_textarea_set_password_show_time(unlock_ta_, 0);
     lv_obj_set_style_border_color(unlock_ta_, tok.accent, LV_PART_MAIN);
-    lv_obj_set_style_border_width(unlock_ta_, 2, LV_PART_MAIN);
-    lv_obj_align(unlock_ta_, LV_ALIGN_LEFT_MID, 0, 12);
+    lv_obj_set_style_border_width(unlock_ta_, ui::px(2), LV_PART_MAIN);
+    lv_obj_align(unlock_ta_, LV_ALIGN_LEFT_MID, 0, ui::px(12));
 
     auto* keys = lv_label_create(panel);
     lv_obj_set_style_text_font(keys, small, 0);

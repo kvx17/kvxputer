@@ -13,8 +13,8 @@
 namespace screen {
 namespace {
 
-constexpr int kLogLabelWidth = view::kScreenWidth - 22;
-constexpr int kAvgCharPx = 7; // montserrat 12 ≈ 6–8px; keep rows clipped cleanly
+constexpr int kLogLabelWidth = view::kScreenWidth - ui::px(22);
+constexpr int kAvgCharPx = ui::px(7); // montserrat 12 ≈ 6–8px; keep rows clipped cleanly
 
 void poll_cb(lv_timer_t* t) {
     auto* self = static_cast<RunScreen*>(lv_timer_get_user_data(t));
@@ -103,7 +103,7 @@ void RunScreen::build() {
     make_header(content(), title_.c_str());
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     status_chip_ = view::widgets::make_status_chip(content(), tr("LIVE"), view::StatusPillKind::Busy, font, tok);
 
@@ -113,16 +113,16 @@ void RunScreen::build() {
     lv_obj_set_style_text_font(status_label_, font, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
     // Leave room on the right for the status chip so they don't overlap.
-    lv_obj_set_width(status_label_, view::kScreenWidth - 8 - 64);
-    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_set_width(status_label_, view::kScreenWidth - ui::px(8) - ui::px(64));
+    lv_obj_align(status_label_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
 
     // Log lines: plain text + left-rule cursor (not menu pills).
-    constexpr int kListTop = 36;
-    constexpr int kRowH = 14;
+    constexpr int kListTop = ui::px(36);
+    constexpr int kRowH = ui::px(14);
     list_ = view::make_list(content(), kListTop);
     lv_obj_set_style_pad_row(list_, 0, 0);
     lv_obj_set_style_base_dir(list_, LV_BASE_DIR_LTR, 0); // logs stay in English
-    const int vis = std::max(1, (view::kContentHeight - kListTop - 4) / kRowH);
+    const int vis = std::max(ui::px(1), (view::kContentHeight - kListTop - ui::px(4)) / kRowH);
     rows_.reserve(static_cast<size_t>(vis));
     for (int i = 0; i < vis; ++i) {
         auto* row = view::make_log_row(list_, font, tok);

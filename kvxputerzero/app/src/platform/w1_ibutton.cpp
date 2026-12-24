@@ -1,4 +1,5 @@
 #include "w1_ibutton.h"
+#include "device_traits.h"
 
 #include <cstdio>
 #include <cstring>
@@ -11,7 +12,7 @@ namespace {
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_1wire; // no 1-Wire pin on this device
 #endif
 
 } // namespace

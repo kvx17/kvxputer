@@ -5,6 +5,7 @@
  */
 
 #include "apple_screen.h"
+#include "ui_profile.h"
 
 #include "asset_manager.h"
 #include "bindings.h"
@@ -35,7 +36,7 @@ void apple_text_font_observer(lv_observer_t* observer, lv_subject_t* subject) {
     }
 
     auto* font = lv_subject_get_int(subject) ? fonts->bold : fonts->regular;
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(20), 0);
 }
 
 void info_visible_observer(lv_observer_t* observer, lv_subject_t* subject) {
@@ -65,7 +66,7 @@ void AppleScreen::build_content(lv_obj_t* content) {
     lv_obj_set_size(group, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(group, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(group, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(group, 4, 0);
+    lv_obj_set_style_pad_row(group, ui::px(4), 0);
     lv_obj_clear_flag(group, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_center(group);
 
@@ -76,7 +77,7 @@ void AppleScreen::build_content(lv_obj_t* content) {
         assets().load_standard_font(20),
     };
     auto* initial_font = lv_subject_get_int(view_model().bold_text_subject()) ? fonts->bold : fonts->regular;
-    lv_obj_set_style_text_font(hello, initial_font ? initial_font : &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(hello, initial_font ? initial_font : KVX_FONT(20), 0);
     lv_obj_add_event_cb(hello, cleanup_font_binding, LV_EVENT_DELETE, fonts);
     lv_subject_add_observer_obj(view_model().bold_text_subject(), apple_text_font_observer, hello, fonts);
     reactive::bind_theme(hello, view_model().dark_mode_subject(), reactive::ThemeRole::Text);
@@ -84,7 +85,7 @@ void AppleScreen::build_content(lv_obj_t* content) {
     auto* info = lv_label_create(group);
     lv_label_set_text_fmt(info, "LVGL v%d.%d.%d", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH);
     auto* info_font = assets().load_standard_font(12, app::StandardFontWeight::Regular);
-    lv_obj_set_style_text_font(info, info_font ? info_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(info, info_font ? info_font : KVX_FONT(12), 0);
     if (!lv_subject_get_int(view_model().info_visible_subject())) {
         lv_obj_add_flag(info, LV_OBJ_FLAG_HIDDEN);
     }
@@ -93,13 +94,13 @@ void AppleScreen::build_content(lv_obj_t* content) {
 
     auto* hints = lv_obj_create(group);
     lv_obj_remove_style_all(hints);
-    lv_obj_set_size(hints, 220, 50);
+    lv_obj_set_size(hints, ui::px(220), ui::px(50));
     lv_obj_set_flex_flow(hints, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(hints,
                           LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(hints, 2, 0);
+    lv_obj_set_style_pad_row(hints, ui::px(2), 0);
     lv_obj_add_flag(hints, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_clear_flag(hints, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -114,13 +115,13 @@ void AppleScreen::build_content(lv_obj_t* content) {
                               const char* description_text) {
         auto* item = lv_obj_create(hints);
         lv_obj_remove_style_all(item);
-        lv_obj_set_size(item, 196, 24);
+        lv_obj_set_size(item, ui::px(196), ui::px(24));
         lv_obj_set_flex_flow(item, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(item,
                               LV_FLEX_ALIGN_START,
                               LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(item, 4, 0);
+        lv_obj_set_style_pad_column(item, ui::px(4), 0);
         lv_obj_add_flag(item, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
         lv_obj_clear_flag(item, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -129,16 +130,16 @@ void AppleScreen::build_content(lv_obj_t* content) {
                                  const lv_font_t* icon_font) {
             auto* key = lv_obj_create(item);
             lv_obj_remove_style_all(key);
-            lv_obj_set_size(key, 26, 24);
+            lv_obj_set_size(key, ui::px(26), ui::px(24));
             lv_obj_add_flag(key, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
             lv_obj_clear_flag(key, LV_OBJ_FLAG_SCROLLABLE);
 
             auto* icon_label = lv_label_create(key);
             lv_label_set_text(icon_label, icon_font ? icon : fallback);
             lv_obj_set_style_text_font(icon_label,
-                                       icon_font ? icon_font : &lv_font_montserrat_12,
+                                       icon_font ? icon_font : KVX_FONT(12),
                                        0);
-            lv_obj_align(icon_label, LV_ALIGN_CENTER, 0, icon_font ? -3 : 0);
+            lv_obj_align(icon_label, LV_ALIGN_CENTER, 0, icon_font ? -ui::px(3) : 0);
             reactive::bind_theme(icon_label,
                                  view_model().dark_mode_subject(),
                                  reactive::ThemeRole::Text);
@@ -148,7 +149,7 @@ void AppleScreen::build_content(lv_obj_t* content) {
             auto* label = lv_label_create(item);
             lv_label_set_text(label, text);
             lv_obj_set_style_text_font(label,
-                                       hint_font ? hint_font : &lv_font_montserrat_12,
+                                       hint_font ? hint_font : KVX_FONT(12),
                                        0);
             reactive::bind_theme(label,
                                  view_model().dark_mode_subject(),

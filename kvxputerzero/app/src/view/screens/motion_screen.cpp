@@ -13,9 +13,9 @@
 namespace screen {
 namespace {
 
-constexpr int kBarW = 150;
-constexpr int kListRowH = 16;
-constexpr int kListTop = 18;
+constexpr int kBarW = ui::px(150);
+constexpr int kListRowH = ui::px(16);
+constexpr int kListTop = ui::px(18);
 constexpr size_t kImpactCap = 64;
 
 uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
@@ -53,14 +53,14 @@ void MotionScreen::build() {
     make_header(root, tr("Motion"));
 
     auto* font = assets().load_standard_font(12);
-    list_font_ = font ? font : &lv_font_montserrat_12;
+    list_font_ = font ? font : KVX_FONT(12);
 
     if (!imu_ok_) {
         notice_ = lv_label_create(root);
         auto* nfont = assets().load_standard_font(13);
-        lv_obj_set_style_text_font(notice_, nfont ? nfont : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(notice_, nfont ? nfont : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(notice_, tok.ink, 0);
-        lv_obj_set_width(notice_, 300);
+        lv_obj_set_width(notice_, ui::px(300));
         lv_label_set_long_mode(notice_, LV_LABEL_LONG_WRAP);
         lv_obj_align(notice_, LV_ALIGN_CENTER, 0, 0);
         lv_label_set_text(notice_,
@@ -73,53 +73,53 @@ void MotionScreen::build() {
 
     auto* big = assets().load_standard_font(28);
     mag_lbl_ = view::widgets::make_readout(root, big, tok);
-    lv_obj_set_pos(mag_lbl_, 8, 18);
+    lv_obj_set_pos(mag_lbl_, ui::px(8), ui::px(18));
 
     imp_cap_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_set_width(imp_cap_, 118);
-    lv_obj_set_height(imp_cap_, 14);
+    lv_obj_set_width(imp_cap_, ui::px(118));
+    lv_obj_set_height(imp_cap_, ui::px(14));
     lv_label_set_long_mode(imp_cap_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(imp_cap_, 8, 52);
+    lv_obj_set_pos(imp_cap_, ui::px(8), ui::px(52));
 
     const char* names[3] = {"X", "Y", "Z"};
-    const int bar_x = 150;
-    const int bar_w = 110;
+    const int bar_x = ui::px(150);
+    const int bar_w = ui::px(110);
     for (int i = 0; i < 3; ++i) {
-        const int y = 24 + i * 15;
+        const int y = ui::px(24) + i * ui::px(15);
         axis_lbl_[i] = lv_label_create(root);
-        lv_obj_set_style_text_font(axis_lbl_[i], font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(axis_lbl_[i], font ? font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(axis_lbl_[i], tok.ink_dim, 0);
-        lv_obj_set_pos(axis_lbl_[i], 130, y - 2);
+        lv_obj_set_pos(axis_lbl_[i], ui::px(130), y - ui::px(2));
         lv_label_set_text(axis_lbl_[i], names[i]);
 
         auto* track = lv_obj_create(root);
         lv_obj_remove_style_all(track);
-        lv_obj_set_size(track, bar_w, 7);
+        lv_obj_set_size(track, bar_w, ui::px(7));
         lv_obj_set_pos(track, bar_x, y);
-        lv_obj_set_style_radius(track, 3, 0);
+        lv_obj_set_style_radius(track, ui::px(3), 0);
         lv_obj_set_style_bg_color(track, tok.surface, 0);
         lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
         axis_track_[i] = track;
 
         auto* fill = lv_obj_create(track);
         lv_obj_remove_style_all(fill);
-        lv_obj_set_size(fill, 0, 7);
+        lv_obj_set_size(fill, 0, ui::px(7));
         lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
-        lv_obj_set_style_radius(fill, 3, 0);
+        lv_obj_set_style_radius(fill, ui::px(3), 0);
         lv_obj_set_style_bg_color(fill, tok.accent, 0);
         lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
         axis_bar_[i] = fill;
     }
 
     w_ = view::kScreenWidth;
-    h_ = view::kContentHeight - 74;
+    h_ = view::kContentHeight - ui::px(74);
     if (h_ < 40) h_ = 40;
     draw_ = lv_draw_buf_create(w_, h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 0, 72);
+        lv_obj_set_pos(canvas_, 0, ui::px(72));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
@@ -128,14 +128,14 @@ void MotionScreen::build() {
     lv_obj_set_style_text_font(list_status_, list_font_, 0);
     lv_obj_set_style_text_color(list_status_, tok.ink_dim, 0);
     lv_label_set_long_mode(list_status_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(list_status_, view::kScreenWidth - 8);
-    lv_obj_align(list_status_, LV_ALIGN_TOP_LEFT, 4, kListTop);
+    lv_obj_set_width(list_status_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(list_status_, LV_ALIGN_TOP_LEFT, ui::px(4), kListTop);
     set_hidden(list_status_, true);
 
     list_grid_ = lv_obj_create(root);
     lv_obj_remove_style_all(list_grid_);
-    lv_obj_set_size(list_grid_, view::kScreenWidth, view::kContentHeight - (kListTop + 12));
-    lv_obj_align(list_grid_, LV_ALIGN_TOP_LEFT, 0, kListTop + 12);
+    lv_obj_set_size(list_grid_, view::kScreenWidth, view::kContentHeight - (kListTop + ui::px(12)));
+    lv_obj_align(list_grid_, LV_ALIGN_TOP_LEFT, 0, kListTop + ui::px(12));
     lv_obj_clear_flag(list_grid_, LV_OBJ_FLAG_SCROLLABLE);
     set_hidden(list_grid_, true);
 
@@ -143,7 +143,7 @@ void MotionScreen::build() {
     lv_label_set_text(list_empty_, tr("No impacts yet"));
     lv_obj_set_style_text_font(list_empty_, list_font_, 0);
     lv_obj_set_style_text_color(list_empty_, tok.ink_dim, 0);
-    lv_obj_align(list_empty_, LV_ALIGN_TOP_LEFT, 8, kListTop + kListRowH + 18);
+    lv_obj_align(list_empty_, LV_ALIGN_TOP_LEFT, ui::px(8), kListTop + kListRowH + ui::px(18));
     set_hidden(list_empty_, true);
 
     trace_.assign(static_cast<size_t>(w_), 1.f);
@@ -291,7 +291,7 @@ void MotionScreen::refresh_list() {
     const int widths[kCols] = {40, 56, 70, 70, 70};
     const char* headers[kCols] = {"#", tr("Peak"), "X", "Y", "Z"};
 
-    const int grid_h = view::kContentHeight - (kListTop + 12);
+    const int grid_h = view::kContentHeight - (kListTop + ui::px(12));
     const int vis_rows = std::max(1, (grid_h - kListRowH) / kListRowH);
     int start = list_sel_ - vis_rows / 2;
     if (start < 0) start = 0;
@@ -307,10 +307,10 @@ void MotionScreen::refresh_list() {
         auto* label = lv_label_create(box);
         lv_label_set_text(label, text);
         lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(label, std::max(1, w - 4));
+        lv_obj_set_width(label, std::max(ui::px(1), w - ui::px(4)));
         lv_obj_set_style_text_font(label, list_font_, 0);
         lv_obj_set_style_text_color(label, header ? tok.ink_dim : (row_sel ? tok.ink : tok.ink_dim), 0);
-        lv_obj_align(label, LV_ALIGN_LEFT_MID, 2, 0);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, ui::px(2), 0);
     };
 
     auto paint_line = [&](lv_obj_t* line, int data_row, bool header) {
@@ -340,7 +340,7 @@ void MotionScreen::refresh_list() {
     lv_obj_set_size(head, view::kScreenWidth, kListRowH);
     lv_obj_set_pos(head, 0, 0);
     lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(head, 1, 0);
+    lv_obj_set_style_border_width(head, ui::px(1), 0);
     lv_obj_set_style_border_color(head, tok.rule, 0);
     lv_obj_set_style_border_opa(head, LV_OPA_COVER, 0);
     paint_line(head, 0, true);
@@ -354,7 +354,7 @@ void MotionScreen::refresh_list() {
         lv_obj_set_pos(line, 0, kListRowH + r * kListRowH);
         if (index == list_sel_) {
             lv_obj_set_style_border_side(line, LV_BORDER_SIDE_BOTTOM, 0);
-            lv_obj_set_style_border_width(line, 1, 0);
+            lv_obj_set_style_border_width(line, ui::px(1), 0);
             lv_obj_set_style_border_color(line, tok.accent, 0);
             lv_obj_set_style_border_opa(line, LV_OPA_COVER, 0);
         }

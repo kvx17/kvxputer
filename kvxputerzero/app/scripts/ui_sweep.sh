@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Run the desktop emulator with a KVX_UI_SCRIPT.
+# Run the desktop emulator (or any SDL-host build) with a KVX_UI_SCRIPT.
 # Usage: scripts/ui_sweep.sh [script] [audit_dir]
+#   KVX_BIN=build/hackberrycm5/Debug/kvxputerzero  sweep another build (large UI)
+#   SDL_VIDEODRIVER=offscreen                     run without opening a window
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SCRIPT="${1:-$ROOT/scripts/ui_audit/smoke.uiscript}"
+SCRIPT="${1:-$ROOT/scripts/ui_smoke.uiscript}"
 AUDIT_DIR="${2:-$ROOT/screenshot/audit}"
-BIN="$ROOT/build/linux-x86-64/Debug/kvxputerzero"
+BIN="${KVX_BIN:-$ROOT/build/linux-x86-64/Debug/kvxputerzero}"
 
-if [[ ! -x "$BIN" ]]; then
+if [[ ! -x "$BIN" && -z "${KVX_BIN:-}" ]]; then
   echo "building linux-x86-64-dbg..."
   cmake --preset linux-x86-64 >/dev/null
   cmake --build --preset linux-x86-64-dbg

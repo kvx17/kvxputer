@@ -1,5 +1,6 @@
 #include "runner.h"
 #include "runners_impl.h"
+#include "hw_profile.h"
 
 #include <cstring>
 #include <set>
@@ -538,6 +539,7 @@ const Entry* find_entry(const char* channel, const char* key) {
 std::vector<const Entry*> entries_for_channel(const char* channel) {
     std::vector<const Entry*> out;
     if (!channel) return out;
+    if (!model::channel_available(channel)) return out;
     for (const auto& e : catalog()) {
         if (std::strcmp(e.channel, channel) == 0) out.push_back(&e);
     }

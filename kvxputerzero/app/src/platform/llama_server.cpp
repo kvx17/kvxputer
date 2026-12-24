@@ -1,8 +1,10 @@
 #include "llama_server.h"
 
 #include "ai_catalog.h"
+#include "device_traits.h"
 #include "http_get.h"
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
 #include <cctype>
@@ -20,6 +22,7 @@
 #include <spawn.h>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -246,7 +249,7 @@ bool llama_server_ensure(const std::string& model_key, std::string& error, int t
 
     const std::string bin = find_llama_server();
     if (bin.empty()) {
-        error = "llama-server not found (local models run on the Cardputer)";
+        error = std::string("llama-server not found (local models run on the ") + kDevice.short_name + ")";
         return false;
     }
     const std::string model = tools::ai_model_path(model_key);
@@ -264,8 +267,13 @@ bool llama_server_ensure(const std::string& model_key, std::string& error, int t
 
     const std::string port = std::to_string(kPort);
     const std::string slots = tools::ai_slots_dir();
-    // Same flags as the known-good Cardputer Zero local-AI apps: small context,
-    // 4 threads, no warm-up, slot cache on disk.
+    // Context and threads come from the device: the Cardputer Zero keeps the
+    // known-good small context on 4 threads; bigger boards use every core.
+    const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+    const std::string ctx = std::to_string(kDevice.llama_ctx);
+    const std::string threads =
+        std::to_string(kDevice.llama_threads > 0 ? static_cast<unsigned>(kDevice.llama_threads) : cores);
+    // No warm-up, slot cache on disk.
     char* argv[] = {
         const_cast<char*>(bin.c_str()),
         const_cast<char*>("-m"),
@@ -275,9 +283,9 @@ bool llama_server_ensure(const std::string& model_key, std::string& error, int t
         const_cast<char*>("--port"),
         const_cast<char*>(port.c_str()),
         const_cast<char*>("-c"),
-        const_cast<char*>("2048"),
+        const_cast<char*>(ctx.c_str()),
         const_cast<char*>("-t"),
-        const_cast<char*>("4"),
+        const_cast<char*>(threads.c_str()),
         const_cast<char*>("-np"),
         const_cast<char*>("1"),
         const_cast<char*>("--cache-ram"),
