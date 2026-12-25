@@ -124,6 +124,7 @@ void gpsHwApplySource(GpsHwSource src) {
 }
 
 bool gpsHwAutodetect(HardwareSerial &ser, uint32_t probeMs) {
+#if defined(HAS_LORA_CAP)
     // Cap first — does not steal Grove I2C (PaHub / Unit Scroll).
     if (probePort(ser, CAP_RX, CAP_TX, AT6668_BAUD, probeMs)) {
         applyPins(CAP_RX, CAP_TX, AT6668_BAUD);
@@ -131,6 +132,7 @@ bool gpsHwAutodetect(HardwareSerial &ser, uint32_t probeMs) {
         Serial.println("[GPS] NMEA on Cap LoRa-1262 (RX15/TX13 @ 115200)");
         return true;
     }
+#endif
 
     if (probePort(ser, GROVE_RX, GROVE_TX, AT6668_BAUD, probeMs)) {
         applyPins(GROVE_RX, GROVE_TX, AT6668_BAUD);
@@ -186,6 +188,9 @@ GpsHwInfo gpsHwPrepare(HardwareSerial &ser) {
     }
 
     GpsHwInfo info;
+#if !defined(HAS_LORA_CAP)
+    if (gPreferred == GpsHwSource::CapLora) gPreferred = GpsHwSource::GroveUnit;
+#endif
     if (gPreferred == GpsHwSource::CapLora) {
         gpsHwApplySource(GpsHwSource::CapLora);
         ser.end();

@@ -1,4 +1,5 @@
 #include "util_commands.h"
+#include "menu/usb/pc_connect/pc_connect.h"
 #include "root/ui/main_menu.h"
 #include "root/storage/sd_functions.h"
 #include "root/app/utils.h" // to return optionsJSON
@@ -412,18 +413,30 @@ uint32_t loaderCallback(cmd *c) {
     return false;
 }
 
+uint32_t pcConnectOpenCallback(cmd *c) {
+    (void)c;
+#if defined(LITE_VERSION)
+    serialDevice->println("PC Connect not in lite build");
+    return false;
+#else
+    pcConnectRequestOpen();
+    return true;
+#endif
+}
+
 uint32_t helloCallback(cmd *c) {
     // Answer PC Connect discovery when the link app is not open yet.
     // Host expects a JSON line; ready=false means open USB → PC Connect.
-    String mac = WiFi.macAddress();
-    serialDevice->print("{\"evt\":\"hello\",\"name\":\"kvxputer\",\"mac\":\"");
-    serialDevice->print(mac);
-    serialDevice->println("\",\"ready\":false,\"hint\":\"open USB PC Connect\"}");
+    (void)c;
+    serialDevice->println(pcConnectHelloJson(false));
     return true;
 }
 
 void createUtilCommands(SimpleCLI *cli) {
     cli->addCommand("hello", helloCallback);
+#if !defined(LITE_VERSION)
+    cli->addCommand("pcconnect", pcConnectOpenCallback);
+#endif
     cli->addCommand("uptime", uptimeCallback);
     cli->addCommand("date", dateCallback);
     cli->addCommand("i2c", i2cCallback);

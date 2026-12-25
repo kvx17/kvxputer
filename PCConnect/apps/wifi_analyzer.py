@@ -41,11 +41,11 @@ def run(session: PcConnectSession) -> str:
             f"kvx wifi analyzer  dwell={dwell}ms  {lock_s}",
             "-" * min(48, cols),
         ]
-        for ch in range(1, 12):
+        for ch in sorted(loads.keys()):
             load, peak, rssi = loads[ch]
             mark = "*" if lock_ch == ch else " "
             lines.append(
-                f"{mark}Ch{ch:2d} [{_bar(load, bar_w)}] {load:3d}% pk{peak:3d}% {rssi:4d}dBm"
+                f"{mark}Ch{ch:>3} [{_bar(load, bar_w)}] {load:3d}% pk{peak:3d}% {rssi:4d}dBm"
             )
         lines.append("-" * min(48, cols))
 
@@ -179,13 +179,13 @@ def run(session: PcConnectSession) -> str:
                 continue
             if evt == "analyzer":
                 c = int(ev.get("ch", 0))
-                if 1 <= c <= 11:
+                if 1 <= c <= 196:
                     loads[c] = (
                         int(ev.get("load", 0)),
                         int(ev.get("peak", 0)),
                         int(ev.get("rssi", -128)),
                     )
-                redraw()
+                    redraw()
             elif evt == "ap":
                 bssid = ev.get("bssid") or ""
                 if bssid:

@@ -12,6 +12,7 @@
 #endif
 #ifndef LITE_VERSION
 #include "menu/others/pda/pda_alarms.h"
+#include "menu/usb/pc_connect/pc_connect.h"
 #endif
 #include <globals.h>
 
@@ -298,6 +299,18 @@ int kvxMainMenuLoop(std::vector<MenuItemInterface *> &items, int startIndex) {
             redraw = true;
             continue;
         }
+
+#ifndef LITE_VERSION
+        if (pcConnectTakeOpenRequest()) {
+            ledSetStatus(LED_STATUS_BUSY);
+            pcConnectMenu();
+            ledSetStatus(LED_STATUS_IDLE);
+            returnToMenu = false;
+            invalidateKvxGridCache();
+            redraw = true;
+            continue;
+        }
+#endif
 
 #ifdef HAS_KEYBOARD
         if (appCatalogHandleMainscreenKeys()) {

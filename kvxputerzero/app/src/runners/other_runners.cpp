@@ -75,10 +75,14 @@ RunFn scripts_runner() {
 
 RunFn pcconnect_howto() {
     return tools_info(
-        "PC Connect scripts are for ESP Cardputer USB serial, not Zero radios. Browse/export local copies here.");
+        "PC Connect: this Zero drives StickS3 and/or Cardputer ADV over USB. "
+        "Open PC Connect → Devices. Home screen is enough; the host can open the app. "
+        "Identify devices by hello board + MAC. Optional Python: kvxctl.py / pcconnect.py.");
 }
 RunFn pcconnect_needs() {
-    return tools_info("Needs: pyserial on a PC, Cardputer with PC Connect app open over USB.");
+    return tools_info(
+        "Needs: StickS3 and/or Cardputer ADV (full build), data USB, uucp/dialout. "
+        "Native Zero UI needs no Python. Optional Python 3 + pyserial for exported scripts.");
 }
 RunFn pcconnect_scripts() {
     return [](const std::vector<std::string>&, std::atomic<bool>& cancel, const LineFn& line) {

@@ -26,6 +26,7 @@
 #include "launch_catalog.h"
 #include "cap_screens.h"
 #include "gps_screens.h"
+#include "pcconnect_screens.h"
 #include "uhf_screens.h"
 #include "discovery_map_layers.h"
 #include "map_screen.h"
@@ -3654,49 +3655,46 @@ bool copy_pcconnect_tree(const fs::path& src, const fs::path& dst, std::string& 
 
 Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("How to use"),
-                     tr("PC Connect lets THIS Cardputer Zero (the host) drive the radios of a Cardputer "
-                     "ADV plugged in over USB. The ADV is used as the antenna / radio peripheral.\n"
+                     tr("PC Connect lets THIS host drive StickS3 and/or Cardputer ADV over USB. "
+                     "The devices are module hubs; this Zero (or a Linux PC) is the client.\n"
                      "\n"
                      "# Roles\n"
-                     "- Antenna: Cardputer ADV running kvxputer (full build). It provides the radios "
-                     "(IR, CC1101/RF433, NFC/RC522, PN532, ...).\n"
-                     "- Host: this Cardputer Zero. It runs the PC Connect script and sends commands to "
-                     "the ADV. (Any Linux/macOS PC can be the host instead.)\n"
+                     "- Hubs: M5StickS3 and/or Cardputer ADV running kvxputer (full build).\n"
+                     "- Host: this Cardputer Zero, HackberryPi, or any Linux PC.\n"
                      "\n"
                      "# Steps\n"
-                     "1. On the ADV: open PC Connect (home tile or USB -> PC Connect). It shows "
-                     "Link: waiting.\n"
-                     "2. Plug the ADV into this Zero (host) with a data USB cable.\n"
-                     "3. On the host, get the scripts (Browse / Export here on the Zero), then run:\n"
-                     "`pip install -r requirements.txt`\n"
-                     "`python3 pcconnect.py`\n"
-                     "4. The ADV shows Link: yes. Pick a tool on the host menu. q quits; "
-                     "Esc on the ADV ends the session.\n"
+                     "1. Leave each device on the home screen. Plug it into the host with a data cable.\n"
+                     "2. Open PC Connect -> Devices. The host sends hello, then pcconnect if needed. "
+                     "You do not have to press a button on the device.\n"
+                     "3. Pick a tool. If both devices can run it, choose which one. "
+                     "Esc stops the active tool.\n"
+                     "4. Optional Python: Export the scripts, then `python3 kvxctl.py devices` "
+                     "or `python3 pcconnect.py`.\n"
                      "\n"
                      "# Notes\n"
-                     "- Optional: `--port /dev/ttyACM0`\n"
-                     "- The script runs on the HOST (this Zero, or a PC) - not inside the ADV firmware. "
-                     "The Zero ships and exports the scripts."));
+                     "- Devices are identified by hello board + MAC, not ttyACM number.\n"
+                     "- Cardputer ADV IR RX needs an external receiver on Grove.\n"
+                     "- StickS3 GPS is Grove UART (RX G10 / TX G9)."));
 }
 
 Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("What you need"),
                      sfmt(tr("# Hardware\n"
-                         "- Antenna: Cardputer ADV with kvxputer (full build), PC Connect app\n"
+                         "- Hub: M5StickS3 and/or Cardputer ADV with kvxputer (full build)\n"
                          "- Host: this Cardputer Zero (or a Linux/macOS PC)\n"
-                         "- Data-capable USB cable (ADV -> host)\n"
+                         "- Data-capable USB cable (hub -> host). One or both devices.\n"
                          "\n"
                          "# Software on the host\n"
-                         "- Python 3.8+\n"
-                         "- pyserial (`pip install -r requirements.txt`)\n"
+                         "- Native Zero UI talks USB directly (no Python required)\n"
+                         "- Optional Python 3.8+ and pyserial for kvxctl.py / pcconnect.py\n"
                          "- User in uucp (Arch) or dialout (Debian/Ubuntu)\n"
                          "\n"
-                         "# On the ADV (antenna)\n"
-                         "- Open PC Connect before or while the host script runs\n"
+                         "# On the hub\n"
+                         "- Home screen is enough; the host can open PC Connect\n"
                          "- Close other serial monitors (pio, Arduino, …)\n"
                          "\n"
                          "# Optional modules\n"
-                         "- IR RX, CC1101 / RF433R, RFID2/RC522, PN532 — same Config as on-device apps.\n"
+                         "- RFID2, Unit NFC, PaHub 2.1, GPS v1.1, RF433R, RF433T, IR RX\n"
                          "\n"
                          "# Export path\n%s"),
                          pcconnect_export_dir().c_str()));
@@ -7762,6 +7760,7 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::PcConnectScripts);
         add_by_id(ToolId::PcConnectHowTo);
     } else if (cid == "pcconnect") {
+        add_by_id(ToolId::PcConnectDevices);
         add_by_id(ToolId::PcConnectHowTo);
         add_by_id(ToolId::PcConnectNeeds);
         add_by_id(ToolId::PcConnectScripts);
@@ -8772,6 +8771,9 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
     case ToolId::PcConnectNeeds: return make_pcconnect_needs(vm, assets);
     case ToolId::PcConnectScripts: return make_pcconnect_scripts(vm, assets, st);
     case ToolId::PcConnectExport: return make_pcconnect_export(vm, assets);
+    case ToolId::PcConnectDevices:
+        if (Screen s = make_pcconnect_tool_screen(vm, assets, id, param)) return s;
+        break;
     case ToolId::GpsMap:
     case ToolId::GpsCaptures:
     case ToolId::GpsLive:

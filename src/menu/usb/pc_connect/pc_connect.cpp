@@ -12,6 +12,36 @@
 
 volatile bool pcConnectOwnsSerial = false;
 
+void __attribute__((weak)) pcConnectBoardEnter() {}
+void __attribute__((weak)) pcConnectBoardLeave() {}
+static volatile bool pcConnectOpenRequested = false;
+
+void pcConnectRequestOpen() {
+#if !defined(LITE_VERSION)
+    pcConnectOpenRequested = true;
+    forceHome = true;
+    returnToMenu = true;
+#endif
+}
+
+bool pcConnectTakeOpenRequest() {
+    if (!pcConnectOpenRequested) return false;
+    pcConnectOpenRequested = false;
+    return true;
+}
+
+const char *pcConnectBoardName() {
+#if defined(DEVICE_NAME)
+    if (!strcmp(DEVICE_NAME, "M5StickS3")) return "sticks3";
+#endif
+#if defined(TCA8418_I2C_ADDR)
+    extern bool UseTCA8418;
+    return UseTCA8418 ? "cardputer-adv" : "cardputer";
+#else
+    return "kvxputer";
+#endif
+}
+
 namespace {
 
 bool g_linked = false;
@@ -40,27 +70,9 @@ const char *radioName(PcRadio r) {
         case PcRadio::Ir: return "ir";
         case PcRadio::Rf: return "rf";
         case PcRadio::Rfid: return "rfid";
+        case PcRadio::Gps: return "gps";
         default: return "idle";
     }
-}
-
-String deviceMac() {
-    String m = WiFi.macAddress();
-    if (m.length() && m != "00:00:00:00:00:00") return m;
-    uint64_t chip = ESP.getEfuseMac();
-    char buf[18];
-    snprintf(
-        buf,
-        sizeof(buf),
-        "%02X:%02X:%02X:%02X:%02X:%02X",
-        (uint8_t)(chip >> 40),
-        (uint8_t)(chip >> 32),
-        (uint8_t)(chip >> 24),
-        (uint8_t)(chip >> 16),
-        (uint8_t)(chip >> 8),
-        (uint8_t)chip
-    );
-    return String(buf);
 }
 
 int16_t statusBodyY() { return BORDER_PAD_Y + FM * LH + 4; }
@@ -128,22 +140,7 @@ void emitRaw(const String &line) {
 void handleHello() {
     g_linked = true;
     g_uiDirty = true;
-    String mac = deviceMac();
-    String out = "{\"evt\":\"hello\",\"name\":\"kvxputer\",\"mac\":\"";
-    out += mac;
-    out += "\",\"ready\":true,\"apps\":[";
-#if !defined(LITE_VERSION)
-    out += "\"wifi.analyzer\",\"ble.scan\",\"gpio\",\"ir.rx\",\"rf.rx\",\"rf.rssi\",\"rfid.read\",\"nfc."
-           "manage\",\"jam.detect\"";
-#if defined(EVIL_EXTENSIONS)
-    out += ",";
-#endif
-#endif
-#if defined(EVIL_EXTENSIONS)
-    out += "\"ble.flipper\",\"ble.airtag\",\"ble.skimmer\"";
-#endif
-    out += "]}";
-    emitRaw(out);
+    emitRaw(pcConnectHelloJson(true));
     paintStatus(true);
 }
 
@@ -252,6 +249,23 @@ void handleLine(String line) {
     if (cmd == "gpio") {
         handleGpio(rest);
         return;
+    }
+
+    if (cmd == "cli") {
+        pcConnectCliHandle(rest);
+        return;
+    }
+
+    if (cmd == "gps.read") {
+        if (rest.startsWith("start")) {
+            if (pcConnectGpsStart()) {
+                emitAck("gps.read", true);
+                paintStatus(true);
+            } else {
+                emitErr("gps.read", "start failed");
+            }
+            return;
+        }
     }
 
     if (cmd == "wifi.analyzer") {
@@ -512,6 +526,7 @@ void tickRadio() {
     if (pcConnectRfidActive()) pcConnectRfidTick();
     if (pcConnectNfcActive()) pcConnectNfcTick();
     if (pcConnectJamActive()) pcConnectJamTick();
+    if (pcConnectGpsActive()) pcConnectGpsTick();
 #endif
 #if defined(EVIL_EXTENSIONS)
     if (g_radio == PcRadio::Ble) {
@@ -532,6 +547,65 @@ void updateEvtRate() {
 }
 
 } // namespace
+
+String pcConnectHelloJson(bool ready) {
+    String mac = WiFi.macAddress();
+    if (!mac.length() || mac == "00:00:00:00:00:00") {
+        uint64_t chip = ESP.getEfuseMac();
+        char buf[18];
+        snprintf(
+            buf,
+            sizeof(buf),
+            "%02X:%02X:%02X:%02X:%02X:%02X",
+            (uint8_t)(chip >> 40),
+            (uint8_t)(chip >> 32),
+            (uint8_t)(chip >> 24),
+            (uint8_t)(chip >> 16),
+            (uint8_t)(chip >> 8),
+            (uint8_t)chip
+        );
+        mac = buf;
+    }
+
+    JsonDocument doc;
+    doc["evt"] = "hello";
+    doc["name"] = "kvxputer";
+    doc["board"] = pcConnectBoardName();
+    doc["mac"] = mac;
+    doc["version"] = KVXPUTER_VERSION;
+    doc["ready"] = ready;
+    if (!ready) {
+        doc["hint"] = "open USB PC Connect";
+    } else {
+        JsonArray apps = doc["apps"].to<JsonArray>();
+#if !defined(LITE_VERSION)
+        apps.add("wifi.analyzer");
+        apps.add("ble.scan");
+        apps.add("gpio");
+        if (kvxConfigPins.irRx >= 0) apps.add("ir.rx");
+        if (kvxConfigPins.irTx >= 0) {
+            apps.add("ir.tx");
+            apps.add("ir.tx_raw");
+        }
+        apps.add("rf.rx");
+        apps.add("rf.rssi");
+        apps.add("rf.tx");
+        apps.add("rfid.read");
+        apps.add("nfc.manage");
+        apps.add("jam.detect");
+        apps.add("gps.read");
+        apps.add("cli");
+#if defined(EVIL_EXTENSIONS)
+        apps.add("ble.flipper");
+        apps.add("ble.airtag");
+        apps.add("ble.skimmer");
+#endif
+#endif
+    }
+    String out;
+    serializeJson(doc, out);
+    return out;
+}
 
 void pcConnectEmitJson(const String &jsonLine) {
     emitRaw(jsonLine);
@@ -567,6 +641,7 @@ void pcConnectStopRadio() {
     pcConnectRfidStop();
     pcConnectNfcStop();
     pcConnectJamStop();
+    pcConnectGpsStop();
 #endif
     if (g_radio != PcRadio::Idle || g_mode != "idle" || g_channel != 0) g_uiDirty = true;
     g_radio = PcRadio::Idle;
@@ -575,6 +650,15 @@ void pcConnectStopRadio() {
 }
 
 void pcConnectMenu() {
+#if defined(LITE_VERSION)
+    return;
+#endif
+    // loader open runs on the serial task; suspending that task from itself deadlocks.
+    if (serialcmdsTaskHandle && xTaskGetCurrentTaskHandle() == serialcmdsTaskHandle) {
+        pcConnectRequestOpen();
+        return;
+    }
+    pcConnectOpenRequested = false;
     returnToMenu = false;
     forceHome = false;
     g_linked = false;
@@ -595,6 +679,7 @@ void pcConnectMenu() {
     g_lineOverflow = false;
 
     pcConnectOwnsSerial = true;
+    pcConnectBoardEnter();
     if (serialcmdsTaskHandle) vTaskSuspend(serialcmdsTaskHandle);
     while (Serial && Serial.available()) { Serial.read(); }
     g_lineBuf = "";
@@ -615,6 +700,7 @@ void pcConnectMenu() {
     emitRaw("{\"evt\":\"bye\"}");
     g_linked = false;
 
+    pcConnectBoardLeave();
     pcConnectOwnsSerial = false;
     if (serialcmdsTaskHandle) vTaskResume(serialcmdsTaskHandle);
 

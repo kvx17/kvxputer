@@ -42,7 +42,7 @@ On launch the app plays a matrix rain with the **KVXPUTER** wordmark for five se
 | **Discovery** | The Cardputer ADV discovery set — BLE scan, Wall of Flipper, Wall of AirTag, spectrum, wardrive, and the rest this port ships. |
 | **Wireless toolkit** | Wi‑Fi analyzer, BLE scan and walls, Cap radios (CC1101, NRF24, SX1262, Si4713), Infrared, RFID, and a full NFC channel. |
 | **Everyday tools** | Scientific and engineering calculators, codec, passwords, TOTP, PDA, media, clock, charge, camera, and gallery. |
-| **PC Connect** | Browse and export the Python host that drives a Cardputer running kvxputer. |
+| **PC Connect** | Live USB hub for StickS3 and/or Cardputer ADV, plus bundled Python host scripts. |
 | **SSH CLI** | `kvxputerzero-cli` runs the same tools from a terminal when the screen app is closed. |
 
 ---
@@ -377,13 +377,14 @@ Stills under `~/Pictures` (JPEG and PNG), including subfolders. **Enter** opens 
 
 ### PC Connect
 
-This channel does not turn the Zero into a USB radio dongle. It carries the Python scripts that a **PC** uses to drive a Cardputer running the kvxputer **PC Connect** app.
+This channel is the live hub client. StickS3 and/or Cardputer ADV plug in over USB; the Zero scans hello identity (`board` + MAC), opens PC Connect if needed, and runs the tools those devices report.
 
 | Tool | Purpose |
 | --- | --- |
-| **How to use** | Plug in the Cardputer, open PC Connect on it, run `pcconnect.py` on the PC. |
-| **What you need** | Python 3, `pyserial`, a data cable. Linux or macOS. |
-| **Browse scripts** | Read the bundled `pcconnect.py`, `protocol.py`, and `apps/`. |
+| **Devices** | Scan USB, list board / ID / tools, run a tool on one or both devices. Esc stops the active tool. |
+| **How to use** | Leave each hub on the home screen, plug it in, open Devices. The host can send `pcconnect`. |
+| **What you need** | StickS3 and/or Cardputer ADV (full build), a data cable, `uucp`/`dialout`. Native UI needs no Python. |
+| **Browse scripts** | Read the bundled `pcconnect.py`, `kvxctl.py`, `protocol.py`, and `apps/`. |
 | **Export to config** | Copy that tree to `~/.config/kvxputerzero/pcconnect/` so you can move it to a PC. |
 
 The bundled copy is [`app/assets/pcconnect/`](app/assets/pcconnect/README.md).

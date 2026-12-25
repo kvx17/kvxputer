@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PC Connect host — discover Cardputer, keep one USB session, launch tools."""
+"""PC Connect host — discover StickS3 / Cardputer ADV, keep one USB session, launch tools."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from protocol import (  # noqa: E402
 from apps import (  # noqa: E402
     ble_scan,
     gpio_console,
+    gps_read,
     ir,
     jam_detect,
     nfc_toolkit,
@@ -47,6 +48,7 @@ TOOL_RUNNERS = {
     "rfid.read": rfid_read.run,
     "nfc.manage": nfc_toolkit.run,
     "jam.detect": jam_detect.run,
+    "gps.read": gps_read.run,
 }
 
 
@@ -56,7 +58,7 @@ def _no_device_hint() -> None:
     print("  1. Flash current firmware; lsusb shows Espressif 303a:1001")
     print("  2. Cable is data-capable; you are in uucp/dialout")
     print("  3. No other program holds /dev/ttyACM*")
-    print("  4. On the Cardputer: USB → PC Connect")
+    print("  4. Leave the device on the home screen, or open USB → PC Connect")
 
 
 def pick_device(port: Optional[str] = None) -> dict:
@@ -83,7 +85,8 @@ def pick_device(port: Optional[str] = None) -> dict:
         d = found[0]
         ready = d.get("ready", True) is not False
         flag = "ready" if ready else "need PC Connect app"
-        print(f"\nAuto-selected: {d['name']}  {d['mac']}  {d['port']}  [{flag}]")
+        board = d.get("board") or d.get("name")
+        print(f"\nAuto-selected: {board}  {d['mac']}  {d['port']}  [{flag}]")
         apps = ", ".join(d.get("apps") or []) or "(open PC Connect for app list)"
         print(f"  apps: {apps}")
         return d
@@ -92,7 +95,8 @@ def pick_device(port: Optional[str] = None) -> dict:
         apps = ", ".join(d.get("apps") or []) or "(open PC Connect for app list)"
         ready = d.get("ready", True) is not False
         flag = "ready" if ready else "need PC Connect app"
-        print(f"  {i}) {d['name']}  {d['mac']}  {d['port']}  [{flag}]")
+        board = d.get("board") or d.get("name")
+        print(f"  {i}) {board}  {d['mac']}  {d['port']}  [{flag}]")
         print(f"      apps: {apps}")
     while True:
         raw = input("\nSelect device number (or q): ").strip()
@@ -114,7 +118,10 @@ def app_menu(session: PcConnectSession, apps: list) -> None:
 
     while session.alive:
         print("\n=== PC Connect ===")
-        print(f"Device: {session.hello.get('name', 'kvxputer')}  {session.hello.get('mac', '')}")
+        print(
+            f"Device: {session.hello.get('board') or session.hello.get('name', 'kvxputer')}  "
+            f"{session.hello.get('mac', '')}"
+        )
         print(f"Port:   {session.port}\n")
         for i, app_id in enumerate(available, 1):
             print(f"  {i}) {APP_LABELS.get(app_id, app_id)}")
@@ -133,7 +140,7 @@ def app_menu(session: PcConnectSession, apps: list) -> None:
         print(f"\nStarting {APP_LABELS.get(app_id, app_id)}…")
         reason = runner(session)
         if reason == "bye":
-            print("\nDevice left PC Connect (Esc on Cardputer).")
+            print("\nDevice left PC Connect (Esc on the device).")
             print("Open USB → PC Connect again to reconnect.")
             break
         if reason == "disconnect" or not session.alive:
@@ -144,7 +151,7 @@ def app_menu(session: PcConnectSession, apps: list) -> None:
 
 
 def parse_args(argv: Optional[list] = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="PC Connect host for kvxputer Cardputer")
+    p = argparse.ArgumentParser(description="PC Connect host for StickS3 and Cardputer ADV")
     p.add_argument(
         "--port",
         metavar="PATH",
@@ -159,7 +166,7 @@ def main(argv: Optional[list] = None) -> None:
     try:
         session = PcConnectSession(chosen["port"], settle=0.2)
         try:
-            hello = session.do_hello(timeout=3.0, require_ready=True)
+            hello = session.ensure_ready(timeout=12.0)
         except NeedPcConnectApp:
             hello = session.wait_until_ready()
     except PcConnectError as e:

@@ -275,6 +275,8 @@ std::vector<Entry> build() {
                        pcconnect_scripts()));
     out.push_back(make("scripts", "pcconnect_howto", "PC Connect how to", Tid::PcConnectHowTo, Kind::Info,
                        pcconnect_howto()));
+    out.push_back(make("pcconnect", "pcconnect_devices", "Devices", Tid::PcConnectDevices, Kind::Info,
+                       tools_info("Open PC Connect → Devices on the GUI to scan USB hubs.")));
     out.push_back(make("pcconnect", "pcconnect_howto", "How to use", Tid::PcConnectHowTo, Kind::Info,
                        pcconnect_howto()));
     out.push_back(make("pcconnect", "pcconnect_needs", "What you need", Tid::PcConnectNeeds, Kind::Info,

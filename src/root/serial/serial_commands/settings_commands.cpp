@@ -1,5 +1,39 @@
 #include "settings_commands.h"
+#include "root/hal/pahub.h"
 #include <globals.h>
+
+namespace {
+bool parsePahubDev(const String &raw, PahubDevice &out) {
+    String s = raw;
+    s.trim();
+    s.toLowerCase();
+    if (s == "0" || s == "none") {
+        out = PahubDevNone;
+        return true;
+    }
+    if (s == "1" || s == "rfid2") {
+        out = PahubDevRFID2;
+        return true;
+    }
+    if (s == "2" || s == "nfc") {
+        out = PahubDevNFC;
+        return true;
+    }
+    if (s == "3" || s == "scroll") {
+        out = PahubDevScroll;
+        return true;
+    }
+    if (s == "4" || s == "joy2" || s == "joystick2") {
+        out = PahubDevJoystick2;
+        return true;
+    }
+    if (s == "5" || s == "rf433r") {
+        out = PahubDevRF433R;
+        return true;
+    }
+    return false;
+}
+} // namespace
 
 uint32_t settingsCallback(cmd *c) {
     Command cmd(c);
@@ -16,7 +50,9 @@ uint32_t settingsCallback(cmd *c) {
 
     if (setting_name.length() == 0 && setting_value.length() == 0) {
         // no args, just prints current config
-        serializeJsonPretty(jsonDoc, Serial);
+        String dump;
+        serializeJsonPretty(jsonDoc, dump);
+        serialDevice->println(dump);
         serialDevice->println("");
         return true;
     }
@@ -47,6 +83,38 @@ uint32_t settingsCallback(cmd *c) {
             serialDevice->println(setting_name + " = " + setting_value);
             return true;
         }
+    }
+
+    if (setting_name == "pahubEnabled" || setting_name == "pahubAddr" ||
+        (setting_name.startsWith("pahubCh") && setting_name.length() == 8)) {
+        if (setting_name == "pahubEnabled") {
+            if (setting_value.length()) kvxConfig.setPahubEnabled(setting_value.toInt() != 0);
+            serialDevice->println(String("pahubEnabled = ") + (kvxConfig.pahubEnabled ? "1" : "0"));
+            return true;
+        }
+        if (setting_name == "pahubAddr") {
+            if (setting_value.length()) {
+                uint8_t addr = (uint8_t)strtol(setting_value.c_str(), nullptr, 0);
+                kvxConfig.setPahubAddr(addr);
+            }
+            serialDevice->printf("pahubAddr = 0x%02X\n", kvxConfig.pahubAddr);
+            return true;
+        }
+        int ch = setting_name.charAt(7) - '0';
+        if (ch < 0 || ch > 5) {
+            serialDevice->println("Invalid field name: " + setting_name);
+            return false;
+        }
+        if (setting_value.length()) {
+            PahubDevice dev = PahubDevNone;
+            if (!parsePahubDev(setting_value, dev) || !kvxConfig.setPahubChannel((uint8_t)ch, dev)) {
+                serialDevice->println("Invalid pahub channel assignment");
+                return false;
+            }
+        }
+        serialDevice->print(setting_name + " = ");
+        serialDevice->println(pahubDeviceName((PahubDevice)kvxConfig.pahubChannels[ch]));
+        return true;
     }
 
     if (setting[setting_name].isNull()) {

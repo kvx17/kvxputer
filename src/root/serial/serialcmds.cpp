@@ -63,7 +63,7 @@ void handleSerialCommands(SerialCli &serialCli) {
     cmd_trimmed.toLowerCase();
     // hello is used by PCConnect discovery — must not kick the user out of an open app.
     if (!cmd_trimmed.startsWith("nav") && !cmd_trimmed.startsWith("option") &&
-        !cmd_trimmed.startsWith("hello")) {
+        !cmd_trimmed.startsWith("hello") && !cmd_trimmed.startsWith("pcconnect")) {
         backToMenu();
     }
 }

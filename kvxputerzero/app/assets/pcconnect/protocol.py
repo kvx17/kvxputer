@@ -149,6 +149,9 @@ class RawTty:
             chunk = os.read(self._fd, 4096)
             if chunk:
                 self._buf.extend(chunk)
+            else:
+                # PTY/USB hangup: peer closed.
+                raise OSError("serial hangup")
         except BlockingIOError:
             pass
 
@@ -260,6 +263,24 @@ class PcConnectSession:
             raise NeedPcConnectApp(saw_not_ready)
         raise PcConnectError("no hello response (flash firmware + open USB → PC Connect)")
 
+    def ensure_ready(self, timeout: float = 12.0) -> Dict[str, Any]:
+        """Open PC Connect on the device if hello reports ready:false."""
+        hello = self.do_hello(timeout=min(3.0, timeout), require_ready=False)
+        if hello.get("ready") is not False:
+            return hello
+        self.write_line("pcconnect")
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            time.sleep(0.4)
+            try:
+                hello = self.do_hello(timeout=2.0, require_ready=True)
+                return hello
+            except NeedPcConnectApp:
+                continue
+            except PcConnectError:
+                continue
+        raise PcConnectError("timed out opening PC Connect")
+
     def wait_until_ready(self, prompt: bool = True, timeout: float = 120.0) -> Dict[str, Any]:
         deadline = time.time() + timeout
         if prompt:
@@ -331,41 +352,62 @@ def _port_priority(info) -> Tuple[int, str]:
     return (5, dev)
 
 
+def extra_ports() -> List[str]:
+    raw = os.environ.get("KVX_PCCONNECT_PORTS", "")
+    return [p.strip() for p in raw.split(",") if p.strip()]
+
+
+def device_record(port: str, hello: Dict[str, Any], desc: str = "") -> Dict[str, Any]:
+    return {
+        "port": port,
+        "name": hello.get("name", "kvxputer"),
+        "board": hello.get("board") or "",
+        "mac": hello.get("mac", "?"),
+        "version": hello.get("version") or "",
+        "apps": list(hello.get("apps") or []),
+        "ready": hello.get("ready", True),
+        "hello": hello,
+        "desc": desc,
+    }
+
+
 def discover(timeout: float = 3.0, verbose: bool = False) -> List[Dict[str, Any]]:
     found: List[Dict[str, Any]] = []
+    seen = set()
     ports = sorted(list_ports.comports(), key=_port_priority)
+    candidates: List[Tuple[str, str]] = []
     for info in ports:
         if (info.device or "").startswith("/dev/ttyS"):
             continue
-        port = info.device
+        candidates.append((info.device, info.description or ""))
+        seen.add(info.device)
+    for port in extra_ports():
+        if port not in seen:
+            candidates.append((port, "sim"))
+            seen.add(port)
+    for port, desc in candidates:
         sess: Optional[PcConnectSession] = None
         try:
             if verbose:
-                print(f"  probing {port} ({info.description or ''}) …", flush=True)
+                print(f"  probing {port} ({desc}) …", flush=True)
             # Short settle — os.open does not reboot the chip.
             sess = PcConnectSession(port, timeout=0.2, settle=0.15)
             try:
                 hello = sess.do_hello(timeout=timeout, require_ready=False)
             except NeedPcConnectApp as e:
                 hello = e.hello
-            found.append(
-                {
-                    "port": port,
-                    "name": hello.get("name", "kvxputer"),
-                    "mac": hello.get("mac", "?"),
-                    "apps": list(hello.get("apps") or []),
-                    "ready": hello.get("ready", True),
-                    "hello": hello,
-                    "desc": info.description or "",
-                }
-            )
+            rec = device_record(port, hello, desc)
+            found.append(rec)
             if verbose:
                 state = (
                     "PC Connect ready"
                     if hello.get("ready", True) is not False
                     else "CLI (open PC Connect)"
                 )
-                print(f"    found: {hello.get('name')} {hello.get('mac')} [{state}]", flush=True)
+                print(
+                    f"    found: {rec.get('board') or rec.get('name')} {rec.get('mac')} [{state}]",
+                    flush=True,
+                )
             sess.close()
         except Exception as e:
             if verbose:
@@ -391,6 +433,8 @@ APP_LABELS = {
     "rfid.read": "RFID Read",
     "nfc.manage": "NFC Toolkit",
     "jam.detect": "Jam Detect",
+    "gps.read": "GPS Read",
+    "cli": "CLI",
 }
 
 APP_COMMANDS = {
@@ -406,4 +450,5 @@ APP_COMMANDS = {
     "rfid.read": "rfid.read start",
     "nfc.manage": "nfc.manage start",
     "jam.detect": "jam.detect start",
+    "gps.read": "gps.read start",
 }

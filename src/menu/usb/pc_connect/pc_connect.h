@@ -6,6 +6,13 @@
 extern volatile bool pcConnectOwnsSerial;
 
 void pcConnectMenu();
+void pcConnectBoardEnter();
+void pcConnectBoardLeave();
+// Serial CLI / loader: only set a flag. Home loop opens the app on the UI task.
+void pcConnectRequestOpen();
+bool pcConnectTakeOpenRequest();
+const char *pcConnectBoardName();
+String pcConnectHelloJson(bool ready);
 
 // Shared helpers used by wifi/ble backends.
 void pcConnectEmitJson(const String &jsonLine);
@@ -13,7 +20,7 @@ void pcConnectNoteEvent();
 // Drain USB command lines (used during blocking dwells).
 void pcConnectPollSerial();
 
-enum class PcRadio : uint8_t { Idle = 0, Wifi = 1, Ble = 2, Ir = 3, Rf = 4, Rfid = 5 };
+enum class PcRadio : uint8_t { Idle = 0, Wifi = 1, Ble = 2, Ir = 3, Rf = 4, Rfid = 5, Gps = 6 };
 
 PcRadio pcConnectRadio();
 const char *pcConnectModeName();
@@ -66,6 +73,13 @@ bool pcConnectJamStart(uint32_t thresholdPerSec);
 void pcConnectJamStop();
 void pcConnectJamTick();
 bool pcConnectJamActive();
+
+void pcConnectCliHandle(const String &rest);
+
+bool pcConnectGpsStart();
+void pcConnectGpsStop();
+void pcConnectGpsTick();
+bool pcConnectGpsActive();
 #endif
 
 #if defined(EVIL_EXTENSIONS)

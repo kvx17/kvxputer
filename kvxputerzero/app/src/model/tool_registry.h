@@ -281,6 +281,7 @@ enum class ToolId {
     BleBadBle,
     // Guided installer for the Linux tools the red-team apps wrap
     InstallTools,
+    PcConnectDevices,
     Count,
 };
 
@@ -411,6 +412,7 @@ inline constexpr ToolDesc kTools[] = {
     {ToolId::PcConnectScripts, "pcconnect_scripts", N_("PC Connect scripts"), "scripts"},
     {ToolId::PcConnectHowTo, "pcconnect_howto", N_("PC Connect how to"), "scripts"},
 
+    {ToolId::PcConnectDevices, "pcconnect_devices", N_("Devices"), "pcconnect"},
     {ToolId::PcConnectHowTo, "pcconnect_howto", N_("How to use"), "pcconnect"},
     {ToolId::PcConnectNeeds, "pcconnect_needs", N_("What you need"), "pcconnect"},
     {ToolId::PcConnectScripts, "pcconnect_scripts", N_("Browse scripts"), "pcconnect"},

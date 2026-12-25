@@ -185,15 +185,32 @@ void powerOff() { M5.Power.powerOff(); }
 **********************************************************************/
 void checkReboot() {}
 
+static int chargeLastState = -1;
+static bool pcConnectHoldExt5V = false;
+
+void pcConnectBoardEnter() {
+    pcConnectHoldExt5V = true;
+    M5.Power.setExtOutput(true);
+}
+
+void pcConnectBoardLeave() {
+    pcConnectHoldExt5V = false;
+    chargeLastState = -1;
+    isCharging();
+}
+
 bool isCharging() {
     // Strategy to stop buzzing
-    static int lastState = -1;
     bool charging = M5.Power.isCharging();
-    if (charging && lastState != 1) {
-        lastState = 1;
+    if (pcConnectHoldExt5V) {
+        M5.Power.setExtOutput(true);
+        return charging;
+    }
+    if (charging && chargeLastState != 1) {
+        chargeLastState = 1;
         M5.Power.setExtOutput(false);
-    } else if (!charging && lastState != 0) {
-        lastState = 0;
+    } else if (!charging && chargeLastState != 0) {
+        chargeLastState = 0;
         M5.Power.setExtOutput(true);
     }
     return charging;
