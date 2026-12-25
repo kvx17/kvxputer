@@ -12,6 +12,7 @@
 #include "desktop_virtual_keypad.h"
 #include "linux_input.h"
 #include "logger.h"
+#include "pointer_map.h"
 #include "theme.h"
 
 #include <SDL.h>
@@ -347,6 +348,7 @@ bool DesktopSimulatorFrame::initialize_display() {
     lv_indev_set_driver_data(pointer_, this);
     lv_indev_set_mode(pointer_, LV_INDEV_MODE_EVENT);
     lv_indev_set_display(pointer_, display_);
+    platform::attach_pointer_cursor(pointer_);
 
     encoder_ = lv_indev_create();
     lv_indev_set_type(encoder_, LV_INDEV_TYPE_ENCODER);
@@ -618,9 +620,16 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
                 }
                 render();
             }
-            else if (event.button.button == SDL_BUTTON_RIGHT && !kBezel) {
+            else if (event.button.button == SDL_BUTTON_RIGHT) {
+                float logical_x = 0.0F;
+                float logical_y = 0.0F;
+                SDL_RenderWindowToLogical(renderer_, event.button.x, event.button.y, &logical_x, &logical_y);
+                const auto x = static_cast<int32_t>(logical_x);
+                const auto y = static_cast<int32_t>(logical_y);
+                const bool in_screen = x >= kScreenRect.x && x < kScreenRect.x + kScreenRect.w &&
+                                       y >= kScreenRect.y && y < kScreenRect.y + kScreenRect.h;
                 // Right click / two-finger tap: the Tab context menu, like the keypad.
-                emit_physical_key(static_cast<int32_t>(platform::kKeyTab), pressed);
+                if (!kBezel || in_screen) platform::pointer_right_click(pressed);
             }
             else if (event.button.button == SDL_BUTTON_MIDDLE) {
                 encoder_pressed_ = pressed;
@@ -629,7 +638,7 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
             return;
         }
         case SDL_MOUSEWHEEL:
-            if (ui::kLarge && wheel_scroll(event.wheel.x, event.wheel.y)) return;
+            if (wheel_scroll(event.wheel.x, event.wheel.y)) return;
             encoder_diff_ = static_cast<int16_t>(-event.wheel.y);
             lv_indev_read(encoder_);
             return;
@@ -836,36 +845,7 @@ bool DesktopSimulatorFrame::wheel_scroll(int32_t wx, int32_t wy) {
         wx = -wy;
         wy = 0;
     }
-    if (wx == 0 && wy == 0) return true;
-    lv_point_t p{pointer_x_, pointer_y_};
-    lv_obj_t* obj = lv_indev_search_obj(lv_layer_top(), &p);
-    if (!obj) obj = lv_indev_search_obj(lv_screen_active(), &p);
-    constexpr int32_t kStep = 64; // px per wheel notch
-    for (lv_obj_t* o = obj; o; o = lv_obj_get_parent(o)) {
-        if (wy != 0 && lv_obj_has_flag(o, LV_OBJ_FLAG_USER_1)) {
-            int32_t diff = -wy; // like LVGL's encoder: positive = down
-            lv_obj_send_event(o, LV_EVENT_ROTARY, &diff);
-            return true;
-        }
-        if (!lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE)) continue;
-        if (!(lv_obj_get_scroll_dir(o) & (wy != 0 ? LV_DIR_VER : LV_DIR_HOR))) continue;
-        // A few px of accidental overflow (cells 1 px too wide) is not a list to scroll.
-        constexpr int32_t kMinRoom = ui::px(12);
-        const bool room = wy > 0 ? lv_obj_get_scroll_top(o) > kMinRoom
-                        : wy < 0 ? lv_obj_get_scroll_bottom(o) > kMinRoom
-                        : wx > 0 ? lv_obj_get_scroll_right(o) > kMinRoom
-                                 : lv_obj_get_scroll_left(o) > kMinRoom;
-        if (!room) continue;
-        lv_obj_scroll_by_bounded(o, -wx * kStep, wy * kStep, LV_ANIM_ON);
-        return true;
-    }
-    // Nothing scrollable (canvas tables, fixed-window lists): one arrow key per notch.
-    const uint32_t key = wy > 0 ? LV_KEY_UP : wy < 0 ? LV_KEY_DOWN : wx > 0 ? LV_KEY_RIGHT : LV_KEY_LEFT;
-    for (int i = 0, n = std::abs(wy != 0 ? wy : wx); i < n; ++i) {
-        emit_physical_key(static_cast<int32_t>(key), true);
-        emit_physical_key(static_cast<int32_t>(key), false);
-    }
-    return true;
+    return platform::pointer_wheel(pointer_x_, pointer_y_, wx, wy);
 }
 
 void DesktopSimulatorFrame::update_pointer(int32_t window_x, int32_t window_y, bool pressed) {

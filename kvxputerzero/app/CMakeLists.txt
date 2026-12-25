@@ -571,6 +571,7 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
 )
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/linux_input\\.cpp$")
 list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/screenshot_service\\.cpp$")
+list(FILTER PLATFORM_SOURCES EXCLUDE REGEX ".*/pointer_map\\.cpp$")
 
 # Embed the Mountable ISO catalog (s0liton/Mountable) as a C++ string for offline use.
 set(_MOUNTABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/mountable_catalog.json")
@@ -1067,6 +1068,7 @@ target_link_libraries(logger
 set(CORE_GUI_PLATFORM_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/linux_input.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/screenshot_service.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/pointer_map.cpp"
 )
 
 add_library(${PROJECT_NAME}_core STATIC

@@ -2,7 +2,7 @@
 
 # kvxputerzero - a hacker's multi-tool kit
 
-**The kvxputer toolkit as a native Cardputer Zero app.**
+**The kvxputer toolkit as a native Cardputer Zero app, and as a HackberryPi CM5 build.**
 
 A Wii-style **3×2 channel launcher** (purple tiles, green selection) and the full Cardputer tool set —
 Wi‑Fi, NetOps, BLE, Sub‑GHz, NRF24, LoRa, FM, Infrared, Ethernet, GPS, RFID, NFC, Files, Scripts and
@@ -531,6 +531,16 @@ Release build: `cmake --build --preset linux-x86-64-rel`, then `./build/linux-x8
 
 macOS presets are `darwin-arm64` and `darwin-x86-64`.
 
+The large UI simulator (720×720, Hackberry layout) is:
+
+```bash
+cmake --preset linux-x86-64-large
+cmake --build --preset linux-x86-64-large-dbg
+./build/linux-x86-64-large/Debug/kvxputerzero
+```
+
+On the compact desktop window, click the 320×170 screen (the bezel keys still work). Right-click opens the Tab menu. The wheel scrolls lists.
+
 ---
 
 ## Install on Cardputer Zero
@@ -565,6 +575,8 @@ REMOTE_USER=pi REMOTE_HOST=192.168.1.10 ./deploy.sh
 
 Launch from APPLaunch, or run `kvxputerzero`.
 
+A USB mouse on USB-A works while the Host/Slave switch is on **Host**. Slave/gadget mode disables USB-A. Move the cursor, left-click to open, right-click for the Tab menu, wheel to scroll. The keypad still works.
+
 **Update** — rebuild, copy the new `.deb`, then `sudo apt install -y ~/kvxputerzero_*_arm64.deb`. A newer package replaces the installed one.
 
 **Remove:**
@@ -586,7 +598,7 @@ Publishing to the Cardputer Zero Store is separate. Store metadata is [`app/app-
 
 ## HackberryPi CM5 build
 
-The same code also builds for the [HackberryPi CM5](https://github.com/ZitaoTech/HackberryPiCM5). That build has a native 720×720 touch UI, runs fullscreen in your desktop session, and leaves out the apps that need Cardputer-only hardware. On the device:
+The same code also builds for the [HackberryPi CM5](https://github.com/ZitaoTech/HackberryPiCM5) (`-DKVX_DEVICE=hackberry-cm5`). That build has a native 720×720 touch UI, runs fullscreen in your desktop session, and leaves out the apps that need Cardputer-only hardware. On the device:
 
 ```bash
 cd kvxputerzero/app

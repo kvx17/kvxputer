@@ -7,7 +7,7 @@ The same kvxputerzero codebase builds for two devices. The core is shared: tools
 | Package | `kvxputerzero` | `kvxputerzero-hackberry` |
 | UI profile | `compact`, 320×170 | `large`, native 720×720 hi‑DPI (2× metrics) |
 | Display | SPI framebuffer / DRM | fullscreen SDL window in your X11/Wayland session |
-| Input | TCA8418 keypad | USB keyboard, trackpad, touchscreen |
+| Input | TCA8418 keypad, optional USB mouse on USB-A (Host mode) | USB keyboard, trackpad, touchscreen |
 | Build | `cmake --workflow --preset cp0-cross-package` (on a PC) | `cmake --workflow --preset hackberrycm5` (on the device) |
 
 The two packages conflict because both install `/usr/bin/kvxputerzero`. Install the one that matches your hardware.

@@ -75,7 +75,12 @@ using GlobalKeyListener = bool (*)(uint32_t key,
                                    void* user_data);
 
 void init_key_input(lv_display_t* display);
+// Cardputer Zero: USB mouse on evdev (no-op on SDL host builds).
+void init_pointer_input(lv_display_t* display);
 void attach_key_router(lv_indev_t* indev);
+// Same path as a physical keypad press, for mouse right-click / wheel mapping.
+void inject_key_state(uint32_t key, bool pressed);
+void inject_key(uint32_t key);
 void set_nav_shortcut_mode(bool enabled);
 void register_nav_button(size_t index, lv_obj_t* button);
 void unregister_nav_button(size_t index, lv_obj_t* button);

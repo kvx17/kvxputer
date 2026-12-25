@@ -227,7 +227,7 @@ Or from a shell:
 kvxputerzero
 ```
 
-Keyboard input uses the device keypad (evdev). Hold **Esc** on the channel home to quit.
+Keyboard input uses the device keypad (evdev). A USB mouse on USB-A works with the Host/Slave switch on **Host** (Slave mode turns USB-A off): move the cursor, left-click, right-click for the Tab menu, wheel to scroll. Hold **Esc** on the channel home to quit.
 
 ### SSH / remote CLI
 

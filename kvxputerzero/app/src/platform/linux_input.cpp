@@ -1108,6 +1108,17 @@ void init_key_input(lv_display_t* display) {
 #else
     LV_UNUSED(display);
 #endif
+    init_pointer_input(display);
+}
+
+void inject_key_state(uint32_t key, bool pressed) {
+    if (key == 0) return;
+    route_key_state(key, pressed);
+}
+
+void inject_key(uint32_t key) {
+    inject_key_state(key, true);
+    inject_key_state(key, false);
 }
 
 void attach_key_router(lv_indev_t* indev) {

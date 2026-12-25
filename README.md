@@ -16,11 +16,11 @@
 
 
 
-**kvxputer** is a pocket toolkit for two M5Stack Cardputer lines in this one repository.
+**kvxputer** is a pocket toolkit for the M5Stack Cardputer family and the HackberryPi CM5, in this one repository. Firmware and Linux apps are selected at compile time.
 
 The **Cardputer** and **Cardputer Adv** build is ESP32-S3 firmware: a Wii-style channel menu, wireless and network tools (WiFi, BLE, Sub-GHz RF, NRF24, Infrared, RFID/NFC, GPS, FM, LoRa), USB/BLE HID and BadUSB, and a Grove module system for optional hardware. It is meant to be customized on the device: remappable shortcuts, SD themes (menu art, colors, boot animation), RGB LED effects, brightness and UI options, and a configurable startup app. Secondary PlatformIO environments also build for **M5StickS3** (button-only) and **M5Stack Tab5** (keyboard + touch; same app catalog, hosted C6 WiFi/BLE).
 
-**[kvxputerzero](#kvxputerzero-cardputer-zero)** is the Cardputer **Zero** app (CM0, Linux, 320×170). Same channel-home idea, as one LVGL package rather than a PlatformIO flash. Desktop emulator and an arm64 `.deb`. Details are in the [kvxputerzero section](#kvxputerzero-cardputer-zero); the key map and install notes live in [kvxputerzero/app/README.md](kvxputerzero/app/README.md).
+**[kvxputerzero](#kvxputerzero-cardputer-zero)** is the Linux app: Cardputer **Zero** (CM0, 320×170, keypad plus optional USB mouse) and **HackberryPi CM5** (720×720 touch). Same channel-home idea, as one LVGL package rather than a PlatformIO flash. CMake picks the device (`KVX_DEVICE`). Desktop emulator and arm64 `.deb` packages. Details are in the [kvxputerzero section](#kvxputerzero-cardputer-zero); the key map and install notes live in [kvxputerzero/app/README.md](kvxputerzero/app/README.md).
 
 The project began by borrowing ideas from [Bruce](https://github.com/BruceDevices/Firmware) and [Evil-Cardputer](https://github.com/7h30th3r0n3/Evil-M5project), but its architecture, UI, module layout, and feature set have since diverged into their own thing.
 
@@ -59,7 +59,7 @@ The project began by borrowing ideas from [Bruce](https://github.com/BruceDevice
 | **Universal remote** | Learn/replay Flipper-style `.ir` profiles with [kremote](docs/KREMOTE.md). |
 | **Grove ecosystem** | Scroll, Joystick, PaHub, RFID, RF, IR, GPS, and more on PORT.A. |
 | **Lite / StickS3 / Tab5** | Smaller flash, button-only, or Tab5 keyboard+touch builds when needed. |
-| **[kvxputerzero](kvxputerzero/)** | Cardputer Zero Linux app (desktop emulator + arm64 `.deb`); not ESP firmware. |
+| **[kvxputerzero](kvxputerzero/)** | Cardputer Zero and HackberryPi CM5 Linux app (desktop emulator + arm64 `.deb`); not ESP firmware. |
 
 ![kvxputer channel menu](docs/menu.gif)
 
@@ -202,7 +202,7 @@ Details: [SD pack](tools/sd_pack/README.md), [Reference / storage](docs/REFERENC
 | --- | --- | --- |
 | Hardware | ESP32-S3 | CM0 aarch64 Linux |
 | Deliverable | PlatformIO / merged `.bin` | arm64 `.deb`, launched from APPLaunch |
-| UI | TFT + matrix keyboard | LVGL at 320×170 + evdev |
+| UI | TFT + matrix keyboard | LVGL at 320×170 + keypad; USB mouse on USB-A in Host mode |
 | Docs | Getting started above | This section, plus the [user guide](kvxputerzero/app/README.md) |
 
 **Desktop emulator** (try the UI on a PC):
@@ -214,6 +214,8 @@ cmake --build --preset linux-x86-64-dbg
 ./build/linux-x86-64/Debug/kvxputerzero
 ```
 
+Large 720×720 profile (Hackberry layout on a PC): `cmake --preset linux-x86-64-large` then `cmake --build --preset linux-x86-64-large-dbg`. Click the 320×170 (or 720×720) app surface; right-click opens the Tab menu; the wheel scrolls.
+
 **Install on a Cardputer Zero** (cross-build on a host — do not compile large apps on-device):
 
 ```bash
@@ -223,7 +225,7 @@ REMOTE_USER=pi REMOTE_HOST=192.168.1.42 ./deploy.sh
 sudo apt install ./kvxputerzero_*_arm64.deb
 ```
 
-Then open **kvxputerzero** from APPLaunch. Keys, build dependencies, and Store publishing: [kvxputerzero/app/README.md](kvxputerzero/app/README.md). Portability notes: [AUDIT.md](kvxputerzero/AUDIT.md), [WAVES.md](kvxputerzero/WAVES.md).
+Then open **kvxputerzero** from APPLaunch. A USB mouse plugs into USB-A with the Host/Slave switch on **Host** (Slave/gadget mode turns USB-A off). Keys, build dependencies, and Store publishing: [kvxputerzero/app/README.md](kvxputerzero/app/README.md). HackberryPi CM5: `cmake --workflow --preset hackberrycm5` on the device, then install `kvxputerzero-hackberry_*_arm64.deb`. Portability notes: [AUDIT.md](kvxputerzero/AUDIT.md), [WAVES.md](kvxputerzero/WAVES.md).
 
 ### On the Zero
 
@@ -885,7 +887,7 @@ Pin matrix: `[tools/porting/boards/m5stack-tab5/connections.md](tools/porting/bo
 | `tools/sd_pack/`                                  | Copy-to-SD assets                         |
 | `tools/companions/`                               | Extra-ESP companion sketches              |
 | `PCConnect/`                                      | PC-side Python host for **PC Connect**    |
-| `kvxputerzero/`                                   | Cardputer Zero app + audit / waves        |
+| `kvxputerzero/`                                   | Cardputer Zero / Hackberry CM5 app        |
 | `resources/`                                      | Gitignored local reference only           |
 
 ---
