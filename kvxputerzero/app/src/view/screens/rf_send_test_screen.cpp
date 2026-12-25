@@ -30,16 +30,16 @@ void RfSendTestScreen::build() {
     make_header(root, tr("Carrier Test"));
 
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 6, 24);
-    lv_obj_set_width(label_, 308);
+    lv_obj_set_pos(label_, ui::px(6), ui::px(24));
+    lv_obj_set_width(label_, ui::px(308));
     auto* font = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
 
     status_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(status_lbl_, 6, 100);
-    lv_obj_set_width(status_lbl_, 308);
-    lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(status_lbl_, ui::px(6), ui::px(100));
+    lv_obj_set_width(status_lbl_, ui::px(308));
+    lv_obj_set_style_text_font(status_lbl_, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(status_lbl_, tok.accent, 0);
 
     (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);
@@ -56,7 +56,7 @@ void RfSendTestScreen::refresh() {
     if (!label_) return;
     // i18n: max 308 px at 12
     const std::string text =
-        sfmt(tr("Bench / antenna test only\nFreq %s MHz  PA %d  max %d ms  %s\nZ/C freq  F/X duration  P PA\nEnter TX  any key stops"),
+        sfmt(view::device_key_hint(tr("Bench / antenna test only\nFreq %s MHz  PA %d  max %d ms  %s\nZ/C freq  F/X duration  P PA\nEnter TX  any key stops")),
                   platform::rf_format_mhz(settings_.freq_hz).c_str(), static_cast<int>(settings_.pa),
                   std::min(2000, settings_.tx_duration_ms),
                   settings_.region == platform::RfRegion::Us ? "US" : "EU");
@@ -131,22 +131,22 @@ bool RfSendTestScreen::handle_key(uint32_t key) {
         start_tx();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         settings_.freq_hz = settings_.freq_hz > settings_.step_hz ? settings_.freq_hz - settings_.step_hz
                                                                   : settings_.freq_hz;
         (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         settings_.freq_hz += settings_.step_hz;
         (void)platform::rf_tx_allowed(settings_.region, settings_.freq_hz, block_reason_);
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         settings_.tx_duration_ms = std::min(2000, settings_.tx_duration_ms + 100);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         settings_.tx_duration_ms = std::max(100, settings_.tx_duration_ms - 100);
         return true;
     }

@@ -31,19 +31,19 @@ void AiCodeRunScreen::build() {
     make_header(content(), tr("Run script"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     status_ = lv_label_create(content());
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(18));
     view::set_label_text(status_, (rel_.empty() ? tr("No script") : i18n::join(tr("Enter run"), " · ", rel_)).c_str());
 
     preview_ = lv_textarea_create(content());
-    lv_obj_set_size(preview_, view::kScreenWidth - 8, 52);
-    lv_obj_align(preview_, LV_ALIGN_TOP_LEFT, 4, 34);
+    lv_obj_set_size(preview_, view::kScreenWidth - ui::px(8), ui::px(52));
+    lv_obj_align(preview_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(34));
     lv_obj_set_style_base_dir(preview_, LV_BASE_DIR_LTR, 0); // code
     lv_textarea_set_text(preview_, script_text_.c_str());
     lv_obj_add_flag(preview_, LV_OBJ_FLAG_CLICK_FOCUSABLE);
@@ -52,7 +52,7 @@ void AiCodeRunScreen::build() {
     lv_obj_set_style_text_color(preview_, tok.ink_dim, 0);
     lv_obj_set_style_text_font(preview_, font, 0);
 
-    list_ = view::make_list(content(), 90);
+    list_ = view::make_list(content(), ui::px(90));
     bind_escape_back();
     timer_ = lv_timer_create(tick_cb, 120, this);
 }
@@ -115,7 +115,7 @@ void AiCodeRunScreen::pump() {
         const lv_font_t* font = assets().load_standard_font(12);
         for (const auto& line : add) {
             lines_.push_back(line);
-            auto* row = view::make_log_row(list_, font ? font : &lv_font_montserrat_12, tok);
+            auto* row = view::make_log_row(list_, font ? font : KVX_FONT(12), tok);
             lv_obj_t* lbl = lv_obj_get_child(row, 0);
             if (lbl) lv_obj_set_style_base_dir(lbl, LV_BASE_DIR_LTR, 0); // script output
             if (lbl) lv_label_set_text(lbl, line.c_str());

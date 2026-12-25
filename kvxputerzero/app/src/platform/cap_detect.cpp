@@ -1,4 +1,5 @@
 #include "cap_detect.h"
+#include "device_traits.h"
 
 #include "cap_power.h"
 #include "gpio_line.h"
@@ -20,10 +21,11 @@
 namespace platform {
 namespace {
 
+// No Cap bus to probe: the desktop simulator, or a device without one (Hackberry).
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_caps_bus;
 #endif
 
 std::string trim(std::string s) {

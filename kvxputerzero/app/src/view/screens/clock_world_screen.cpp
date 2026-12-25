@@ -38,8 +38,8 @@ void ClockWorldScreen::build() {
     make_header(content(), tr("World time"));
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
-    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - 18);
-    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_set_size(body_, view::kScreenWidth, view::kContentHeight - ui::px(18));
+    lv_obj_align(body_, LV_ALIGN_TOP_MID, 0, ui::px(18));
     lv_obj_clear_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
 
     rebuild_filter();
@@ -93,19 +93,21 @@ void ClockWorldScreen::redraw(bool full) {
     const bool clock24 = view_model().model().clock24hr();
 
     auto* local = lv_label_create(body_);
-    lv_obj_set_style_text_font(local, font14 ? font14 : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(local, font14 ? font14 : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(local, tok.ink, 0);
     lv_label_set_text(local, sfmt(tr("Local  %s"), tools::pda::format_hm(now, clock24).c_str()).c_str());
-    lv_obj_align(local, LV_ALIGN_TOP_LEFT, 4, 0);
+    lv_obj_align(local, LV_ALIGN_TOP_LEFT, ui::px(4), 0);
 
     auto* search = lv_label_create(body_);
-    lv_obj_set_style_text_font(search, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(search, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(search, tok.ink_dim, 0);
     if (query_.empty()) lv_label_set_text(search, tr("type to search"));
     else lv_label_set_text_fmt(search, "/%s", query_.c_str());
-    view::align(search, LV_ALIGN_TOP_RIGHT, -4, 2);
+    view::align(search, LV_ALIGN_TOP_RIGHT, -ui::px(4), ui::px(2));
 
-    constexpr int max_rows = 5;
+    // Large: taller rows, and leave the footer line free (it used to sit on the last row).
+    const int row_h = ui::kLarge ? 44 : ui::px(16);
+    const int max_rows = ui::kLarge ? (view::kContentHeight - ui::px(18) - ui::px(18) - 40) / row_h : 5;
     int start = selected_ - max_rows / 2;
     if (start < 0) start = 0;
     if (start > static_cast<int>(filtered_.size()) - max_rows)
@@ -113,10 +115,10 @@ void ClockWorldScreen::redraw(bool full) {
 
     if (filtered_.empty()) {
         auto* empty = lv_label_create(body_);
-        lv_obj_set_style_text_font(empty, font ? font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(empty, font ? font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(empty, tok.ink_dim, 0);
         lv_label_set_text(empty, tr("no matching city"));
-        lv_obj_align(empty, LV_ALIGN_CENTER, 0, 4);
+        lv_obj_align(empty, LV_ALIGN_CENTER, 0, ui::px(4));
     } else {
         for (int i = 0; i < max_rows && start + i < static_cast<int>(filtered_.size()); ++i) {
             const int idx = filtered_[static_cast<size_t>(start + i)];
@@ -127,14 +129,14 @@ void ClockWorldScreen::redraw(bool full) {
 
             auto* row = lv_obj_create(body_);
             lv_obj_remove_style_all(row);
-            lv_obj_set_size(row, view::kScreenWidth - 8, 16);
-            lv_obj_set_pos(row, 4, 18 + i * 16);
-            lv_obj_set_style_radius(row, 5, 0);
+            lv_obj_set_size(row, view::kScreenWidth - ui::px(8), row_h - (ui::kLarge ? 4 : 0));
+            lv_obj_set_pos(row, ui::px(4), ui::px(18) + i * row_h);
+            lv_obj_set_style_radius(row, ui::px(5), 0);
             lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
             const bool hi = (start + i == selected_);
             lv_obj_set_style_bg_color(row, hi ? tok.surface_sel : tok.surface, 0);
             if (hi) {
-                lv_obj_set_style_border_width(row, 1, 0);
+                lv_obj_set_style_border_width(row, ui::px(1), 0);
                 lv_obj_set_style_border_color(row, tok.accent, 0);
             } else {
                 lv_obj_set_style_border_width(row, 0, 0);
@@ -142,19 +144,19 @@ void ClockWorldScreen::redraw(bool full) {
             auto* lab = lv_label_create(row);
             view::set_label_text(lab, line.c_str());
             lv_label_set_long_mode(lab, LV_LABEL_LONG_DOT);
-            lv_obj_set_width(lab, view::kScreenWidth - 20);
-            lv_obj_set_style_text_font(lab, font ? font : &lv_font_montserrat_14, 0);
+            lv_obj_set_width(lab, view::kScreenWidth - ui::px(20));
+            lv_obj_set_style_text_font(lab, font ? font : KVX_FONT(14), 0);
             lv_obj_set_style_text_color(lab, hi ? tok.ink : tok.ink_dim, 0);
-            lv_obj_align(lab, LV_ALIGN_LEFT_MID, 4, 0);
+            lv_obj_align(lab, LV_ALIGN_LEFT_MID, ui::px(4), 0);
         }
     }
 
     auto* foot = lv_label_create(body_);
-    lv_obj_set_style_text_font(foot, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(foot, font ? font : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(foot, tok.ink_dim, 0);
     // i18n: max 316 px at 12
     lv_label_set_text(foot, tr("U/D scroll  type filter  Bksp clear"));
-    lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -1);
+    lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -ui::px(1));
 }
 
 bool ClockWorldScreen::handle_key(uint32_t key) {

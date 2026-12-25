@@ -16,9 +16,16 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = 18;
-constexpr int kRowGap = 2;
-constexpr int kListTop = 38; // below the status line
+constexpr int kRowH = ui::kLarge ? view::kListRowH : ui::px(18);
+constexpr int kHeaderH = ui::kLarge ? 40 : kRowH; // section titles need no finger-sized box
+
+// There are no S/X keys: the toggles live in the row menu (and S is Down on the CM5).
+const char* status_hint() {
+    return ui::kLarge ? tr("Enter or Tab: options  ·  search / cross-language max 5")
+                      : tr("S=search  X=cross (max 5)");
+}
+constexpr int kRowGap = ui::px(2);
+constexpr int kListTop = ui::px(38); // below the status line
 
 std::string format_size(uint64_t bytes) {
     char buf[32];
@@ -54,18 +61,18 @@ void DictionaryManageScreen::build() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     status_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.accent, 0);
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 20);
-    lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
+    lv_label_set_text(status_, status_hint());
 
-    const int avail = view::kContentHeight - kListTop - 2;
+    const int avail = view::kContentHeight - kListTop - ui::px(2);
     visible_ = std::max(1, avail / (kRowH + kRowGap));
-    if (visible_ > 6) visible_ = 6;
+    if (!ui::kLarge && visible_ > 6) visible_ = 6;
 
     list_ = lv_obj_create(content());
     lv_obj_remove_style_all(list_);
@@ -101,7 +108,7 @@ void DictionaryManageScreen::poll_download() {
             refresh_data();
         } else {
             show_toast(dl_.error.empty() ? "download failed" : dl_.error); // i18n-ignore: error
-            if (status_) lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
+            if (status_) lv_label_set_text(status_, status_hint());
         }
         dl_ = {};
     }
@@ -119,7 +126,7 @@ void DictionaryManageScreen::refresh_data() {
             lv_label_set_text(status_, index.empty() ? "no network — offline" : tr("Offline index")); // i18n-ignore: error
         }
     } else if (status_ && !dl_.running) {
-        lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
+        lv_label_set_text(status_, status_hint());
     }
 
     std::unordered_set<std::string> have;
@@ -181,7 +188,7 @@ void DictionaryManageScreen::rebuild() {
 
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     int start = 0;
     if (static_cast<int>(rows_.size()) > visible_) {
@@ -195,18 +202,29 @@ void DictionaryManageScreen::rebuild() {
         const auto& r = rows_[static_cast<size_t>(i)];
         auto* row = lv_obj_create(list_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 8, kRowH);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_pad_left(row, 4, 0);
-        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         const bool on = i == selected_;
         const bool header = r.kind == Kind::Header;
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(8), header ? kHeaderH : kRowH);
+        lv_obj_set_style_radius(row, ui::px(4), 0);
+        lv_obj_set_style_pad_left(row, ui::px(4), 0);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        if (!header) {
+            if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+            view::add_row_pointer(row);
+        }
         lv_obj_set_style_bg_opa(row, on && !header ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
 
         char line[180];
         if (header) {
             std::snprintf(line, sizeof(line), "%s", r.label.c_str());
+        } else if (r.kind == Kind::Installed && ui::kLarge) {
+            std::snprintf(line, sizeof(line), "%s    %s %s  ·  %s %s",
+                          r.installed.id.c_str(),
+                          tr("search"),
+                          tools::dictionary_lang_prefs::get_search(r.installed.id) ? tr("on") : tr("off"),
+                          tr("cross-language"),
+                          tools::dictionary_lang_prefs::get_cross(r.installed.id) ? tr("on") : tr("off"));
         } else if (r.kind == Kind::Installed) {
             const bool search = tools::dictionary_lang_prefs::get_search(r.installed.id);
             const bool cross = tools::dictionary_lang_prefs::get_cross(r.installed.id);
@@ -226,7 +244,7 @@ void DictionaryManageScreen::rebuild() {
         lv_obj_set_style_text_color(label,
                                     header ? tok.accent : (on ? tok.ink : tok.ink_dim), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(label, view::kScreenWidth - 16);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(16));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     }
 }
@@ -345,7 +363,7 @@ bool DictionaryManageScreen::handle_key(uint32_t key) {
         tools::dictionary_packs::cancel_download(dl_);
         dl_ = {};
         show_toast("cancelled");
-        if (status_) lv_label_set_text(status_, tr("S=search  X=cross (max 5)"));
+        if (status_) lv_label_set_text(status_, status_hint());
         return true;
     }
     if (key == platform::kKeyTab) {

@@ -2,6 +2,7 @@
 
 #include "kvx_screen.h"
 #include "matrix_rain.h"
+#include "matrix_rain_hd.h"
 
 namespace screen {
 
@@ -18,7 +19,11 @@ private:
     static void on_tick(lv_timer_t* timer);
     void finish();
 
+#if KVX_UI_LARGE
+    view::MatrixRainHd rain_;
+#else
     view::MatrixRain rain_;
+#endif
     lv_timer_t* tick_ = nullptr;
     bool finished_ = false;
 };

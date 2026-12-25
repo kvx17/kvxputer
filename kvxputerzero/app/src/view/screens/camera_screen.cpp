@@ -121,7 +121,7 @@ void CameraScreen::build() {
 
     hud_ = lv_obj_create(root);
     lv_obj_remove_style_all(hud_);
-    lv_obj_set_size(hud_, plot_w_, 28);
+    lv_obj_set_size(hud_, plot_w_, ui::px(28));
     lv_obj_align(hud_, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_set_style_bg_color(hud_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(hud_, LV_OPA_60, 0);
@@ -130,18 +130,18 @@ void CameraScreen::build() {
     filter_lbl_ = lv_label_create(hud_);
     lv_obj_set_style_text_color(filter_lbl_, tok.ink, 0);
     if (font) lv_obj_set_style_text_font(filter_lbl_, font, 0);
-    lv_obj_align(filter_lbl_, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(filter_lbl_, LV_ALIGN_LEFT_MID, ui::px(4), 0);
 
     rec_lbl_ = lv_label_create(hud_);
     lv_obj_set_style_text_color(rec_lbl_, lv_color_hex(0xFF4444), 0);
     if (font) lv_obj_set_style_text_font(rec_lbl_, font, 0);
     lv_label_set_text(rec_lbl_, "");
-    view::align(rec_lbl_, LV_ALIGN_RIGHT_MID, -4, 0);
+    view::align(rec_lbl_, LV_ALIGN_RIGHT_MID, -ui::px(4), 0);
 
     status_lbl_ = lv_label_create(root);
     lv_obj_set_style_text_color(status_lbl_, tok.accent, 0);
     if (font) lv_obj_set_style_text_font(status_lbl_, font, 0);
-    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
+    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(2));
     lv_label_set_text(status_lbl_, "");
 
     // Persistent multi-exposure badge (bottom-right); stays visible across visits
@@ -151,10 +151,10 @@ void CameraScreen::build() {
     lv_obj_set_style_bg_color(me_chip_, tok.accent, 0);
     lv_obj_set_style_bg_opa(me_chip_, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(me_chip_, lv_color_black(), 0);
-    lv_obj_set_style_radius(me_chip_, 4, 0);
-    lv_obj_set_style_pad_hor(me_chip_, 4, 0);
-    lv_obj_set_style_pad_ver(me_chip_, 1, 0);
-    view::align(me_chip_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    lv_obj_set_style_radius(me_chip_, ui::px(4), 0);
+    lv_obj_set_style_pad_hor(me_chip_, ui::px(4), 0);
+    lv_obj_set_style_pad_ver(me_chip_, ui::px(1), 0);
+    view::align(me_chip_, LV_ALIGN_BOTTOM_RIGHT, -ui::px(4), -ui::px(2));
     lv_obj_add_flag(me_chip_, LV_OBJ_FLAG_HIDDEN);
 
     {
@@ -186,13 +186,13 @@ void CameraScreen::build_timer_modal() {
     const auto tok = tokens();
     timer_modal_ = lv_obj_create(root());
     lv_obj_remove_style_all(timer_modal_);
-    lv_obj_set_size(timer_modal_, 140, 64);  // wide enough for "Developing..."
+    lv_obj_set_size(timer_modal_, ui::px(140), ui::px(64));  // wide enough for "Developing..."
     lv_obj_center(timer_modal_);
-    lv_obj_set_style_radius(timer_modal_, 10, 0);
+    lv_obj_set_style_radius(timer_modal_, ui::px(10), 0);
     lv_obj_set_style_bg_color(timer_modal_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(timer_modal_, LV_OPA_80, 0);
     lv_obj_set_style_border_color(timer_modal_, tok.accent, 0);
-    lv_obj_set_style_border_width(timer_modal_, 1, 0);
+    lv_obj_set_style_border_width(timer_modal_, ui::px(1), 0);
     lv_obj_clear_flag(timer_modal_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(timer_modal_, LV_OBJ_FLAG_HIDDEN);
 
@@ -201,14 +201,14 @@ void CameraScreen::build_timer_modal() {
     lv_label_set_text(timer_modal_icon_, view::ICON_CH_CLOCK);
     if (icon_font) lv_obj_set_style_text_font(timer_modal_icon_, icon_font, 0);
     lv_obj_set_style_text_color(timer_modal_icon_, tok.accent, 0);
-    lv_obj_align(timer_modal_icon_, LV_ALIGN_TOP_MID, 0, 6);
+    lv_obj_align(timer_modal_icon_, LV_ALIGN_TOP_MID, 0, ui::px(6));
 
     auto* val_font = assets().load_standard_font(16);
     timer_modal_lbl_ = lv_label_create(timer_modal_);
     lv_label_set_text(timer_modal_lbl_, "");
     if (val_font) lv_obj_set_style_text_font(timer_modal_lbl_, val_font, 0);
     lv_obj_set_style_text_color(timer_modal_lbl_, tok.ink, 0);
-    lv_obj_align(timer_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -6);
+    lv_obj_align(timer_modal_lbl_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(6));
 }
 
 void CameraScreen::show_timer_modal(const char* text, bool autohide) {
@@ -302,14 +302,14 @@ void CameraScreen::build_help() {
     const auto tok = tokens();
     auto* panel = lv_obj_create(help_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 300, 156);
+    lv_obj_set_size(panel, ui::px(300), ui::px(156));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_pad_all(panel, 8, 0);
+    lv_obj_set_style_border_width(panel, ui::px(1), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(8), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title_font = assets().load_standard_font(14);
@@ -325,14 +325,14 @@ void CameraScreen::build_help() {
     lv_label_set_text(close, tr("H / 4 close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
-    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, ui::px(2));
 
     help_list_ = lv_obj_create(panel);
     lv_obj_remove_style_all(help_list_);
-    lv_obj_set_size(help_list_, 284, 124);
+    lv_obj_set_size(help_list_, ui::px(284), ui::px(124));
     lv_obj_align(help_list_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(help_list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(help_list_, 1, 0);
+    lv_obj_set_style_pad_row(help_list_, ui::px(1), 0);
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -366,8 +366,8 @@ void CameraScreen::build_help() {
                                "Help         Up/Down scroll"));
     lv_obj_set_style_text_color(text, tok.ink, 0);
     if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
-    lv_obj_set_style_text_line_space(text, 1, 0);
-    lv_obj_set_width(text, 276);
+    lv_obj_set_style_text_line_space(text, ui::px(1), 0);
+    lv_obj_set_width(text, ui::px(276));
     lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 
@@ -397,8 +397,8 @@ void CameraScreen::build_picker() {
     lv_obj_set_style_base_dir(picker_, LV_BASE_DIR_LTR, 0); // English filter names; the arrows match the keys
 
     auto* lbl_font = assets().load_standard_font(10);
-    static constexpr int kCellW = 104;
-    static constexpr int kCellH = 42;
+    static constexpr int kCellW = ui::px(104);
+    static constexpr int kCellH = ui::px(42);
     static constexpr int kXs[3] = {2, 108, 214};
     static constexpr int kYs[3] = {2, 46, 90};
     for (int i = 0; i < kPickerCells; ++i) {
@@ -407,8 +407,8 @@ void CameraScreen::build_picker() {
         lv_obj_remove_style_all(c.box);
         lv_obj_set_size(c.box, kCellW, kCellH);
         lv_obj_set_pos(c.box, kXs[i % 3], kYs[i / 3]);
-        lv_obj_set_style_radius(c.box, 2, 0);
-        lv_obj_set_style_border_width(c.box, 1, 0);
+        lv_obj_set_style_radius(c.box, ui::px(2), 0);
+        lv_obj_set_style_border_width(c.box, ui::px(1), 0);
         lv_obj_set_style_border_color(c.box, tok.rule, 0);
         lv_obj_clear_flag(c.box, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -416,14 +416,14 @@ void CameraScreen::build_picker() {
         c.canvas = lv_canvas_create(c.box);
         if (c.draw && c.draw->data) lv_canvas_set_draw_buf(c.canvas, c.draw);
         lv_obj_set_size(c.canvas, thumb_w_, thumb_h_);
-        lv_obj_align(c.canvas, LV_ALIGN_TOP_MID, 0, 1);
+        lv_obj_align(c.canvas, LV_ALIGN_TOP_MID, 0, ui::px(1));
 
         c.label = lv_label_create(c.box);
         if (lbl_font) lv_obj_set_style_text_font(c.label, lbl_font, 0);
         lv_obj_set_style_text_color(c.label, tok.ink, 0);
         lv_label_set_long_mode(c.label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(c.label, kCellW - 4);
-        lv_obj_align(c.label, LV_ALIGN_BOTTOM_MID, 0, -1);
+        lv_obj_set_width(c.label, kCellW - ui::px(4));
+        lv_obj_align(c.label, LV_ALIGN_BOTTOM_MID, 0, -ui::px(1));
     }
 }
 
@@ -492,7 +492,7 @@ void CameraScreen::render_picker() {
         lv_label_set_text(c.label, tools::camfilter::filter_name(static_cast<tools::camfilter::Filter>(fi)));
         const bool sel = i == picker_sel_;
         lv_obj_set_style_border_color(c.box, sel ? tok.accent : tok.rule, 0);
-        lv_obj_set_style_border_width(c.box, sel ? 2 : 1, 0);
+        lv_obj_set_style_border_width(c.box, sel ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_text_color(c.label, sel ? tok.accent : tok.ink, 0);
     }
 }
@@ -726,7 +726,7 @@ void CameraScreen::rebuild_guides() {
             },
             LV_EVENT_DELETE, p);
         lv_obj_set_style_line_color(line, accent, 0);
-        lv_obj_set_style_line_width(line, 1, 0);
+        lv_obj_set_style_line_width(line, ui::px(1), 0);
         lv_obj_set_style_line_opa(line, LV_OPA_70, 0);
         (void)pts;
     };
@@ -870,11 +870,11 @@ std::array<view::widgets::ActionSlot, 5> CameraScreen::nav_actions() {
 bool CameraScreen::handle_key(uint32_t key) {
     if (help_open_) {
         if (help_list_ && (key == LV_KEY_DOWN || key == LV_KEY_RIGHT)) {
-            lv_obj_scroll_by(help_list_, 0, -18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, -ui::px(18), LV_ANIM_OFF);
             return true;
         }
         if (help_list_ && (key == LV_KEY_UP || key == LV_KEY_LEFT)) {
-            lv_obj_scroll_by(help_list_, 0, 18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, ui::px(18), LV_ANIM_OFF);
             return true;
         }
         if (key == 'h' || key == 'H' || key == '4' || key == LV_KEY_ESC || key == LV_KEY_ENTER || key == '6') {
@@ -885,8 +885,8 @@ bool CameraScreen::handle_key(uint32_t key) {
     if (picker_open_) {
         if (key == LV_KEY_LEFT) picker_move(-1, 0);
         else if (key == LV_KEY_RIGHT) picker_move(1, 0);
-        else if (key == LV_KEY_UP || key == 'f' || key == 'F') picker_move(0, -1);
-        else if (key == LV_KEY_DOWN || key == 'x' || key == 'X') picker_move(0, 1);
+        else if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) picker_move(0, -1);
+        else if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) picker_move(0, 1);
         else if (key == LV_KEY_ENTER || key == '\n' || key == ' ' || key == '6') close_picker(true);
         else if (key == LV_KEY_ESC || key == '4' || key == 'p' || key == 'P') close_picker(false);
         return true;
@@ -937,12 +937,12 @@ bool CameraScreen::handle_key(uint32_t key) {
         me_shots_ >= 2 &&
         session_.me_mask() >= static_cast<int>(tools::camfilter::MeMask::Circle);
     // Bare F/X become LV_KEY_UP/DOWN; plan: F dims, X brightens.
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (shape_mask) adjust_circle(5);
         else adjust_brightness(-0.1f);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         if (shape_mask) adjust_circle(-5);
         else adjust_brightness(0.1f);
         return true;

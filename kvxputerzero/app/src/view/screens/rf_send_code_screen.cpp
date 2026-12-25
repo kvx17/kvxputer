@@ -44,11 +44,11 @@ void RfSendCodeScreen::build() {
     const auto tok = tokens();
     make_header(root, tr("Send Code"));
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 4, 20);
-    lv_obj_set_width(label_, 312);
-    lv_obj_set_height(label_, 120);
+    lv_obj_set_pos(label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(label_, (ui::kUi.screen_width - ui::px(8)));
+    lv_obj_set_height(label_, ui::px(120));
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
     refresh();
@@ -76,7 +76,7 @@ void RfSendCodeScreen::refresh() {
     add(Field::Freq, tr("Freq"), platform::rf_format_mhz(settings_.freq_hz) + " MHz  " +
                                      (settings_.region == platform::RfRegion::Us ? "US" : "EU"));
     // i18n: max 312 px at 11
-    text += std::string(tr("F/X field  Z/C change  K edit key\nEnter TX")) + "  " + tr(status_.c_str());
+    text += std::string(view::device_key_hint(tr("F/X field  Z/C change  K edit key\nEnter TX"))) + "  " + tr(status_.c_str());
     view::set_label_text(label_, text.c_str());
 }
 
@@ -163,12 +163,12 @@ bool RfSendCodeScreen::handle_key(uint32_t key) {
         return true;
     }
     if (key == LV_KEY_ESC) return KvxScreen::handle_key(key);
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         field_ = static_cast<Field>((static_cast<int>(field_) + static_cast<int>(Field::Count) - 1) %
                                     static_cast<int>(Field::Count));
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         field_ = static_cast<Field>((static_cast<int>(field_) + 1) % static_cast<int>(Field::Count));
         return true;
     }
@@ -179,8 +179,8 @@ bool RfSendCodeScreen::handle_key(uint32_t key) {
         key_buf_ = tmp;
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z' || key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
-        const int d = (key == LV_KEY_RIGHT || key == 'c' || key == 'C') ? 1 : -1;
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z') || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
+        const int d = (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) ? 1 : -1;
         switch (field_) {
             case Field::Proto: cycle_proto(d); break;
             case Field::Bits: bits_ = std::clamp(bits_ + d, 8, 32); break;

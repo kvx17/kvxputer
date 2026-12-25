@@ -24,12 +24,12 @@
 namespace screen {
 namespace {
 
-constexpr int kLineScroll = 14;
-constexpr int kPageScroll = 56;
+constexpr int kLineScroll = ui::px(14);
+constexpr int kPageScroll = ui::px(56);
 // Panel viewport is ~106px. The code sits beside its label so the whole glyph fits.
-constexpr int kQrPx = 96;
+constexpr int kQrPx = ui::px(96);
 // Thin white rim. The modules themselves scale to fill the rest of the square.
-constexpr int kQuietPx = 4;
+constexpr int kQuietPx = ui::px(4);
 
 std::string trim_copy(std::string value) {
     const auto not_space = [](unsigned char ch) { return std::isspace(ch) == 0; };
@@ -164,8 +164,8 @@ lv_obj_t* add_text(lv_obj_t* parent, const char* text, const lv_font_t* font, lv
     auto* label = lv_label_create(parent);
     view::set_label_text(label, text ? text : "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(label, view::kScreenWidth - 24);
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_width(label, view::kScreenWidth - ui::px(24));
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label, color, 0);
     return label;
 }
@@ -230,7 +230,7 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     const lv_font_t* small = assets().load_standard_font(10);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     if (!small) small = font;
 
     auto* row = lv_obj_create(panel_);
@@ -239,8 +239,8 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
     lv_obj_set_height(row, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_column(row, 8, 0);
-    lv_obj_set_style_margin_top(row, 8, 0);
+    lv_obj_set_style_pad_column(row, ui::px(8), 0);
+    lv_obj_set_style_margin_top(row, ui::px(8), 0);
 
     if (paint_qr(slot, url)) {
         auto* img = lv_image_create(row);
@@ -261,9 +261,9 @@ void AboutScreen::add_link(const char* title, const char* shown, const char* url
     lv_obj_set_height(col, LV_SIZE_CONTENT);
     lv_obj_set_flex_grow(col, 1);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(col, 2, 0);
+    lv_obj_set_style_pad_row(col, ui::px(2), 0);
 
-    const int text_w = view::kScreenWidth - 40 - kQrPx;
+    const int text_w = view::kScreenWidth - ui::px(40) - kQrPx;
     auto* heading = add_text(col, title, font, tok.accent);
     lv_obj_set_width(heading, text_w);
     auto* link = add_text(col, shown, small, tok.ink);
@@ -275,24 +275,24 @@ void AboutScreen::build() {
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
     const lv_font_t* small = assets().load_standard_font(10);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     if (!small) small = font;
 
-    panel_ = view::make_panel(content(), 18, tok);
-    lv_obj_set_style_pad_top(panel_, 4, 0);
-    lv_obj_set_style_pad_bottom(panel_, 4, 0);
-    lv_obj_set_style_pad_row(panel_, 3, 0);
+    panel_ = view::make_panel(content(), ui::px(18), tok);
+    lv_obj_set_style_pad_top(panel_, ui::px(4), 0);
+    lv_obj_set_style_pad_bottom(panel_, ui::px(4), 0);
+    lv_obj_set_style_pad_row(panel_, ui::px(3), 0);
 
     add_text(panel_, "kvxputerzero " KVX_APP_VERSION " " KVX_APP_REVISION, font, tok.accent);
     add_text(panel_,
-             tr("kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
+             view::device_key_hint(tr("kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
              "channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, files, and "
              "everyday tools, running on the Zero's Linux image.\n"
              "\n"
              "Use it only on networks and devices you own or have permission to test.\n"
              "\n"
              "This is a one-person project, made in my own time for education. I do not profit "
-             "from it. If you want to contribute, you can buy me a coffee."),
+             "from it. If you want to contribute, you can buy me a coffee.")),
              font, tok.ink);
 
     add_link(tr("Repository"), "github.com/kvx17/kvxputer", tools::links::kRepoUrl, repo_qr_);
@@ -300,7 +300,7 @@ void AboutScreen::build() {
     add_link(tr("Buy me a coffee"), "buymeacoffee.com/kvx17", tools::links::kCoffeeUrl, coffee_qr_);
 
     auto* device = add_text(panel_, tr("This device"), font, tok.accent);
-    lv_obj_set_style_margin_top(device, 8, 0);
+    lv_obj_set_style_margin_top(device, ui::px(8), 0);
 
     auto add_fact = [&](const char* label, const std::string& value) {
         if (value.empty()) return;
@@ -356,7 +356,7 @@ void AboutScreen::build() {
     lv_label_set_text(scroll_hint_, "");
     lv_obj_set_style_text_font(scroll_hint_, small, 0);
     lv_obj_set_style_text_color(scroll_hint_, tok.ink_dim, 0);
-    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -ui::px(4), -ui::px(2));
     update_scroll_hint();
 }
 

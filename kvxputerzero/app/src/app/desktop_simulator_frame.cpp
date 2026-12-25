@@ -6,7 +6,7 @@
 
 #include "desktop_simulator_frame.h"
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "asset_manager.h"
 #include "desktop_virtual_keypad.h"
@@ -18,6 +18,7 @@
 #include <png.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -25,6 +26,34 @@
 
 namespace app {
 namespace {
+// KVX_INPUT_LOG=1: one stderr line per pointer / touch event, to see what the panel really sends.
+void log_input_event(const SDL_Event& e) {
+    const auto t = static_cast<unsigned>(e.common.timestamp);
+    switch (e.type) {
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:
+        std::fprintf(stderr, "[input] %u mouse%s which=%u btn=%d %d,%d\n", t, e.type == SDL_MOUSEBUTTONDOWN ? "down" : "up",
+                     e.button.which, e.button.button, e.button.x, e.button.y);
+        break;
+    case SDL_MOUSEMOTION:
+        std::fprintf(stderr, "[input] %u motion which=%u state=%u %d,%d\n", t, e.motion.which, e.motion.state, e.motion.x, e.motion.y);
+        break;
+    case SDL_FINGERDOWN:
+    case SDL_FINGERUP:
+    case SDL_FINGERMOTION:
+        std::fprintf(stderr, "[input] %u finger%s id=%lld %.3f,%.3f\n", t,
+                     e.type == SDL_FINGERDOWN ? "down" : e.type == SDL_FINGERUP ? "up" : "move",
+                     static_cast<long long>(e.tfinger.fingerId), e.tfinger.x, e.tfinger.y);
+        break;
+    case SDL_MULTIGESTURE:
+        std::fprintf(stderr, "[input] %u pinch fingers=%u dist=%.4f rot=%.4f\n", t, e.mgesture.numFingers,
+                     e.mgesture.dDist, e.mgesture.dTheta);
+        break;
+    default:
+        break;
+    }
+}
+
 
 constexpr SDL_Rect kScreenRect{DesktopSimulatorFrame::kScreenX,
                                DesktopSimulatorFrame::kScreenY,
@@ -65,6 +94,7 @@ uint32_t map_control_key(SDL_Keycode key) {
         case SDLK_PRINTSCREEN:
             return platform::kKeyPrintScreen;
         case SDLK_HELP:
+        case SDLK_F1:
             return platform::kKeyHelp;
         case SDLK_KP_4:
             return '4';
@@ -177,12 +207,20 @@ bool DesktopSimulatorFrame::initialize_sdl() {
         return false;
     }
 
+    Uint32 window_flags = SDL_WINDOW_ALLOW_HIGHDPI;
+#if KVX_DEVICE_HACKBERRY_CM5
+    // On the device the UI owns the panel; KVX_WINDOWED=1 keeps a normal window.
+    const char* windowed = std::getenv("KVX_WINDOWED");
+    if (!windowed || windowed[0] == '\0' || windowed[0] == '0') {
+        window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    }
+#endif
     window_ = SDL_CreateWindow("kvxputerzero",
                                SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED,
                                kWidth,
                                kHeight,
-                               SDL_WINDOW_ALLOW_HIGHDPI);
+                               window_flags);
     if (!window_) {
         LOG_ERROR("SDL_CreateWindow failed: {}", SDL_GetError());
         return false;
@@ -220,6 +258,10 @@ bool DesktopSimulatorFrame::initialize_sdl() {
 }
 
 bool DesktopSimulatorFrame::load_shell_textures(const AssetManager& assets) {
+    if constexpr (!kBezel) {
+        LV_UNUSED(assets);
+        return true;
+    }
     const auto light_path = assets.resolve("images/cp0-light.png");
     const auto dark_path = assets.resolve("images/cp0-dark.png");
     if (light_path.empty() || dark_path.empty()) {
@@ -375,8 +417,17 @@ bool DesktopSimulatorFrame::process_events() {
 
     bool running = true;
     SDL_Event event{};
+    static const bool input_log = std::getenv("KVX_INPUT_LOG") != nullptr; // touch / mouse debugging
     while (SDL_PollEvent(&event)) {
+        if (input_log) log_input_event(event);
+        if (merge_trackpad_select(event, running)) continue;
         handle_event(event, running);
+    }
+    if (!held_clicks_.empty() && SDL_GetTicks() - held_clicks_.front().button.timestamp > kSelectMergeMs) {
+        // No Enter followed: a real click or tap. Deliver it now.
+        const auto held = std::move(held_clicks_);
+        held_clicks_.clear();
+        for (const auto& click : held) handle_event(click, running);
     }
 
     // Desktop debug: /tmp/kvx_inject_keys — one token per frame (Esc Enter Sym letter/digit).
@@ -423,7 +474,105 @@ bool DesktopSimulatorFrame::process_events() {
     return running;
 }
 
+void DesktopSimulatorFrame::begin_input_gate() {
+    gate_active_ = true;
+    gate_triggered_ = false;
+}
+
+bool DesktopSimulatorFrame::gate_engaged() const {
+    return gate_active_ || !SDL_TICKS_PASSED(SDL_GetTicks(), gate_grace_until_);
+}
+
+namespace {
+// Widgets flagged USER_1 (the map canvas) take raw drags and pinches themselves.
+bool owns_drag(int32_t x, int32_t y) {
+    lv_point_t p{x, y};
+    for (auto* obj = lv_indev_search_obj(lv_screen_active(), &p); obj; obj = lv_obj_get_parent(obj))
+        if (lv_obj_has_flag(obj, LV_OBJ_FLAG_USER_1)) return true;
+    return false;
+}
+} // namespace
+
+void DesktopSimulatorFrame::end_input_gate() {
+    gate_active_ = false;
+    gate_triggered_ = false;
+    // A double tap or double key press: the first skips the intro, the second must not
+    // land on the menu.
+    gate_grace_until_ = SDL_GetTicks() + 350;
+}
+
+// True when the event belongs to the boot intro and must not reach the UI.
+// The HackberryPi kvxducky trackpad press sends a left click at the (often hidden)
+// pointer and, a few ms later, Enter. Taken separately, the click opens whatever sits
+// under the pointer before Enter opens the selected item. Hold left-button events
+// briefly; if Enter follows, the press was a select key and the click is dropped.
+bool DesktopSimulatorFrame::merge_trackpad_select(const SDL_Event& event, bool& running) {
+    const bool gating = gate_engaged();
+    if (gating || kBezel) return false; // the intro gate owns input; the bezel simulator clicks keys
+    // Touch never sends the extra Enter; only the trackpad (a real mouse) is held back.
+    const bool left_button = (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
+                             event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID;
+    if (left_button) {
+        held_clicks_.push_back(event);
+        return true;
+    }
+    // A held left press that moves is a drag (mouse or trackpad), never the trackpad select
+    // press: deliver it now so the drag keeps its pressed state.
+    if (!held_clicks_.empty() && event.type == SDL_MOUSEMOTION &&
+        held_clicks_.back().type == SDL_MOUSEBUTTONDOWN &&
+        std::abs(event.motion.x - held_clicks_.back().button.x) + std::abs(event.motion.y - held_clicks_.back().button.y) > 8) {
+        const auto held = std::move(held_clicks_);
+        held_clicks_.clear();
+        for (const auto& click : held) handle_event(click, running);
+    }
+    if (!held_clicks_.empty() && event.type == SDL_KEYDOWN && !event.key.repeat &&
+        (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER) &&
+        event.key.timestamp - held_clicks_.front().button.timestamp <= kSelectMergeMs) {
+        held_clicks_.clear();
+        handle_event(event, running);
+        return true;
+    }
+    return false;
+}
+
+bool DesktopSimulatorFrame::gate_filter(const SDL_Event& event) {
+    const bool gating = gate_engaged();
+    switch (event.type) {
+        case SDL_KEYDOWN:
+            if (!gating) return gate_keys_.count(event.key.keysym.sym) > 0; // auto-repeat
+            gate_triggered_ = true;
+            gate_keys_.insert(event.key.keysym.sym);
+            return true;
+        case SDL_KEYUP:
+            if (gate_keys_.erase(event.key.keysym.sym) > 0) return true;
+            return gating;
+        case SDL_TEXTINPUT:
+            return gating || !gate_keys_.empty();
+        case SDL_MOUSEBUTTONDOWN:
+            if (!gating) return false;
+            gate_triggered_ = true;
+            gate_buttons_ |= 1u << event.button.button;
+            return true;
+        case SDL_MOUSEBUTTONUP:
+            if (gate_buttons_ & (1u << event.button.button)) {
+                gate_buttons_ &= ~(1u << event.button.button);
+                return true;
+            }
+            return gating;
+        case SDL_FINGERDOWN:
+        case SDL_MOUSEWHEEL:
+            if (!gating) return false;
+            gate_triggered_ = true;
+            return true;
+        default:
+            return false;
+    }
+}
+
 void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) {
+    if (gate_filter(event)) {
+        return;
+    }
     switch (event.type) {
         case SDL_QUIT:
             running = false;
@@ -433,8 +582,22 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
             if (event.window.event == SDL_WINDOWEVENT_EXPOSED) render();
             if (event.window.event == SDL_WINDOWEVENT_LEAVE) update_pointer(0, 0, false);
             return;
+        case SDL_MULTIGESTURE:
+            // Pinch over a widget that owns its drags (the map): every ~6% of screen size is one
+            // zoom step, sent as the widget's =/- keys.
+            if (event.mgesture.numFingers == 2 &&
+                owns_drag(static_cast<int32_t>(event.mgesture.x * view::kScreenWidth),
+                          static_cast<int32_t>(event.mgesture.y * view::kScreenHeight))) {
+                pinch_acc_ += event.mgesture.dDist;
+                for (; pinch_acc_ >= 0.06F; pinch_acc_ -= 0.06F) emit_physical_key('=', true), emit_physical_key('=', false);
+                for (; pinch_acc_ <= -0.06F; pinch_acc_ += 0.06F) emit_physical_key('-', true), emit_physical_key('-', false);
+            }
+            return;
         case SDL_MOUSEMOTION:
             update_pointer(event.motion.x, event.motion.y, pointer_pressed_);
+            if constexpr (!kBezel) {
+                if (pointer_pressed_) track_vertical_swipe(pointer_x_, pointer_y_, true, false);
+            }
             return;
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: {
@@ -448,8 +611,16 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
                 const bool in_screen = x >= kScreenRect.x && x < kScreenRect.x + kScreenRect.w &&
                                        y >= kScreenRect.y && y < kScreenRect.y + kScreenRect.h;
                 update_pointer(event.button.x, event.button.y, pressed && in_screen);
-                keypad_->handle_pointer(x, y, pressed);
+                if constexpr (kBezel) keypad_->handle_pointer(x, y, pressed);
+                if constexpr (!kBezel) {
+                    track_edge_swipe(x, y, pressed);
+                    track_vertical_swipe(pointer_x_, pointer_y_, pressed && in_screen, !pressed);
+                }
                 render();
+            }
+            else if (event.button.button == SDL_BUTTON_RIGHT && !kBezel) {
+                // Right click / two-finger tap: the Tab context menu, like the keypad.
+                emit_physical_key(static_cast<int32_t>(platform::kKeyTab), pressed);
             }
             else if (event.button.button == SDL_BUTTON_MIDDLE) {
                 encoder_pressed_ = pressed;
@@ -458,6 +629,7 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
             return;
         }
         case SDL_MOUSEWHEEL:
+            if (ui::kLarge && wheel_scroll(event.wheel.x, event.wheel.y)) return;
             encoder_diff_ = static_cast<int16_t>(-event.wheel.y);
             lv_indev_read(encoder_);
             return;
@@ -541,6 +713,161 @@ void DesktopSimulatorFrame::handle_event(const SDL_Event& event, bool& running) 
     }
 }
 
+// Touch back gesture: a swipe that starts at the left edge and travels right is Esc.
+// Only edge swipes count, so map panning and horizontal scrolling keep working.
+void DesktopSimulatorFrame::track_edge_swipe(int32_t x, int32_t y, bool pressed) {
+    const int32_t edge = ui::px(14);
+    const int32_t travel = view::kScreenWidth / 5;
+    if (pressed) {
+        swipe_active_ = x < edge;
+        swipe_x_ = x;
+        swipe_y_ = y;
+        swipe_ticks_ = SDL_GetTicks();
+        return;
+    }
+    if (!swipe_active_) return;
+    swipe_active_ = false;
+    const bool fast = SDL_GetTicks() - swipe_ticks_ < 800;
+    if (fast && x - swipe_x_ > travel && std::abs(y - swipe_y_) < travel) {
+        emit_physical_key(static_cast<int32_t>(LV_KEY_ESC), true);
+        emit_physical_key(static_cast<int32_t>(LV_KEY_ESC), false);
+    }
+}
+
+void DesktopSimulatorFrame::inject_pointer(const std::string& kind, int x, int y) {
+    // Script points are screen pixels; the window may be scaled (offscreen test window).
+    int wx = 0, wy = 0;
+    SDL_RenderLogicalToWindow(renderer_, static_cast<float>(x + kScreenRect.x), static_cast<float>(y + kScreenRect.y), &wx, &wy);
+    x = wx - kScreenRect.x;
+    y = wy - kScreenRect.y;
+    SDL_Event e{};
+    e.type = kind == "down" ? SDL_MOUSEBUTTONDOWN : kind == "up" ? SDL_MOUSEBUTTONUP : SDL_MOUSEMOTION;
+    if (e.type == SDL_MOUSEMOTION) {
+        e.motion.x = x + kScreenRect.x;
+        e.motion.y = y + kScreenRect.y;
+        e.motion.state = SDL_BUTTON_LMASK;
+    } else {
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.which = 0;
+        e.button.x = x + kScreenRect.x;
+        e.button.y = y + kScreenRect.y;
+    }
+    SDL_PushEvent(&e);
+}
+
+void DesktopSimulatorFrame::inject_pinch(float d_dist) {
+    SDL_Event e{};
+    e.type = SDL_MULTIGESTURE;
+    e.mgesture.numFingers = 2;
+    e.mgesture.dDist = d_dist;
+    e.mgesture.x = 0.5F; // centre of the screen
+    e.mgesture.y = 0.5F;
+    SDL_PushEvent(&e);
+}
+
+void DesktopSimulatorFrame::inject_wheel(int x, int y, int wheel_y, int wheel_x) {
+    inject_move(x, y);
+    SDL_Event e{};
+    e.type = SDL_MOUSEWHEEL;
+    e.wheel.y = wheel_y;
+    e.wheel.x = wheel_x;
+    SDL_PushEvent(&e);
+}
+
+void DesktopSimulatorFrame::inject_move(int x, int y) {
+    // Script points are screen pixels; the window may be scaled (offscreen test window).
+    int wx = 0, wy = 0;
+    SDL_RenderLogicalToWindow(renderer_, static_cast<float>(x + kScreenRect.x), static_cast<float>(y + kScreenRect.y), &wx, &wy);
+    x = wx - kScreenRect.x;
+    y = wy - kScreenRect.y;
+    SDL_Event e{};
+    e.type = SDL_MOUSEMOTION;
+    e.motion.x = x + kScreenRect.x;
+    e.motion.y = y + kScreenRect.y;
+    SDL_PushEvent(&e);
+}
+
+void DesktopSimulatorFrame::track_vertical_swipe(int32_t x, int32_t y, bool pressed, bool released) {
+    constexpr int32_t kStart = 32; // px of mostly vertical travel before it counts as a swipe
+    constexpr int32_t kStep = 48;  // px per arrow key
+    if (released || !pressed) {
+        vswipe_tracking_ = false;
+        vswipe_on_ = false;
+        return;
+    }
+    if (!vswipe_tracking_) {
+        // Starts in the content area only: the title and action bars keep their taps.
+        vswipe_tracking_ = y >= view::kTitleBarHeight && y < view::kScreenHeight - view::kActionBarHeight &&
+                           x >= ui::px(14); // the left edge is the back swipe
+        vswipe_on_ = false;
+        vswipe_x_ = x;
+        vswipe_y_ = y;
+        vswipe_sent_ = 0;
+        return;
+    }
+    const int32_t dy = y - vswipe_y_;
+    const int32_t dx = x - vswipe_x_;
+    if (!vswipe_on_) {
+        const bool vertical = std::abs(dy) >= kStart && std::abs(dy) >= 2 * std::abs(dx);
+        const bool horizontal = std::abs(dx) >= kStart && std::abs(dx) >= 2 * std::abs(dy);
+        if (!vertical && !horizontal) return;
+        vswipe_horizontal_ = horizontal;
+        if (lv_indev_get_scroll_obj(pointer_) || owns_drag(vswipe_x_, vswipe_y_)) { // LVGL / the widget handles it
+            vswipe_tracking_ = false;
+            return;
+        }
+        vswipe_on_ = true;
+        // Cancel the touch press so the row under the finger is not clicked on release.
+        lv_indev_reset(pointer_, nullptr);
+        lv_indev_wait_release(pointer_);
+    }
+    const int32_t d = vswipe_horizontal_ ? dx : dy;
+    const int want = (std::abs(d) - kStart) / kStep + 1;
+    // Content follows the finger: finger up / left shows what is below / to the right.
+    const uint32_t key = vswipe_horizontal_ ? (d < 0 ? LV_KEY_RIGHT : LV_KEY_LEFT) : (d < 0 ? LV_KEY_DOWN : LV_KEY_UP);
+    for (; vswipe_sent_ < want; ++vswipe_sent_) {
+        emit_physical_key(static_cast<int32_t>(key), true);
+        emit_physical_key(static_cast<int32_t>(key), false);
+    }
+}
+
+bool DesktopSimulatorFrame::wheel_scroll(int32_t wx, int32_t wy) {
+    if (SDL_GetModState() & KMOD_SHIFT) { // Shift+wheel scrolls sideways
+        wx = -wy;
+        wy = 0;
+    }
+    if (wx == 0 && wy == 0) return true;
+    lv_point_t p{pointer_x_, pointer_y_};
+    lv_obj_t* obj = lv_indev_search_obj(lv_layer_top(), &p);
+    if (!obj) obj = lv_indev_search_obj(lv_screen_active(), &p);
+    constexpr int32_t kStep = 64; // px per wheel notch
+    for (lv_obj_t* o = obj; o; o = lv_obj_get_parent(o)) {
+        if (wy != 0 && lv_obj_has_flag(o, LV_OBJ_FLAG_USER_1)) {
+            int32_t diff = -wy; // like LVGL's encoder: positive = down
+            lv_obj_send_event(o, LV_EVENT_ROTARY, &diff);
+            return true;
+        }
+        if (!lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE)) continue;
+        if (!(lv_obj_get_scroll_dir(o) & (wy != 0 ? LV_DIR_VER : LV_DIR_HOR))) continue;
+        // A few px of accidental overflow (cells 1 px too wide) is not a list to scroll.
+        constexpr int32_t kMinRoom = ui::px(12);
+        const bool room = wy > 0 ? lv_obj_get_scroll_top(o) > kMinRoom
+                        : wy < 0 ? lv_obj_get_scroll_bottom(o) > kMinRoom
+                        : wx > 0 ? lv_obj_get_scroll_right(o) > kMinRoom
+                                 : lv_obj_get_scroll_left(o) > kMinRoom;
+        if (!room) continue;
+        lv_obj_scroll_by_bounded(o, -wx * kStep, wy * kStep, LV_ANIM_ON);
+        return true;
+    }
+    // Nothing scrollable (canvas tables, fixed-window lists): one arrow key per notch.
+    const uint32_t key = wy > 0 ? LV_KEY_UP : wy < 0 ? LV_KEY_DOWN : wx > 0 ? LV_KEY_RIGHT : LV_KEY_LEFT;
+    for (int i = 0, n = std::abs(wy != 0 ? wy : wx); i < n; ++i) {
+        emit_physical_key(static_cast<int32_t>(key), true);
+        emit_physical_key(static_cast<int32_t>(key), false);
+    }
+    return true;
+}
+
 void DesktopSimulatorFrame::update_pointer(int32_t window_x, int32_t window_y, bool pressed) {
     float logical_x = 0.0F;
     float logical_y = 0.0F;
@@ -551,6 +878,11 @@ void DesktopSimulatorFrame::update_pointer(int32_t window_x, int32_t window_y, b
     pointer_y_ = std::clamp(static_cast<int32_t>(logical_y) - kScreenRect.y,
                             0,
                             view::kScreenHeight - 1);
+    if (pressed && !pointer_pressed_) {
+        // A page change calls lv_indev_wait_release(); LVGL then drops presses until it reads a
+        // released state. Feed one first, or the first touch on a page opened by key is lost.
+        lv_indev_read(pointer_);
+    }
     pointer_pressed_ = pressed;
     lv_indev_read(pointer_);
 }
@@ -568,9 +900,11 @@ void DesktopSimulatorFrame::render() {
 
     SDL_SetRenderDrawColor(renderer_, 0x20, 0x21, 0x24, 0xff);
     SDL_RenderClear(renderer_);
-    auto* shell = dark_mode_ ? dark_texture_ : light_texture_;
-    if (shell) SDL_RenderCopy(renderer_, shell, nullptr, nullptr);
-    if (keypad_) keypad_->render(renderer_);
+    if constexpr (kBezel) {
+        auto* shell = dark_mode_ ? dark_texture_ : light_texture_;
+        if (shell) SDL_RenderCopy(renderer_, shell, nullptr, nullptr);
+        if (keypad_) keypad_->render(renderer_);
+    }
     if (lvgl_texture_) SDL_RenderCopy(renderer_, lvgl_texture_, nullptr, &kScreenRect);
     SDL_RenderPresent(renderer_);
 }

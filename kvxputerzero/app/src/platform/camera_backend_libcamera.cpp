@@ -1235,14 +1235,18 @@ struct Impl {
         plane.fd = libcamera::SharedFD(libcamera::UniqueFD(buf_fd));
         plane.offset = 0;
         plane.length = cfg.frameSize;
-        // libcamera 0.7 takes its own libcamera::Span; 0.8 switched to std::span.
+        // libcamera up to 0.6 (Debian/Parrot ship 0.4) takes a std::vector of planes,
+        // 0.7 its own libcamera::Span, and 0.8 std::span.
         // KVX_LIBCAMERA_STD_SPAN is set by CMake for the 0.8+ plugin build.
 #if defined(KVX_LIBCAMERA_STD_SPAN)
         using PlaneSpan = std::span<const libcamera::FrameBuffer::Plane>;
+        auto buffer = std::make_unique<libcamera::FrameBuffer>(PlaneSpan(&plane, 1));
+#elif LIBCAMERA_VERSION_MAJOR == 0 && LIBCAMERA_VERSION_MINOR < 7
+        auto buffer = std::make_unique<libcamera::FrameBuffer>(std::vector<libcamera::FrameBuffer::Plane>{plane});
 #else
         using PlaneSpan = libcamera::Span<const libcamera::FrameBuffer::Plane>;
-#endif
         auto buffer = std::make_unique<libcamera::FrameBuffer>(PlaneSpan(&plane, 1));
+#endif
         if (!map_buffer(buffer.get())) return false;
         out = buffer.get();
         owned_buffers.push_back(std::move(buffer));

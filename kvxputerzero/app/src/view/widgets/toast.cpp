@@ -37,10 +37,10 @@ void Toast::build() {
     lv_obj_remove_style_all(core_obj_);
     lv_obj_set_size(core_obj_, config_.min_width, config_.min_height);
     lv_obj_align(core_obj_, LV_ALIGN_BOTTOM_MID, 0, -config_.bottom_offset);
-    lv_obj_set_style_radius(core_obj_, 10, 0);
+    lv_obj_set_style_radius(core_obj_, ui::px(10), 0);
     lv_obj_set_style_border_width(core_obj_, 0, 0);
     lv_obj_set_style_bg_opa(core_obj_, LV_OPA_90, 0);
-    lv_obj_set_style_shadow_width(core_obj_, 8, 0);
+    lv_obj_set_style_shadow_width(core_obj_, ui::px(8), 0);
     lv_obj_set_style_shadow_opa(core_obj_, LV_OPA_10, 0);
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_CLICKABLE);
@@ -51,7 +51,7 @@ void Toast::build() {
     lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_CENTER, 0);
     font_ = assets_.load_standard_font(12);
     if (!font_) {
-        font_ = &lv_font_montserrat_12;
+        font_ = KVX_FONT(12);
     }
     lv_obj_set_style_text_font(label_, font_, 0);
     lv_obj_center(label_);

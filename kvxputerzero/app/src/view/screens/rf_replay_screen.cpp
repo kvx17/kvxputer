@@ -40,11 +40,11 @@ void RfReplayScreen::build() {
     make_header(root, library_mode_ ? tr("Protocol Library") : tr("Replay / Custom"));
 
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 4, 20);
-    lv_obj_set_width(label_, 312);
-    lv_obj_set_height(label_, 110);
+    lv_obj_set_pos(label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(label_, (ui::kUi.screen_width - ui::px(8)));
+    lv_obj_set_height(label_, ui::px(110));
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
 
@@ -97,7 +97,7 @@ void RfReplayScreen::refresh() {
         return;
     }
     if (editing_) {
-        text = sfmt(tr("Pulse editor: %zu pairs\nZ/C add mark/space  Del remove last\nEnter save as custom.sub  Esc cancel"),
+        text = sfmt(view::device_key_hint(tr("Pulse editor: %zu pairs\nZ/C add mark/space  Del remove last\nEnter save as custom.sub  Esc cancel")),
                     edit_timings_.size()) + "\n" + tr(status_.c_str());
         view::set_label_text(label_, text.c_str());
         return;
@@ -120,7 +120,7 @@ void RfReplayScreen::refresh() {
            sfmt(tr("rep %d delay %dms"), repeats_, delay_ms_) + " " +
            (override_freq_ ? sfmt(tr("override %s"), platform::rf_format_mhz(override_hz_).c_str()) : std::string()) + "  " +
            sfmt(tr("%s duty %dms"), settings_.region == platform::RfRegion::Us ? "US" : "EU", duty_left) + "\n" +
-           (library_mode_ ? tr("F/X select  Enter decode  R rename") : tr("F/X select  Enter TX  R rename")) + "\n" +
+           (library_mode_ ? view::device_key_hint(tr("F/X select  Enter decode  R rename")) : view::device_key_hint(tr("F/X select  Enter TX  R rename"))) + "\n" +
            tr(status_.c_str());
     view::set_label_text(label_, text.c_str());
 }
@@ -352,11 +352,11 @@ bool RfReplayScreen::handle_key(uint32_t key) {
         return true;
     }
     if (editing_) {
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             edit_timings_.push_back(400);
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             edit_timings_.push_back(-400);
             return true;
         }
@@ -376,11 +376,11 @@ bool RfReplayScreen::handle_key(uint32_t key) {
         }
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         select_delta(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         select_delta(1);
         return true;
     }

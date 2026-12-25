@@ -25,7 +25,7 @@ constexpr const char* kPmtilesArchiveDate = "20261215";
 constexpr const char* kPmtilesUrl = "https://build.protomaps.com/20260811.pmtiles";
 
 // UI zoom ceiling. Source archive max is typically 15; z16–z17 overzoom from z15 tiles.
-constexpr int kMapMaxZoom = 17;
+constexpr int kMapMaxZoom = KVX_UI_LARGE ? 19 : 17; // HackberryPi: z15+ redrawn from vector tiles
 constexpr int kMapSourceMaxZoom = 15;
 // VersaTiles fallback host only after Protomaps magic fails (must still be a .pmtiles URL).
 constexpr const char* kPmtilesFallbackHost = "download.versatiles.org";

@@ -49,7 +49,7 @@ struct UhfHold {
         std::lock_guard<std::mutex> lock(g_sess_mu);
         if (!g_sess) {
             auto cfg = tools::uhf::load_settings();
-            auto port = std::make_shared<platform::UartBytePort>(cfg.uart.empty() ? "/dev/serial0" : cfg.uart,
+            auto port = std::make_shared<platform::UartBytePort>(cfg.uart.empty() ? platform::default_serial_tty() : cfg.uart,
                                                                 115200);
             g_sess = std::make_shared<platform::UhfSession>(port, true);
             std::string e;
@@ -141,7 +141,7 @@ std::string read_gps_cfg(const char* name, const char* fallback = "") {
 
 bool start_uhf_gps(platform::GpsSession& session, std::string& err) {
     const std::string src = read_gps_cfg("source.txt", "auto");
-    const std::string tty = read_gps_cfg("nmea_tty.txt", "/dev/serial0");
+    const std::string tty = read_gps_cfg("nmea_tty.txt", platform::default_serial_tty().c_str());
     int baud = 115200;
     {
         const std::string b = read_gps_cfg("baud.txt");
@@ -850,7 +850,8 @@ Screen make_settings(VM& vm, AssetManager& assets) {
                  }});
     e.push_back({tr("Module info"), [&vm]() { nav(vm, ToolId::UhfInfo); }});
     e.push_back({tr("Debug frames"), [&vm]() { nav(vm, ToolId::UhfDebug); }});
-    e.push_back({"UART: " + cfg.uart, [&vm]() { nav(vm, ToolId::UhfSetUart); }});
+    const std::string uart = cfg.uart.empty() ? sfmt(tr("auto (%s)"), platform::default_serial_tty().c_str()) : cfg.uart;
+    e.push_back({"UART: " + uart, [&vm]() { nav(vm, ToolId::UhfSetUart); }});
     return make_options(vm, assets, tr("UHF Settings"), std::move(e));
 }
 
@@ -1128,7 +1129,7 @@ Screen make_uhf_tool_screen(BaseViewModel& vm, AssetManager& assets, ToolId id, 
                                tools::uhf::save_settings(cfg);
                            });
     case ToolId::UhfSetUart:
-        return make_prompt(vm, assets, tr("UART path"), "/dev/serial0", tools::uhf::load_settings().uart,
+        return make_prompt(vm, assets, tr("UART path"), platform::default_serial_tty(), tools::uhf::load_settings().uart,
                            [](const std::string& v) {
                                auto cfg = tools::uhf::load_settings();
                                cfg.uart = v;

@@ -6,7 +6,7 @@
 
 #include "desktop_virtual_keypad.h"
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "logger.h"
 #include "linux_input.h"
@@ -444,6 +444,15 @@ void DesktopVirtualKeypad::emit_key_state(uint32_t key, bool pressed) {
         return;
     }
 
+    if (pressed) {
+        // A page change calls lv_indev_wait_release(), and LVGL then drops presses until
+        // it reads a released state. A polled keypad reads that on its next tick; this
+        // one is event driven, so without this read the first press after every page
+        // change would be lost (e.g. the Esc hold that quits from the home grid).
+        pending_key_ = key;
+        pending_pressed_ = false;
+        lv_indev_read(indev_);
+    }
     pending_key_ = key;
     pending_pressed_ = pressed;
     lv_indev_read(indev_);

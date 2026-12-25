@@ -40,19 +40,19 @@ void FileTextScreen::build() {
     refresh_header();
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(14);
-    if (!font) font = &lv_font_montserrat_14;
+    if (!font) font = KVX_FONT(14);
 
     input_ta_ = lv_textarea_create(content());
-    lv_obj_set_size(input_ta_, view::kScreenWidth - 8, view::kContentHeight - 22);
-    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_set_size(input_ta_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(22));
+    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, ui::px(20));
     lv_textarea_set_text(input_ta_, saved_text_.c_str());
     lv_obj_set_style_base_dir(input_ta_, LV_BASE_DIR_AUTO, 0); // the file's own text
-    lv_obj_set_style_pad_all(input_ta_, 4, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(input_ta_, ui::px(4), LV_PART_MAIN);
     lv_obj_set_style_bg_color(input_ta_, tok.surface, 0);
     lv_obj_set_style_bg_opa(input_ta_, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(input_ta_, tok.ink, 0);
     lv_obj_set_style_border_color(input_ta_, tok.main, 0);
-    lv_obj_set_style_border_width(input_ta_, 1, 0);
+    lv_obj_set_style_border_width(input_ta_, ui::px(1), 0);
     lv_obj_set_style_outline_width(input_ta_, 0, LV_PART_MAIN);
     lv_obj_set_style_text_font(input_ta_, font, 0);
     lv_obj_add_state(input_ta_, LV_STATE_FOCUSED);
@@ -149,10 +149,10 @@ void FileTextScreen::begin_save_as() {
     save_as_mode_ = true;
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
-    save_as_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 16);
+    if (!font) font = KVX_FONT(12);
+    save_as_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(16));
     view::set_placeholder(save_as_ta_, tr("new file name"));
-    lv_obj_align(save_as_ta_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(save_as_ta_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     lv_obj_move_foreground(save_as_ta_);
     rebuild_action_bar();
 }

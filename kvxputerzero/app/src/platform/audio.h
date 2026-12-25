@@ -1,5 +1,6 @@
 #pragma once
 
+#include "device_traits.h"
 #include "sandbox.h"
 
 #include <cstdint>
@@ -11,7 +12,8 @@ namespace platform {
 
 // Ghost OS gives the app a Pulse socket and PipeWire holds the ES8389, so
 // opening ALSA fails (device busy, no sound). Stock M5 Debian keeps aplay.
-inline bool playback_uses_pulse() { return is_ghostos(); }
+// Desktop-distro devices (HackberryPi CM5) always go through PipeWire.
+inline bool playback_uses_pulse() { return kDevice.audio_via_pulse || is_ghostos(); }
 
 // stdin raw mono S16_LE. `pulse` picks pacat vs aplay (tests pass it directly).
 inline std::string raw_pcm_player(int sample_rate, bool pulse) {

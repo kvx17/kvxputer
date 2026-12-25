@@ -6,7 +6,7 @@
 
 #pragma once
 
-#if USE_DESKTOP
+#if KVX_SDL_HOST
 
 #include "lvgl.h"
 

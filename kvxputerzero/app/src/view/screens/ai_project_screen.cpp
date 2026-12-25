@@ -16,9 +16,9 @@
 namespace screen {
 namespace {
 
-constexpr int kLeftW = 156;
-constexpr int kPaneTop = 20;
-constexpr int kPaneH = view::kScreenHeight - view::kTitleBarHeight - kPaneTop - 2;
+constexpr int kLeftW = ui::px(156);
+constexpr int kPaneTop = ui::px(20);
+constexpr int kPaneH = view::kScreenHeight - view::kTitleBarHeight - kPaneTop - ui::px(2);
 
 std::string parent_of(const std::string& dir) {
     if (dir.empty()) return {};
@@ -148,7 +148,7 @@ void paint_code_log(lv_obj_t* box, const std::string& raw, lv_color_t answer) {
         auto* lb = lv_label_create(box);
         lv_label_set_long_mode(lb, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(lb, width);
-        lv_obj_set_style_text_font(lb, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lb, font ? font : KVX_FONT(12), 0);
         lv_color_t col = answer;
         if (b.kind == Kind::User) col = lv_color_hex(0xE6A23C);
         else if (b.kind == Kind::Think) col = lv_color_hex(0xA3A3A3);
@@ -178,7 +178,7 @@ AiCodeProjectScreen::~AiCodeProjectScreen() {
 void AiCodeProjectScreen::build() {
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     const std::string proj = tools::ai_code_active_project();
     const std::string title = proj.empty() ? tr("Project") : proj;
@@ -187,12 +187,12 @@ void AiCodeProjectScreen::build() {
     chat_pane_ = lv_obj_create(content());
     lv_obj_remove_style_all(chat_pane_);
     lv_obj_set_size(chat_pane_, kLeftW, kPaneH);
-    lv_obj_align(chat_pane_, LV_ALIGN_TOP_LEFT, 2, kPaneTop);
+    lv_obj_align(chat_pane_, LV_ALIGN_TOP_LEFT, ui::px(2), kPaneTop);
     lv_obj_set_style_bg_color(chat_pane_, tok.surface, 0);
     lv_obj_set_style_bg_opa(chat_pane_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(chat_pane_, 2, 0);
+    lv_obj_set_style_border_width(chat_pane_, ui::px(2), 0);
     lv_obj_set_style_border_color(chat_pane_, tok.rule, 0);
-    lv_obj_set_style_pad_all(chat_pane_, 3, 0);
+    lv_obj_set_style_pad_all(chat_pane_, ui::px(3), 0);
     lv_obj_clear_flag(chat_pane_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* chat_cap = lv_label_create(chat_pane_);
@@ -204,27 +204,27 @@ void AiCodeProjectScreen::build() {
     const int input_h = std::max(40, kPaneH * 40 / 100);
     const int log_h = std::max(28, kPaneH - input_h - 34);
     chat_log_ = lv_obj_create(chat_pane_);
-    lv_obj_set_size(chat_log_, kLeftW - 10, log_h);
-    lv_obj_align(chat_log_, LV_ALIGN_TOP_LEFT, 0, 16);
+    lv_obj_set_size(chat_log_, kLeftW - ui::px(10), log_h);
+    lv_obj_align(chat_log_, LV_ALIGN_TOP_LEFT, 0, ui::px(16));
     lv_obj_set_style_bg_opa(chat_log_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(chat_log_, 0, 0);
     lv_obj_set_style_pad_all(chat_log_, 0, 0);
     lv_obj_add_flag(chat_log_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(chat_log_, LV_DIR_VER);
     lv_obj_set_flex_flow(chat_log_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(chat_log_, 2, 0);
+    lv_obj_set_style_pad_row(chat_log_, ui::px(2), 0);
     lv_obj_set_style_text_font(chat_log_, font, 0);
 
     chat_status_ = lv_label_create(chat_pane_);
-    lv_obj_set_width(chat_status_, kLeftW - 10);
+    lv_obj_set_width(chat_status_, kLeftW - ui::px(10));
     lv_label_set_long_mode(chat_status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(chat_status_, font, 0);
     lv_obj_set_style_text_color(chat_status_, tok.ink_dim, 0);
-    lv_obj_align(chat_status_, LV_ALIGN_BOTTOM_LEFT, 0, -28);
+    lv_obj_align(chat_status_, LV_ALIGN_BOTTOM_LEFT, 0, -ui::px(28));
 
     chat_in_ = lv_textarea_create(chat_pane_);
     lv_textarea_set_one_line(chat_in_, false);
-    lv_obj_set_size(chat_in_, kLeftW - 10, input_h);
+    lv_obj_set_size(chat_in_, kLeftW - ui::px(10), input_h);
     lv_obj_set_height(chat_in_, input_h);
     lv_obj_align(chat_in_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     view::set_placeholder(chat_in_, tr("prompt or code…"));
@@ -235,16 +235,16 @@ void AiCodeProjectScreen::build() {
     lv_obj_add_flag(chat_in_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(chat_in_, LV_DIR_VER);
 
-    const int files_w = view::kScreenWidth - kLeftW - 6;
+    const int files_w = view::kScreenWidth - kLeftW - ui::px(6);
     files_pane_ = lv_obj_create(content());
     lv_obj_remove_style_all(files_pane_);
     lv_obj_set_size(files_pane_, files_w, kPaneH);
-    view::align(files_pane_, LV_ALIGN_TOP_RIGHT, -2, kPaneTop);
+    view::align(files_pane_, LV_ALIGN_TOP_RIGHT, -ui::px(2), kPaneTop);
     lv_obj_set_style_bg_color(files_pane_, tok.surface, 0);
     lv_obj_set_style_bg_opa(files_pane_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(files_pane_, 2, 0);
+    lv_obj_set_style_border_width(files_pane_, ui::px(2), 0);
     lv_obj_set_style_border_color(files_pane_, tok.accent, 0);
-    lv_obj_set_style_pad_all(files_pane_, 3, 0);
+    lv_obj_set_style_pad_all(files_pane_, ui::px(3), 0);
     lv_obj_clear_flag(files_pane_, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* files_cap = lv_label_create(files_pane_);
@@ -254,24 +254,24 @@ void AiCodeProjectScreen::build() {
     lv_obj_align(files_cap, LV_ALIGN_TOP_LEFT, 0, 0);
 
     file_status_ = lv_label_create(files_pane_);
-    lv_obj_set_width(file_status_, files_w - 10);
+    lv_obj_set_width(file_status_, files_w - ui::px(10));
     lv_label_set_long_mode(file_status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(file_status_, font, 0);
     lv_obj_set_style_text_color(file_status_, tok.ink_dim, 0);
-    lv_obj_align(file_status_, LV_ALIGN_TOP_LEFT, 0, 16);
+    lv_obj_align(file_status_, LV_ALIGN_TOP_LEFT, 0, ui::px(16));
 
-    file_list_ = view::make_list(files_pane_, 16);
-    lv_obj_set_size(file_list_, files_w - 8, kPaneH - 40);
-    lv_obj_align(file_list_, LV_ALIGN_TOP_LEFT, 0, 32);
+    file_list_ = view::make_list(files_pane_, ui::px(16));
+    lv_obj_set_size(file_list_, files_w - ui::px(8), kPaneH - ui::px(40));
+    lv_obj_align(file_list_, LV_ALIGN_TOP_LEFT, 0, ui::px(32));
 
-    file_name_in_ = view::make_line_input(files_pane_, tok, font, view::kScreenWidth - kLeftW - 12);
+    file_name_in_ = view::make_line_input(files_pane_, tok, font, view::kScreenWidth - kLeftW - ui::px(12));
     lv_obj_align(file_name_in_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     view::set_placeholder(file_name_in_, tr("filename…"));
     lv_obj_add_flag(file_name_in_, LV_OBJ_FLAG_HIDDEN);
 
-    runs_list_ = view::make_list(content(), 20);
-    lv_obj_set_size(runs_list_, view::kScreenWidth - 8, kPaneH);
-    lv_obj_align(runs_list_, LV_ALIGN_TOP_LEFT, 4, kPaneTop);
+    runs_list_ = view::make_list(content(), ui::px(20));
+    lv_obj_set_size(runs_list_, view::kScreenWidth - ui::px(8), kPaneH);
+    lv_obj_align(runs_list_, LV_ALIGN_TOP_LEFT, ui::px(4), kPaneTop);
     lv_obj_add_flag(runs_list_, LV_OBJ_FLAG_HIDDEN);
 
     bind_escape_back();
@@ -301,7 +301,7 @@ const char* AiCodeProjectScreen::typing_hint() const {
     // i18n: max 264 px at 11
     if (focus_ == Pane::Chat) return tr("Tab files · type here · Enter send");
     // i18n: max 264 px at 11
-    return tr("Tab chat · Enter edit · R run · N new · D del");
+    return (ui::kLarge ? tr("Tab chat · Enter edit · R run · N new · Shift+D del") : tr("Tab chat · Enter edit · R run · N new · D del"));
 }
 
 void AiCodeProjectScreen::refresh_focus_borders() {
@@ -329,7 +329,7 @@ void AiCodeProjectScreen::rebuild_files() {
     if (file_list_) lv_obj_clean(file_list_);
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
 
     if (!browse_dir_.empty()) {
@@ -356,7 +356,7 @@ void AiCodeProjectScreen::rebuild_runs() {
     lv_obj_clean(runs_list_);
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
     const auto& log = tools::ai_code_run_log();
     for (auto it = log.rbegin(); it != log.rend(); ++it) {
@@ -714,8 +714,8 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
 
     if (focus_ == Pane::Chat) {
         const auto mods = platform::last_key_mods();
-        const bool fn_up = key == LV_KEY_UP || (mods.fn && (key == 'f' || key == 'F' || mods.base == 'f'));
-        const bool fn_down = key == LV_KEY_DOWN || (mods.fn && (key == 'x' || key == 'X' || mods.base == 'x'));
+        const bool fn_up = key == LV_KEY_UP || (mods.fn && (ui::cp_arrow(key, 'f') || mods.base == 'f'));
+        const bool fn_down = key == LV_KEY_DOWN || (mods.fn && (ui::cp_arrow(key, 'x') || mods.base == 'x'));
         if (key == LV_KEY_ENTER) {
             send_chat();
             return true;
@@ -727,11 +727,11 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
         }
         if (fn_up) {
             chat_follow_ = false;
-            lv_obj_scroll_by_bounded(chat_log_, 0, 24, LV_ANIM_OFF);
+            lv_obj_scroll_by_bounded(chat_log_, 0, ui::px(24), LV_ANIM_OFF);
             return true;
         }
         if (fn_down) {
-            lv_obj_scroll_by_bounded(chat_log_, 0, -24, LV_ANIM_OFF);
+            lv_obj_scroll_by_bounded(chat_log_, 0, -ui::px(24), LV_ANIM_OFF);
             if (chat_log_ && lv_obj_get_scroll_bottom(chat_log_) <= 2) chat_follow_ = true;
             return true;
         }
@@ -740,7 +740,7 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
     }
 
     // Files pane — Z parent, C focus chat (same as ADV-style shortcuts when not typing).
-    if (key == 'z' || key == 'Z' || key == LV_KEY_LEFT) {
+    if (ui::cp_arrow(key, 'z') || key == LV_KEY_LEFT) {
         parent_dir();
         return true;
     }
@@ -751,11 +751,11 @@ bool AiCodeProjectScreen::handle_key(uint32_t key) {
         hide_action_bar();
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_file_sel(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_file_sel(1);
         return true;
     }

@@ -3,6 +3,7 @@
 #include "linux_input.h"
 #include "logger.h"
 #include "matrix_rain.h"
+#include "matrix_rain_hd.h"
 #include "theme.h"
 
 #include "lvgl.h"
@@ -18,6 +19,8 @@ struct SplashState {
 
 BootEventPump event_pump = nullptr;
 void* event_pump_data = nullptr;
+BootSkipPoll skip_poll = nullptr;
+void* skip_poll_data = nullptr;
 
 bool splash_key_listener(uint32_t key,
                          const char* key_name,
@@ -38,7 +41,12 @@ void set_boot_event_pump(BootEventPump pump, void* user_data) {
     event_pump_data = user_data;
 }
 
-void play_boot_splash(AssetManager& /*assets*/) {
+void set_boot_skip_poll(BootSkipPoll poll, void* user_data) {
+    skip_poll = poll;
+    skip_poll_data = user_data;
+}
+
+void play_boot_splash(AssetManager& assets) {
     // Automation / screenshot scripts skip the matrix rain.
     if (std::getenv("KVX_SKIP_BOOT") || std::getenv("KVX_UI_SCRIPT") ||
         std::getenv("KVX_SCREENSHOT_PATH") || std::getenv("KVX_OPEN_TOOL")) {
@@ -58,14 +66,25 @@ void play_boot_splash(AssetManager& /*assets*/) {
     lv_screen_load(screen);
 
     {
+#if KVX_UI_LARGE
+        view::MatrixRainHd rain;
+        if (!rain.mount(screen, &assets)) {
+#else
+        LV_UNUSED(assets);
         view::MatrixRain rain;
         if (!rain.mount(screen)) {
+#endif
             LOG_WARN("matrix boot failed to start");
         } else {
-            LOG_INFO("matrix boot ({} ms, any key skips)", view::MatrixRain::kDurationMs);
+            LOG_INFO("matrix boot ({} ms, any key skips)", view::MatrixRain::kDurationMs); // same for MatrixRainHd
             while (!state.skip && !rain.finished()) {
                 if (event_pump && !event_pump(event_pump_data)) {
                     LOG_INFO("matrix boot event pump stopped");
+                    state.skip = true;
+                    break;
+                }
+                if (skip_poll && skip_poll(skip_poll_data)) {
+                    LOG_INFO("matrix boot skipped by input");
                     state.skip = true;
                     break;
                 }

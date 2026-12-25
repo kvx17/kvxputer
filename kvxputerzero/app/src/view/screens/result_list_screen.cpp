@@ -20,16 +20,16 @@ ResultListScreen::ResultListScreen(viewmodel::BaseViewModel& view_model, app::As
 
 void ResultListScreen::build() {
     make_header(content(), title_.c_str());
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
 
     const auto tok = tokens();
     auto* font = assets().load_standard_font(12);
     if (lines_.empty()) lines_.push_back(tr("(empty)"));
     for (const auto& line : lines_) {
         auto* row = view::make_list_row(list_, line.c_str(), nullptr,
-                                        font ? font : &lv_font_montserrat_12, nullptr, tok);
+                                        font ? font : KVX_FONT(12), nullptr, tok);
         // Compact result rows.
-        lv_obj_set_height(row, 16);
+        lv_obj_set_height(row, ui::px(16));
         rows_.push_back(row);
     }
     refresh();

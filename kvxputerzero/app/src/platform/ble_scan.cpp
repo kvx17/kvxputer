@@ -981,6 +981,10 @@ BleStatusResult ble_status_probe(const char* name_substr, const char* service_uu
     }
     if (hits.empty()) {
         r.lines.push_back("no matching devices");
+#if KVX_UI_LARGE
+        // The large status panel has room to say what to do next.
+        r.lines.push_back("tip: switch the device on, keep it close, then refresh");
+#endif
         r.ok = true;
         return r;
     }

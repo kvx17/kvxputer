@@ -122,7 +122,7 @@ void KvxgotchiScreen::build() {
     make_header(content(), "Kvxgotchi");
     const auto tok = tokens();
     const lv_font_t* small = assets().load_standard_font(12);
-    if (!small) small = &lv_font_montserrat_12;
+    if (!small) small = KVX_FONT(12);
     // Monospace face font: the only one that renders every pwnagotchi glyph.
     const lv_font_t* big = assets().load_font("DejaVuSansMono.ttf", 28);
     if (!big) big = assets().load_standard_font(28);
@@ -131,7 +131,7 @@ void KvxgotchiScreen::build() {
     auto rule = [&](int y) {
         lv_obj_t* r = lv_obj_create(content());
         lv_obj_remove_style_all(r);
-        lv_obj_set_size(r, view::kScreenWidth - 12, 1);
+        lv_obj_set_size(r, view::kScreenWidth - ui::px(12), ui::px(1));
         lv_obj_set_style_bg_color(r, tok.rule, 0);
         lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
         lv_obj_align(r, LV_ALIGN_TOP_MID, 0, y);
@@ -140,37 +140,37 @@ void KvxgotchiScreen::build() {
 
     // Top stat bar: APS + UP (CH has no live source), unit name on the right.
     top_ = view::widgets::make_caption(content(), small, tok);
-    lv_obj_align(top_, LV_ALIGN_TOP_LEFT, 6, 22);
+    lv_obj_align(top_, LV_ALIGN_TOP_LEFT, ui::px(6), ui::px(22));
     lv_label_set_text(top_, "APS 0  UP 00:00:00");
 
     name_ = view::widgets::make_caption(content(), small, tok);
-    lv_obj_align(name_, LV_ALIGN_TOP_RIGHT, -6, 22);
+    lv_obj_align(name_, LV_ALIGN_TOP_RIGHT, -ui::px(6), ui::px(22));
     lv_label_set_text(name_, "kvxgotchi>");
 
     rule(38);  // pwnagotchi line1
 
     face_ = view::widgets::make_readout(content(), big, tok);
-    lv_obj_align(face_, LV_ALIGN_CENTER, 0, -8);
+    lv_obj_align(face_, LV_ALIGN_CENTER, 0, -ui::px(8));
     lv_label_set_text(face_, faces::AWAKE);
 
     speech_ = view::widgets::make_caption(content(), small, tok);
-    lv_obj_set_width(speech_, view::kScreenWidth - 16);
+    lv_obj_set_width(speech_, view::kScreenWidth - ui::px(16));
     lv_obj_set_style_text_align(speech_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(speech_, LV_LABEL_LONG_WRAP);
-    lv_obj_align(speech_, LV_ALIGN_CENTER, 0, 22);
+    lv_obj_align(speech_, LV_ALIGN_CENTER, 0, ui::px(22));
     lv_label_set_text(speech_, tr("waking up..."));
 
     {
         lv_obj_t* r = rule(0);  // pwnagotchi line2, re-anchored above the bottom stats
-        lv_obj_align(r, LV_ALIGN_BOTTOM_MID, 0, -16);
+        lv_obj_align(r, LV_ALIGN_BOTTOM_MID, 0, -ui::px(16));
     }
 
     stats_ = view::widgets::make_caption(content(), small, tok);
-    lv_obj_align(stats_, LV_ALIGN_BOTTOM_LEFT, 6, -2);
+    lv_obj_align(stats_, LV_ALIGN_BOTTOM_LEFT, ui::px(6), -ui::px(2));
     lv_label_set_text(stats_, "PWND 0");
 
     mode_ = view::widgets::make_caption(content(), small, tok);
-    lv_obj_align(mode_, LV_ALIGN_BOTTOM_RIGHT, -6, -2);
+    lv_obj_align(mode_, LV_ALIGN_BOTTOM_RIGHT, -ui::px(6), -ui::px(2));
     lv_label_set_text(mode_, "AUTO");
 }
 
@@ -221,7 +221,7 @@ void KvxgotchiScreen::start_worker() {
                     dir + "/cap-" + ats + "-" + std::to_string(attempt_no) + ".pcapng";
                 std::string e2;
                 platform::run_root_stream(
-                    {hcx, "-i", cap, "-w", path}, [this]() { return cancel_.load(); },
+                    {hcx, "-i", cap, "-w", path, "--disable_deauthentication", "--disable_association", "--disable_reassociation", "--disable_proberequest", "--disable_beacon"} /* passive: no frames sent */, [this]() { return cancel_.load(); },
                     [this](const std::string& line) {
                         if (line.empty()) return;
                         std::lock_guard<std::mutex> lk(mu_);

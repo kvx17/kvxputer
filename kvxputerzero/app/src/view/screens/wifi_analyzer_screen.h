@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui_profile.h"
 #include "kvx_screen.h"
 #include "net_instrument.h"
 #include "tab_strip.h"
@@ -38,11 +39,15 @@ private:
     void stop_worker();
     void on_timer();
     void draw_bars();
+    // Large profile: 2.4 GHz chart + strongest networks in the top half, 5 GHz below.
+    void draw_dual_bands();
+    void draw_band(lv_layer_t* layer, const platform::WifiAnalyzerState& st, uint8_t band, int y0, int h);
     void update_footer();
     void refresh_list_ui();
     void open_ap_list(uint8_t filter_ch);
     void open_detail(int ap_idx);
     void leave_mode();
+    void sync_focus_lock();
     void export_csv();
     void open_analyzer_menu();
     void select_monitor_iface(const std::string& ifname);
@@ -66,6 +71,15 @@ private:
     void scroll_ap_detail(int dy);
 
     static void timer_cb(lv_timer_t* t);
+    // Large UI: drag / mouse wheel scrolls the per-band network lists drawn on the canvas.
+    static void on_canvas_pointer(lv_event_t* e);
+    void scroll_band_list(int canvas_y, int rows);
+    int ap_off_[2]{};      // first row shown, [0] 2.4 GHz, [1] 5 GHz
+    int ap_rows_[2]{};     // rows that fit
+    int ap_count_[2]{};    // networks in the band
+    int band_y_[2][2]{};   // list area top / bottom (canvas y) per band
+    int drag_acc_{0};
+    int list_x_{0};
     static void scan_anim_cb(lv_timer_t* t);
 
     Mode mode_{Mode::Bars};
@@ -92,8 +106,11 @@ private:
     lv_obj_t* scan_modal_icon_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{320};
+    int plot_w_{ui::kUi.screen_width};
     int plot_h_{100};
+    std::vector<platform::WifiPhyChannel> phy_channels_; // adapter + regdomain channels (large chart)
+    const lv_font_t* chart_font_{nullptr};
+    const lv_font_t* chart_font_small_{nullptr};
     int ap_h_scroll_{0};
     int ap_h_scroll_max_{0};
     bool scan_modal_visible_{false};
@@ -114,6 +131,8 @@ private:
     std::atomic<uint16_t> want_freq_{2412};
     std::atomic<uint16_t> want_dwell_{350};
     std::atomic<uint16_t> want_lock_freq_{0}; // 0 = hop
+    std::atomic<bool> monitor_{false};      // worker runs on a monitor-mode adapter
+    uint16_t user_lock_freq_{0};            // lock set with K, restored when a focus lock ends
 };
 
 } // namespace screen

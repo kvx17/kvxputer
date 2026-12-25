@@ -24,27 +24,27 @@ void WorkScreen::build() {
     const auto tok = tokens();
 
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
     auto* hint = lv_label_create(content());
     lv_label_set_text(hint, hint_.c_str());
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(hint, view::kScreenWidth - 8);
-    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_set_width(hint, view::kScreenWidth - ui::px(8));
+    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
 
-    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
     view::set_placeholder(input_ta_, tr("input"));
     lv_textarea_set_text(input_ta_, view_model().work_input().c_str());
-    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 36);
+    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, ui::px(36));
 
     const int input_h = lv_obj_get_height(input_ta_);
-    const int out_y = 36 + input_h + 4;
+    const int out_y = ui::px(36) + input_h + ui::px(4);
     auto* output_box = lv_obj_create(content());
     lv_obj_remove_style_all(output_box);
-    lv_obj_set_size(output_box, view::kScreenWidth - 8, view::kContentHeight - out_y);
-    lv_obj_align(output_box, LV_ALIGN_TOP_LEFT, 4, out_y);
+    lv_obj_set_size(output_box, view::kScreenWidth - ui::px(8), view::kContentHeight - out_y);
+    lv_obj_align(output_box, LV_ALIGN_TOP_LEFT, ui::px(4), out_y);
     lv_obj_add_flag(output_box, LV_OBJ_FLAG_SCROLLABLE);
 
     output_label_ = lv_label_create(output_box);
@@ -54,7 +54,7 @@ void WorkScreen::build() {
     lv_obj_set_style_text_color(output_label_, tok.ink, 0);
     lv_obj_set_style_text_font(output_label_, font, 0);
     lv_label_set_long_mode(output_label_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(output_label_, view::kScreenWidth - 12);
+    lv_obj_set_width(output_label_, view::kScreenWidth - ui::px(12));
     // Typing is handled in handle_key (no LVGL keypad group — avoids stale focus after leave).
 }
 

@@ -60,7 +60,7 @@ lv_obj_t* centered_label(lv_obj_t* parent, const lv_font_t* font, int x, int y, 
     lv_obj_set_pos(label, x, y);
     lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(label, font ? font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label, font ? font : KVX_FONT(14), 0);
     lv_label_set_text(label, "");
     return label;
 }
@@ -97,21 +97,21 @@ void DtmfDialerScreen::build() {
     lv_obj_set_size(root, view::kScreenWidth, body_h);
 
     // 4x4 phone pad (digits + A–D). Wider than the old list so every key fits.
-    constexpr int kPadW = 176;
+    constexpr int kPadW = ui::px(176);
     constexpr int kCols = 4;
     constexpr int kRows = 4;
-    constexpr int kGap = 2;
-    constexpr int kInset = 2;
-    const int right_x = kPadW + 2;
+    constexpr int kGap = ui::px(2);
+    constexpr int kInset = ui::px(2);
+    const int right_x = kPadW + ui::px(2);
     const int right_w = view::kScreenWidth - right_x;
     const int cell_w = (kPadW - kInset * 2 - kGap * (kCols - 1)) / kCols;
     const int cell_h = (body_h - kInset * 2 - kGap * (kRows - 1)) / kRows;
 
     const lv_font_t* glyph_font = assets().load_standard_font(14);
-    if (!glyph_font) glyph_font = &lv_font_montserrat_14;
+    if (!glyph_font) glyph_font = KVX_FONT(14);
     const lv_font_t* caption_font = assets().load_standard_font(8);
     if (!caption_font) caption_font = assets().load_standard_font(9);
-    if (!caption_font) caption_font = &lv_font_montserrat_12;
+    if (!caption_font) caption_font = KVX_FONT(12);
     const lv_font_t* hist_font = assets().load_standard_font(16);
     const lv_font_t* big_font = assets().load_standard_font(36);
     const lv_font_t* mid_font = assets().load_standard_font(20);
@@ -134,10 +134,10 @@ void DtmfDialerScreen::build() {
         lv_obj_remove_style_all(key);
         lv_obj_set_size(key, cell_w, cell_h);
         lv_obj_set_pos(key, x, y);
-        lv_obj_set_style_radius(key, 6, 0);
+        lv_obj_set_style_radius(key, ui::px(6), 0);
         lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(key, tok.surface, 0);
-        lv_obj_set_style_border_width(key, 1, 0);
+        lv_obj_set_style_border_width(key, ui::px(1), 0);
         lv_obj_set_style_border_color(key, tok.rule, 0);
         lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_clear_flag(key, LV_OBJ_FLAG_SCROLLABLE);
@@ -157,12 +157,12 @@ void DtmfDialerScreen::build() {
         // Digit (accent) above a smaller tone pair; nudge up so the pair centers.
         auto* stack = lv_obj_create(key);
         lv_obj_remove_style_all(stack);
-        lv_obj_set_size(stack, cell_w - 2, LV_SIZE_CONTENT);
+        lv_obj_set_size(stack, cell_w - ui::px(2), LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(stack, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(stack, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(stack, -2, 0);
+        lv_obj_set_style_pad_row(stack, -ui::px(2), 0);
         lv_obj_clear_flag(stack, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_align(stack, LV_ALIGN_CENTER, 0, -2);
+        lv_obj_align(stack, LV_ALIGN_CENTER, 0, -ui::px(2));
 
         char glyph[2] = {kPad[i].label, '\0'};
         auto* label = lv_label_create(stack);
@@ -171,7 +171,7 @@ void DtmfDialerScreen::build() {
         lv_obj_set_style_text_color(label, tok.accent, 0);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_pad_bottom(label, 0, 0);
-        lv_obj_set_style_text_line_space(label, -2, 0);
+        lv_obj_set_style_text_line_space(label, -ui::px(2), 0);
 
         char caption[16];
         std::snprintf(caption, sizeof(caption), "%.0f+%.0f", static_cast<double>(kPad[i].lo),
@@ -181,7 +181,7 @@ void DtmfDialerScreen::build() {
         lv_obj_set_style_text_font(freq, caption_font, 0);
         lv_obj_set_style_text_color(freq, tok.ink_dim, 0);
         lv_obj_set_style_text_align(freq, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_line_space(freq, -2, 0);
+        lv_obj_set_style_text_line_space(freq, -ui::px(2), 0);
 
         keys_[static_cast<size_t>(i)] = key;
         key_labels_[static_cast<size_t>(i)] = label;
@@ -190,7 +190,7 @@ void DtmfDialerScreen::build() {
 
     auto* rule = lv_obj_create(root);
     lv_obj_remove_style_all(rule);
-    lv_obj_set_size(rule, 1, body_h);
+    lv_obj_set_size(rule, ui::px(1), body_h);
     lv_obj_set_pos(rule, kPadW, 0);
     lv_obj_set_style_bg_color(rule, tok.rule, 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);

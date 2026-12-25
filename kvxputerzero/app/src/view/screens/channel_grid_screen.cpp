@@ -109,7 +109,7 @@ void ChannelGridScreen::build() {
 
     auto* rule = lv_obj_create(footer_);
     lv_obj_remove_style_all(rule);
-    lv_obj_set_size(rule, view::kScreenWidth, 1);
+    lv_obj_set_size(rule, view::kScreenWidth, ui::px(1));
     lv_obj_align(rule, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_set_style_bg_color(rule, tok.rule, 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
@@ -117,19 +117,19 @@ void ChannelGridScreen::build() {
     auto* name_font = assets().load_standard_font(11);
     footer_name_ = lv_label_create(footer_);
     lv_obj_set_style_text_color(footer_name_, tok.ink, 0);
-    lv_obj_set_style_text_font(footer_name_, name_font ? name_font : &lv_font_montserrat_12, 0);
-    lv_obj_align(footer_name_, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_set_style_text_font(footer_name_, name_font ? name_font : KVX_FONT(12), 0);
+    lv_obj_align(footer_name_, LV_ALIGN_LEFT_MID, ui::px(8), 0);
 
     footer_hint_ = lv_label_create(footer_);
     auto* hint_font = assets().load_standard_font(10);
     lv_obj_set_style_text_color(footer_hint_, tok.ink_dim, 0);
-    lv_obj_set_style_text_font(footer_hint_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
-    lv_obj_align(footer_hint_, LV_ALIGN_LEFT_MID, 70, 0);
+    lv_obj_set_style_text_font(footer_hint_, hint_font ? hint_font : KVX_FONT(12), 0);
+    lv_obj_align(footer_hint_, LV_ALIGN_LEFT_MID, ui::px(70), 0);
 
     footer_page_ = lv_label_create(footer_);
     lv_obj_set_style_text_color(footer_page_, tok.ink_dim, 0);
-    lv_obj_set_style_text_font(footer_page_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
-    view::align(footer_page_, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_set_style_text_font(footer_page_, hint_font ? hint_font : KVX_FONT(12), 0);
+    view::align(footer_page_, LV_ALIGN_RIGHT_MID, -ui::px(8), 0);
     lv_label_set_text(footer_page_, "");
 
     const int grid_h = view::kContentHeight - model::HomeGridMetrics::kFooterH;
@@ -141,9 +141,9 @@ void ChannelGridScreen::build() {
 
     empty_lbl_ = lv_label_create(grid_);
     lv_obj_set_style_text_color(empty_lbl_, tok.ink_dim, 0);
-    lv_obj_set_style_text_font(empty_lbl_, hint_font ? hint_font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(empty_lbl_, hint_font ? hint_font : KVX_FONT(12), 0);
     lv_label_set_long_mode(empty_lbl_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(empty_lbl_, view::kScreenWidth - 24);
+    lv_obj_set_width(empty_lbl_, view::kScreenWidth - ui::px(24));
     lv_obj_align(empty_lbl_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(empty_lbl_, LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(empty_lbl_, tr("Pin items with Backspace or Tab menus"));
@@ -188,29 +188,30 @@ void ChannelGridScreen::rebuild_geometry() {
         const int row = slot % rows_;
         const int col = slot / rows_;
         auto* tile = lv_obj_create(grid_);
-        view::style_tile(tile, 8);
+        view::style_tile(tile, ui::px(8));
         lv_obj_set_size(tile, cell_w_, cell_h_);
         lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(tile, reinterpret_cast<void*>(static_cast<intptr_t>(slot)));
         lv_obj_add_event_cb(tile, on_tile_clicked, LV_EVENT_CLICKED, this);
+        if (ui::kLarge) lv_obj_add_event_cb(tile, on_tile_hovered, LV_EVENT_HOVER_OVER, this);
         lv_obj_set_pos(tile,
                        model::HomeGridMetrics::kMarginX + col * (cell_w_ + model::HomeGridMetrics::kGap),
                        model::HomeGridMetrics::kMarginTop + row * (cell_h_ + model::HomeGridMetrics::kGap));
 
         auto* icon = lv_label_create(tile);
         if (icon_font) lv_obj_set_style_text_font(icon, icon_font, 0);
-        lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 4);
+        lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, ui::px(4));
 
         auto* label = lv_label_create(tile);
-        lv_obj_set_style_text_font(label, label_font ? label_font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, label_font ? label_font : KVX_FONT(12), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(label, cell_w_ - 6, lv_font_get_line_height(label_font ? label_font : &lv_font_montserrat_12));
+        lv_obj_set_size(label, cell_w_ - ui::px(6), lv_font_get_line_height(label_font ? label_font : KVX_FONT(12)));
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -2);
+        lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
 
         auto* badge = lv_label_create(tile);
         if (badge_font_) lv_obj_set_style_text_font(badge, badge_font_, 0);
-        view::align(badge, LV_ALIGN_TOP_RIGHT, -2, 2);
+        view::align(badge, LV_ALIGN_TOP_RIGHT, -ui::px(2), ui::px(2));
         lv_obj_add_flag(badge, LV_OBJ_FLAG_HIDDEN);
 
         tiles_[static_cast<size_t>(slot)] = {tile, icon, label, badge};
@@ -226,11 +227,12 @@ void ChannelGridScreen::rebuild_geometry() {
 
 ChannelGridScreen::DensityMode ChannelGridScreen::resolve_density(int cell_h, int& icon_px) {
     const auto& L = active_layout();
-    const int label_line = model::HomeGridMetrics::kLabelPx + 2;
-    const int pad = 8;
+    // Font sizes are compact-profile sizes; compare them in this profile's pixels.
+    const int label_line = static_cast<int>(ui::font_px(model::HomeGridMetrics::kLabelPx)) + ui::px(2);
+    const int pad = ui::px(8);
 
-    auto fit_both = [&](int ipx) { return ipx + label_line + pad <= cell_h; };
-    auto fit_icon = [&](int ipx) { return ipx + pad <= cell_h; };
+    auto fit_both = [&](int ipx) { return static_cast<int>(ui::font_px(ipx)) + label_line + pad <= cell_h; };
+    auto fit_icon = [&](int ipx) { return static_cast<int>(ui::font_px(ipx)) + pad <= cell_h; };
 
     switch (L.density) {
     case model::HomeDensity::Both: {
@@ -268,8 +270,8 @@ void ChannelGridScreen::apply_density_to_tile(Tile& t, DensityMode mode, int ico
     case DensityMode::Both:
         lv_obj_clear_flag(t.icon, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(t.label, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_align(t.icon, LV_ALIGN_TOP_MID, 0, 4);
-        lv_obj_align(t.label, LV_ALIGN_BOTTOM_MID, 0, -2);
+        lv_obj_align(t.icon, LV_ALIGN_TOP_MID, 0, ui::px(4));
+        lv_obj_align(t.label, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
         break;
     case DensityMode::Icon:
         lv_obj_clear_flag(t.icon, LV_OBJ_FLAG_HIDDEN);
@@ -389,18 +391,18 @@ void ChannelGridScreen::rebuild_tiles() {
         lv_label_set_text(footer_hint_, hint);
         lv_obj_update_layout(footer_name_);
         const lv_coord_t name_w = lv_obj_get_width(footer_name_);
-        lv_obj_align(footer_hint_, LV_ALIGN_LEFT_MID, 8 + name_w + 8, 0);
+        lv_obj_align(footer_hint_, LV_ALIGN_LEFT_MID, ui::px(8) + name_w + ui::px(8), 0);
     }
 
     // Page dots or fraction.
     const int pages = std::max(1, L.total_page_count());
-    constexpr int kDotSize = 5;
-    constexpr int kDotGap = 4;
+    constexpr int kDotSize = ui::px(5);
+    constexpr int kDotGap = ui::px(4);
     const int dots_w = pages * kDotSize + (pages - 1) * kDotGap;
     lv_obj_update_layout(footer_name_);
     const int name_w = footer_name_ ? lv_obj_get_width(footer_name_) : 0;
-    const int hint_w = (hint && hint[0] && footer_hint_) ? (8 + lv_obj_get_width(footer_hint_)) : 0;
-    const bool dots_fit = (8 + name_w + hint_w + 12 + dots_w + 8) <= view::kScreenWidth;
+    const int hint_w = (hint && hint[0] && footer_hint_) ? (ui::px(8) + lv_obj_get_width(footer_hint_)) : 0;
+    const bool dots_fit = (ui::px(8) + name_w + hint_w + ui::px(12) + dots_w + ui::px(8)) <= view::kScreenWidth;
 
     for (auto* d : page_dots_) {
         if (d) lv_obj_delete(d);
@@ -418,7 +420,7 @@ void ChannelGridScreen::rebuild_tiles() {
             lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
             lv_obj_set_style_bg_color(dot, (i == page) ? tok.accent : tok.rule, 0);
             view::align(dot, LV_ALIGN_RIGHT_MID,
-                         -8 - (dots_w - (i + 1) * kDotSize - i * kDotGap), 0);
+                         -ui::px(8) - (dots_w - (i + 1) * kDotSize - i * kDotGap), 0);
             page_dots_[static_cast<size_t>(i)] = dot;
         }
     } else {
@@ -644,6 +646,18 @@ void ChannelGridScreen::on_tile_clicked(lv_event_t* event) {
     if (self->control_panel_ && self->control_panel_->is_open()) return;
     const auto slot = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(tile)));
     self->open_slot(slot);
+}
+
+// HackberryPi trackpad: the tile under the cursor becomes the selection, as with the arrows.
+void ChannelGridScreen::on_tile_hovered(lv_event_t* event) {
+    auto* self = static_cast<ChannelGridScreen*>(lv_event_get_user_data(event));
+    auto* tile = static_cast<lv_obj_t*>(lv_event_get_target(event));
+    if (!self || !tile || self->picked_up_ || self->view_model().home_rearrange()) return;
+    if (self->control_panel_ && self->control_panel_->is_open()) return;
+    const auto slot = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(tile)));
+    if (slot == self->view_model().home_slot()) return;
+    self->view_model().set_home_cursor(self->view_model().home_page(), slot);
+    self->refresh_selection();
 }
 
 void ChannelGridScreen::open_selected() {
@@ -909,6 +923,14 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
     }
     key = view::mirror_key(grid_, key);
 
+    if (ui::kLarge && key == LV_KEY_ESC && !view_model().home_rearrange()) {
+        std::vector<view::widgets::ContextAction> acts;
+        acts.push_back({tr("Exit kvxputerzero"), view::ICON_STOP, [this] { view_model().request_quit(); }, true});
+        acts.push_back({tr("Cancel"), view::ICON_ARROW_BACK, [] {}});
+        open_context_menu(tr("Exit?"), std::move(acts));
+        return true;
+    }
+
     if (view_model().home_rearrange()) {
         if (key == platform::kKeyTab) {
             leave_rearrange(true);
@@ -926,19 +948,19 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
             pickup_or_drop();
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             move_selection(0, 1);
             return true;
         }
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             move_selection(0, -1);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             move_selection(1, 0);
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             move_selection(-1, 0);
             return true;
         }
@@ -969,19 +991,19 @@ bool ChannelGridScreen::handle_key(uint32_t key) {
         open_slot(8);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         move_selection(0, 1);
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         move_selection(0, -1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1, 0);
         return true;
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1, 0);
         return true;
     }

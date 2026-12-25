@@ -70,12 +70,19 @@ constexpr uint8_t kDigit[10][5] = {
     {0x7, 0x5, 0x7, 0x1, 0x7},
 };
 
+// 3x5 digits; each dot is a kDot x kDot block (3 px on the large profile, for 9x15 digits).
+constexpr int kDot = ui::kLarge ? 3 : 1;
+
 void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, uint16_t c) {
     if (d < 0 || d > 9) return;
+    constexpr int dot = kDot;
     for (int row = 0; row < 5; ++row) {
         const uint8_t bits = kDigit[d][row];
         for (int col = 0; col < 3; ++col) {
-            if (bits & (1 << (2 - col))) put_px(data, stride, w, h, x + col, y + row, c);
+            if (!(bits & (1 << (2 - col)))) continue;
+            for (int sy = 0; sy < dot; ++sy) {
+                for (int sx = 0; sx < dot; ++sx) put_px(data, stride, w, h, x + col * dot + sx, y + row * dot + sy, c);
+            }
         }
     }
 }
@@ -83,9 +90,9 @@ void draw_digit(uint8_t* data, int stride, int w, int h, int x, int y, int d, ui
 void draw_ch_label(uint8_t* data, int stride, int w, int h, int x, int y, uint8_t ch, uint16_t c) {
     if (ch >= 10) {
         draw_digit(data, stride, w, h, x, y, ch / 10, c);
-        draw_digit(data, stride, w, h, x + 4, y, ch % 10, c);
+        draw_digit(data, stride, w, h, x + 4 * kDot, y, ch % 10, c);
     } else {
-        draw_digit(data, stride, w, h, x + 2, y, ch, c);
+        draw_digit(data, stride, w, h, x + 2 * kDot, y, ch, c);
     }
 }
 
@@ -134,9 +141,9 @@ void JamDetectScreen::build() {
     make_header(root, tr("Jam Detect"));
 
     auto* font = assets().load_standard_font(10);
-    constexpr int kHeaderH = 18;
-    constexpr int kFooterH = 12;
-    plot_w_ = 320;
+    constexpr int kHeaderH = ui::px(18);
+    constexpr int kFooterH = ui::px(12);
+    plot_w_ = ui::kUi.screen_width;
     plot_h_ = view::kContentHeight - kHeaderH - kFooterH;
     draw_ = lv_draw_buf_create(plot_w_, plot_h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
@@ -150,18 +157,18 @@ void JamDetectScreen::build() {
 
     status_lbl_ = lv_label_create(root);
     lv_label_set_text(status_lbl_, "…");
-    lv_obj_set_style_text_font(status_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(status_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
-    lv_obj_set_pos(status_lbl_, 180, 2);
-    lv_obj_set_width(status_lbl_, 136);
+    lv_obj_set_pos(status_lbl_, ui::px(180), ui::px(2));
+    lv_obj_set_width(status_lbl_, ui::px(136));
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
 
     footer_lbl_ = lv_label_create(root);
     lv_label_set_text(footer_lbl_, "");
-    lv_obj_set_style_text_font(footer_lbl_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(footer_lbl_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink, 0);
-    lv_obj_set_pos(footer_lbl_, 8, view::kContentHeight - kFooterH);
-    lv_obj_set_width(footer_lbl_, 304);
+    lv_obj_set_pos(footer_lbl_, ui::px(8), view::kContentHeight - kFooterH);
+    lv_obj_set_width(footer_lbl_, ui::px(304));
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
 
     draw_bars();
@@ -229,7 +236,8 @@ void JamDetectScreen::start_worker() {
                 alert_msg_.clear();
             } else {
                 platform::wifi_analyzer_default_24_bins(state_);
-                status_msg_ = want_monitor ? ("mon fail: " + err) : tr("onboard (need USB mon for airtime)"); // i18n-ignore: error
+                status_msg_ = want_monitor ? ("mon fail: " + err) // i18n-ignore: error
+                                           : (ui::kLarge ? tr("onboard: no airtime") : tr("onboard (need USB mon for airtime)"));
                 alert_msg_.clear();
             }
             data_ready_ = true;
@@ -396,10 +404,10 @@ void JamDetectScreen::draw_bars() {
     }
 
     const int nch = std::max(1, platform::wifi_analyzer_bin_count_band(st, 2));
-    const int x0 = 8;
-    const int top = 4;
-    const int labelH = 8;
-    const int baseline = plot_h_ - labelH - 2;
+    const int x0 = ui::px(8);
+    const int top = ui::px(4);
+    const int labelH = ui::kLarge ? 5 * kDot + 6 : ui::px(8);
+    const int baseline = plot_h_ - labelH - ui::px(2);
     const int plotH = std::max(8, baseline - top);
     const int plotW = plot_w_ - 2 * x0;
     const int slot = plotW / nch;
@@ -429,7 +437,7 @@ void JamDetectScreen::draw_bars() {
         if (ph > 0) {
             hline(data, stride_, plot_w_, plot_h_, bx, baseline - ph, bx + barW - 1, white);
         }
-        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7) / 2), baseline + 2,
+        draw_ch_label(data, stride_, plot_w_, plot_h_, bx + std::max(0, (barW - 7 * kDot) / 2), baseline + ui::px(2),
                       bin.channel, hot ? alert_col : pri);
     }
 
@@ -453,7 +461,7 @@ void JamDetectScreen::update_footer() {
         view::set_label_text(footer_lbl_, alert.c_str());
     } else {
         // i18n: max 304 px at 10
-        view::set_label_text(footer_lbl_, sfmt(tr("thr=%u%%  Z/C threshold  Esc=back"), static_cast<unsigned>(thr)).c_str());
+        view::set_label_text(footer_lbl_, sfmt(view::device_key_hint(tr("thr=%u%%  Z/C threshold  Esc=back")), static_cast<unsigned>(thr)).c_str());
     }
     if (status_lbl_) {
         view::set_label_text(status_lbl_, status.empty() ? "…" : status.c_str());
@@ -465,15 +473,15 @@ bool JamDetectScreen::handle_key(uint32_t key) {
         stop_worker();
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
         adjust_threshold(5);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
         adjust_threshold(-5);
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'f')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
         if (n > 0) {
@@ -494,7 +502,7 @@ bool JamDetectScreen::handle_key(uint32_t key) {
         data_ready_ = true;
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'x')) {
         std::lock_guard<std::mutex> lock(data_mu_);
         const int n = platform::wifi_analyzer_bin_count_band(state_, 2);
         if (n > 0) {

@@ -43,6 +43,7 @@ uint32_t pressed_key = 0;
 uint32_t press_started_at = 0;
 bool long_press_sent = false;
 bool pressed_key_consumed = false;
+uint32_t pressed_alias = 0; // arrow that a held W/A/S/D stands for (large profile)
 lv_timer_t* long_press_timer = nullptr;
 KeyReleaseListener key_release_listener = nullptr;
 void* key_release_listener_user_data = nullptr;
@@ -72,6 +73,24 @@ bool nav_repeat_key(uint32_t key) {
     return key == LV_KEY_UP || key == LV_KEY_DOWN || key == LV_KEY_LEFT || key == LV_KEY_RIGHT;
 }
 
+// HackberryPi keyboard: bare W/A/S/D move like the arrows whenever no text is being typed.
+// The arrow goes first; the letter reaches the screen only if nothing used the arrow.
+uint32_t wasd_arrow(uint32_t key) {
+#if KVX_UI_LARGE
+    if (text_entry_mode) return 0;
+    switch (key) {
+        case 'w': return LV_KEY_UP;
+        case 'a': return LV_KEY_LEFT;
+        case 's': return LV_KEY_DOWN;
+        case 'd': return LV_KEY_RIGHT;
+        default: break;
+    }
+#else
+    (void)key;
+#endif
+    return 0;
+}
+
 #if !USE_DESKTOP
 struct EvdevKeypad {
     int fd{-1};
@@ -81,6 +100,7 @@ struct EvdevKeypad {
     uint32_t router_key{0};
     bool router_pressed{false};
 };
+void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data);
 #endif
 
 size_t nav_key_to_index(uint32_t key) {
@@ -171,6 +191,15 @@ void long_press_timer_cb(lv_timer_t*) {
     }
 
     // Arrows, and bare F/X/Z/C once they have been resolved to arrows, keep moving.
+    if (pressed_alias != 0) {
+        const auto elapsed = lv_tick_elaps(press_started_at);
+        if (elapsed >= kNavRepeatDelayMs &&
+            (system_repeat_at == 0 || lv_tick_elaps(system_repeat_at) >= kNavRepeatEveryMs)) {
+            system_repeat_at = lv_tick_get();
+            emit_global_key(pressed_alias, false);
+        }
+        return;
+    }
     if (nav_repeat_key(pressed_key)) {
         const auto elapsed = lv_tick_elaps(press_started_at);
         if (elapsed >= kNavRepeatDelayMs &&
@@ -210,10 +239,15 @@ void route_key_state(uint32_t key, bool pressed) {
         press_started_at = lv_tick_get();
         long_press_sent = false;
         system_repeat_at = 0;
-        pressed_key_consumed = emit_global_key(key, false);
+        pressed_alias = 0;
         ensure_long_press_timer();
-        if (!pressed_key_consumed) {
-            dispatch_nav_key(key);
+        if (const uint32_t arrow = wasd_arrow(key)) {
+            pressed_key_consumed = emit_global_key(arrow, false);
+            if (pressed_key_consumed) pressed_alias = arrow;
+            else pressed_key_consumed = emit_global_key(key, false);
+        } else {
+            pressed_key_consumed = emit_global_key(key, false);
+            if (!pressed_key_consumed) dispatch_nav_key(key);
         }
     }
     else if (!pressed && last_key_pressed && pressed_key == key) {
@@ -226,6 +260,7 @@ void route_key_state(uint32_t key, bool pressed) {
         }
         pressed_key = 0;
         pressed_key_consumed = false;
+        pressed_alias = 0;
         system_repeat_at = 0;
         if (long_press_timer) {
             lv_timer_pause(long_press_timer);
@@ -245,7 +280,11 @@ void key_event_cb(lv_event_t* event) {
     }
 
 #if !USE_DESKTOP
-    auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
+    // SDL host builds (KVX_SDL_HOST) also route a virtual keypad here; only
+    // evdev indevs carry an EvdevKeypad.
+    auto* keypad = lv_indev_get_read_cb(indev) == evdev_read_cb
+                       ? static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev))
+                       : nullptr;
     if (keypad) {
         // LVGL emits LV_EVENT_KEY on every poll, even when evdev had no new event.
         if (!keypad->router_event_pending) {
@@ -1513,8 +1552,9 @@ uint32_t resolve_printed_key(char base, char sym, bool fn_held, bool shift, bool
         if (symbol_mode && punct != 0) {
             return static_cast<uint32_t>(static_cast<unsigned char>(punct));
         }
-        // Menus also accept bare F/X/Z/C as arrows. Text entry types the letter.
-        if (arrow && !text_entry_mode) {
+        // Menus also accept bare F/X/Z/C as arrows. Text entry types the letter. The HackberryPi
+        // keyboard has real arrows (and WASD), so there F/X/Z/C are always plain letters.
+        if (!KVX_UI_LARGE && arrow && !text_entry_mode) {
             return legend;
         }
         return letter_out();

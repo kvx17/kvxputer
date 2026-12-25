@@ -5,6 +5,9 @@
 namespace platform {
 
 bool read_brightness_percent(int32_t& percent);
+// The backlight's max_brightness (number of steps above off), or 0 when unknown.
+// 1 means an on/off backlight with no dimming (HackberryPi CM5 DPI panel).
+int32_t brightness_max_level();
 bool write_brightness_percent(int32_t percent);
 
 // Brightness the user last chose. While the panel is dimmed or off, this is

@@ -37,6 +37,7 @@ public:
     std::filesystem::path resolve(const std::filesystem::path& relative_path) const;
     std::filesystem::path resolve_font(const std::filesystem::path& file_name) const;
 
+    // `size` is in compact-profile pixels; it is scaled for the UI profile (ui::font_px).
     lv_font_t* load_font(const std::filesystem::path& file_name, uint32_t size);
     // Switch the UI language (i18n::kLanguages code). Screens built afterwards use it.
     void load_language(const std::string& code);
@@ -47,6 +48,8 @@ private:
     struct LoadedFont;
 
     void add_root_if_valid(std::filesystem::path path);
+    // Exact pixel size, no profile scaling.
+    lv_font_t* load_font_px(const std::filesystem::path& file_name, uint32_t px);
     // Characters Noto Sans lacks come from the active language's font, then the language names' font.
     void link_fallbacks(lv_font_t* font, uint32_t size);
 

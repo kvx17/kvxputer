@@ -1,5 +1,6 @@
 #include "runner.h"
 #include "channel_registry.h"
+#include "hw_profile.h"
 
 #include <algorithm>
 #include <atomic>
@@ -140,6 +141,7 @@ int cmd_list(const std::vector<std::string>& args) {
         return 0;
     }
     for (const auto& chd : model::kChannels) {
+        if (!model::channel_available(chd.id)) continue;
         print_line(std::string(chd.id) + "  " + chd.label);
     }
     return 0;
@@ -249,6 +251,7 @@ int interactive() {
     std::vector<std::string> channel_ids;
     std::vector<std::string> channel_labels;
     for (const auto& ch : model::kChannels) {
+        if (!model::channel_available(ch.id)) continue;
         channel_ids.emplace_back(ch.id);
         channel_labels.emplace_back(ch.label);
     }

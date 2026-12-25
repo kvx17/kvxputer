@@ -55,15 +55,15 @@ lv_obj_t* make_dpad_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_f
     lv_obj_remove_style_all(cell);
     lv_obj_set_size(cell, w, h);
     lv_obj_set_pos(cell, x, y);
-    lv_obj_set_style_radius(cell, 6, 0);
+    lv_obj_set_style_radius(cell, ui::px(6), 0);
     lv_obj_set_style_bg_color(cell, tok.surface, 0);
     lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(cell, 1, 0);
+    lv_obj_set_style_border_width(cell, ui::px(1), 0);
     lv_obj_set_style_border_color(cell, tok.rule, 0);
     lv_obj_set_style_border_opa(cell, LV_OPA_COVER, 0);
     auto* lbl = lv_label_create(cell);
     lv_label_set_text(lbl, text);
-    lv_obj_set_style_text_font(lbl, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(lbl, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(lbl, tok.ink, 0);
     lv_obj_center(lbl);
     return cell;
@@ -72,7 +72,7 @@ lv_obj_t* make_dpad_btn(lv_obj_t* parent, const view::KvxTokens& tok, const lv_f
 void style_dpad_flash(lv_obj_t* cell, bool on, const view::KvxTokens& tok) {
     if (!cell) return;
     lv_obj_set_style_border_color(cell, on ? tok.accent : tok.rule, 0);
-    lv_obj_set_style_border_width(cell, on ? 2 : 1, 0);
+    lv_obj_set_style_border_width(cell, on ? ui::px(2) : ui::px(1), 0);
     lv_obj_set_style_bg_color(cell, on ? tok.surface_sel : tok.surface, 0);
 }
 
@@ -333,24 +333,24 @@ void RokuScreen::build_picker_ui() {
     destroy_picker_ui();
     const auto tok = tokens();
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
 
     picker_root_ = lv_obj_create(content());
     lv_obj_remove_style_all(picker_root_);
-    lv_obj_set_size(picker_root_, view::kScreenWidth, view::kContentHeight - 18);
-    lv_obj_align(picker_root_, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_set_size(picker_root_, view::kScreenWidth, view::kContentHeight - ui::px(18));
+    lv_obj_align(picker_root_, LV_ALIGN_TOP_MID, 0, ui::px(18));
     lv_obj_clear_flag(picker_root_, LV_OBJ_FLAG_SCROLLABLE);
 
     picker_status_ = lv_label_create(picker_root_);
     view::set_label_text(picker_status_, scanning_ ? tr("Scanning…") : " ");
     lv_obj_set_style_text_font(picker_status_, font10, 0);
     lv_obj_set_style_text_color(picker_status_, tok.ink_dim, 0);
-    lv_obj_align(picker_status_, LV_ALIGN_TOP_LEFT, 6, 0);
+    lv_obj_align(picker_status_, LV_ALIGN_TOP_LEFT, ui::px(6), 0);
 
     picker_grid_ = lv_obj_create(picker_root_);
     lv_obj_remove_style_all(picker_grid_);
-    lv_obj_set_size(picker_grid_, view::kScreenWidth, view::kContentHeight - 18 - 16);
-    lv_obj_align(picker_grid_, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_size(picker_grid_, view::kScreenWidth, view::kContentHeight - ui::px(18) - ui::px(16));
+    lv_obj_align(picker_grid_, LV_ALIGN_TOP_MID, 0, ui::px(14));
     lv_obj_clear_flag(picker_grid_, LV_OBJ_FLAG_SCROLLABLE);
 
     rebuild_picker_tiles();
@@ -378,15 +378,15 @@ void RokuScreen::rebuild_picker_tiles() {
 
     const auto tok = tokens();
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
     auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 22);
 
-    constexpr int margin = 4;
-    constexpr int gap = 4;
+    constexpr int margin = ui::px(4);
+    constexpr int gap = ui::px(4);
     const int grid_w = view::kScreenWidth;
-    const int grid_h = view::kContentHeight - 18 - 16;
+    const int grid_h = view::kContentHeight - ui::px(18) - ui::px(16);
     const int cell_w = (grid_w - 2 * margin - (kPickerCols - 1) * gap) / kPickerCols;
-    const int cell_h = (grid_h - (kPickerVisibleRows - 1) * gap - 2) / kPickerVisibleRows;
+    const int cell_h = (grid_h - (kPickerVisibleRows - 1) * gap - ui::px(2)) / kPickerVisibleRows;
 
     const int n = static_cast<int>(picker_items_.size());
     const int rows = n == 0 ? 0 : (n + kPickerCols - 1) / kPickerCols;
@@ -407,7 +407,7 @@ void RokuScreen::rebuild_picker_tiles() {
             const int y = vr * (cell_h + gap);
 
             auto* tile = lv_obj_create(picker_grid_);
-            view::style_tile(tile, 8);
+            view::style_tile(tile, ui::px(8));
             lv_obj_set_size(tile, cell_w, cell_h);
             lv_obj_set_pos(tile, x, y);
 
@@ -417,7 +417,7 @@ void RokuScreen::rebuild_picker_tiles() {
             else if (item.kind == PickerKind::EnterIp) ic = view::ICON_MENU_CUSTOM;
             lv_label_set_text(icon, ic);
             if (icon_font) lv_obj_set_style_text_font(icon, icon_font, 0);
-            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 6);
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, ui::px(6));
 
             auto* label = lv_label_create(tile);
             std::string text;
@@ -435,9 +435,9 @@ void RokuScreen::rebuild_picker_tiles() {
             view::set_label_text(label, text.c_str());
             lv_obj_set_style_text_font(label, font10, 0);
             lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-            lv_obj_set_width(label, cell_w - 6);
+            lv_obj_set_width(label, cell_w - ui::px(6));
             lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -4);
+            lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
 
             picker_tiles_.push_back(tile);
             picker_icons_.push_back(icon);
@@ -527,28 +527,28 @@ void RokuScreen::build_remote_ui() {
     destroy_remote_ui();
     const auto tok = tokens();
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
     const lv_font_t* font12 = assets().load_standard_font(12);
-    if (!font12) font12 = &lv_font_montserrat_12;
+    if (!font12) font12 = KVX_FONT(12);
 
     remote_root_ = lv_obj_create(content());
     lv_obj_remove_style_all(remote_root_);
-    lv_obj_set_size(remote_root_, view::kScreenWidth, view::kContentHeight - 18);
-    lv_obj_align(remote_root_, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_set_size(remote_root_, view::kScreenWidth, view::kContentHeight - ui::px(18));
+    lv_obj_align(remote_root_, LV_ALIGN_TOP_MID, 0, ui::px(18));
     lv_obj_clear_flag(remote_root_, LV_OBJ_FLAG_SCROLLABLE);
 
     name_lbl_ = lv_label_create(remote_root_);
     lv_obj_set_style_text_font(name_lbl_, font12, 0);
     lv_obj_set_style_text_color(name_lbl_, tok.ink, 0);
-    lv_obj_align(name_lbl_, LV_ALIGN_TOP_LEFT, 6, 0);
+    lv_obj_align(name_lbl_, LV_ALIGN_TOP_LEFT, ui::px(6), 0);
 
     mode_pill_ = view::make_status_pill(remote_root_, tr("REMOTE"), view::StatusPillKind::Ok, font10, tok);
-    lv_obj_align(mode_pill_, LV_ALIGN_TOP_RIGHT, -4, 0);
+    lv_obj_align(mode_pill_, LV_ALIGN_TOP_RIGHT, -ui::px(4), 0);
 
     // D-pad: 3x3 with corners empty; center OK; F/X/Z/C legends
-    constexpr int pad_w = 34;
-    constexpr int pad_h = 22;
-    constexpr int gap = 3;
+    constexpr int pad_w = ui::px(34);
+    constexpr int pad_h = ui::px(22);
+    constexpr int gap = ui::px(3);
     const int pad_total_w = pad_w * 3 + gap * 2;
     const int pad_total_h = pad_h * 3 + gap * 2;
     const int ox = (view::kScreenWidth - pad_total_w) / 2;
@@ -566,26 +566,26 @@ void RokuScreen::build_remote_ui() {
     status_lbl_ = lv_label_create(remote_root_);
     lv_obj_set_style_text_font(status_lbl_, font10, 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
-    lv_obj_set_width(status_lbl_, view::kScreenWidth - 12);
+    lv_obj_set_width(status_lbl_, view::kScreenWidth - ui::px(12));
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
-    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, 6, -14);
+    lv_obj_align(status_lbl_, LV_ALIGN_BOTTOM_LEFT, ui::px(6), -ui::px(14));
 
     typed_lbl_ = lv_label_create(remote_root_);
     lv_obj_set_style_text_font(typed_lbl_, font10, 0);
     lv_obj_set_style_text_color(typed_lbl_, tok.accent, 0);
-    lv_obj_set_width(typed_lbl_, view::kScreenWidth - 12);
+    lv_obj_set_width(typed_lbl_, view::kScreenWidth - ui::px(12));
     lv_label_set_long_mode(typed_lbl_, LV_LABEL_LONG_CLIP);
-    lv_obj_align(typed_lbl_, LV_ALIGN_BOTTOM_LEFT, 6, -2);
+    lv_obj_align(typed_lbl_, LV_ALIGN_BOTTOM_LEFT, ui::px(6), -ui::px(2));
     lv_label_set_text(typed_lbl_, "");
 
     banner_ = lv_obj_create(remote_root_);
     lv_obj_remove_style_all(banner_);
-    lv_obj_set_size(banner_, view::kScreenWidth - 24, 28);
-    lv_obj_align(banner_, LV_ALIGN_CENTER, 0, -4);
-    lv_obj_set_style_radius(banner_, 6, 0);
+    lv_obj_set_size(banner_, view::kScreenWidth - ui::px(24), ui::px(28));
+    lv_obj_align(banner_, LV_ALIGN_CENTER, 0, -ui::px(4));
+    lv_obj_set_style_radius(banner_, ui::px(6), 0);
     lv_obj_set_style_bg_color(banner_, tok.surface, 0);
     lv_obj_set_style_bg_opa(banner_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(banner_, 1, 0);
+    lv_obj_set_style_border_width(banner_, ui::px(1), 0);
     lv_obj_set_style_border_color(banner_, tok.accent, 0);
     lv_obj_add_flag(banner_, LV_OBJ_FLAG_HIDDEN);
     banner_lbl_ = lv_label_create(banner_);
@@ -752,9 +752,9 @@ void RokuScreen::rebuild_overlay() {
 
     const auto tok = tokens();
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
     const lv_font_t* font12 = assets().load_standard_font(12);
-    if (!font12) font12 = &lv_font_montserrat_12;
+    if (!font12) font12 = KVX_FONT(12);
 
     overlay_root_ = lv_obj_create(content());
     lv_obj_remove_style_all(overlay_root_);
@@ -766,37 +766,37 @@ void RokuScreen::rebuild_overlay() {
 
     auto* panel = lv_obj_create(overlay_root_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 292, 120);
+    lv_obj_set_size(panel, ui::px(292), ui::px(120));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
+    lv_obj_set_style_border_width(panel, ui::px(1), 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_pad_all(panel, 6, 0);
+    lv_obj_set_style_pad_all(panel, ui::px(6), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title = lv_label_create(panel);
     lv_obj_set_style_text_font(title, font12, 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 2, 0);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, ui::px(2), 0);
 
     auto* body = lv_label_create(panel);
     lv_obj_set_style_text_font(body, font10, 0);
     lv_obj_set_style_text_color(body, tok.ink_dim, 0);
-    lv_obj_set_width(body, 276);
+    lv_obj_set_width(body, ui::px(276));
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_align(body, LV_ALIGN_TOP_LEFT, 2, 18);
+    lv_obj_align(body, LV_ALIGN_TOP_LEFT, ui::px(2), ui::px(18));
 
     if (overlay_ == Overlay::Help) {
         view::set_label_text(title, tr("Roku help"));
         // i18n: max 276 px at 10
-        view::set_label_text(body, tr("F/X/Z/C arrows  OK Enter  Bksp Back\n"
+        view::set_label_text(body, view::device_key_hint(tr("F/X/Z/C arrows  OK Enter  Bksp Back\n"
                                       "4 Vol-  5 Rew  6 Play  7 FF  8 Vol+\n"
                                       "Q Home  S Search  M Mute  I Info  G Replay\n"
                                       "A Apps  B Audio  P Power  R Find  D Devices\n"
                                       "Esc tap Remote/Keyboard\n"
-                                      "Hold Esc exit  H Help"));
+                                      "Hold Esc exit  H Help")));
     } else if (overlay_ == Overlay::Audio) {
         view::set_label_text(title, tr("Audio"));
         std::ostringstream ss;

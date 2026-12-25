@@ -32,20 +32,20 @@ void HomeLayoutTableScreen::build() {
     auto* root = content();
     const auto tok = tokens();
     auto* font = assets().load_standard_font(11);
-    const lv_font_t* f = font ? font : &lv_font_montserrat_12;
+    const lv_font_t* f = font ? font : KVX_FONT(12);
 
     make_header(root, tr("Channels"));
 
     header_ = lv_obj_create(root);
     lv_obj_remove_style_all(header_);
-    lv_obj_set_size(header_, view::kScreenWidth - 4, kRowH);
-    lv_obj_align(header_, LV_ALIGN_TOP_LEFT, 2, kHeaderY);
+    lv_obj_set_size(header_, view::kScreenWidth - ui::px(4), kRowH);
+    lv_obj_align(header_, LV_ALIGN_TOP_LEFT, ui::px(2), kHeaderY);
     lv_obj_set_flex_flow(header_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(header_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(header_, 2, 0);
-    view::set_pad_start(header_, 4);
+    lv_obj_set_style_pad_column(header_, ui::px(2), 0);
+    view::set_pad_start(header_, ui::px(4));
     lv_obj_set_style_border_side(header_, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(header_, 1, 0);
+    lv_obj_set_style_border_width(header_, ui::px(1), 0);
     lv_obj_set_style_border_color(header_, tok.rule, 0);
 
     auto add_h = [&](int w, const char* text) {
@@ -66,22 +66,22 @@ void HomeLayoutTableScreen::build() {
 
     list_ = lv_obj_create(root);
     lv_obj_remove_style_all(list_);
-    lv_obj_set_size(list_, view::kScreenWidth - 4, view::kContentHeight - kListTop);
-    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 2, kListTop);
+    lv_obj_set_size(list_, view::kScreenWidth - ui::px(4), view::kContentHeight - kListTop);
+    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, ui::px(2), kListTop);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list_, 0, 0);
     lv_obj_clear_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
 
-    visible_ = std::max(1, (view::kContentHeight - kListTop) / kRowH);
+    visible_ = std::max(ui::px(1), (view::kContentHeight - kListTop) / kRowH);
     rows_.reserve(static_cast<size_t>(visible_));
     for (int i = 0; i < visible_; ++i) {
         auto* row = lv_obj_create(list_);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, view::kScreenWidth - 4, kRowH);
+        lv_obj_set_size(row, view::kScreenWidth - ui::px(4), kRowH);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(row, 2, 0);
-        view::set_pad_start(row, 4);
+        lv_obj_set_style_pad_column(row, ui::px(2), 0);
+        view::set_pad_start(row, ui::px(4));
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
         auto add = [&](int w) {
@@ -100,8 +100,8 @@ void HomeLayoutTableScreen::build() {
     }
 
     edit_field_ = lv_textarea_create(root);
-    lv_obj_set_size(edit_field_, view::kScreenWidth - 16, 22);
-    lv_obj_align(edit_field_, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_set_size(edit_field_, view::kScreenWidth - ui::px(16), ui::px(22));
+    lv_obj_align(edit_field_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
     lv_textarea_set_one_line(edit_field_, true);
     lv_obj_set_style_base_dir(edit_field_, LV_BASE_DIR_LTR, 0);
     lv_textarea_set_max_length(edit_field_, 24);
@@ -171,7 +171,7 @@ void HomeLayoutTableScreen::refresh_table() {
         lv_obj_set_style_bg_opa(row, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, tok.surface_sel, 0);
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_width(row, ui::px(1), 0);
         lv_obj_set_style_border_color(row, sel ? tok.accent : tok.rule, 0);
 
         const auto& ref = refs_[static_cast<size_t>(idx)];
@@ -358,11 +358,11 @@ bool HomeLayoutTableScreen::handle_key(uint32_t key) {
         return true;
     }
 
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1);
         return true;
     }

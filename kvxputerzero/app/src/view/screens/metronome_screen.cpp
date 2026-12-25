@@ -80,20 +80,25 @@ void MetronomeScreen::build() {
     chip_ = view::widgets::make_status_chip(root, tr("STOPPED"), view::StatusPillKind::Idle, font, tok);
 
     bpm_lbl_ = view::widgets::make_readout(root, big, tok);
-    lv_obj_align(bpm_lbl_, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_align(bpm_lbl_, LV_ALIGN_TOP_MID, 0, ui::px(20));
 
     beat_cap_ = view::widgets::make_caption(root, font, tok);
-    lv_obj_align(beat_cap_, LV_ALIGN_TOP_MID, 0, 60);
+    lv_obj_align(beat_cap_, LV_ALIGN_TOP_MID, 0, ui::px(60));
 
     cw_ = 200;
-    ch_ = view::kContentHeight - 96;
+    ch_ = view::kContentHeight - ui::px(96);
     if (ch_ < 50) ch_ = 50;
+    if (ui::kLarge) {
+        // Wide enough for the whole swing of the (taller) pendulum.
+        const int swing = static_cast<int>((ch_ - 10) * std::sin(kMaxAngle));
+        cw_ = std::min(view::kScreenWidth - ui::px(16), 2 * swing + ui::px(24));
+    }
     draw_ = lv_draw_buf_create(cw_, ch_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_align(canvas_, LV_ALIGN_BOTTOM_MID, 0, -20);
+        lv_obj_align(canvas_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(20));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
@@ -162,9 +167,10 @@ void MetronomeScreen::draw(float angle) {
         put_px(d, stride_, cw_, ch_, gx, gy, guide);
     }
 
-    line(d, stride_, cw_, ch_, px, py, bx, by, pack565(120, 130, 150));
-    disc(d, stride_, cw_, ch_, bx, by, 7, pack565(0x39, 0xFF, 0x14));  // bob (uses accent-ish tone)
-    disc(d, stride_, cw_, ch_, px, py, 3, pack565(200, 210, 230));     // pivot
+    for (int t = 0; t < ui::px(1) + (ui::kLarge ? 1 : 0); ++t)  // 3 px rod on large
+        line(d, stride_, cw_, ch_, px + t, py, bx + t, by, pack565(120, 130, 150));
+    disc(d, stride_, cw_, ch_, bx, by, ui::px(7), pack565(0x39, 0xFF, 0x14));  // bob (uses accent-ish tone)
+    disc(d, stride_, cw_, ch_, px, py, ui::px(3), pack565(200, 210, 230));     // pivot
     if (canvas_) lv_obj_invalidate(canvas_);
 }
 

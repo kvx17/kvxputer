@@ -13,7 +13,7 @@ namespace {
 
 constexpr int kCols = 40;
 constexpr int kCellW = view::kScreenWidth / kCols;
-constexpr int kCellH = 10;
+constexpr int kCellH = ui::px(10);
 constexpr int kRows = view::kScreenHeight / kCellH;
 
 uint16_t pack565(uint8_t r, uint8_t g, uint8_t b) {
@@ -198,7 +198,9 @@ void MatrixRain::render() {
     for (int i = 0; i < kCols; ++i) {
         const Column& col = columns_[i];
         const uint16_t* palette = col.bright ? palette_bright_ : palette_dim_;
-        const int x0 = i * kCellW + (kCellW - 5) / 2;
+        // 5x7 glyphs; each glyph dot is a scale x scale block in the large profile.
+        constexpr int dot = ui::kUi.scale;
+        const int x0 = i * kCellW + (kCellW - 5 * dot) / 2;
         for (int row = col.head - col.length + 1; row <= col.head; ++row) {
             if (row < 0 || row >= kRows) {
                 continue;
@@ -206,19 +208,22 @@ void MatrixRain::render() {
             const int age = col.head - row;
             const uint16_t color = palette[age < 7 ? age : 7];
             const uint8_t* glyph = kMatrixGlyphs[col.glyph[row] % kMatrixGlyphCount];
-            const int y0 = row * kCellH + 1;
+            const int y0 = row * kCellH + dot;
             for (int gx = 0; gx < 5; ++gx) {
                 const uint8_t bits = glyph[gx];
                 for (int gy = 0; gy < 7; ++gy) {
-                    if (bits & (1u << gy)) {
-                        put(x0 + gx, y0 + gy, color);
+                    if (!(bits & (1u << gy))) continue;
+                    for (int sy = 0; sy < dot; ++sy) {
+                        for (int sx = 0; sx < dot; ++sx) {
+                            put(x0 + gx * dot + sx, y0 + gy * dot + sy, color);
+                        }
                     }
                 }
             }
         }
     }
 
-    constexpr int kDstW = 286;
+    constexpr int kDstW = ui::px(286);
     constexpr int kDstH = (kKvxLogoH * kDstW + kKvxLogoW / 2) / kKvxLogoW;
     const int origin_x = (view::kScreenWidth - kDstW) / 2;
     const int origin_y = (view::kScreenHeight - kDstH) / 2;

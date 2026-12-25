@@ -58,7 +58,9 @@ private:
     lv_obj_t* pass_note_{nullptr};
     lv_obj_t* pass_ta_{nullptr};
 
+    std::string subtitle(size_t i);
     lv_obj_t* list_{nullptr};
+    lv_obj_t* empty_card_{nullptr}; // large: centred "nothing here yet" message
     std::vector<lv_obj_t*> rows_;
     int selected_ = 0;
 };

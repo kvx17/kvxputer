@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui_profile.h"
 #include "kvx_screen.h"
 #include "rf_settings.h"
 
@@ -57,7 +58,7 @@ private:
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{312};
+    int plot_w_{ui::kUi.screen_width - ui::px(8)};
     int plot_h_{80};
     int plot_top_y_{56};
     lv_timer_t* timer_{nullptr};

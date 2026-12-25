@@ -12,6 +12,7 @@
 
 #include <dirent.h>
 #include <dlfcn.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -71,21 +72,24 @@ std::string basename_of(const std::string& p) {
 // Collect every libkvxputerzero-camera*.so under the known plugin dirs, newest
 // libcamera first (basename sorts "...-0.8.so" above "...-0.7.so").
 std::vector<std::string> plugin_candidates() {
-    const char* dirs[] = {
-        "/usr/lib/kvxputerzero",
-        "/usr/local/lib/kvxputerzero",
-        ".",
-        "./Debug",
-    };
+    // The executable's own folder too, so a build tree run from anywhere finds its plugin.
+    std::string exe_dir;
+    char buf[4096];
+    if (const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf)); n > 0) {
+        exe_dir.assign(buf, static_cast<size_t>(n));
+        exe_dir.resize(exe_dir.rfind('/'));
+    }
+    const std::string dirs[] = {"/usr/lib/kvxputerzero", "/usr/local/lib/kvxputerzero", ".", "./Debug", exe_dir};
     std::vector<std::string> out;
-    for (const char* dir : dirs) {
-        DIR* dp = ::opendir(dir);
+    for (const std::string& dir : dirs) {
+        if (dir.empty()) continue;
+        DIR* dp = ::opendir(dir.c_str());
         if (!dp) continue;
         while (dirent* ent = ::readdir(dp)) {
             const std::string name = ent->d_name;
             if (name.rfind("libkvxputerzero-camera", 0) != 0) continue;
             if (name.size() < 3 || name.compare(name.size() - 3, 3, ".so") != 0) continue;
-            out.push_back(std::string(dir) + "/" + name);
+            out.push_back(dir + "/" + name);
         }
         ::closedir(dp);
     }

@@ -1,4 +1,5 @@
 #include "si4713.h"
+#include "device_traits.h"
 
 #include "cap_detect.h"
 
@@ -16,7 +17,7 @@ namespace {
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_caps_bus; // no Cap bus on this device
 #endif
 
 constexpr uint8_t kAddr = 0x63;

@@ -91,7 +91,12 @@ void WeatherScreen::build() {
     font_ = assets().load_standard_font(13);
     small_font_ = assets().load_standard_font(11);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 30);
-    const lv_font_t* slot_icon_font = assets().load_font("Phosphor-Fill.ttf", 16);
+    const lv_font_t* slot_icon_font = assets().load_font("Phosphor-Fill.ttf", ui::kLarge ? 22 : 16);
+    // Large: slots spread over the full width with bigger values; compact keeps its 51px pitch.
+    const int col_w = ui::kLarge ? (view::kScreenWidth - ui::px(12)) / kSlots : ui::px(51);
+    const int icon_dy = ui::kLarge ? 30 : ui::px(12);
+    const int val_dy = ui::kLarge ? 84 : ui::px(28);
+    const lv_font_t* val_font = ui::kLarge ? font_ : small_font_;
     auto* big = assets().load_standard_font(30);
 
     chip_ = view::widgets::make_status_chip(root, "...", view::StatusPillKind::Busy, small_font_, tok);
@@ -100,52 +105,52 @@ void WeatherScreen::build() {
     auto* big26 = assets().load_standard_font(26);
     temp_ = view::widgets::make_readout(root, big26 ? big26 : big, tok);
     lv_obj_set_style_text_color(temp_, tok.ink, 0);
-    lv_obj_set_width(temp_, 92);
-    lv_obj_set_pos(temp_, 6, 20);
+    lv_obj_set_width(temp_, ui::px(92));
+    lv_obj_set_pos(temp_, ui::px(6), ui::px(20));
 
     cond_icon_ = lv_label_create(root);
-    lv_obj_set_style_text_font(cond_icon_, icon_font_ ? icon_font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(cond_icon_, icon_font_ ? icon_font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(cond_icon_, tok.accent, 0);
-    lv_obj_set_pos(cond_icon_, 98, 22);
+    lv_obj_set_pos(cond_icon_, ui::px(98), ui::px(22));
 
     city_ = lv_label_create(root);
-    lv_obj_set_style_text_font(city_, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(city_, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(city_, tok.accent, 0);
     lv_label_set_long_mode(city_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(city_, 182);
-    lv_obj_set_pos(city_, 132, 21);
+    lv_obj_set_width(city_, ui::px(182));
+    lv_obj_set_pos(city_, ui::px(132), ui::px(21));
 
     cond_text_ = lv_label_create(root);
-    lv_obj_set_style_text_font(cond_text_, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(cond_text_, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(cond_text_, tok.ink, 0);
     lv_label_set_long_mode(cond_text_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(cond_text_, 182);
-    lv_obj_set_pos(cond_text_, 132, 37);
+    lv_obj_set_width(cond_text_, ui::px(182));
+    lv_obj_set_pos(cond_text_, ui::px(132), ui::px(37));
 
     sub_ = lv_label_create(root);
-    lv_obj_set_style_text_font(sub_, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(sub_, small_font_ ? small_font_ : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(sub_, tok.ink_dim, 0);
     lv_label_set_long_mode(sub_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(sub_, 308);
-    lv_obj_set_pos(sub_, 6, 52);
+    lv_obj_set_width(sub_, ui::px(308));
+    lv_obj_set_pos(sub_, ui::px(6), ui::px(52));
 
     face_label_ = lv_label_create(root);
-    lv_obj_set_style_text_font(face_label_, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(face_label_, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(face_label_, tok.accent, 0);
-    lv_obj_set_width(face_label_, view::kScreenWidth - 12);
+    lv_obj_set_width(face_label_, view::kScreenWidth - ui::px(12));
     lv_obj_set_style_base_dir(face_label_, LV_BASE_DIR_LTR, 0); // its arrows match the keys
     lv_obj_set_style_text_align(face_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(face_label_, 6, 64);
+    lv_obj_set_pos(face_label_, ui::px(6), ui::px(64));
 
     caption_ = lv_label_create(root);
-    lv_obj_set_style_text_font(caption_, small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(caption_, small_font_ ? small_font_ : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(caption_, tok.ink_dim, 0);
-    lv_obj_set_pos(caption_, 6, 82);
+    lv_obj_set_pos(caption_, ui::px(6), ui::px(82));
 
     // Body: a canvas graph (Temperature) over the same region as the slot strip
     // (Conditions). Only one is visible at a time.
-    const int body_y = 94;
-    cw_ = 308;
+    const int body_y = ui::px(94);
+    cw_ = view::kScreenWidth - ui::px(12);
     ch_ = view::kContentHeight - body_y;
     if (ch_ < 24) ch_ = 24;
     draw_ = lv_draw_buf_create(cw_, ch_, LV_COLOR_FORMAT_RGB565, 0);
@@ -153,16 +158,16 @@ void WeatherScreen::build() {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 6, body_y);
+        lv_obj_set_pos(canvas_, ui::px(6), body_y);
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
     }
 
-    const int slot_w = 50;
+    const int slot_w = ui::kLarge ? col_w : ui::px(50);
     for (int i = 0; i < kSlots; ++i) {
         // Time runs from left to right, as in the graph, also in a mirrored layout.
-        const int x = 6 + (view::is_rtl(root) ? kSlots - 1 - i : i) * 51;
+        const int x = ui::px(6) + (view::is_rtl(root) ? kSlots - 1 - i : i) * col_w;
         slot_lbl_[i] = lv_label_create(root);
-        lv_obj_set_style_text_font(slot_lbl_[i], small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(slot_lbl_[i], small_font_ ? small_font_ : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(slot_lbl_[i], tok.ink_dim, 0);
         lv_obj_set_width(slot_lbl_[i], slot_w);
         lv_obj_set_style_text_align(slot_lbl_[i], LV_TEXT_ALIGN_CENTER, 0);
@@ -170,18 +175,57 @@ void WeatherScreen::build() {
 
         slot_icon_[i] = lv_label_create(root);
         lv_obj_set_style_text_font(slot_icon_[i],
-                                   slot_icon_font ? slot_icon_font : &lv_font_montserrat_14, 0);
+                                   slot_icon_font ? slot_icon_font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(slot_icon_[i], tok.accent, 0);
         lv_obj_set_width(slot_icon_[i], slot_w);
         lv_obj_set_style_text_align(slot_icon_[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(slot_icon_[i], x, body_y + 12);
+        lv_obj_set_pos(slot_icon_[i], x, body_y + icon_dy);
 
         slot_val_[i] = lv_label_create(root);
-        lv_obj_set_style_text_font(slot_val_[i], small_font_ ? small_font_ : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(slot_val_[i], val_font ? val_font : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(slot_val_[i], tok.ink, 0);
         lv_obj_set_width(slot_val_[i], slot_w);
         lv_obj_set_style_text_align(slot_val_[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(slot_val_[i], x, body_y + 28);
+        lv_obj_set_pos(slot_val_[i], x, body_y + val_dy);
+    }
+
+    if (ui::kLarge) {
+        const int day_y = body_y + 160;
+        day_caption_ = lv_label_create(root);
+        lv_obj_set_style_text_font(day_caption_, small_font_ ? small_font_ : KVX_FONT(12), 0);
+        lv_obj_set_style_text_color(day_caption_, tok.ink_dim, 0);
+        lv_obj_set_pos(day_caption_, ui::px(6), day_y - ui::px(12));
+        lv_label_set_text(day_caption_, tr("NEXT DAYS"));
+        auto make = [&](int i, int dy, const lv_font_t* f, lv_color_t color) {
+            const int x = ui::px(6) + (view::is_rtl(root) ? kSlots - 1 - i : i) * col_w;
+            auto* l = lv_label_create(root);
+            lv_obj_set_style_text_font(l, f ? f : KVX_FONT(12), 0);
+            lv_obj_set_style_text_color(l, color, 0);
+            lv_obj_set_width(l, slot_w);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_pos(l, x, day_y + dy);
+            return l;
+        };
+        for (int i = 0; i < kSlots; ++i) {
+            day_lbl_[i] = make(i, 0, small_font_, tok.ink_dim);
+            day_icon_[i] = make(i, icon_dy, slot_icon_font, tok.accent);
+            day_val_[i] = make(i, val_dy, val_font, tok.ink);
+        }
+        // NOW grid: 3 columns x 2 rows in the space under the day row.
+        const int grid_y = day_y + 150;
+        const int gw = (view::kScreenWidth - ui::px(12)) / 3;
+        for (int i = 0; i < kDetails; ++i) {
+            const int x = ui::px(6) + (i % 3) * gw;
+            const int y = grid_y + (i / 3) * 64;
+            detail_lbl_[i] = lv_label_create(root);
+            lv_obj_set_style_text_font(detail_lbl_[i], small_font_ ? small_font_ : KVX_FONT(12), 0);
+            lv_obj_set_style_text_color(detail_lbl_[i], tok.ink_dim, 0);
+            lv_obj_set_pos(detail_lbl_[i], x, y);
+            detail_val_[i] = lv_label_create(root);
+            lv_obj_set_style_text_font(detail_val_[i], font_ ? font_ : KVX_FONT(14), 0);
+            lv_obj_set_style_text_color(detail_val_[i], tok.ink, 0);
+            lv_obj_set_pos(detail_val_[i], x, y + 24);
+        }
     }
 
     update_current();
@@ -235,6 +279,70 @@ void WeatherScreen::update_current() {
     (void)tok;
 }
 
+void WeatherScreen::fill_day_row(bool visible) {
+    if (!day_caption_) return;
+    auto show = [visible](lv_obj_t* o) {
+        if (visible) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    };
+    show(day_caption_);
+    const int dn = static_cast<int>(wx_.daily.size());
+    {
+        const std::time_t now = std::time(nullptr);
+        const int hn = static_cast<int>(wx_.hourly.size());
+        int h0 = 0;
+        while (h0 < hn && wx_.hourly[h0].time < now) ++h0;
+        const bool have_h = h0 < hn;
+        const auto hhmm = [this](int64_t t) {
+            const std::tm tm = local_tm(t, wx_.utc_offset);
+            char b[8];
+            std::snprintf(b, sizeof(b), "%02d:%02d", tm.tm_hour, tm.tm_min);
+            return std::string(b);
+        };
+        const char* names[kDetails] = {tr("Humidity"), tr("Rain chance"), tr("UV index"),
+                                       tr("Pressure"), trc("sun", "Sunrise"), trc("sun", "Sunset")};
+        std::string vals[kDetails] = {"-", "-", "-", "-", "-", "-"};
+        if (have_h) {
+            const auto& h = wx_.hourly[h0];
+            vals[0] = sfmt("%.0f%%", static_cast<double>(h.humidity));
+            vals[1] = sfmt("%.0f%%", static_cast<double>(h.precip_prob));
+            vals[2] = sfmt("%.0f", static_cast<double>(h.uv));
+            vals[3] = sfmt("%.0f hPa", static_cast<double>(h.pressure));
+        }
+        if (dn > 0) {
+            vals[4] = hhmm(wx_.daily[0].sunrise);
+            vals[5] = hhmm(wx_.daily[0].sunset);
+        }
+        for (int i = 0; i < kDetails; ++i) {
+            if (!detail_lbl_[i]) continue;
+            show(detail_lbl_[i]);
+            show(detail_val_[i]);
+            view::set_label_text(detail_lbl_[i], names[i]);
+            view::set_label_text(detail_val_[i], vals[i].c_str());
+        }
+    }
+    for (int i = 0; i < kSlots; ++i) {
+        show(day_lbl_[i]);
+        show(day_icon_[i]);
+        show(day_val_[i]);
+        if (!visible) continue;
+        if (i < dn) {
+            const auto& d = wx_.daily[i];
+            const std::tm t = local_tm(d.time, wx_.utc_offset);
+            view::set_label_text(day_lbl_[i], view::weekday_name(t.tm_wday).c_str());
+            lv_label_set_text(day_icon_[i], platform::wx_condition_icon(d.weather_code, true));
+            char v[24];
+            std::snprintf(v, sizeof(v), "%.0f\xC2\xB0/%.0f\xC2\xB0", static_cast<double>(d.t_max),
+                          static_cast<double>(d.t_min));
+            view::set_label_text(day_val_[i], v);
+        } else {
+            view::set_label_text(day_lbl_[i], "-");
+            lv_label_set_text(day_icon_[i], "");
+            view::set_label_text(day_val_[i], "-");
+        }
+    }
+}
+
 void WeatherScreen::redraw() {
     lv_label_set_text(face_label_, sfmt("<  %s  >    %d/%d", tr(kFaceName[face_]), face_ + 1, kFaceCount).c_str());
 
@@ -265,6 +373,7 @@ void WeatherScreen::redraw() {
     while (hstart < hn && wx_.hourly[hstart].time < now) ++hstart;
     const int dn = static_cast<int>(wx_.daily.size());
 
+    fill_day_row(body == Strip && !daily_mode_);
     if (body == Strip) {
         // Conditions: condition icon + temp per hour / day.
         for (int i = 0; i < kSlots; ++i) {
@@ -399,7 +508,7 @@ void WeatherScreen::redraw() {
                 vmin = std::min(vmin, vals[i]);
                 vmax = std::max(vmax, vals[i]);
             }
-            const int pad = 4;
+            const int pad = ui::px(4);
             const int gh = ch_ - 2 * pad;
             float lo = vmin, hi = vmax;
             if (bars || fixed_max > 0.f) {
@@ -415,14 +524,14 @@ void WeatherScreen::redraw() {
             if (bars) {
                 const int bw = std::max(2, cw_ / std::max(1, count) - 3);
                 for (int i = 0; i < count; ++i) {
-                    const int cx = count > 1 ? i * (cw_ - 1) / (count - 1) : cw_ / 2;
+                    const int cx = count > 1 ? i * (cw_ - ui::px(1)) / (count - 1) : cw_ / 2;
                     const int top = ypx(vals[i]);
                     for (int x = cx - bw / 2; x <= cx + bw / 2; ++x)
                         for (int y = top; y < ch_ - pad; ++y) put_px(d, stride_, cw_, ch_, x, y, accent);
                 }
             } else if (count >= 2) {
                 for (int i = 0; i + 1 < count; ++i) {
-                    const int x0 = i * (cw_ - 1) / (count - 1);
+                    const int x0 = i * (cw_ - ui::px(1)) / (count - 1);
                     const int x1 = (i + 1) * (cw_ - 1) / (count - 1);
                     draw_line(d, stride_, cw_, ch_, x0, ypx(vals[i]), x1, ypx(vals[i + 1]), accent);
                     draw_line(d, stride_, cw_, ch_, x0, ypx(vals[i]) + 1, x1, ypx(vals[i + 1]) + 1,

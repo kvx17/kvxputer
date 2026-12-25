@@ -23,8 +23,8 @@ namespace {
 using namespace tools::hid;
 using platform::hid::LinkState;
 
-constexpr int kStatusY = 18;
-constexpr int kStatusH = 14;
+constexpr int kStatusY = ui::px(18);
+constexpr int kStatusH = ui::px(14);
 constexpr int kBodyY = kStatusY + kStatusH;
 constexpr int kBodyH = view::kContentHeight - kBodyY;
 constexpr uint32_t kFlashMs = 120;
@@ -143,17 +143,17 @@ void HidRemoteScreen::build() {
     make_header(content(), kAppName);
     const auto tok = tokens();
     const lv_font_t* f10 = assets().load_standard_font(10);
-    if (!f10) f10 = &lv_font_montserrat_12;
+    if (!f10) f10 = KVX_FONT(12);
 
     status_lbl_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_lbl_, f10, 0);
     lv_obj_set_style_text_color(status_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(status_lbl_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(status_lbl_, view::kScreenWidth - 110);
-    lv_obj_set_pos(status_lbl_, 6, kStatusY + 1);
+    lv_obj_set_width(status_lbl_, view::kScreenWidth - ui::px(110));
+    lv_obj_set_pos(status_lbl_, ui::px(6), kStatusY + ui::px(1));
 
     pill_ = view::make_status_pill(content(), tr("Idle"), view::StatusPillKind::Idle, f10, tok);
-    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -ui::px(4), kStatusY);
 
     body_ = lv_obj_create(content());
     lv_obj_remove_style_all(body_);
@@ -210,30 +210,30 @@ void HidRemoteScreen::rebuild_body() {
         const lv_font_t* f10 = assets().load_standard_font(10);
         auto* title = lv_label_create(body_);
         view::set_label_text(title, edit_title_.c_str());
-        lv_obj_set_style_text_font(title, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(title, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(title, tok.ink, 0);
-        lv_obj_set_pos(title, 8, 6);
+        lv_obj_set_pos(title, ui::px(8), ui::px(6));
         auto* box = lv_obj_create(body_);
         lv_obj_remove_style_all(box);
-        lv_obj_set_size(box, view::kScreenWidth - 16, 26);
-        lv_obj_set_pos(box, 8, 28);
-        lv_obj_set_style_radius(box, 5, 0);
+        lv_obj_set_size(box, view::kScreenWidth - ui::px(16), ui::px(26));
+        lv_obj_set_pos(box, ui::px(8), ui::px(28));
+        lv_obj_set_style_radius(box, ui::px(5), 0);
         lv_obj_set_style_bg_color(box, tok.surface_sel, 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(box, 1, 0);
+        lv_obj_set_style_border_width(box, ui::px(1), 0);
         lv_obj_set_style_border_color(box, tok.accent, 0);
         edit_lbl_ = lv_label_create(box);
-        lv_obj_set_style_text_font(edit_lbl_, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(edit_lbl_, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(edit_lbl_, tok.ink, 0);
-        lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, 6, 0);
+        lv_obj_align(edit_lbl_, LV_ALIGN_LEFT_MID, ui::px(6), 0);
         auto* hint = lv_label_create(body_);
         view::set_label_text(hint, edit_secret_ ? tr("Type your device administrator password.\nEnter confirms.  Esc cancels.")
                                                  : tr("Enter save   Esc cancel   Bksp delete"));
         lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(hint, view::kScreenWidth - 16);
-        lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_width(hint, view::kScreenWidth - ui::px(16));
+        lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-        lv_obj_set_pos(hint, 8, 62);
+        lv_obj_set_pos(hint, ui::px(8), ui::px(62));
         refresh_edit();
         break;
     }
@@ -292,7 +292,7 @@ void HidRemoteScreen::refresh_status() {
     default: pill = trc("link", "offline"); break;
     }
     view::set_status_pill(pill_, pill.c_str(), kind, tok);
-    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -4, kStatusY);
+    lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -ui::px(4), kStatusY);
 }
 
 // --- lists --------------------------------------------------------------------------
@@ -306,11 +306,11 @@ void HidRemoteScreen::build_list(const std::vector<Row>& rows, int sel) {
     lv_obj_set_size(list_, view::kScreenWidth, kBodyH);
     lv_obj_set_pos(list_, 0, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
-    lv_obj_set_style_pad_top(list_, 2, 0);
-    lv_obj_set_style_pad_bottom(list_, 2, 0);
-    lv_obj_set_style_pad_left(list_, 6, 0);
-    lv_obj_set_style_pad_right(list_, 6, 0);
+    lv_obj_set_style_pad_row(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_top(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_bottom(list_, ui::px(2), 0);
+    lv_obj_set_style_pad_left(list_, ui::px(6), 0);
+    lv_obj_set_style_pad_right(list_, ui::px(6), 0);
     lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_base_dir(list_, view::language_dir(), 0);
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
@@ -693,27 +693,27 @@ void HidRemoteScreen::build_usb_checklist() {
     const auto tok = tokens();
     const lv_font_t* f12 = assets().load_standard_font(12);
     const lv_font_t* f10 = assets().load_standard_font(10);
-    int y = 4;
+    int y = ui::px(4);
     int n = 1;
     for (const auto& c : usb_checklist()) {
         auto* mark = lv_label_create(body_);
         const char* text = c.state == CheckState::Ok ? "OK" : c.state == CheckState::Fail ? "!!" : c.state == CheckState::Todo ? "->" : "..";
         lv_label_set_text(mark, text);
-        lv_obj_set_style_text_font(mark, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mark, f12 ? f12 : KVX_FONT(12), 0);
         lv_color_t col = tok.ink_dim;
         if (c.state == CheckState::Ok) col = tok.accent;
         else if (c.state == CheckState::Fail) col = lv_color_hex(0xE05050);
         else if (c.state == CheckState::Todo) col = lv_color_hex(0xF0A020);
         lv_obj_set_style_text_color(mark, col, 0);
-        lv_obj_set_pos(mark, 8, y);
+        lv_obj_set_pos(mark, ui::px(8), y);
 
         auto* label = lv_label_create(body_);
         view::set_label_text(label, sfmt("%d. %s", n++, c.text.c_str()).c_str()); // i18n-ignore: list number
-        lv_obj_set_style_text_font(label, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(label, c.state == CheckState::Ok ? tok.ink_dim : tok.ink, 0);
-        lv_obj_set_width(label, view::kScreenWidth - 44);
+        lv_obj_set_width(label, view::kScreenWidth - ui::px(44));
         lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_pos(label, 34, y);
+        lv_obj_set_pos(label, ui::px(34), y);
         lv_obj_update_layout(label);
         y += std::max(16, static_cast<int>(lv_obj_get_height(label))) + 6;
     }
@@ -722,9 +722,9 @@ void HidRemoteScreen::build_usb_checklist() {
     view::set_label_text(hint, session_ ? tr("Enter: continue without waiting   Esc: back")
                                         // i18n: max 304 px at 10
                                         : tr("Retrying automatically   Esc: back"));
-    lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, 8, -1);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_LEFT, ui::px(8), -ui::px(1));
 }
 
 void HidRemoteScreen::tick_usb_wait(uint32_t now) {
@@ -824,7 +824,7 @@ void HidRemoteScreen::build_hosts_grid() {
     const lv_font_t* f10 = assets().load_standard_font(10);
     constexpr int cols = 2, rows = 3, gap = 3, pad = 6, hint_h = 12;
     const int w = (view::kScreenWidth - pad * 2 - gap) / cols;
-    const int h = (kBodyH - hint_h - gap * (rows - 1) - 2) / rows;
+    const int h = (kBodyH - hint_h - gap * (rows - 1) - ui::px(2)) / rows;
     const std::string live = connected_addr();
     for (int i = 0; i < kHostSlotCount; ++i) {
         const int slot = i + 1;
@@ -833,23 +833,23 @@ void HidRemoteScreen::build_hosts_grid() {
         lv_obj_remove_style_all(tile);
         lv_obj_set_size(tile, w, h);
         lv_obj_set_pos(tile, pad + (i % cols) * (w + gap), (i / cols) * (h + gap));
-        lv_obj_set_style_radius(tile, 5, 0);
+        lv_obj_set_style_radius(tile, ui::px(5), 0);
         lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(tile, tok.surface, 0);
-        lv_obj_set_style_border_width(tile, 1, 0);
+        lv_obj_set_style_border_width(tile, ui::px(1), 0);
         lv_color_t border = tok.rule;
         if (!addr.empty()) border = tok.main;
         if (!addr.empty() && addr == live) border = tok.accent;
         if (slot == pairing_slot_ || slot == waiting_slot_) border = lv_color_hex(0xF0A020);
         lv_obj_set_style_border_color(tile, border, 0);
-        if (!addr.empty() && addr == live) lv_obj_set_style_border_width(tile, 2, 0);
+        if (!addr.empty() && addr == live) lv_obj_set_style_border_width(tile, ui::px(2), 0);
         lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
 
         auto* num = lv_label_create(tile);
         lv_label_set_text_fmt(num, "%d", slot);
-        lv_obj_set_style_text_font(num, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(num, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(num, tok.accent, 0);
-        lv_obj_align(num, LV_ALIGN_LEFT_MID, 6, 0);
+        lv_obj_align(num, LV_ALIGN_LEFT_MID, ui::px(6), 0);
 
         auto* name = lv_label_create(tile);
         std::string text = slot_name(slot);
@@ -858,18 +858,18 @@ void HidRemoteScreen::build_hosts_grid() {
         else if (slot == waiting_slot_) text = sfmt(tr("waiting: %s"), text.c_str());
         view::set_label_text(name, text.c_str());
         lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(name, w - 26);
-        lv_obj_set_style_text_font(name, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_width(name, w - ui::px(26));
+        lv_obj_set_style_text_font(name, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(name, addr.empty() ? tok.ink_dim : tok.ink, 0);
-        lv_obj_align(name, LV_ALIGN_LEFT_MID, 20, 0);
+        lv_obj_align(name, LV_ALIGN_LEFT_MID, ui::px(20), 0);
         slot_tiles_.push_back(tile);
     }
     auto* hint = lv_label_create(body_);
     // i18n: max 308 px at 10
-    view::set_label_text(hint, tr("1-6 pick  hold=options  Enter go  S settings  Esc back"));
-    lv_obj_set_style_text_font(hint, f10 ? f10 : &lv_font_montserrat_12, 0);
+    view::set_label_text(hint, (ui::kLarge ? tr("1-6 pick  hold=options  Enter go  Shift+S settings  Esc back") : tr("1-6 pick  hold=options  Enter go  S settings  Esc back")));
+    lv_obj_set_style_text_font(hint, f10 ? f10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -1);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(1));
 }
 
 void HidRemoteScreen::select_slot(int slot) {
@@ -1212,28 +1212,28 @@ lv_obj_t* HidRemoteScreen::make_cell(int id, int x, int y, int w, int h, const c
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, w, h);
     lv_obj_set_pos(box, x, y);
-    lv_obj_set_style_radius(box, 5, 0);
+    lv_obj_set_style_radius(box, ui::px(5), 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(box, tok.surface, 0);
-    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_width(box, ui::px(1), 0);
     lv_obj_set_style_border_color(box, tok.rule, 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     const bool two_line = desc && desc[0] && h >= 26;
     auto* k = lv_label_create(box);
     view::set_label_text(k, key ? key : "");
-    lv_obj_set_style_text_font(k, f12 ? f12 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(k, f12 ? f12 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(k, tok.accent, 0);
     if (desc && desc[0]) {
         auto* d = lv_label_create(box);
         view::set_label_text(d, desc);
-        lv_obj_set_style_text_font(d, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(d, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(d, tok.ink_dim, 0);
         if (two_line) {
-            lv_obj_align(k, LV_ALIGN_TOP_MID, 0, 1);
-            lv_obj_align(d, LV_ALIGN_BOTTOM_MID, 0, -1);
+            lv_obj_align(k, LV_ALIGN_TOP_MID, 0, ui::px(1));
+            lv_obj_align(d, LV_ALIGN_BOTTOM_MID, 0, -ui::px(1));
         } else {
-            lv_obj_align(k, LV_ALIGN_LEFT_MID, 4, 0);
-            lv_obj_align(d, LV_ALIGN_RIGHT_MID, -4, 0);
+            lv_obj_align(k, LV_ALIGN_LEFT_MID, ui::px(4), 0);
+            lv_obj_align(d, LV_ALIGN_RIGHT_MID, -ui::px(4), 0);
         }
     } else {
         lv_obj_center(k);
@@ -1247,7 +1247,7 @@ void HidRemoteScreen::flash(int id) {
     for (auto& c : cells_) {
         const bool on = c.id == id;
         lv_obj_set_style_border_color(c.box, on ? tok.accent : tok.rule, 0);
-        lv_obj_set_style_border_width(c.box, on ? 2 : 1, 0);
+        lv_obj_set_style_border_width(c.box, on ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_bg_color(c.box, on ? tok.surface_sel : tok.surface, 0);
     }
     flash_until_ = lv_tick_get() + kFlashMs;
@@ -1265,20 +1265,20 @@ void HidRemoteScreen::build_mode_ui() {
     auto hint = [&](const char* text) {
         mode_hint_ = lv_label_create(body_);
         view::set_label_text(mode_hint_, text);
-        lv_obj_set_style_text_font(mode_hint_, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mode_hint_, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(mode_hint_, tok.ink_dim, 0);
-        lv_obj_set_width(mode_hint_, view::kScreenWidth - 12);
+        lv_obj_set_width(mode_hint_, view::kScreenWidth - ui::px(12));
         lv_label_set_long_mode(mode_hint_, LV_LABEL_LONG_CLIP);
-        lv_obj_align(mode_hint_, LV_ALIGN_BOTTOM_LEFT, 6, -1);
+        lv_obj_align(mode_hint_, LV_ALIGN_BOTTOM_LEFT, ui::px(6), -ui::px(1));
     };
     auto state_label = [&](int x, int y) {
         mode_state_ = lv_label_create(body_);
-        lv_obj_set_style_text_font(mode_state_, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mode_state_, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_pos(mode_state_, x, y);
     };
     auto text_block = [&](int x, int y, int w) {
         mode_text_ = lv_label_create(body_);
-        lv_obj_set_style_text_font(mode_text_, f10 ? f10 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mode_text_, f10 ? f10 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(mode_text_, tok.ink, 0);
         lv_obj_set_width(mode_text_, w);
         lv_label_set_long_mode(mode_text_, LV_LABEL_LONG_WRAP);
@@ -1314,13 +1314,13 @@ void HidRemoteScreen::build_mode_ui() {
         const char* const labels[5] = {text[0].c_str(), text[1].c_str(), text[2].c_str(), text[3].c_str(), "P"};
         dpad(6, 2, 52, 22, labels);
         const int x0 = 172, w = 70, h = 22;
-        make_cell(5, x0, 2, w, h, "B", "PgUp");
-        make_cell(6, x0 + w + 2, 2, w, h, "N", "PgDn");
-        make_cell(7, x0, 26, w, h, "H", "Home");  // i18n-ignore: key name
-        make_cell(8, x0 + w + 2, 26, w, h, "E", "End");  // i18n-ignore: key name
+        make_cell(5, x0, ui::px(2), w, h, "B", "PgUp");
+        make_cell(6, x0 + w + ui::px(2), ui::px(2), w, h, "N", "PgDn");
+        make_cell(7, x0, ui::px(26), w, h, "H", "Home");  // i18n-ignore: key name
+        make_cell(8, x0 + w + ui::px(2), ui::px(26), w, h, "E", "End");  // i18n-ignore: key name
         // i18n: max 38 px at 10
-        make_cell(9, x0, 50, w, h, "Spc", tr("Space"));
-        make_cell(10, x0 + w + 2, 50, w, h, "5", "F5");
+        make_cell(9, x0, ui::px(50), w, h, "Spc", tr("Space"));
+        make_cell(10, x0 + w + ui::px(2), ui::px(50), w, h, "5", "F5");
         // i18n: max 308 px at 10
         hint(tr("Enter next  Bksp prev  P play  7 Esc  Esc back"));
         break;
@@ -1328,25 +1328,25 @@ void HidRemoteScreen::build_mode_ui() {
     case Mode::Keyboard: {
         auto* panel = lv_obj_create(body_);
         lv_obj_remove_style_all(panel);
-        lv_obj_set_size(panel, view::kScreenWidth - 12, kBodyH - 16);
-        lv_obj_set_pos(panel, 6, 1);
-        lv_obj_set_style_radius(panel, 5, 0);
+        lv_obj_set_size(panel, view::kScreenWidth - ui::px(12), kBodyH - ui::px(16));
+        lv_obj_set_pos(panel, ui::px(6), ui::px(1));
+        lv_obj_set_style_radius(panel, ui::px(5), 0);
         lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(panel, tok.surface, 0);
-        lv_obj_set_style_border_width(panel, 1, 0);
+        lv_obj_set_style_border_width(panel, ui::px(1), 0);
         lv_obj_set_style_border_color(panel, tok.rule, 0);
         lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
         mode_text_ = lv_label_create(panel);
-        lv_obj_set_style_text_font(mode_text_, f12 ? f12 : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(mode_text_, f12 ? f12 : KVX_FONT(12), 0);
         lv_obj_set_style_text_color(mode_text_, tok.accent, 0);
-        lv_obj_set_width(mode_text_, view::kScreenWidth - 24);
+        lv_obj_set_width(mode_text_, view::kScreenWidth - ui::px(24));
         lv_label_set_long_mode(mode_text_, LV_LABEL_LONG_WRAP);
-        lv_obj_align(mode_text_, LV_ALIGN_BOTTOM_LEFT, 4, -2);
+        lv_obj_align(mode_text_, LV_ALIGN_BOTTOM_LEFT, ui::px(4), -ui::px(2));
         hint(settings_.alt_is_modifier
                  // i18n: max 308 px at 10
-                 ? tr("Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back")
+                 ? view::device_key_hint(tr("Ctrl/Alt chords  hold Tab: shortcuts  Fn+Esc: back"))
                  // i18n: max 308 px at 10
-                 : tr("Ctrl chords   hold Tab: shortcuts   Fn+Esc: back"));
+                 : view::device_key_hint(tr("Ctrl chords   hold Tab: shortcuts   Fn+Esc: back")));
         break;
     }
     case Mode::Media:
@@ -1384,9 +1384,11 @@ void HidRemoteScreen::build_mode_ui() {
             {12, "N", "+5s"},
             {14, "O", "F11"},
         };
-        const int cols = 4, gap = 2, w = (view::kScreenWidth - 12 - gap * (cols - 1)) / cols, h = 19;
+        const int cols = 4, gap = ui::px(2), w = (view::kScreenWidth - ui::px(12) - gap * (cols - 1)) / cols,
+                  h = ui::px(19);
         for (size_t i = 0; i < sizeof(cells) / sizeof(cells[0]); ++i) {
-            make_cell(cells[i].id, 6 + static_cast<int>(i % cols) * (w + gap), 1 + static_cast<int>(i / cols) * (h + gap),
+            make_cell(cells[i].id, ui::px(6) + static_cast<int>(i % cols) * (w + gap),
+                      ui::px(1) + static_cast<int>(i / cols) * (h + gap),
                       w, h, cells[i].k, cells[i].d);
         }
         // i18n: max 308 px at 10
@@ -1398,26 +1400,26 @@ void HidRemoteScreen::build_mode_ui() {
         dpad(6, 2, 40, 22, kLabels);
         const int x0 = 138, w = 57, h = 30;
         // i18n: max 53 px at 10
-        make_cell(5, x0, 2, w, h, "L", trc("mouse button", "Left"));
+        make_cell(5, x0, ui::px(2), w, h, "L", trc("mouse button", "Left"));
         // i18n: max 53 px at 10
-        make_cell(6, x0 + w + 2, 2, w, h, "M", trc("mouse button", "Middle"));
+        make_cell(6, x0 + w + ui::px(2), ui::px(2), w, h, "M", trc("mouse button", "Middle"));
         // i18n: max 53 px at 10
-        make_cell(7, x0 + 2 * (w + 2), 2, w, h, "R", trc("mouse button", "Right"));
+        make_cell(7, x0 + 2 * (w + ui::px(2)), ui::px(2), w, h, "R", trc("mouse button", "Right"));
         // i18n: max 53 px at 10
-        make_cell(8, x0, 36, w, h, "W", tr("Wheel up"));
+        make_cell(8, x0, ui::px(36), w, h, "W", tr("Wheel up"));
         // i18n: max 53 px at 10
-        make_cell(9, x0 + w + 2, 36, w, h, "S", tr("Wheel dn"));
+        make_cell(9, x0 + w + ui::px(2), ui::px(36), w, h, "S", tr("Wheel dn"));
         state_label(x0 + 2 * (w + 2) + 4, 44);
         // i18n: max 308 px at 10
         hint(tr("Enter click  1/2 speed  hold an arrow to go faster"));
         break;
     }
     case Mode::Shorts: {
-        const int w = (view::kScreenWidth - 12 - 4) / 3, h = 34;
-        make_cell(0, 6, 4, w, h, key_name(settings_.shorts_up, "F").c_str(), trc("arrow key", "Up"));
-        make_cell(2, 6 + w + 2, 4, w, h, "SPC", trc("media key", "Play"));
-        make_cell(1, 6 + 2 * (w + 2), 4, w, h, key_name(settings_.shorts_down, "X").c_str(), trc("arrow key", "Down"));
-        make_cell(3, 6, 44, view::kScreenWidth - 12, 22, "Enter", tr("Remap up/down keys"));
+        const int w = (view::kScreenWidth - ui::px(12) - ui::px(4)) / 3, h = ui::px(34);
+        make_cell(0, ui::px(6), ui::px(4), w, h, key_name(settings_.shorts_up, "F").c_str(), trc("arrow key", "Up"));
+        make_cell(2, ui::px(6) + w + ui::px(2), ui::px(4), w, h, "SPC", trc("media key", "Play"));
+        make_cell(1, ui::px(6) + 2 * (w + ui::px(2)), ui::px(4), w, h, key_name(settings_.shorts_down, "X").c_str(), trc("arrow key", "Down"));
+        make_cell(3, ui::px(6), ui::px(44), view::kScreenWidth - ui::px(12), ui::px(22), "Enter", tr("Remap up/down keys"));
         state_label(6, 70);
         // i18n: max 308 px at 10
         hint(tr("Esc back"));
@@ -1429,11 +1431,11 @@ void HidRemoteScreen::build_mode_ui() {
         text_block(8, 2, view::kScreenWidth - 16);
         state_label(8, 64);
         // i18n: max 308 px at 10
-        if (mode_ == Mode::Clicker) hint(tr("Space start/stop  Z/C delay  B button  Esc back"));
+        if (mode_ == Mode::Clicker) hint(view::device_key_hint(tr("Space start/stop  Z/C delay  B button  Esc back")));
         // i18n: max 308 px at 10
-        else if (mode_ == Mode::Jiggler) hint(tr("Space start/stop  Z/C interval  F/X amount  D dir  Esc back"));
+        else if (mode_ == Mode::Jiggler) hint(view::device_key_hint(tr("Space start/stop  Z/C interval  F/X amount  D dir  Esc back")));
         // i18n: max 308 px at 10
-        else hint(tr("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back"));
+        else hint(view::device_key_hint(tr("Space start/stop  Z/C min  U/I max  F/X amount  D dir  Esc back")));
         break;
     }
     case Mode::PushToTalk: {
@@ -2214,7 +2216,7 @@ const char* HidRemoteScreen::typing_hint() const {
         return tr("1-6 host slot  |  Enter continue");
     }
     // i18n: max 264 px at 11
-    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return tr("Typing to the host  |  Fn+Esc or hold Esc: back");
+    if (phase_ == Phase::Mode && mode_ == Mode::Keyboard) return view::device_key_hint(tr("Typing to the host  |  Fn+Esc or hold Esc: back"));
     return nullptr;
 }
 

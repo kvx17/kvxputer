@@ -30,6 +30,63 @@ set(APP_DRM_DEVICE "/dev/dri/card0" CACHE STRING "Linux DRM device path used whe
 set(APP_DRM_CONNECTOR_ID "-1" CACHE STRING "DRM connector id used when APP_USE_DRM=ON; -1 auto-selects")
 set(APP_USE_DRM OFF CACHE BOOL "Enable LVGL Linux DRM/KMS backend for embedded Linux builds")
 set(CM0_ALLOW_FETCH_DEPS ON CACHE BOOL "Allow downloading missing CM0 BSP/dependencies during cross builds")
+
+# Target device and UI size profile. One codebase, one package per device:
+#   cardputer-zero  320x170 compact UI, fbdev/DRM, evdev keypad, SPI/I2C Caps
+#   hackberry-cm5   720x720 large touch UI, fullscreen SDL window under X11/Wayland
+# KVX_UI_PROFILE defaults from the device; set it to try the large UI in the
+# desktop simulator (USE_DESKTOP=ON, KVX_UI_PROFILE=large).
+set(KVX_DEVICE "cardputer-zero" CACHE STRING "Target device: cardputer-zero | hackberry-cm5")
+set_property(CACHE KVX_DEVICE PROPERTY STRINGS cardputer-zero hackberry-cm5)
+set(KVX_UI_PROFILE "" CACHE STRING "UI size profile: compact | large (empty = device default)")
+set_property(CACHE KVX_UI_PROFILE PROPERTY STRINGS "" compact large)
+
+if(KVX_DEVICE STREQUAL "cardputer-zero")
+    set(KVX_DEVICE_HACKBERRY_CM5 0)
+    set(_kvx_default_profile compact)
+    set(APP_USE_SDL OFF)
+elseif(KVX_DEVICE STREQUAL "hackberry-cm5")
+    set(KVX_DEVICE_HACKBERRY_CM5 1)
+    set(_kvx_default_profile large)
+    # The Hackberry runs the real Linux code paths, drawn into an SDL window.
+    if(USE_DESKTOP)
+        message(FATAL_ERROR "KVX_DEVICE=hackberry-cm5 is a device build: configure with -DUSE_DESKTOP=OFF "
+                            "(or use the hackberrycm5 preset).")
+    endif()
+    set(APP_USE_SDL ON)
+    if(APP_USE_DRM)
+        message(FATAL_ERROR "KVX_DEVICE=hackberry-cm5 draws through SDL; APP_USE_DRM must be OFF.")
+    endif()
+else()
+    message(FATAL_ERROR "Unknown KVX_DEVICE '${KVX_DEVICE}' (expected cardputer-zero or hackberry-cm5)")
+endif()
+
+if(NOT KVX_UI_PROFILE)
+    set(KVX_UI_PROFILE_EFFECTIVE ${_kvx_default_profile})
+else()
+    set(KVX_UI_PROFILE_EFFECTIVE ${KVX_UI_PROFILE})
+endif()
+if(KVX_UI_PROFILE_EFFECTIVE STREQUAL "large")
+    set(KVX_UI_LARGE 1)
+elseif(KVX_UI_PROFILE_EFFECTIVE STREQUAL "compact")
+    set(KVX_UI_LARGE 0)
+else()
+    message(FATAL_ERROR "Unknown KVX_UI_PROFILE '${KVX_UI_PROFILE}' (expected compact or large)")
+endif()
+# The SDL host window (desktop_simulator_frame) serves the simulator and SDL devices.
+if(USE_DESKTOP OR APP_USE_SDL)
+    set(KVX_SDL_HOST 1)
+else()
+    set(KVX_SDL_HOST 0)
+endif()
+message(STATUS "kvxputerzero device: ${KVX_DEVICE}, UI profile: ${KVX_UI_PROFILE_EFFECTIVE}, SDL host: ${KVX_SDL_HOST}")
+
+# Global so every target (lvgl's lv_conf.h included) sees the same profile.
+add_compile_definitions(
+    KVX_DEVICE_HACKBERRY_CM5=${KVX_DEVICE_HACKBERRY_CM5}
+    KVX_UI_LARGE=${KVX_UI_LARGE}
+    KVX_SDL_HOST=${KVX_SDL_HOST}
+)
 # Export compile commands
 # Used for IDE IntelliSense
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Export compile_commands.json" FORCE)
@@ -245,6 +302,51 @@ else()
             "${DRM_XF86_INCLUDE_DIR};${DRM_XF86_MODE_INCLUDE_DIR};${DRM_MODE_INCLUDE_DIR}"
         )
         message(STATUS "CM0 DRM display support enabled")
+    endif()
+
+    # Native device builds use the host's own -dev packages: report them all at once.
+    if(KVX_DEVICE_HACKBERRY_CM5)
+        set(_kvx_missing_pkgs "")
+        foreach(_pair IN ITEMS
+                "SDL2/SDL.h|libsdl2-dev"
+                "freetype2/ft2build.h|libfreetype-dev"
+                "png.h|libpng-dev"
+                "jpeglib.h|libjpeg62-turbo-dev"
+                "zlib.h|zlib1g-dev"
+                "bluetooth/hci.h|libbluetooth-dev"
+                "systemd/sd-bus.h|libsystemd-dev")
+            string(REPLACE "|" ";" _pair "${_pair}")
+            list(GET _pair 0 _hdr)
+            list(GET _pair 1 _pkg)
+            if(NOT EXISTS "${CM0_SYSROOT}/usr/include/${_hdr}"
+               AND NOT EXISTS "${CM0_SYSROOT}/usr/include/${CM0_MULTIARCH}/${_hdr}")
+                list(APPEND _kvx_missing_pkgs ${_pkg})
+            endif()
+        endforeach()
+        find_program(_kvx_ninja ninja)
+        if(NOT _kvx_ninja)
+            list(APPEND _kvx_missing_pkgs ninja-build)
+        endif()
+        if(_kvx_missing_pkgs)
+            list(JOIN _kvx_missing_pkgs " " _kvx_missing_str)
+            message(FATAL_ERROR "Missing build dependencies for hackberry-cm5. Install them with:\n"
+                                "  sudo apt install ${_kvx_missing_str}")
+        endif()
+    endif()
+
+    # SDL host window (KVX_DEVICE=hackberry-cm5).
+    if(APP_USE_SDL)
+        cm0_find_header(SDL2_INCLUDE_DIR SDL.h
+            "${CM0_SYSROOT}/usr/include/SDL2"
+        )
+        cm0_find_library(SDL2_LIBRARY SDL2 SDL2-2.0 libSDL2-2.0.so.0)
+        if(NOT SDL2_INCLUDE_DIR OR NOT SDL2_LIBRARY)
+            message(FATAL_ERROR
+                "APP_USE_SDL=ON but SDL2 headers/library were not found in ${CM0_SYSROOT}.\n"
+                "On the device run: sudo apt install libsdl2-dev")
+        endif()
+        cm0_add_imported_library(CM0::SDL2 "${SDL2_LIBRARY}" "${SDL2_INCLUDE_DIR}")
+        message(STATUS "SDL2 host window enabled: ${SDL2_LIBRARY}")
     endif()
 
     cm0_find_header(FREETYPE_INCLUDE_DIR ft2build.h
@@ -1019,6 +1121,8 @@ if(USE_DESKTOP)
         target_include_directories(${PROJECT_NAME}_core PRIVATE ${SDL2_INCLUDE_DIRS})
         target_link_libraries(${PROJECT_NAME}_core PRIVATE ${SDL2_LIBRARIES})
     endif()
+elseif(APP_USE_SDL)
+    target_link_libraries(${PROJECT_NAME}_core PRIVATE CM0::SDL2 CM0::PNG)
 endif()
 
 # ====================================================

@@ -5,7 +5,11 @@ namespace screen {
 MatrixScreen::MatrixScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : KvxScreen(view_model, assets) {
     init();
+#if KVX_UI_LARGE
+    rain_.mount(root(), &assets);
+#else
     rain_.mount(root());
+#endif
     tick_ = lv_timer_create(on_tick, 20, this);
 }
 

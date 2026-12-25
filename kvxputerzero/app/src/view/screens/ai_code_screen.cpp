@@ -18,20 +18,20 @@ AiCodeScreen::AiCodeScreen(viewmodel::BaseViewModel& view_model, app::AssetManag
 void AiCodeScreen::build() {
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
 
     make_header(content(), tr("Code projects"));
     status_ = lv_label_create(content());
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(status_, font, 0);
     lv_obj_set_style_text_color(status_, tok.main, 0);
-    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 18);
-    view::set_label_text(status_, tr("Enter open · N new · D delete"));
+    lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(18));
+    view::set_label_text(status_, (ui::kLarge ? tr("Enter open · N new · Shift+D delete") : tr("Enter open · N new · D delete")));
 
-    list_ = view::make_list(content(), 34);
-    name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
-    lv_obj_align(name_input_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    list_ = view::make_list(content(), ui::px(34));
+    name_input_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
+    lv_obj_align(name_input_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
     view::set_placeholder(name_input_, tr("project name…"));
     lv_textarea_set_max_length(name_input_, 32);
     lv_obj_add_flag(name_input_, LV_OBJ_FLAG_HIDDEN);
@@ -57,7 +57,7 @@ void AiCodeScreen::rebuild_list() {
     if (list_) lv_obj_clean(list_);
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
     const lv_font_t* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
     const std::string active = tools::ai_code_active_project();
 
@@ -68,12 +68,26 @@ void AiCodeScreen::rebuild_list() {
                                         font);
         rows_.push_back(row);
     }
+    if (ui::kLarge && projects_.empty() && list_) {
+        // Empty state: say what this is and how to start, instead of a blank screen.
+        auto* card = lv_label_create(list_);
+        lv_obj_set_width(card, LV_PCT(100));
+        lv_label_set_long_mode(card, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(card, font, 0);
+        lv_obj_set_style_text_color(card, tok.ink_dim, 0);
+        lv_obj_set_style_pad_all(card, ui::px(8), 0);
+        lv_obj_set_style_bg_color(card, tok.surface, 0);
+        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(card, ui::px(4), 0);
+        view::set_label_text(card, tr("A project is a folder of code you edit and run here, with help from the "
+                                      "local AI model.\n\nPress N, type a name, then Enter to create one."));
+    }
     if (selected_ >= static_cast<int>(rows_.size())) selected_ = std::max(0, static_cast<int>(rows_.size()) - 1);
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
         view::apply_row_state(rows_[static_cast<size_t>(i)], i == selected_, tok);
     }
     if (status_ && !naming_) {
-        view::set_label_text(status_, projects_.empty() ? tr("No projects — press N") : tr("Enter open · N new · D delete"));
+        view::set_label_text(status_, projects_.empty() ? tr("No projects — press N") : (ui::kLarge ? tr("Enter open · N new · Shift+D delete") : tr("Enter open · N new · D delete")));
     }
 }
 
@@ -196,11 +210,11 @@ bool AiCodeScreen::handle_key(uint32_t key) {
         }
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         move_selection(-1);
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         move_selection(1);
         return true;
     }

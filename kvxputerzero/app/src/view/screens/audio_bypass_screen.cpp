@@ -18,11 +18,11 @@
 namespace screen {
 namespace {
 constexpr int kVizCount = 5;
-constexpr int kVizBase = 37;    // baseline y the bars grow up from (top-right)
-constexpr int kVizMax = 14;     // max bar height
-constexpr int kVizX = 250;      // left of the first bar
-constexpr int kVizW = 7;
-constexpr int kVizGap = 3;
+constexpr int kVizBase = ui::px(37);    // baseline y the bars grow up from (top-right)
+constexpr int kVizMax = ui::px(14);     // max bar height
+constexpr int kVizX = ui::px(250);      // left of the first bar
+constexpr int kVizW = ui::px(7);
+constexpr int kVizGap = ui::px(3);
 
 std::string fmt_time(int s) {
     if (s < 0) s = 0;
@@ -78,55 +78,55 @@ void AudioBypassScreen::build() {
     status_ = lv_label_create(root);
     if (small_font_) lv_obj_set_style_text_font(status_, small_font_, 0);
     lv_obj_set_style_text_color(status_, tok.ink_dim, 0);
-    lv_obj_set_width(status_, 228);
+    lv_obj_set_width(status_, ui::px(228));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(status_, 10, 22);
+    lv_obj_set_pos(status_, ui::px(10), ui::px(22));
 
     vol_ = lv_label_create(root);
     if (small_font_) lv_obj_set_style_text_font(vol_, small_font_, 0);
     lv_obj_set_style_text_color(vol_, tok.main, 0);
-    lv_obj_set_width(vol_, 80);
+    lv_obj_set_width(vol_, ui::px(80));
     lv_obj_set_style_text_align(vol_, view::is_rtl(root) ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_pos(vol_, view::kScreenWidth - 90, 92);
+    lv_obj_set_pos(vol_, view::kScreenWidth - ui::px(90), ui::px(92));
 
     // Row 2: track title (big).
     title_ = lv_label_create(root);
     if (big_font_) lv_obj_set_style_text_font(title_, big_font_, 0);
     lv_obj_set_style_text_color(title_, tok.ink, 0);
-    lv_obj_set_width(title_, view::kScreenWidth - 20);
+    lv_obj_set_width(title_, view::kScreenWidth - ui::px(20));
     lv_label_set_long_mode(title_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(title_, 10, 42);
+    lv_obj_set_pos(title_, ui::px(10), ui::px(42));
 
     // Row 3: artist (— album).
     sub_ = lv_label_create(root);
     if (font_) lv_obj_set_style_text_font(sub_, font_, 0);
     lv_obj_set_style_text_color(sub_, tok.accent, 0);
-    lv_obj_set_width(sub_, view::kScreenWidth - 20);
+    lv_obj_set_width(sub_, view::kScreenWidth - ui::px(20));
     lv_label_set_long_mode(sub_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(sub_, 10, 68);
+    lv_obj_set_pos(sub_, ui::px(10), ui::px(68));
 
     // Row 4: status + elapsed/total.
     meta_ = lv_label_create(root);
     if (small_font_) lv_obj_set_style_text_font(meta_, small_font_, 0);
     lv_obj_set_style_text_color(meta_, tok.ink_dim, 0);
-    lv_obj_set_width(meta_, 210);
+    lv_obj_set_width(meta_, ui::px(210));
     lv_label_set_long_mode(meta_, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(meta_, 10, 92);
+    lv_obj_set_pos(meta_, ui::px(10), ui::px(92));
 
     // Row 5: progress bar.
     bar_bg_ = lv_obj_create(root);
     lv_obj_remove_style_all(bar_bg_);
-    lv_obj_set_pos(bar_bg_, 10, 110);
-    lv_obj_set_size(bar_bg_, view::kScreenWidth - 20, 4);
-    lv_obj_set_style_radius(bar_bg_, 2, 0);
+    lv_obj_set_pos(bar_bg_, ui::px(10), ui::px(110));
+    lv_obj_set_size(bar_bg_, view::kScreenWidth - ui::px(20), ui::px(4));
+    lv_obj_set_style_radius(bar_bg_, ui::px(2), 0);
     lv_obj_set_style_bg_color(bar_bg_, tok.surface, 0);
     lv_obj_set_style_bg_opa(bar_bg_, LV_OPA_COVER, 0);
     lv_obj_clear_flag(bar_bg_, LV_OBJ_FLAG_SCROLLABLE);
     bar_fill_ = lv_obj_create(bar_bg_);
     lv_obj_remove_style_all(bar_fill_);
     lv_obj_set_pos(bar_fill_, 0, 0);
-    lv_obj_set_size(bar_fill_, 0, 4);
-    lv_obj_set_style_radius(bar_fill_, 2, 0);
+    lv_obj_set_size(bar_fill_, 0, ui::px(4));
+    lv_obj_set_style_radius(bar_fill_, ui::px(2), 0);
     lv_obj_set_style_bg_color(bar_fill_, tok.accent, 0);
     lv_obj_set_style_bg_opa(bar_fill_, LV_OPA_COVER, 0);
 
@@ -134,17 +134,17 @@ void AudioBypassScreen::build() {
     for (int i = 0; i < kVizCount; ++i) {
         auto* b = lv_obj_create(root);
         lv_obj_remove_style_all(b);
-        lv_obj_set_style_radius(b, 1, 0);
+        lv_obj_set_style_radius(b, ui::px(1), 0);
         lv_obj_set_style_bg_color(b, tok.accent, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
         lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_pos(b, kVizX + i * (kVizW + kVizGap), kVizBase - 2);
-        lv_obj_set_size(b, kVizW, 2);
+        lv_obj_set_pos(b, kVizX + i * (kVizW + kVizGap), kVizBase - ui::px(2));
+        lv_obj_set_size(b, kVizW, ui::px(2));
         viz_[static_cast<size_t>(i)] = b;
     }
 
     // i18n: max 312 px at 11
-    view::widgets::make_hint_bar(root, tr("Q play  W/E prev/next  A mute  S/D vol  Tab menu"), small_font_, tok);
+    view::widgets::make_hint_bar(root, (ui::kLarge ? tr("Q play  Shift+W/E prev/next  Shift+A mute  Shift+S/D vol  Tab menu") : tr("Q play  W/E prev/next  A mute  S/D vol  Tab menu")), small_font_, tok);
 
     build_pair_modal();
     build_pw_modal();
@@ -172,8 +172,8 @@ void AudioBypassScreen::viz_cb(lv_timer_t* t) {
         for (int i = 0; i < kVizCount; ++i) {
             auto* b = self->viz_[static_cast<size_t>(i)];
             if (!b) continue;
-            lv_obj_set_pos(b, kVizX + i * (kVizW + kVizGap), kVizBase - 2);
-            lv_obj_set_size(b, kVizW, 2);
+            lv_obj_set_pos(b, kVizX + i * (kVizW + kVizGap), kVizBase - ui::px(2));
+            lv_obj_set_size(b, kVizW, ui::px(2));
         }
         return;
     }
@@ -181,7 +181,7 @@ void AudioBypassScreen::viz_cb(lv_timer_t* t) {
     for (int i = 0; i < kVizCount; ++i) {
         auto* b = self->viz_[static_cast<size_t>(i)];
         if (!b) continue;
-        const int h = 4 + std::rand() % kVizMax;
+        const int h = ui::px(4) + std::rand() % kVizMax;
         lv_obj_set_pos(b, kVizX + i * (kVizW + kVizGap), kVizBase - h);
         lv_obj_set_size(b, kVizW, h);
     }
@@ -273,11 +273,11 @@ void AudioBypassScreen::refresh() {
     view::set_label_text(meta_, m.c_str());
 
     if (np_.duration_s > 0) {
-        const int w = view::kScreenWidth - 20;
+        const int w = view::kScreenWidth - ui::px(20);
         int fw = w * np_.position_s / np_.duration_s;
         if (fw < 0) fw = 0;
         if (fw > w) fw = w;
-        lv_obj_set_size(bar_fill_, fw, 4);
+        lv_obj_set_size(bar_fill_, fw, ui::px(4));
     }
 }
 
@@ -326,14 +326,14 @@ void AudioBypassScreen::build_pair_modal() {
 
     auto* panel = lv_obj_create(pair_overlay_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 280, 140);
+    lv_obj_set_size(panel, ui::px(280), ui::px(140));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, ui::px(2), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(10), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* hdr = lv_label_create(panel);
@@ -345,22 +345,22 @@ void AudioBypassScreen::build_pair_modal() {
     pair_dev_ = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(pair_dev_, small_font_, 0);
     lv_obj_set_style_text_color(pair_dev_, tok.ink_dim, 0);
-    lv_obj_set_width(pair_dev_, 256);
+    lv_obj_set_width(pair_dev_, ui::px(256));
     lv_label_set_long_mode(pair_dev_, LV_LABEL_LONG_DOT);
-    lv_obj_align(pair_dev_, LV_ALIGN_TOP_LEFT, 0, 22);
+    lv_obj_align(pair_dev_, LV_ALIGN_TOP_LEFT, 0, ui::px(22));
 
     pair_pin_ = lv_label_create(panel);
     if (big_font_) lv_obj_set_style_text_font(pair_pin_, big_font_, 0);
     lv_obj_set_style_text_color(pair_pin_, tok.accent, 0);
-    lv_obj_align(pair_pin_, LV_ALIGN_LEFT_MID, 0, 6);
+    lv_obj_align(pair_pin_, LV_ALIGN_LEFT_MID, 0, ui::px(6));
 
     auto* note = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(note, small_font_, 0);
     lv_obj_set_style_text_color(note, tok.ink_dim, 0);
-    lv_obj_set_width(note, 256);
+    lv_obj_set_width(note, ui::px(256));
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     lv_label_set_text(note, tr("Check it matches your phone, then accept on both."));
-    lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, 0, -20);
+    lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, 0, -ui::px(20));
 
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
@@ -432,14 +432,14 @@ void AudioBypassScreen::build_pw_modal() {
 
     auto* panel = lv_obj_create(pw_overlay_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 288, 120);
+    lv_obj_set_size(panel, ui::px(288), ui::px(120));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, ui::px(2), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(10), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* hdr = lv_label_create(panel);
@@ -451,15 +451,15 @@ void AudioBypassScreen::build_pw_modal() {
     pw_note_ = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(pw_note_, small_font_, 0);
     lv_obj_set_style_text_color(pw_note_, tok.ink_dim, 0);
-    lv_obj_set_width(pw_note_, 264);
+    lv_obj_set_width(pw_note_, ui::px(264));
     lv_label_set_long_mode(pw_note_, LV_LABEL_LONG_WRAP);
     lv_label_set_text(pw_note_, tr("Enter the device password once to route Bluetooth audio."));
-    lv_obj_align(pw_note_, LV_ALIGN_TOP_LEFT, 0, 22);
+    lv_obj_align(pw_note_, LV_ALIGN_TOP_LEFT, 0, ui::px(22));
 
     pw_field_ = lv_label_create(panel);
     if (big_font_) lv_obj_set_style_text_font(pw_field_, big_font_, 0);
     lv_obj_set_style_text_color(pw_field_, tok.accent, 0);
-    lv_obj_align(pw_field_, LV_ALIGN_LEFT_MID, 0, 14);
+    lv_obj_align(pw_field_, LV_ALIGN_LEFT_MID, 0, ui::px(14));
 
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
@@ -483,7 +483,7 @@ void AudioBypassScreen::show_pw_modal() {
     }
     if (pw_overlay_) {
         if (auto* panel = lv_obj_get_child(pw_overlay_, 0)) {
-            lv_obj_set_size(panel, 288, 120);
+            lv_obj_set_size(panel, ui::px(288), ui::px(120));
             lv_obj_center(panel);
         }
         lv_obj_clear_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
@@ -512,7 +512,7 @@ void AudioBypassScreen::show_sandbox_notice(const std::string& msg) {
     if (pw_field_) lv_obj_add_flag(pw_field_, LV_OBJ_FLAG_HIDDEN);
     if (pw_overlay_) {
         if (auto* panel = lv_obj_get_child(pw_overlay_, 0)) {
-            lv_obj_set_size(panel, 300, 210);
+            lv_obj_set_size(panel, ui::px(300), ui::px(210));
             lv_obj_center(panel);
         }
         lv_obj_clear_flag(pw_overlay_, LV_OBJ_FLAG_HIDDEN);
@@ -533,14 +533,14 @@ void AudioBypassScreen::build_dev_modal() {
 
     auto* panel = lv_obj_create(dev_overlay_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 288, 120);
+    lv_obj_set_size(panel, ui::px(288), ui::px(120));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, ui::px(2), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(10), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* hdr = lv_label_create(panel);
@@ -552,12 +552,12 @@ void AudioBypassScreen::build_dev_modal() {
     auto* note = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(note, small_font_, 0);
     lv_obj_set_style_text_color(note, tok.ink_dim, 0);
-    lv_obj_set_width(note, 264);
+    lv_obj_set_width(note, ui::px(264));
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     lv_label_set_text(note,
                       tr("This app is still in development and may have issues "
                          "(playback state, metadata and audio routing vary by phone)."));
-    lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, 22);
+    lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, ui::px(22));
 
     auto* keys = lv_label_create(panel);
     if (small_font_) lv_obj_set_style_text_font(keys, small_font_, 0);
@@ -721,11 +721,11 @@ bool AudioBypassScreen::handle_key(uint32_t key) {
     }
     if (help_open_) {
         if (help_list_ && (key == LV_KEY_DOWN || key == LV_KEY_RIGHT)) {
-            lv_obj_scroll_by(help_list_, 0, -18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, -ui::px(18), LV_ANIM_OFF);
             return true;
         }
         if (help_list_ && (key == LV_KEY_UP || key == LV_KEY_LEFT)) {
-            lv_obj_scroll_by(help_list_, 0, 18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, ui::px(18), LV_ANIM_OFF);
             return true;
         }
         set_help(false);
@@ -802,14 +802,14 @@ void AudioBypassScreen::build_help() {
     const auto tok = tokens();
     auto* panel = lv_obj_create(help_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 300, 156);
+    lv_obj_set_size(panel, ui::px(300), ui::px(156));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_pad_all(panel, 8, 0);
+    lv_obj_set_style_border_width(panel, ui::px(1), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(8), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title_font = assets().load_standard_font(14);
@@ -824,14 +824,14 @@ void AudioBypassScreen::build_help() {
     lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
-    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, ui::px(2));
 
     help_list_ = lv_obj_create(panel);
     lv_obj_remove_style_all(help_list_);
-    lv_obj_set_size(help_list_, 284, 124);
+    lv_obj_set_size(help_list_, ui::px(284), ui::px(124));
     lv_obj_align(help_list_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(help_list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(help_list_, 1, 0);
+    lv_obj_set_style_pad_row(help_list_, ui::px(1), 0);
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -857,8 +857,8 @@ void AudioBypassScreen::build_help() {
                                "Needs BlueZ + PipeWire on the device."));
     lv_obj_set_style_text_color(text, tok.ink, 0);
     if (row_font) lv_obj_set_style_text_font(text, row_font, 0);
-    lv_obj_set_style_text_line_space(text, 1, 0);
-    lv_obj_set_width(text, 276);
+    lv_obj_set_style_text_line_space(text, ui::px(1), 0);
+    lv_obj_set_width(text, ui::px(276));
     lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 

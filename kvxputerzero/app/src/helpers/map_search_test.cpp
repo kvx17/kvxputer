@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 static int fail(const char* m) {
     std::printf("map_search_test: FAIL %s\n", m);
@@ -84,6 +85,17 @@ int main() {
     MapSearchIndex empty_loaded;
     if (!empty_loaded.load(path)) return fail("empty load must succeed");
     if (empty_loaded.size() != 0) return fail("empty load size");
+
+    // Tile order under the cap: a big region (many tiles, low x) must not come entirely first.
+    std::vector<tools::MapTileKey> keys;
+    for (int x = 0; x < 900; ++x) keys.push_back({14, x, 5000});        // "Argentina"
+    for (int x = 9000; x < 9100; ++x) keys.push_back({14, x, 2000});    // "Slovakia"
+    keys.push_back({8, 140, 80});
+    tools::maps_search_tile_order(keys);
+    if (keys[0].z != 8) return fail("tile order: low zoom first");
+    int small_in_first = 0;
+    for (size_t i = 1; i <= 200; ++i) small_in_first += keys[i].x >= 9000;
+    if (small_in_first < 5) return fail("tile order: small region reached early");
 
     std::printf("map_search_test: ok\n");
     return 0;

@@ -136,11 +136,11 @@ void draw_text(uint8_t* data, int stride, int w, int h, int x, int y, const char
     int cx = x;
     for (const char* p = s; *p; ++p) {
         if (*p == ' ') {
-            cx += 3;
+            cx += ui::px(3);
             continue;
         }
         draw_char(data, stride, w, h, cx, y, *p, c);
-        cx += 4;
+        cx += ui::px(4);
     }
 }
 
@@ -247,27 +247,27 @@ void RfSpectrumScreen::build() {
 
     auto* font = assets().load_standard_font(11);
     auto* font_sm = assets().load_standard_font(10);
-    const lv_font_t* use = font ? font : &lv_font_montserrat_12;
-    const lv_font_t* use_sm = font_sm ? font_sm : &lv_font_montserrat_12;
+    const lv_font_t* use = font ? font : KVX_FONT(12);
+    const lv_font_t* use_sm = font_sm ? font_sm : KVX_FONT(12);
 
     // Two clear status lines — peak first (what users care about), then view.
     peak_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(peak_lbl_, 4, 18);
-    lv_obj_set_width(peak_lbl_, 312);
+    lv_obj_set_pos(peak_lbl_, ui::px(4), ui::px(18));
+    lv_obj_set_width(peak_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(peak_lbl_, use, 0);
     lv_obj_set_style_text_color(peak_lbl_, tok.accent, 0);
     lv_label_set_long_mode(peak_lbl_, LV_LABEL_LONG_CLIP);
 
     view_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(view_lbl_, 4, 32);
-    lv_obj_set_width(view_lbl_, 312);
+    lv_obj_set_pos(view_lbl_, ui::px(4), ui::px(32));
+    lv_obj_set_width(view_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(view_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(view_lbl_, tok.ink, 0);
     lv_label_set_long_mode(view_lbl_, LV_LABEL_LONG_CLIP);
 
-    constexpr int kTop = 46;
-    constexpr int kFooterH = 12;
-    plot_w_ = 320;
+    constexpr int kTop = ui::px(46);
+    constexpr int kFooterH = ui::px(12);
+    plot_w_ = ui::kUi.screen_width;
     plot_h_ = view::kContentHeight - kTop - kFooterH;
     water_h_ = plot_h_; // full-canvas waterfall when that mode is active
     draw_ = lv_draw_buf_create(plot_w_, plot_h_, LV_COLOR_FORMAT_RGB565, 0);
@@ -281,8 +281,8 @@ void RfSpectrumScreen::build() {
     }
 
     footer_lbl_ = lv_label_create(root);
-    lv_obj_set_pos(footer_lbl_, 4, view::kContentHeight - kFooterH);
-    lv_obj_set_width(footer_lbl_, 312);
+    lv_obj_set_pos(footer_lbl_, ui::px(4), view::kContentHeight - kFooterH);
+    lv_obj_set_width(footer_lbl_, (ui::kUi.screen_width - ui::px(8)));
     lv_obj_set_style_text_font(footer_lbl_, use_sm, 0);
     lv_obj_set_style_text_color(footer_lbl_, tok.ink_dim, 0);
     lv_label_set_long_mode(footer_lbl_, LV_LABEL_LONG_CLIP);
@@ -460,9 +460,9 @@ void RfSpectrumScreen::update_header() {
     if (!peak_lbl_ || !view_lbl_) return;
     if (help_on_) {
         // i18n: max 312 px at 11
-        view::set_label_text(peak_lbl_, tr("Keys: F/X pan   Z/C zoom   # type MHz"));
+        view::set_label_text(peak_lbl_, view::device_key_hint(tr("Keys: F/X pan   Z/C zoom   # type MHz")));
         // i18n: max 312 px at 10
-        view::set_label_text(view_lbl_, tr("H line/waterfall  Enter Listen  S find  ?=help"));
+        view::set_label_text(view_lbl_, (ui::kLarge ? tr("H line/waterfall  Enter Listen  Shift+S find  ?=help") : tr("H line/waterfall  Enter Listen  S find  ?=help")));
         return;
     }
     if (entering_freq_) {
@@ -515,13 +515,13 @@ void RfSpectrumScreen::draw_plot() {
 
     fill_rect(data, stride_, plot_w_, canvas_h, 0, 0, plot_w_ - 1, canvas_h - 1, bg);
 
-    constexpr int kLeft = 28;
-    constexpr int kBottom = 8;
+    constexpr int kLeft = ui::px(28);
+    constexpr int kBottom = ui::px(8);
     const bool waterfall_mode = display_mode_ == DisplayMode::Waterfall;
-    const int plot_top = 2;
-    const int plot_bottom = canvas_h - kBottom - 1;
+    const int plot_top = ui::px(2);
+    const int plot_bottom = canvas_h - kBottom - ui::px(1);
     const int plot_left = kLeft;
-    const int plot_right = plot_w_ - 2;
+    const int plot_right = plot_w_ - ui::px(2);
     const int plot_inner_h = std::max(8, plot_bottom - plot_top);
 
     std::vector<uint32_t> freqs;
@@ -903,7 +903,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         return true;
     }
     // Pan: F/X → LEFT/RIGHT (or LV keys)
-    if (key == LV_KEY_LEFT || key == 'f' || key == 'F') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'f')) {
         center_hz_ = center_hz_ > span_hz_ / 8 ? center_hz_ - span_hz_ / 8 : center_hz_;
         if (preset_ != PresetId::Full && preset_ != PresetId::Custom) {
             std::lock_guard<std::mutex> lock(data_mu_);
@@ -911,7 +911,7 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         }
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'x' || key == 'X') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'x')) {
         center_hz_ += span_hz_ / 8;
         if (preset_ != PresetId::Full && preset_ != PresetId::Custom) {
             std::lock_guard<std::mutex> lock(data_mu_);
@@ -920,13 +920,13 @@ bool RfSpectrumScreen::handle_key(uint32_t key) {
         return true;
     }
     // Zoom span: Z/C → UP/DOWN
-    if (key == LV_KEY_UP || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'z')) {
         span_hz_ = std::max(200000u, span_hz_ / 2);
         std::lock_guard<std::mutex> lock(data_mu_);
         rebuild_freqs();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'c' || key == 'C') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'c')) {
         span_hz_ = std::min(628000000u, span_hz_ * 2);
         std::lock_guard<std::mutex> lock(data_mu_);
         rebuild_freqs();

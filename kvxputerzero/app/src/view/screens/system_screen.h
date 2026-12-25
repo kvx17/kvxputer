@@ -33,6 +33,7 @@ private:
     lv_obj_t* batt_val_{nullptr};
     lv_obj_t* batt_bar_{nullptr};
     lv_obj_t* mem_val_{nullptr};
+    lv_obj_t* info_{nullptr}; // HackberryPi: temperature, load, uptime, addresses, kernel
     lv_obj_t* mem_bar_{nullptr};
     lv_obj_t* disk_val_{nullptr};
     lv_obj_t* disk_bar_{nullptr};

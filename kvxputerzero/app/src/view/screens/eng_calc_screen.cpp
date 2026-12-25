@@ -13,21 +13,21 @@
 namespace screen {
 namespace {
 
-constexpr int kLineScroll = 12;
-constexpr int kFieldH = 18;
+constexpr int kLineScroll = ui::px(12);
+constexpr int kFieldH = ui::kLarge ? 50 : ui::px(18); // large: finger-sized boxes
 
 lv_obj_t* make_small_ta(lv_obj_t* parent, const view::KvxTokens& tok, const lv_font_t* font, int w) {
     auto* ta = lv_textarea_create(parent);
     lv_obj_set_size(ta, w, kFieldH);
     lv_textarea_set_one_line(ta, true);
     lv_textarea_set_max_length(ta, 96);
-    lv_obj_set_style_pad_all(ta, 2, 0);
-    lv_obj_set_style_radius(ta, 3, 0);
-    lv_obj_set_style_border_width(ta, 1, 0);
+    lv_obj_set_style_pad_all(ta, ui::px(2), 0);
+    lv_obj_set_style_radius(ta, ui::px(3), 0);
+    lv_obj_set_style_border_width(ta, ui::px(1), 0);
     lv_obj_set_style_border_color(ta, tok.rule, 0);
     lv_obj_set_style_bg_color(ta, tok.surface, 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_font(ta, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(ta, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(ta, tok.ink, 0);
     lv_obj_clear_flag(ta, LV_OBJ_FLAG_SCROLLABLE);
     return ta;
@@ -88,9 +88,9 @@ void EngCalcScreen::build() {
     make_header(content(), tr(tools::engcalc::op_label(op_)));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
 
     const auto& sch = tools::engcalc::schema_for(op_);
     std::string initial = persist_.last_line;
@@ -102,35 +102,35 @@ void EngCalcScreen::build() {
         values_ = {"yellow", "violet", "red", "gold"};
     }
 
-    int y = 20;
+    int y = ui::px(20);
     if (sch.modes && sch.mode_count > 0) {
         // Segmented tabs show every mode at once; Left/Right switch them when the
         // tab row is focused (focus_ == -1). The box gets a subtle highlight then.
         mode_box_ = lv_obj_create(content());
         lv_obj_remove_style_all(mode_box_);
         lv_obj_set_pos(mode_box_, 0, y);
-        lv_obj_set_size(mode_box_, view::kScreenWidth, 19);
-        lv_obj_set_style_radius(mode_box_, 3, 0);
+        lv_obj_set_size(mode_box_, view::kScreenWidth, ui::px(19));
+        lv_obj_set_style_radius(mode_box_, ui::px(3), 0);
         lv_obj_clear_flag(mode_box_, LV_OBJ_FLAG_SCROLLABLE);
         std::vector<std::string> names;
         for (int i = 0; i < sch.mode_count; ++i) names.emplace_back(trc("calculator", sch.modes[i].label));
         mode_tabs_.build(mode_box_, 0, names, font10, tok);
         mode_tabs_.set_active(std::max(0, std::min(mode_index_, sch.mode_count - 1)), false);
-        y += 21;
+        y += ui::px(21);
     }
 
     fields_row_ = lv_obj_create(content());
     lv_obj_remove_style_all(fields_row_);
-    lv_obj_set_pos(fields_row_, 2, y);
-    lv_obj_set_width(fields_row_, view::kScreenWidth - 4);
+    lv_obj_set_pos(fields_row_, ui::px(2), y);
+    lv_obj_set_width(fields_row_, view::kScreenWidth - ui::px(4));
     lv_obj_set_height(fields_row_, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(fields_row_, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(fields_row_, 4, 0);
-    lv_obj_set_style_pad_row(fields_row_, 2, 0);
+    lv_obj_set_style_pad_column(fields_row_, ui::px(4), 0);
+    lv_obj_set_style_pad_row(fields_row_, ui::px(2), 0);
     lv_obj_clear_flag(fields_row_, LV_OBJ_FLAG_SCROLLABLE);
 
     if (sch.kind == tools::engcalc::FormKind::Paste) {
-        paste_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+        paste_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
         view::set_placeholder(paste_ta_, tr("paste / type"));
         if (!values_.empty()) lv_textarea_set_text(paste_ta_, values_[0].c_str());
         lv_obj_align(paste_ta_, LV_ALIGN_TOP_MID, 0, y);
@@ -142,7 +142,7 @@ void EngCalcScreen::build() {
     const auto& sch_glyphs = tools::engcalc::schema_for(op_);
     const bool has_glyphs = sch_glyphs.glyphs && sch_glyphs.glyphs[0] != '\0';
     if (has_glyphs) {
-        keys_.build(content(), tok, font10, fields_bottom_y_ + 2, view::kScreenWidth - 8, sch_glyphs.glyphs,
+        keys_.build(content(), tok, font10, fields_bottom_y_ + ui::px(2), view::kScreenWidth - ui::px(8), sch_glyphs.glyphs,
                     [this](char ch) { insert_char(ch); });
         keys_built_ = true;
     } else {
@@ -150,11 +150,11 @@ void EngCalcScreen::build() {
     }
 
     // Result sits right under fields, or under the glyph strip when present.
-    const int out_top = fields_bottom_y_ + (keys_built_ ? 22 : 4);
+    const int out_top = fields_bottom_y_ + (keys_built_ ? ui::px(22) : ui::px(4));
     output_box_ = lv_obj_create(content());
     lv_obj_remove_style_all(output_box_);
-    lv_obj_set_size(output_box_, view::kScreenWidth - 8, std::max(24, view::kContentHeight - out_top - 2));
-    lv_obj_align(output_box_, LV_ALIGN_TOP_LEFT, 4, out_top);
+    lv_obj_set_size(output_box_, view::kScreenWidth - ui::px(8), std::max(ui::px(24), view::kContentHeight - out_top - ui::px(2)));
+    lv_obj_align(output_box_, LV_ALIGN_TOP_LEFT, ui::px(4), out_top);
     lv_obj_add_flag(output_box_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(output_box_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(output_box_, LV_SCROLLBAR_MODE_AUTO);
@@ -170,14 +170,14 @@ void EngCalcScreen::build() {
         lv_obj_set_style_text_color(output_label_, tok.ink, 0);
     }
     lv_label_set_long_mode(output_label_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(output_label_, view::kScreenWidth - 12);
+    lv_obj_set_width(output_label_, view::kScreenWidth - ui::px(12));
     lv_obj_set_height(output_label_, LV_SIZE_CONTENT);
 
     scroll_hint_ = lv_label_create(content());
     lv_label_set_text(scroll_hint_, "");
     lv_obj_set_style_text_font(scroll_hint_, font10, 0);
     lv_obj_set_style_text_color(scroll_hint_, tok.ink_dim, 0);
-    lv_obj_align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -1);
+    lv_obj_align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -ui::px(4), -ui::px(1));
 
     help_.build(root(), assets(), tok);
     favorites_.build(root(), assets(), tok);
@@ -189,17 +189,17 @@ void EngCalcScreen::build() {
 
 void EngCalcScreen::layout_below_fields() {
     if (keys_built_) keys_.set_y(fields_bottom_y_ + 2);
-    const int out_top = fields_bottom_y_ + (keys_built_ ? 22 : 4);
+    const int out_top = fields_bottom_y_ + (keys_built_ ? ui::px(22) : ui::px(4));
     if (output_box_) {
         lv_obj_set_y(output_box_, out_top);
-        lv_obj_set_height(output_box_, std::max(24, view::kContentHeight - out_top - 2));
+        lv_obj_set_height(output_box_, std::max(ui::px(24), view::kContentHeight - out_top - ui::px(2)));
     }
 }
 
 void EngCalcScreen::rebuild_fields() {
     const auto tok = tokens();
-    const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    const lv_font_t* font10 = assets().load_standard_font(ui::kLarge ? 13 : 10);
+    if (!font10) font10 = KVX_FONT(12);
     const auto& sch = tools::engcalc::schema_for(op_);
 
     if (!fields_row_ || sch.kind == tools::engcalc::FormKind::Paste) {
@@ -223,21 +223,21 @@ void EngCalcScreen::rebuild_fields() {
     }
 
     const int cols = (n <= 2) ? std::max(1, n) : 2;
-    const int cell_w = (view::kScreenWidth - 12) / cols;
+    const int cell_w = (view::kScreenWidth - ui::px(12)) / cols;
     const auto field_label = [&](int i) {
         const int f = sch.kind == tools::engcalc::FormKind::List ? 0 : i;
         return fields ? trc("calculator", fields[f].label) : "v";
     };
-    int label_w = 38; // all boxes start after the longest label
+    int label_w = ui::px(38); // all boxes start after the longest label
     for (int i = 0; i < n; ++i) {
         lv_point_t size{};
         lv_text_get_size(&size, field_label(i), font10, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        label_w = std::clamp(static_cast<int>(size.x) + 3, label_w, 72);
+        label_w = std::clamp(static_cast<int>(size.x) + 3, label_w, ui::kLarge ? 170 : 72);
     }
     for (int i = 0; i < n; ++i) {
         auto* cell = lv_obj_create(fields_row_);
         lv_obj_remove_style_all(cell);
-        lv_obj_set_size(cell, cell_w - 2, kFieldH);
+        lv_obj_set_size(cell, cell_w - ui::px(2), kFieldH);
         lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
 
         auto* lab = lv_label_create(cell);
@@ -258,10 +258,10 @@ void EngCalcScreen::rebuild_fields() {
             }
             auto* chip = lv_obj_create(cell);
             lv_obj_remove_style_all(chip);
-            lv_obj_set_size(chip, cell_w - 2 - label_w, kFieldH);
+            lv_obj_set_size(chip, cell_w - ui::px(2) - label_w, kFieldH);
             lv_obj_align(chip, LV_ALIGN_RIGHT_MID, 0, 0);
-            lv_obj_set_style_radius(chip, 3, 0);
-            lv_obj_set_style_border_width(chip, 1, 0);
+            lv_obj_set_style_radius(chip, ui::px(3), 0);
+            lv_obj_set_style_border_width(chip, ui::px(1), 0);
             lv_obj_set_style_border_color(chip, tok.rule, 0);
             lv_obj_set_style_bg_color(chip, tok.surface, 0);
             lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
@@ -299,14 +299,14 @@ void EngCalcScreen::focus_field(int index) {
     for (size_t i = 0; i < field_tas_.size(); ++i) {
         const bool on = static_cast<int>(i) == focus_;
         lv_obj_set_style_border_color(field_tas_[i], on ? tok.accent : tok.rule, 0);
-        lv_obj_set_style_border_width(field_tas_[i], on ? 2 : 1, 0);
+        lv_obj_set_style_border_width(field_tas_[i], on ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_bg_color(field_tas_[i], on ? tok.surface_sel : tok.surface, 0);
         recolor_swatch(static_cast<int>(i));  // keep colour chips painted (focus = border only)
     }
     if (paste_ta_) {
         const bool on = focus_ == 0;
         lv_obj_set_style_border_color(paste_ta_, on ? tok.accent : tok.rule, 0);
-        lv_obj_set_style_border_width(paste_ta_, on ? 2 : 1, 0);
+        lv_obj_set_style_border_width(paste_ta_, on ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_bg_color(paste_ta_, on ? tok.surface_sel : tok.surface, 0);
     }
     if (mode_box_) {
@@ -573,7 +573,7 @@ void EngCalcScreen::run_now() {
     view_model().set_work_output(out);
     view::set_label_text(output_label_, out.c_str());
     lv_obj_set_style_text_color(output_label_, tokens().ink, 0);  // clear empty-state dim
-    lv_obj_set_width(output_label_, view::kScreenWidth - 12);
+    lv_obj_set_width(output_label_, view::kScreenWidth - ui::px(12));
     lv_obj_set_height(output_label_, LV_SIZE_CONTENT);
     if (output_box_) lv_obj_scroll_to_y(output_box_, 0, LV_ANIM_OFF);
     result_focus_ = true;
@@ -605,7 +605,7 @@ void EngCalcScreen::open_favorites() {
                   "Run a calculation, then tap the list icon to save.\n"
                   "Tap again and press 1-8 to recall.");
     } else {
-        body = std::string(tr("Tap number to recall · Sym+S saves current")) + "\n";
+        body = std::string(view::device_key_hint(tr("Tap number to recall · Sym+S saves current"))) + "\n";
         for (size_t i = 0; i < persist_.favorites.size() && i < 8; ++i) {
             body += std::to_string(i + 1);
             body += ") ";
@@ -658,12 +658,12 @@ const char* EngCalcScreen::typing_hint() const {
         return tr("Enter=run  Down=+row  Bksp=-row");
     if (sch.kind == tools::engcalc::FormKind::Paste)
         // i18n: max 264 px at 11
-        return tr("Enter=run  Sym=symbols  Tab=help");
+        return view::device_key_hint(tr("Enter=run  Sym=symbols  Tab=help"));
     if (sch.modes && sch.mode_count > 0)
         // i18n: max 264 px at 11
         return tr("Enter=run  arrows=fields/mode  Sym");
     // i18n: max 264 px at 11
-    return tr("Enter=run  arrows=move  Sym=symbols");
+    return view::device_key_hint(tr("Enter=run  arrows=move  Sym=symbols"));
 }
 
 std::array<view::widgets::ActionSlot, 5> EngCalcScreen::nav_actions() {

@@ -1,4 +1,5 @@
 #include "cc1101.h"
+#include "device_traits.h"
 
 #include "cap_detect.h"
 #include "cap_power.h"
@@ -25,7 +26,7 @@ namespace {
 #if defined(USE_DESKTOP) && USE_DESKTOP
 constexpr bool kDesktop = true;
 #else
-constexpr bool kDesktop = false;
+constexpr bool kDesktop = !kDevice.has_caps_bus; // no Cap bus on this device
 #endif
 
 constexpr double kFxosc = 26000000.0;

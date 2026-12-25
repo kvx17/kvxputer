@@ -342,7 +342,9 @@ bool CameraSession::start(std::string& error) {
             error.clear();
         } else {
             backend_ = "none";
-            if (!cam_err.empty() && !v4l_err.empty()) {
+            if (cam_err == "No libcamera camera found" && !v4l_err.empty()) {
+                error = v4l_err; // nothing on the camera port: only the USB hint helps
+            } else if (!cam_err.empty() && !v4l_err.empty()) {
                 error = cam_err + "; " + v4l_err;
             } else if (!cam_err.empty()) {
                 error = cam_err;
@@ -1006,6 +1008,7 @@ bool CameraSession::open_v4l2(std::string& error) {
     }
 
     std::string last;
+    bool saw_usb = false; // a USB capture node existed but failed to open
     for (int idx : indices) {
         const std::string path = "/dev/video" + std::to_string(idx);
         std::string err;
@@ -1013,9 +1016,15 @@ bool CameraSession::open_v4l2(std::string& error) {
             error.clear();
             return true;
         }
-        if (!err.empty()) last = err;
+        if (err.find("skip non-USB") == std::string::npos &&
+            err.find("not a streaming capture device") == std::string::npos) {
+            saw_usb = true;
+            if (!err.empty()) last = err;
+        }
     }
-    error = last.empty() ? "no usable V4L2 USB camera" : last;
+    // Onboard ISP / codec nodes are not cameras: say what the user can do about it.
+    error = saw_usb ? (last.empty() ? "USB camera failed to start" : last) // i18n-ignore: error
+                    : "No USB camera found. Plug one in."; // i18n-ignore: error
     return false;
 #endif
 }

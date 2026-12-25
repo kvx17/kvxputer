@@ -8,23 +8,23 @@ namespace view::widgets {
 lv_obj_t* make_status_chip(lv_obj_t* body, const char* text, view::StatusPillKind kind,
                            const lv_font_t* font, const view::KvxTokens& tokens) {
     lv_obj_t* pill = view::make_status_pill(body, text, kind, font, tokens);
-    view::align(pill, LV_ALIGN_TOP_RIGHT, -4, 22);
+    view::align(pill, LV_ALIGN_TOP_RIGHT, -ui::px(4), ui::px(22));
     return pill;
 }
 
 lv_obj_t* make_hint_bar(lv_obj_t* body, const char* text, const lv_font_t* font,
                         const view::KvxTokens& tokens) {
     lv_obj_t* hint = lv_label_create(body);
-    lv_obj_set_style_text_font(hint, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint, tokens.ink_dim, 0);
     lv_label_set_text(hint, text ? text : "");
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
     return hint;
 }
 
 lv_obj_t* make_readout(lv_obj_t* parent, const lv_font_t* big_font, const view::KvxTokens& tokens) {
     lv_obj_t* r = lv_label_create(parent);
-    lv_obj_set_style_text_font(r, big_font ? big_font : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(r, big_font ? big_font : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(r, tokens.accent, 0);
     lv_label_set_text(r, "");
     return r;
@@ -32,7 +32,7 @@ lv_obj_t* make_readout(lv_obj_t* parent, const lv_font_t* big_font, const view::
 
 lv_obj_t* make_caption(lv_obj_t* parent, const lv_font_t* font, const view::KvxTokens& tokens) {
     lv_obj_t* c = lv_label_create(parent);
-    lv_obj_set_style_text_font(c, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(c, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(c, tokens.ink_dim, 0);
     lv_label_set_text(c, "");
     return c;
@@ -55,7 +55,7 @@ void SectionTabs::build(lv_obj_t* body, int y, const std::vector<std::string>& n
 
     for (int i = 0; i < n; ++i) {
         lv_obj_t* lbl = lv_label_create(body);
-        lv_obj_set_style_text_font(lbl, font ? font : &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lbl, font ? font : KVX_FONT(12), 0);
         view::set_label_text(lbl, names[i].c_str());
         lv_obj_set_width(lbl, slot_w_);
         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -65,11 +65,11 @@ void SectionTabs::build(lv_obj_t* body, int y, const std::vector<std::string>& n
 
     underline_ = lv_obj_create(body);
     lv_obj_remove_style_all(underline_);
-    lv_obj_set_size(underline_, underline_w_, 2);
-    lv_obj_set_style_radius(underline_, 1, 0);
+    lv_obj_set_size(underline_, underline_w_, ui::px(2));
+    lv_obj_set_style_radius(underline_, ui::px(1), 0);
     lv_obj_set_style_bg_color(underline_, tokens_.accent, 0);
     lv_obj_set_style_bg_opa(underline_, LV_OPA_COVER, 0);
-    lv_obj_set_y(underline_, y + 16);
+    lv_obj_set_y(underline_, y + ui::px(16));
 
     set_active(0, false);
 }

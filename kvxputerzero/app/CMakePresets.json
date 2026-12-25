@@ -117,6 +117,36 @@
             "environment": {
                 "VCPKG_DEFAULT_HOST_TRIPLET": "x64-mingw-dynamic"
             }
+        },
+        {
+            "name": "hackberrycm5",
+            "displayName": "HackberryPi CM5 Native Build",
+            "description": "Native build on a HackberryPi CM5 (720x720 touch UI, fullscreen SDL window)",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "/usr/bin/gcc",
+                "CMAKE_CXX_COMPILER": "/usr/bin/g++",
+                "CMAKE_CONFIGURATION_TYPES": "Debug;Release",
+                "FETCHCONTENT_BASE_DIR": "${sourceDir}/.cache/hackberrycm5-deps",
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/${presetName}/install",
+                "CM0_SDK_ROOT": "/",
+                "CM0_ALLOW_FETCH_DEPS": "ON",
+                "USE_DESKTOP": "OFF",
+                "APP_USE_DRM": "OFF",
+                "KVX_DEVICE": "hackberry-cm5"
+            }
+        },
+        {
+            "name": "linux-x86-64-large",
+            "displayName": "Linux Desktop Simulator (large UI)",
+            "description": "Desktop simulator with the 720x720 large UI profile used by the HackberryPi CM5",
+            "inherits": [
+                "linux-x86-64"
+            ],
+            "cacheVariables": {
+                "KVX_UI_PROFILE": "large"
+            }
         }
     ],
     "buildPresets": [
@@ -189,6 +219,21 @@
             "name": "win32-mingw64-rel",
             "configurePreset": "win32-mingw64",
             "configuration": "Release"
+        },
+        {
+            "name": "hackberrycm5-dbg",
+            "configurePreset": "hackberrycm5",
+            "configuration": "Debug"
+        },
+        {
+            "name": "hackberrycm5-rel",
+            "configurePreset": "hackberrycm5",
+            "configuration": "Release"
+        },
+        {
+            "name": "linux-x86-64-large-dbg",
+            "configurePreset": "linux-x86-64-large",
+            "configuration": "Debug"
         }
     ],
     "packagePresets": [
@@ -204,6 +249,20 @@
                 "Release"
             ],
             "configFile": "${sourceDir}/build/cp0-cross/CPackConfig.cmake",
+            "packageDirectory": "${sourceDir}/dist"
+        },
+        {
+            "name": "hackberrycm5-deb",
+            "displayName": "HackberryPi CM5 Debian Package",
+            "description": "Package the HackberryPi CM5 release build as a Debian package in dist/",
+            "configurePreset": "hackberrycm5",
+            "generators": [
+                "DEB"
+            ],
+            "configurations": [
+                "Release"
+            ],
+            "configFile": "${sourceDir}/build/hackberrycm5/CPackConfig.cmake",
             "packageDirectory": "${sourceDir}/dist"
         }
     ],
@@ -224,6 +283,25 @@
                 {
                     "type": "package",
                     "name": "cp0-cross-deb"
+                }
+            ]
+        },
+        {
+            "name": "hackberrycm5",
+            "displayName": "Configure, Build, and Package HackberryPi CM5",
+            "description": "Configure hackberrycm5, build Release, then produce the Debian package",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "hackberrycm5"
+                },
+                {
+                    "type": "build",
+                    "name": "hackberrycm5-rel"
+                },
+                {
+                    "type": "package",
+                    "name": "hackberrycm5-deb"
                 }
             ]
         }

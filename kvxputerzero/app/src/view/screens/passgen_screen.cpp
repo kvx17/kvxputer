@@ -25,7 +25,7 @@ void PassgenScreen::build() {
     make_header(content(), tr("Passgen"));
     const auto tok = tokens();
     font_ = assets().load_standard_font(13);
-    if (!font_) font_ = &lv_font_montserrat_14;
+    if (!font_) font_ = KVX_FONT(14);
     icon_font_ = assets().load_font("Phosphor-Fill.ttf", 13);
     mono_font_ = assets().load_font("NotoSans-Italic.ttf", 13);
 
@@ -33,28 +33,32 @@ void PassgenScreen::build() {
     if (auto* sf = assets().load_standard_font(11)) lv_obj_set_style_text_font(status_, sf, 0);
     lv_obj_set_style_text_color(status_, tok.ink_dim, 0);
     lv_label_set_long_mode(status_, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(status_, view::kScreenWidth - 8);
-    lv_obj_align(status_, LV_ALIGN_TOP_MID, 0, 19);
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(status_, LV_ALIGN_TOP_MID, 0, ui::px(19));
 
     // Fixed single row of chips: scrolls horizontally if they overflow.
     chip_row_ = lv_obj_create(content());
     lv_obj_remove_style_all(chip_row_);
-    lv_obj_align(chip_row_, LV_ALIGN_TOP_MID, 0, 32);
-    lv_obj_set_size(chip_row_, view::kScreenWidth - 8, 30);
-    lv_obj_set_flex_flow(chip_row_, LV_FLEX_FLOW_ROW);
+    lv_obj_align(chip_row_, LV_ALIGN_TOP_MID, 0, ui::px(32));
+    // Large profile: the option chips wrap onto two rows instead of scrolling off the edge.
+    constexpr int kChipRowsH = ui::kLarge ? ui::px(24) * 2 + ui::px(4) + ui::px(4) : ui::px(30);
+    lv_obj_set_size(chip_row_, view::kScreenWidth - ui::px(8), kChipRowsH);
+    lv_obj_set_flex_flow(chip_row_, ui::kLarge ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_row(chip_row_, ui::px(4), 0);
     lv_obj_set_flex_align(chip_row_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(chip_row_, 4, 0);
+    lv_obj_set_style_pad_column(chip_row_, ui::px(4), 0);
     lv_obj_set_scroll_dir(chip_row_, LV_DIR_HOR);
     lv_obj_set_scrollbar_mode(chip_row_, LV_SCROLLBAR_MODE_OFF);
 
     // Passwords: scrolls vertically only when there is more than one.
     pw_area_ = lv_obj_create(content());
     lv_obj_remove_style_all(pw_area_);
-    lv_obj_align(pw_area_, LV_ALIGN_TOP_MID, 0, 66);
-    lv_obj_set_size(pw_area_, view::kScreenWidth - 8, view::kContentHeight - 68);
+    const int pw_top = ui::px(32) + kChipRowsH + ui::px(4);
+    lv_obj_align(pw_area_, LV_ALIGN_TOP_MID, 0, pw_top);
+    lv_obj_set_size(pw_area_, view::kScreenWidth - ui::px(8), view::kContentHeight - pw_top - ui::px(2));
     lv_obj_set_flex_flow(pw_area_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(pw_area_, 3, 0);
+    lv_obj_set_style_pad_row(pw_area_, ui::px(3), 0);
     lv_obj_set_scroll_dir(pw_area_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(pw_area_, LV_SCROLLBAR_MODE_AUTO);
 
@@ -114,13 +118,13 @@ void PassgenScreen::rebuild_chips() {
         const bool action = (i == CGenerate || i == CSave);
         auto* chip = lv_obj_create(chip_row_);
         lv_obj_remove_style_all(chip);
-        lv_obj_set_height(chip, 24);
+        lv_obj_set_height(chip, ui::px(24));
         lv_obj_set_width(chip, LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_hor(chip, 8, 0);
-        lv_obj_set_style_radius(chip, 12, 0);
+        lv_obj_set_style_pad_hor(chip, ui::px(8), 0);
+        lv_obj_set_style_radius(chip, ui::px(12), 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(chip, (d.toggle && d.on) ? tok.accent : tok.surface, 0);
-        lv_obj_set_style_border_width(chip, selected ? 2 : 1, 0);
+        lv_obj_set_style_border_width(chip, selected ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_border_color(chip, selected ? tok.accent : tok.rule, 0);
         lv_obj_clear_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(chip, LV_OBJ_FLAG_CLICKABLE);
@@ -150,11 +154,11 @@ void PassgenScreen::rebuild_passwords() {
         lv_obj_remove_style_all(row);
         lv_obj_set_width(row, lv_pct(100));
         lv_obj_set_height(row, LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_all(row, 5, 0);
-        lv_obj_set_style_radius(row, 5, 0);
+        lv_obj_set_style_pad_all(row, ui::px(5), 0);
+        lv_obj_set_style_radius(row, ui::px(5), 0);
         lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(row, tok.surface, 0);
-        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_width(row, ui::px(1), 0);
         lv_obj_set_style_border_color(row, tok.rule, 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
@@ -175,7 +179,7 @@ void PassgenScreen::move(int delta) {
     sel_ = (sel_ + delta + CChipCount) % CChipCount;
     for (int i = 0; i < static_cast<int>(chips_.size()); ++i) {
         const bool selected = i == sel_;
-        lv_obj_set_style_border_width(chips_[static_cast<size_t>(i)], selected ? 2 : 1, 0);
+        lv_obj_set_style_border_width(chips_[static_cast<size_t>(i)], selected ? ui::px(2) : ui::px(1), 0);
         lv_obj_set_style_border_color(chips_[static_cast<size_t>(i)],
                                       selected ? tok.accent : tok.rule, 0);
     }
@@ -267,14 +271,14 @@ void PassgenScreen::build_help() {
     const auto tok = tokens();
     auto* panel = lv_obj_create(help_);
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 300, 156);
+    lv_obj_set_size(panel, ui::px(300), ui::px(156));
     lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_set_style_radius(panel, ui::px(6), 0);
     lv_obj_set_style_bg_color(panel, tok.surface, 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(panel, tok.accent, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_pad_all(panel, 8, 0);
+    lv_obj_set_style_border_width(panel, ui::px(1), 0);
+    lv_obj_set_style_pad_all(panel, ui::px(8), 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* title_font = assets().load_standard_font(14);
@@ -289,14 +293,14 @@ void PassgenScreen::build_help() {
     lv_label_set_text(close, tr("H close"));
     lv_obj_set_style_text_color(close, tok.accent, 0);
     if (row_font) lv_obj_set_style_text_font(close, row_font, 0);
-    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 2);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, ui::px(2));
 
     help_list_ = lv_obj_create(panel);
     lv_obj_remove_style_all(help_list_);
-    lv_obj_set_size(help_list_, 284, 124);
+    lv_obj_set_size(help_list_, ui::px(284), ui::px(124));
     lv_obj_align(help_list_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(help_list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(help_list_, 1, 0);
+    lv_obj_set_style_pad_row(help_list_, ui::px(1), 0);
     lv_obj_set_scroll_dir(help_list_, LV_DIR_VER);
     lv_obj_add_flag(help_list_, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -329,7 +333,7 @@ void PassgenScreen::build_help() {
         lv_label_set_text(row, tr(text));
         lv_obj_set_style_text_color(row, tok.ink, 0);
         if (row_font) lv_obj_set_style_text_font(row, row_font, 0);
-        lv_obj_set_width(row, 276);
+        lv_obj_set_width(row, ui::px(276));
         lv_label_set_long_mode(row, LV_LABEL_LONG_WRAP);
     }
 }
@@ -348,11 +352,11 @@ void PassgenScreen::set_help(bool open) {
 bool PassgenScreen::handle_key(uint32_t key) {
     if (help_open_) {
         if (help_list_ && (key == LV_KEY_DOWN || key == LV_KEY_RIGHT)) {
-            lv_obj_scroll_by(help_list_, 0, -18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, -ui::px(18), LV_ANIM_OFF);
             return true;
         }
         if (help_list_ && (key == LV_KEY_UP || key == LV_KEY_LEFT)) {
-            lv_obj_scroll_by(help_list_, 0, 18, LV_ANIM_OFF);
+            lv_obj_scroll_by(help_list_, 0, ui::px(18), LV_ANIM_OFF);
             return true;
         }
         set_help(false);

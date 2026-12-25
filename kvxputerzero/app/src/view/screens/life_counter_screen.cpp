@@ -96,36 +96,36 @@ void LifeCounterScreen::build() {
     make_header(content(), title());
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* big = assets().load_standard_font(28);
-    if (!big) big = &lv_font_montserrat_28;
+    if (!big) big = KVX_FONT(28);
     const lv_font_t* small = assets().load_standard_font(11);
     if (!small) small = font;
 
     for (int i = 0; i < 2; ++i) {
-        const int x = i == 0 ? 8 : 164;
+        const int x = i == 0 ? ui::px(8) : ui::px(164);
         name_[i] = lv_label_create(content());
         lv_label_set_text(name_[i], side_name(i));
-        lv_obj_set_pos(name_[i], x, 24);
+        lv_obj_set_pos(name_[i], x, ui::px(24));
         lv_obj_set_style_text_font(name_[i], font, 0);
 
         score_[i] = lv_label_create(content());
         lv_label_set_text(score_[i], "0");
-        lv_obj_set_pos(score_[i], x, 42);
+        lv_obj_set_pos(score_[i], x, ui::px(42));
         lv_obj_set_style_text_font(score_[i], big, 0);
 
         sub_[i] = lv_label_create(content());
         lv_label_set_text(sub_[i], "");
-        lv_obj_set_pos(sub_[i], x, 78);
-        lv_obj_set_width(sub_[i], 148);
+        lv_obj_set_pos(sub_[i], x, ui::px(78));
+        lv_obj_set_width(sub_[i], ui::px(148));
         lv_label_set_long_mode(sub_[i], LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_font(sub_[i], small, 0);
         lv_obj_set_style_text_color(sub_[i], tok.ink_dim, 0);
     }
 
     status_ = lv_label_create(content());
-    lv_obj_set_pos(status_, 8, 100);
-    lv_obj_set_width(status_, view::kScreenWidth - 16);
+    lv_obj_set_pos(status_, ui::px(8), ui::px(100));
+    lv_obj_set_width(status_, view::kScreenWidth - ui::px(16));
     lv_label_set_long_mode(status_, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(status_, small, 0);
     lv_obj_set_style_text_color(status_, tok.ink_dim, 0);
@@ -166,7 +166,7 @@ void LifeCounterScreen::refresh() {
         line = sfmt(tr("step %d    1=100  2=500  3=1000  H half  R reset"), step_);
     } else if (game_ == LifeGame::Magic) {
         line = poison_mode_ // i18n: max 304 px at 11
-                   ? tr("POISON    F/X +/-    P life")
+                   ? view::device_key_hint(tr("POISON    F/X +/-    P life"))
                    // i18n: max 304 px at 11
                    : sfmt(tr("step %d   start %d    1/5 step  S 20/40  P poison"), step_, origin_);
     } else {
@@ -178,7 +178,7 @@ void LifeCounterScreen::refresh() {
 
 const char* LifeCounterScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Tab help | Enter run | F/X fields | Esc");
+    return view::device_key_hint(tr("Tab help | Enter run | F/X fields | Esc"));
 }
 
 std::array<view::widgets::ActionSlot, 5> LifeCounterScreen::nav_actions() {
@@ -217,19 +217,19 @@ bool LifeCounterScreen::handle_key(uint32_t key) {
     if (key >= 'A' && key <= 'Z') letter = static_cast<char>(key - 'A' + 'a');
     else if (key >= 'a' && key <= 'z') letter = static_cast<char>(key);
 
-    if (key == LV_KEY_LEFT || letter == 'z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(letter, 'z')) {
         side_ = 0;
         refresh();
         return true;
     }
-    if (key == LV_KEY_RIGHT || letter == 'c') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(letter, 'c')) {
         side_ = 1;
         refresh();
         return true;
     }
 
-    const bool add = key == LV_KEY_UP || letter == 'f' || key == LV_KEY_ENTER || key == '+';
-    const bool sub = key == LV_KEY_DOWN || letter == 'x' || key == LV_KEY_BACKSPACE || key == '-';
+    const bool add = key == LV_KEY_UP || ui::cp_arrow(letter, 'f') || key == LV_KEY_ENTER || key == '+';
+    const bool sub = key == LV_KEY_DOWN || ui::cp_arrow(letter, 'x') || key == LV_KEY_BACKSPACE || key == '-';
 
     if (game_ == LifeGame::Truco) {
         if (key == '1') {

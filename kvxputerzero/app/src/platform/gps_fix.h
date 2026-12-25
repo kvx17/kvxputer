@@ -76,6 +76,11 @@ struct GpsSessionState {
 };
 
 // Streaming GPS. Poll state() from the UI/worker thread. Desktop start() never opens /dev.
+// Serial port for a GPS / UART module when none is configured: the Cap/Unit UART
+// (/dev/serial0) on the Cardputer, else the first USB serial device (u-blox and most
+// GPS receivers enumerate as ttyACM*, CH340/CP210x bridges as ttyUSB*).
+std::string default_serial_tty();
+
 class GpsSession {
 public:
     GpsSession() = default;

@@ -13,8 +13,8 @@
 namespace screen {
 namespace {
 
-constexpr int kLineScroll = 14;
-constexpr int kPageScroll = 56;
+constexpr int kLineScroll = ui::px(14);
+constexpr int kPageScroll = ui::px(56);
 
 } // namespace
 
@@ -66,9 +66,9 @@ void DocScreen::build() {
     make_header(content(), title_.c_str());
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
 
-    panel_ = view::make_panel(content(), 18, tok);
+    panel_ = view::make_panel(content(), ui::px(18), tok);
     body_label_ = view::make_doc_body(panel_, font, tok);
     lv_label_set_text(body_label_, render_markup(body_).c_str());
 
@@ -76,7 +76,7 @@ void DocScreen::build() {
     lv_label_set_text(scroll_hint_, "");
     lv_obj_set_style_text_font(scroll_hint_, font, 0);
     lv_obj_set_style_text_color(scroll_hint_, tok.ink_dim, 0);
-    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+    view::align(scroll_hint_, LV_ALIGN_BOTTOM_RIGHT, -ui::px(4), -ui::px(2));
     update_scroll_hint();
 }
 

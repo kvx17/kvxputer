@@ -8,6 +8,7 @@
 
 #include "i18n.h"
 #include "logger.h"
+#include "ui_profile.h"
 
 #if LV_USE_FREETYPE
 #include "src/libs/freetype/lv_freetype.h"
@@ -44,7 +45,7 @@ constexpr const char* kNotoSansBold = "NotoSans-Bold.ttf";
 // Made by scripts/i18n.py fonts.
 constexpr const char* kLanguageNamesFonts[] = {"i18n/names.otf", "i18n/names-ar.otf", "i18n/names-hi.otf"};
 // Chinese strokes, Arabic dots and Hindi vowel signs merge below this size, so 8-11 px text draws them at 12.
-constexpr uint32_t kMinScriptPx = 12;
+constexpr uint32_t kMinScriptPx = ui::font_px(12);
 
 bool is_script_font(const std::filesystem::path& file) { return file.parent_path().filename() == "i18n"; }
 bool is_text_font(const std::filesystem::path& file) { return file.filename().string().starts_with("NotoSans"); }
@@ -83,7 +84,23 @@ const lv_font_t* fallback_font(uint32_t size) {
     if (size <= 24) {
         return &lv_font_montserrat_24;
     }
+#if KVX_UI_LARGE
+    if (size <= 28) {
+        return &lv_font_montserrat_28;
+    }
+    if (size <= 32) {
+        return &lv_font_montserrat_32;
+    }
+    if (size <= 36) {
+        return &lv_font_montserrat_36;
+    }
+    if (size <= 40) {
+        return &lv_font_montserrat_40;
+    }
+    return &lv_font_montserrat_48;
+#else
     return &lv_font_montserrat_28;
+#endif
 }
 #endif
 
@@ -145,6 +162,10 @@ std::filesystem::path AssetManager::resolve_font(const std::filesystem::path& fi
 }
 
 lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint32_t size) {
+    return load_font_px(file_name, ui::font_px(size));
+}
+
+lv_font_t* AssetManager::load_font_px(const std::filesystem::path& file_name, uint32_t size) {
 #if LV_USE_FREETYPE
     auto path = resolve_font(file_name);
     if (path.empty()) {
@@ -205,7 +226,7 @@ void AssetManager::link_fallbacks(lv_font_t* font, uint32_t size) {
     std::vector<std::string> files(std::begin(kLanguageNamesFonts), std::end(kLanguageNamesFonts));
     if (!script_font_.empty()) files.push_back(script_font_);
     for (const auto& file : files) {
-        if (auto* extra = load_font(file, size)) {
+        if (auto* extra = load_font_px(file, size)) {
             extra->fallback = next;
             next = extra;
         }
@@ -215,12 +236,13 @@ void AssetManager::link_fallbacks(lv_font_t* font, uint32_t size) {
 
 lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight weight) {
 #if LV_USE_FREETYPE
+    size = ui::font_px(size);
     const char* bundled =
         weight == StandardFontWeight::Regular ? kNotoSansRegular : kNotoSansBold;
-    auto* font = load_font(bundled, size);
+    auto* font = load_font_px(bundled, size);
     if (!font && weight == StandardFontWeight::Bold) {
         // Bold missing → Regular still covers the same glyphs.
-        font = load_font(kNotoSansRegular, size);
+        font = load_font_px(kNotoSansRegular, size);
     }
 #if !USE_DESKTOP
     if (!font) {

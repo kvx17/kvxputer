@@ -21,7 +21,7 @@ namespace {
 namespace fs = std::filesystem;
 constexpr size_t kMaxEntries = 200000;
 constexpr int kMaxVerts = 48000;
-constexpr int kIndexVersion = 5; // + tile-count stamp (invalidate after downloads)
+constexpr int kIndexVersion = 6; // 6: tile order spreads the cap over all regions
 
 bool gunzip_tile(const std::vector<uint8_t>& in, std::vector<uint8_t>& out) {
     if (in.size() >= 2 && in[0] == 0x1f && in[1] == 0x8b) {
@@ -139,6 +139,16 @@ const std::unordered_map<uint32_t, char>& fold_map() {
 }
 
 } // namespace
+
+void maps_search_tile_order(std::vector<MapTileKey>& keys) {
+    // A multiplicative hash scatters x/y, so a cut-off index still covers every region.
+    auto mix = [](const MapTileKey& k) {
+        return (static_cast<uint32_t>(k.x) * 2654435761u) ^ (static_cast<uint32_t>(k.y) * 2246822519u);
+    };
+    std::sort(keys.begin(), keys.end(), [&](const MapTileKey& a, const MapTileKey& b) {
+        return a.z != b.z ? a.z < b.z : mix(a) < mix(b);
+    });
+}
 
 std::string maps_search_index_path() {
     return (fs::path(maps_data_dir()) / "search_index.tsv").string();
@@ -448,9 +458,7 @@ void MapSearchIndex::rebuild_from_tiles(const std::string& tiles_dir, const std:
                 if (k.z >= 8 && k.z <= max_z) keys.push_back(k);  // z<8 has no searchable names
             });
             source_tile_count_ = keys.size();
-            // Mid/high zooms first (cities/streets/POIs).
-            std::sort(keys.begin(), keys.end(),
-                      [](const MapTileKey& a, const MapTileKey& b) { return a.z > b.z; });
+            maps_search_tile_order(keys);
             std::vector<uint8_t> bytes;
             for (const auto& key : keys) {
                 if (stop && stop->load()) return;

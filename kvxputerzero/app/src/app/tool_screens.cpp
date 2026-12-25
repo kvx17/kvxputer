@@ -18,6 +18,7 @@
 
 #include "i18n.h"
 #include "tool_screens.h"
+#include "hw_profile.h"
 
 #include "cap_networks.h"
 #include "redteam_install.h"
@@ -345,6 +346,17 @@ void nav_info(VM& vm, const std::string& text) {
 Screen make_options(VM& vm, AssetManager& assets, const std::string& title, std::vector<MenuEntry> entries) {
     if (entries.empty()) entries.push_back({tr("(empty)"), [&vm]() { vm.go_back(); }});
     return std::make_unique<screen::OptionsListScreen>(vm, assets, title, std::move(entries));
+}
+
+// Tools that transmit, poison or reveal secrets start their worker as soon as the screen
+// shows. The sudo prompt used to be the only pause; a root session skips it, so ask first.
+// Reopens the tool with stage "go" (kept through the password prompt).
+Screen confirm_start(VM& vm, ToolId id, AssetManager& assets, const std::string& title, const Stage& st,
+                     const char* start_label = nullptr) {
+    if (st.name == "go" || st.name == "resume") return {};
+    return make_options(vm, assets, title,
+                        {{start_label ? start_label : tr("Start"), [&vm, id]() { vm.open_tool(id, "go"); }},
+                         {tr("Back"), [&vm]() { vm.go_back(); }}});
 }
 
 Screen make_results(VM& vm, AssetManager& assets, const std::string& title, std::vector<std::string> lines,
@@ -3655,7 +3667,7 @@ bool copy_pcconnect_tree(const fs::path& src, const fs::path& dst, std::string& 
 
 Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("How to use"),
-                     tr("PC Connect lets THIS host drive StickS3 and/or Cardputer ADV over USB. "
+                     view::device_key_hint(tr("PC Connect lets THIS host drive StickS3 and/or Cardputer ADV over USB. "
                      "The devices are module hubs; this Zero (or a Linux PC) is the client.\n"
                      "\n"
                      "# Roles\n"
@@ -3674,12 +3686,12 @@ Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
                      "# Notes\n"
                      "- Devices are identified by hello board + MAC, not ttyACM number.\n"
                      "- Cardputer ADV IR RX needs an external receiver on Grove.\n"
-                     "- StickS3 GPS is Grove UART (RX G10 / TX G9)."));
+                     "- StickS3 GPS is Grove UART (RX G10 / TX G9).")));
 }
 
 Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("What you need"),
-                     sfmt(tr("# Hardware\n"
+                     sfmt(view::device_key_hint(tr("# Hardware\n"
                          "- Hub: M5StickS3 and/or Cardputer ADV with kvxputer (full build)\n"
                          "- Host: this Cardputer Zero (or a Linux/macOS PC)\n"
                          "- Data-capable USB cable (hub -> host). One or both devices.\n"
@@ -3696,7 +3708,7 @@ Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
                          "# Optional modules\n"
                          "- RFID2, Unit NFC, PaHub 2.1, GPS v1.1, RF433R, RF433T, IR RX\n"
                          "\n"
-                         "# Export path\n%s"),
+                         "# Export path\n%s")),
                          pcconnect_export_dir().c_str()));
 }
 
@@ -5273,23 +5285,23 @@ protected:
         make_header(content(), tr("Search"));
         const auto tok = tokens();
         const lv_font_t* font = assets().load_standard_font(12);
-        if (!font) font = &lv_font_montserrat_12;
+        if (!font) font = KVX_FONT(12);
 
         status_ = lv_label_create(content());
         view::set_label_text(status_, tr("Scanning library"));
         lv_obj_set_style_text_color(status_, tok.ink, 0);
         lv_obj_set_style_text_font(status_, font, 0);
         lv_label_set_long_mode(status_, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(status_, view::kScreenWidth - 8);
-        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, 4, 22);
+        lv_obj_set_width(status_, view::kScreenWidth - ui::px(8));
+        lv_obj_align(status_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(22));
 
         auto* hint = lv_label_create(content());
         view::set_label_text(hint, query_.empty() ? tr("Type a name") : query_.c_str());
         lv_obj_set_style_text_color(hint, tok.ink_dim, 0);
         lv_obj_set_style_text_font(hint, font, 0);
         lv_label_set_long_mode(hint, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(hint, view::kScreenWidth - 8);
-        lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 4, 42);
+        lv_obj_set_width(hint, view::kScreenWidth - ui::px(8));
+        lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(42));
 
         cancel_.store(false);
         scanned_.store(0);
@@ -5961,7 +5973,7 @@ Worker deauth_ids_worker() {
     return [](Cancel& cancel, const Log& log, const Status& status) {
         const std::string saved = platform::load_monitor_iface();
         if (platform::monitor_iface_is_onboard(saved)) {
-            log("pick a USB monitor adapter under WiFi → Monitor adapter");
+            log("pick a USB monitor adapter under WiFi -> Monitor adapter");
             return;
         }
         status(sfmt(tr("Deauth IDS on %s"), saved.c_str()));
@@ -6695,6 +6707,13 @@ std::string tool_help(ToolId id) {
         return "iBeacon\n\nAdvertises an Apple iBeacon frame (sample UUID) from the controller.\n\n"
                "Controls: Esc stops advertising.\nNeeds: root + btmgmt (bluez).";
     case ToolId::GpsMap:
+        if (ui::kLarge)
+            return "Offline Map\n\nMap from Protomaps vector tiles.\n\n"
+                   "Arrows/WASD or drag pan  +/- wheel or pinch zoom  double-tap zoom in\n"
+                   "P places  G GPS  N go to  M measure  L layers  Enter select point\n"
+                   "Tab menu: search, save place here, map packs, track.\n\n"
+                   "Map packs lists continents/countries — Enter downloads that region (not the planet).\n"
+                   "Attribution: © OpenStreetMap © Protomaps.";
         return "Offline Map\n\nKeyboard map from Protomaps vector tiles.\n\n"
                "F/X/Z/C pan  5/7 zoom  6 follow  S save place  D maps  P places  G GPS\n"
                "N go to  M measure  L layers  W wardrive  Enter select point  Tab menu\n\n"
@@ -6787,6 +6806,7 @@ Screen make_install_tools(VM& vm, AssetManager& assets, const Stage& st) {
 // mDNS-poison family (they are the same tool's roles).
 Screen make_responder(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetResponder;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Responder"), st); ask) return ask;
     if (Screen miss = offer_if_missing(vm, assets, tr("Responder"), {"responder"})) return miss;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("responder");
@@ -6824,6 +6844,7 @@ Screen make_reverse_shell(VM& vm, AssetManager& assets, const Stage& st) {
 // (wraps tcpdump). Read-only; no transmit.
 Screen make_eap_sniff(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetEapSniff;
+    if (Screen ask = confirm_start(vm, id, assets, tr("EAP Sniff"), st); ask) return ask;
     if (Screen miss = offer_if_missing(vm, assets, tr("EAP Sniff"), {"tcpdump"})) return miss;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("tcpdump");
@@ -6841,6 +6862,7 @@ Screen make_eap_sniff(VM& vm, AssetManager& assets, const Stage& st) {
 // to a fake service page (credential capture). Wraps evil-ssdp.
 Screen make_ssdp_poison(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetSsdpPoison;
+    if (Screen ask = confirm_start(vm, id, assets, tr("SSDP Poisoner"), st); ask) return ask;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("evil-ssdp");
     if (bin.empty())
@@ -7248,6 +7270,7 @@ Screen make_wifi_sniffer(VM& vm, AssetManager& assets, const Stage& st) {
 // Monitor-adapter-gated. Captures land in ~/kvxputer/wifi/captures.
 Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiHandshake;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Handshake / PMKID"), st); ask) return ask;
     if (!monitor_adapter_selected())
         return make_info(vm, assets, tr("Handshake / PMKID"),
                          "Select a USB monitor adapter first (WiFi -> Monitor adapter). 802.11 "
@@ -7264,7 +7287,9 @@ Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     // longer sets it itself) and runs the given command on the held capture iface.
     return make_run(vm, assets, tr("Handshake / PMKID"),
                     monitor_tcpdump_worker("capture -> " + file, mon,
-                                           {which_bin("hcxdumptool"), "-i", mon, "-w", file}),
+                                           // listen only: hcxdumptool otherwise sends deauth/assoc/beacon frames
+                                           {which_bin("hcxdumptool"), "-i", mon, "-w", file,
+                                            "--disable_deauthentication", "--disable_association", "--disable_reassociation", "--disable_proberequest", "--disable_beacon"}),
                     tool_help(id));
 }
 
@@ -7415,6 +7440,7 @@ Screen make_evil_portal(VM& vm, AssetManager& assets, const Stage& st) {
 // (NetworkManager). Reads local stored secrets; needs root.
 Screen make_pass_recovery(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiPassRecovery;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Pass Recovery"), st, tr("Show saved Wi-Fi passwords")); ask) return ask;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     std::string cmd;
     if (!which_bin("nmcli").empty()) {
@@ -7453,6 +7479,7 @@ Screen make_wifi_probes(VM& vm, AssetManager& assets, const Stage& st) {
 
 Screen make_kvxgotchi(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiKvxgotchi;
+    if (Screen ask = confirm_start(vm, id, assets, "Kvxgotchi", st); ask) return ask;
     if (!monitor_adapter_selected())
         return make_info(vm, assets, "Kvxgotchi",
                          tr("Select a USB monitor adapter first (WiFi > Monitor adapter). Passive WPA "
@@ -7636,7 +7663,13 @@ screen::InfoScreen::WorkerFn ble_status_info_worker(const char* name_sub, const 
         }
         int i = 0;
         for (const auto& line : r.lines) {
-            fields.push_back({i == 0 ? "device" : ("#" + std::to_string(i)), line});
+            const auto colon = line.find(": ");
+            if (ui::kLarge && i > 0 && colon != std::string::npos && colon < 12) {
+                // "name: Foo" lines read better as their own label than as "#1  name: Foo".
+                fields.push_back({line.substr(0, colon), line.substr(colon + 2)});
+            } else {
+                fields.push_back({i == 0 ? "device" : ("#" + std::to_string(i)), line});
+            }
             ++i;
         }
         status = "ok";
@@ -7708,7 +7741,7 @@ std::string tool_help_text(model::ToolId id) { return tool_help(id); }
 std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewModel& vm, AssetManager& assets) {
     const auto& ch = vm.current_channel();
     const std::string cid = ch.id ? ch.id : "";
-    const auto tools = model::tools_for_channel(ch.id);
+    const auto tools = model::available_tools_for_channel(ch.id);
     std::vector<MenuEntry> e;
 
     auto add_tool = [&](const model::ToolDesc* d) {
@@ -7754,8 +7787,10 @@ std::unique_ptr<screen::KvxScreen> make_channel_tool_menu(viewmodel::BaseViewMod
         add_by_id(ToolId::IButtonRead);
         add_by_id(ToolId::Pn532KillerUart);
         add_by_id(ToolId::UartLlm);
-        e.push_back({tr("Unit Joystick"), [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
-        e.push_back({tr("PaHub presence"), [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
+        if (platform::kDevice.has_caps_bus) { // Grove I2C accessories
+            e.push_back({tr("Unit Joystick"), [&vm]() { nav(vm, ToolId::None, "joystatus"); }});
+            e.push_back({tr("PaHub presence"), [&vm]() { nav(vm, ToolId::None, "pahubstatus"); }});
+        }
     } else if (cid == "scripts") {
         add_by_id(ToolId::ScriptsRunner);
         add_by_id(ToolId::PcConnectScripts);
@@ -8749,6 +8784,10 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
         // onboard channel scan itself does not need the helper.
         if (param == "ask_caps" && !platform::net_helpers_ready())
             return ask_net_caps(vm, assets, id, "");
+        // HackberryPi: a USB monitor adapter is selected but the helper cannot use it yet —
+        // ask for the password once instead of silently falling back to the onboard scan.
+        if (ui::kLarge && monitor_adapter_selected() && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, "");
         return make_wifi_analyzer(vm, assets);
     case ToolId::WifiConnect: return make_wifi_connect(vm, assets, st);
     case ToolId::WifiDisconnect: return make_wifi_disconnect(vm, assets, st);
@@ -8759,6 +8798,8 @@ std::unique_ptr<screen::KvxScreen> make_tool_run_screen(viewmodel::BaseViewModel
             return ask_net_caps(vm, assets, id, param);
         return make_wifi_ap_info(vm, assets);
     case ToolId::WifiJamDetect:
+        if (ui::kLarge && monitor_adapter_selected() && !platform::net_helpers_ready())
+            return ask_net_caps(vm, assets, id, param);
         return make_jam_detect(vm, assets);
     case ToolId::WifiDeauthIds:
         if (monitor_adapter_selected() && !platform::net_helpers_ready())

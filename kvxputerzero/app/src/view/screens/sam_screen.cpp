@@ -55,33 +55,33 @@ SamScreen::~SamScreen() {
 void SamScreen::build() {
     const auto tok = tokens();
     const lv_font_t* loaded = assets().load_standard_font(12);
-    const lv_font_t* font = loaded ? loaded : &lv_font_montserrat_12;
+    const lv_font_t* font = loaded ? loaded : KVX_FONT(12);
 
     make_header(content(), tr("Text to SAM"));
 
     auto* hint = lv_label_create(content());
-    lv_label_set_text(hint, tr("Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice."));
+    lv_label_set_text(hint, view::device_key_hint(tr("Type a phrase, then Enter to speak.\nFn+F / Fn+X change the voice.")));
     lv_obj_set_style_text_color(hint, tok.ink, 0);
     lv_obj_set_style_text_font(hint, font, 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(hint, view::kScreenWidth - 8);
-    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 4, 22);
+    lv_obj_set_width(hint, view::kScreenWidth - ui::px(8));
+    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(22));
 
-    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 16);
-    lv_obj_align_to(input_ta_, hint, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 8);
+    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(16));
+    lv_obj_align_to(input_ta_, hint, LV_ALIGN_OUT_BOTTOM_LEFT, 0, ui::px(8));
 
     voice_label_ = lv_label_create(content());
     lv_obj_set_style_text_font(voice_label_, font, 0);
     lv_obj_set_style_text_color(voice_label_, tok.accent, 0);
-    lv_obj_set_width(voice_label_, view::kScreenWidth - 16);
-    lv_obj_align_to(voice_label_, input_ta_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 10);
+    lv_obj_set_width(voice_label_, view::kScreenWidth - ui::px(16));
+    lv_obj_align_to(voice_label_, input_ta_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, ui::px(10));
 
     status_label_ = lv_label_create(content());
     lv_obj_set_style_text_font(status_label_, font, 0);
     lv_obj_set_style_text_color(status_label_, tok.main, 0);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(status_label_, view::kScreenWidth - 8);
-    lv_obj_align_to(status_label_, voice_label_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 6);
+    lv_obj_set_width(status_label_, view::kScreenWidth - ui::px(8));
+    lv_obj_align_to(status_label_, voice_label_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, ui::px(6));
     lv_label_set_text(status_label_, tr("ready"));
 
     load_saved_text();
@@ -97,7 +97,7 @@ void SamScreen::on_shown() {
 
 const char* SamScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Type · Enter speak · Fn+F/X voice · Esc back");
+    return view::device_key_hint(tr("Type · Enter speak · Fn+F/X voice · Esc back"));
 }
 
 void SamScreen::load_saved_text() {

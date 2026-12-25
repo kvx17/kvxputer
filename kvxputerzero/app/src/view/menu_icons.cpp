@@ -1,4 +1,5 @@
 #include "menu_icons.h"
+#include "ui_profile.h"
 
 #include "i18n.h"
 #include "ui_const.h"
@@ -20,6 +21,7 @@ const char* page_icon(const std::string& id) {
     if (id == "page:barcode") return ICON_MENU_BARCODE;
     if (id == "page:pda") return ICON_MENU_PDA;
     if (id == "page:timer") return ICON_MENU_TIMER;
+    if (id == "page:world_clock") return ICON_PDA_WORLD;
     if (id == "page:matrix") return ICON_CH_SCRIPTS;
     if (id == "page:counter") return ICON_MENU_COMBO;
     if (id == "page:flashlight") return ICON_FLASHLIGHT;
@@ -327,8 +329,8 @@ void add_target_icon(lv_obj_t* row, const lv_font_t* icon_font, const KvxTokens&
     if (!menu && tokens.light_bg) {
         parent = lv_obj_create(row);
         lv_obj_remove_style_all(parent);
-        lv_obj_set_size(parent, 14, 14);
-        lv_obj_set_style_radius(parent, 3, 0);
+        lv_obj_set_size(parent, ui::px(14), ui::px(14));
+        lv_obj_set_style_radius(parent, ui::px(3), 0);
         lv_obj_set_style_bg_color(parent, lv_color_hex(0x202020), 0);
         lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
         (is_rtl(parent) ? lv_obj_set_style_margin_left : lv_obj_set_style_margin_right)(parent, 4, 0);

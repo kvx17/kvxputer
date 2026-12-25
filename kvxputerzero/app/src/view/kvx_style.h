@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "ui_profile.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +47,12 @@ void set_pad_start(lv_obj_t* obj, int32_t pad);
 void set_placeholder(lv_obj_t* textarea, const char* text);
 // Label text in reading order. Values and names ("12:30", "50%") keep their own order. The text stays on the side
 // where its parent starts, so screens that are never mirrored can use it too.
+// Key hints written for the Cardputer keypad, adapted to the device keyboard. The large
+// profile (HackberryPi) maps Fn to Alt and has no Sym layer (punctuation is typed
+// directly), so "Fn+" becomes "Alt+", "Sym+S" becomes ":" and "Sym=…" parts are dropped.
+// The compact profile returns the text unchanged. The pointer stays valid.
+const char* device_key_hint(const char* text); // also names this device in Zero help text
+
 void set_label_text(lv_obj_t* label, const char* text);
 // Width of the longest word: a label column at least this wide never breaks inside a word.
 int widest_word(const char* text, const lv_font_t* font);
@@ -64,6 +71,12 @@ void apply_tile_state(lv_obj_t* tile,
 
 lv_obj_t* make_list(lv_obj_t* parent, int top);
 
+// Height of a make_list_row row: finger-sized on the large (CM5) UI.
+constexpr int kListRowH = ui::kLarge ? 60 : ui::px(22);
+
+// Large UI: a dim second line under a make_list_row row's text (the row grows to fit it).
+void add_row_subtitle(lv_obj_t* row, const char* text, const lv_font_t* font, const KvxTokens& tokens);
+
 lv_obj_t* make_list_row(lv_obj_t* list,
                         const char* text,
                         const char* icon,
@@ -79,6 +92,9 @@ lv_obj_t* make_list_row(lv_obj_t* list,
                         const lv_font_t* detail_font = nullptr);
 
 void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens);
+// Large UI: hover/tap on a screen's own list row acts as Up/Down/Enter (as make_list_row rows).
+// Mark the selected row with LV_STATE_CHECKED; siblings without this (headers) are skipped.
+void add_row_pointer(lv_obj_t* row);
 // Recolor the row label and icon. Call after apply_row_state; selection does not clear it.
 void tint_row_text(lv_obj_t* row, lv_color_t color);
 

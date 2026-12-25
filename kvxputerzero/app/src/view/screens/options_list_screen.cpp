@@ -52,7 +52,7 @@ void OptionsListScreen::build() {
     make_header(content(), title_.c_str());
 
     const auto tok = tokens();
-    list_ = view::make_list(content(), 18);
+    list_ = view::make_list(content(), ui::px(18));
 
     auto* font = assets().load_standard_font(14);
     auto* icon_font = assets().load_font("Phosphor-Fill.ttf", 14);
@@ -64,7 +64,7 @@ void OptionsListScreen::build() {
         auto* row = view::make_list_row(list_,
                                         entries_[i].label.c_str(),
                                         icon,
-                                        font ? font : &lv_font_montserrat_14,
+                                        font ? font : KVX_FONT(14),
                                         icon_font,
                                         tok,
                                         entries_[i].swatch,
@@ -73,7 +73,7 @@ void OptionsListScreen::build() {
         if (!entries_[i].inline_icons.empty()) {
             view::append_row_inline_icons(row, entries_[i].inline_icons.data(),
                                           entries_[i].inline_icons.size(),
-                                          font ? font : &lv_font_montserrat_14, icon_font, tok);
+                                          font ? font : KVX_FONT(14), icon_font, tok);
         }
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));

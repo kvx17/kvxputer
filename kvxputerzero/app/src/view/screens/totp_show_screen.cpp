@@ -30,21 +30,21 @@ void TotpShowScreen::build() {
 
     name_ = lv_label_create(content());
     auto* font = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(name_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(name_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(name_, tok.ink_dim, 0);
-    lv_obj_set_width(name_, view::kScreenWidth - 8);
-    lv_obj_align(name_, LV_ALIGN_TOP_LEFT, 4, 22);
+    lv_obj_set_width(name_, view::kScreenWidth - ui::px(8));
+    lv_obj_align(name_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(22));
 
     code_ = lv_label_create(content());
     auto* code_font = assets().load_standard_font(28);
-    lv_obj_set_style_text_font(code_, code_font ? code_font : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(code_, code_font ? code_font : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(code_, tok.accent, 0);
-    lv_obj_align(code_, LV_ALIGN_CENTER, 0, -4);
+    lv_obj_align(code_, LV_ALIGN_CENTER, 0, -ui::px(4));
 
     meta_ = lv_label_create(content());
-    lv_obj_set_style_text_font(meta_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(meta_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(meta_, tok.ink_dim, 0);
-    lv_obj_align(meta_, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(meta_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
 
     tick_ = lv_timer_create(on_tick, 500, this);
     refresh();
@@ -92,7 +92,7 @@ void TotpShowScreen::refresh() {
     }
     lv_label_set_text(code_, code.c_str());
     lv_obj_set_style_text_color(code_, remaining <= 5 ? tok.main : tok.accent, 0);
-    lv_label_set_text(meta_, sfmt(tr("%ds remaining   Z/C account"), remaining).c_str());
+    lv_label_set_text(meta_, sfmt(view::device_key_hint(tr("%ds remaining   Z/C account")), remaining).c_str());
 }
 
 bool TotpShowScreen::handle_key(uint32_t key) {

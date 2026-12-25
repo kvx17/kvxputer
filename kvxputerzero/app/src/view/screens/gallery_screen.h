@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui_profile.h"
 #include "kvx_screen.h"
 
 #include <array>
@@ -59,7 +60,7 @@ private:
 
     static void timer_cb(lv_timer_t* t);
 
-    static constexpr int kCols = 4;
+    static constexpr int kCols = ui::kLarge ? 3 : 4; // large: 3x3 grid of big thumbnails
 
     Mode mode_{Mode::Grid};
     bool show_videos_{false};
@@ -89,8 +90,8 @@ private:
     lv_obj_t* canvas_{nullptr};
     lv_draw_buf_t* draw_{nullptr};
     int stride_{0};
-    int plot_w_{320};
-    int plot_h_{134};
+    int plot_w_{ui::kUi.screen_width};
+    int plot_h_{ui::kUi.screen_height - ui::kUi.title_bar_height - ui::kUi.action_bar_height};
 
     lv_timer_t* timer_{nullptr};
     std::thread scan_thread_;

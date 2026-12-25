@@ -15,7 +15,7 @@ struct Settings {
     int low_bat_pct{15};
     bool advanced{false};
     int idle_min{2};
-    std::string uart{"/dev/serial0"};
+    std::string uart; // empty: platform::default_serial_tty()
     std::string last_epc;
     bool locate_power_step{false};
     uint8_t session{0};

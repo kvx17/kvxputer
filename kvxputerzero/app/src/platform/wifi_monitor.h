@@ -116,6 +116,19 @@ void wifi_analyzer_finish_dwell(WifiAnalyzerState& st, uint32_t frame_bytes, uin
 // STA / nmcli path: rebuild AP table + channel bars from a scan (no airtime).
 void wifi_analyzer_apply_scan(WifiAnalyzerState& st, const std::vector<WifiAp>& aps);
 
+// A channel the adapter may use under the current regulatory domain.
+struct WifiPhyChannel {
+    uint16_t mhz{0};
+    uint8_t channel{0};
+    uint8_t band{2}; // 2 = 2.4 GHz, 5 = 5 GHz
+    bool dfs{false};
+};
+
+// 2.4 and 5 GHz channels from `iw phy … info`, disabled ones dropped, sorted by
+// frequency. ifname empty: the first Wi-Fi device nmcli reports. Empty when iw or the
+// phy is unavailable (desktop, no adapter).
+std::vector<WifiPhyChannel> wifi_phy_channels(const std::string& ifname);
+
 // Parse one 802.11 frame (radiotap already stripped). Counts toward airtime via out params.
 void wifi_analyzer_ingest_frame(WifiAnalyzerState& st, const uint8_t* frame, size_t len, int8_t rssi_dbm,
                                 uint8_t radiotap_ch, uint32_t& out_bytes, uint32_t& out_pkts,

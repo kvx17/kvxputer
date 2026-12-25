@@ -35,11 +35,11 @@ void RfSettingsScreen::build() {
     const auto tok = tokens();
     make_header(root, tr("RF Settings"));
     label_ = lv_label_create(root);
-    lv_obj_set_pos(label_, 4, 20);
-    lv_obj_set_width(label_, 312);
-    lv_obj_set_height(label_, 120);
+    lv_obj_set_pos(label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(label_, (ui::kUi.screen_width - ui::px(8)));
+    lv_obj_set_height(label_, ui::px(120));
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(label_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(label_, tok.ink, 0);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
     refresh();
@@ -61,7 +61,7 @@ void RfSettingsScreen::refresh() {
     add(Row::Ref, tr("Reference level"), sfmt("%d dBm", settings_.ref_level_dbm));
     add(Row::RssiCal, tr("RSSI correction"), sfmt("%+d dB", settings_.rssi_cal_db));
     add(Row::RecordMax, tr("Record"), sfmt("%d ms", settings_.record_max_ms));
-    text += tr("F/X row  Z/C change  Enter save");
+    text += view::device_key_hint(tr("F/X row  Z/C change  Enter save"));
     view::set_label_text(label_, text.c_str());
 }
 
@@ -135,21 +135,21 @@ bool RfSettingsScreen::handle_key(uint32_t key) {
         save();
         return KvxScreen::handle_key(key);
     }
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         row_ = (row_ + static_cast<int>(Row::Count) - 1) % static_cast<int>(Row::Count);
         refresh();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         row_ = (row_ + 1) % static_cast<int>(Row::Count);
         refresh();
         return true;
     }
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
         adjust(-1);
         return true;
     }
-    if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+    if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
         adjust(1);
         return true;
     }

@@ -27,6 +27,7 @@ private:
     lv_obj_t* grid_{nullptr};
     lv_obj_t* cells_[32]{};
     lv_obj_t* header_label_{nullptr};
+    lv_obj_t* agenda_{nullptr}; // HackberryPi: the selected day's events under the month
     int year_ = 2025;
     int month_ = 1;
     int day_ = 1;

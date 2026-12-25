@@ -1,5 +1,7 @@
 #include "launch_catalog.h"
 
+#include "hw_profile.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -55,6 +57,7 @@ std::vector<LaunchTarget> build_targets() {
     out.reserve(kChannelCount + kToolCount + 16);
 
     for (size_t i = 0; i < kChannelCount; ++i) {
+        if (!channel_available(kChannels[i].id)) continue;
         LaunchTarget t;
         t.id = std::string("ch:") + kChannels[i].id;
         t.label = kChannels[i].label ? kChannels[i].label : kChannels[i].id;
@@ -81,6 +84,7 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:qr", N_("QRCodes"), tools, AppPage::QrMenu);
     add_page(out, "page:barcode", N_("Barcode"), tools, AppPage::BarcodeMenu);
     add_page(out, "page:pda", N_("PDA"), tools, AppPage::PdaHub);
+    add_page(out, "page:world_clock", N_("World Clock"), clock >= 0 ? clock : tools, AppPage::ClockWorld);
     add_page(out, "page:timer", N_("Timer"), clock >= 0 ? clock : tools, AppPage::Timer);
     add_page(out, "page:chronometer", N_("Chronometer"), clock >= 0 ? clock : tools, AppPage::Chronometer);
     add_page(out, "page:matrix", N_("Matrix"), tools, AppPage::Matrix);
@@ -88,8 +92,10 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:flashlight", N_("Flashlight"), tools, AppPage::Flashlight);
     add_page(out, "page:keys", N_("Keys"), tools, AppPage::Keys);
     add_page(out, "page:qr_scan", N_("QR Scan"), tools, AppPage::QrScan);
-    add_page(out, "page:level", N_("Level"), tools, AppPage::Level);
-    add_page(out, "page:motion", N_("Motion"), tools, AppPage::Motion);
+    if (platform::kDevice.has_imu) {
+        add_page(out, "page:level", N_("Level"), tools, AppPage::Level);
+        add_page(out, "page:motion", N_("Motion"), tools, AppPage::Motion);
+    }
     add_page(out, "page:system", N_("System"), tools, AppPage::SystemInfo);
     const int multimedia = channel_index_of("multimedia");
     const int mm = multimedia >= 0 ? multimedia : tools;
@@ -118,7 +124,7 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:shortcuts", N_("Shortcuts"), config, AppPage::ShortcutMenu);
     add_page(out, "page:home_layout", N_("Home layout"), config, AppPage::HomeLayout);
 
-    for (const auto* tool : all_unique_tools()) {
+    for (const auto* tool : available_unique_tools()) {
         if (!tool || !tool->key || tool->id == ToolId::None) continue;
         // Calculator is a tool id that opens the calculator screen. The page
         // entries above already cover the other Tools-menu screens.

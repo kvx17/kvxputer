@@ -1,6 +1,7 @@
 #include "gps_fix.h"
 
 #include "cap_power.h"
+#include "device_traits.h"
 
 #include <arpa/inet.h>
 #include <cctype>
@@ -15,6 +16,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include <iterator>
 #include <sstream>
 #include <vector>
 
@@ -188,11 +190,23 @@ const char* gps_hardware_name(GpsHardware h) {
 }
 
 const char* gps_hardware_label(GpsHardware h) {
+    // Without switchable power rails the module choice changes nothing: any USB GPS works.
+    if (!kDevice.has_cap_power_rails) return "USB GPS (auto)"; // i18n-ignore: product name
     switch (h) {
     case GpsHardware::CapLoRa: return "LoRa Cap GNSS";
     case GpsHardware::UnitGpsV11:
     default: return "Unit GPS v1.1 / GPS SMA";
     }
+}
+
+std::string default_serial_tty() {
+    if (kDevice.has_cap_power_rails) return "/dev/serial0";
+    // USB serial only: /dev/serial0 (the Pi header UART) always exists and would hide
+    // "nothing plugged in". A GPIO-wired GPS can still be set as the NMEA path.
+    for (const char* p : {"/dev/ttyACM0", "/dev/ttyUSB0", "/dev/ttyACM1", "/dev/ttyUSB1"}) {
+        if (::access(p, F_OK) == 0) return p;
+    }
+    return "/dev/ttyACM0";
 }
 
 GpsSession::~GpsSession() { stop(); }
@@ -204,7 +218,7 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
         std::lock_guard<std::mutex> lock(mu_);
         st_ = GpsSessionState{};
         st_.baud = baud > 0 ? baud : 115200;
-        st_.path = nmea_tty.empty() ? "/dev/serial0" : nmea_tty;
+        st_.path = nmea_tty.empty() ? default_serial_tty() : nmea_tty;
         st_.source_label = gps_source_name(source);
         st_.hardware_label = gps_hardware_label(hardware);
     }
@@ -216,7 +230,8 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
         return false;
     }
     // Both attachments speak NMEA on /dev/serial0 @ 115200; power rails differ.
-    {
+    // Devices without switched rails (USB GPS) skip this.
+    if (kDevice.has_cap_power_rails) {
         std::string perr;
         bool powered = false;
         if (hardware == GpsHardware::CapLoRa) {
@@ -233,12 +248,26 @@ bool GpsSession::start(GpsSource source, const std::string& nmea_tty, int baud, 
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
     }
     // Physical Cap/Unit UART: prefer raw NMEA. gpsd often holds serial0 with no sats.
-    if (source == GpsSource::Auto) source = GpsSource::Nmea;
+    // USB GPS on a desktop Linux (HackberryPi): keep Auto, i.e. gpsd first, then raw NMEA.
+    if (source == GpsSource::Auto && kDevice.has_cap_power_rails) source = GpsSource::Nmea;
     stop_ = false;
     running_ = true;
     thr_ = std::thread([this, source, nmea_tty, baud, hardware]() {
-        thread_main(source, nmea_tty.empty() ? "/dev/serial0" : nmea_tty, baud > 0 ? baud : 115200,
-                    hardware);
+        std::string tty = nmea_tty.empty() ? default_serial_tty() : nmea_tty;
+        for (;;) {
+            thread_main(source, tty, baud > 0 ? baud : 115200, hardware);
+            // USB GPS: it may be plugged in later, unplugged, or come back as another
+            // ttyACM/ttyUSB. Keep retrying every 2 s until the session is stopped.
+            if (stop_ || kDevice.has_cap_power_rails) break;
+            close_fd();
+            for (int i = 0; i < 20 && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            if (stop_) break;
+            if (::access(tty.c_str(), F_OK) != 0) { // gone: take another USB GPS if one appeared
+                const std::string other = default_serial_tty();
+                if (::access(other.c_str(), F_OK) == 0) tty = other;
+            }
+            running_ = true;
+        }
     });
     return true;
 }
@@ -321,7 +350,9 @@ bool GpsSession::open_nmea(const std::string& path, int baud, std::string& error
     close_fd();
     const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) {
-        error = "NMEA open failed";
+        if (errno == EACCES) error = "No permission for " + path + " (add your user to the dialout group)"; // i18n-ignore: error
+        else if (errno == ENOENT) error = "No GPS at " + path + " (plug in a USB GPS)"; // i18n-ignore: error
+        else error = "NMEA open failed"; // i18n-ignore: error
         return false;
     }
     if (!set_tty_baud(fd, baud)) {
@@ -463,27 +494,30 @@ void GpsSession::apply_gpsd_line(const std::string& line) {
         st_.sentences++;
     }
     if (json_has_class(line, "SKY")) {
-        int nsat = 0;
+        // uSat = satellites used in the fix, nSat = satellites seen. Older gpsd omits both:
+        // then count the satellites array ("used":true marks the ones in the fix).
+        int used = -1, seen = -1;
         double hdop = -1;
-        if (!json_grab_int(line, "uSat", nsat)) (void)json_grab_int(line, "nSat", nsat);
-        // Fallback: count objects in the satellites array (gpsd often omits uSat/nSat).
-        if (nsat <= 0) {
-            const auto p = line.find("\"satellites\"");
-            if (p != std::string::npos) {
-                const auto lb = line.find('[', p);
-                const auto rb = line.find(']', lb == std::string::npos ? p : lb);
-                if (lb != std::string::npos && rb != std::string::npos && rb > lb) {
-                    int count = 0;
-                    for (size_t i = lb; i < rb; ++i) {
-                        if (line[i] == '{') ++count;
-                    }
-                    nsat = count;
+        (void)json_grab_int(line, "uSat", used);
+        (void)json_grab_int(line, "nSat", seen);
+        const auto p = line.find("\"satellites\"");
+        if (p != std::string::npos && (used < 0 || seen < 0)) {
+            const auto lb = line.find('[', p);
+            const auto rb = lb == std::string::npos ? std::string::npos : line.find(']', lb);
+            if (rb != std::string::npos) {
+                int total = 0, in_fix = 0;
+                for (size_t i = lb; i < rb; ++i) {
+                    if (line[i] == '{') ++total;
+                    if (line.compare(i, 12, "\"used\":true") == 0) ++in_fix;
                 }
+                if (seen < 0) seen = total;
+                if (used < 0) used = in_fix;
             }
         }
         {
             std::lock_guard<std::mutex> lock(mu_);
-            if (nsat > 0) st_.sats = nsat;
+            if (used >= 0) st_.sats = used;
+            if (seen >= 0) st_.sats_in_view = seen;
             st_.last_talker = "SKY";
             if (json_grab_double(line, "hdop", hdop) && hdop > 0) st_.hdop = hdop;
         }
@@ -614,6 +648,15 @@ void GpsSession::thread_main(GpsSource source, std::string nmea_tty, int baud, G
 
     auto last_power_touch = std::chrono::steady_clock::now();
 
+    // USB-serial bridges (ttyUSB*: CH340, CP210x, FTDI) run at the module's own rate, often
+    // 9600. With no NMEA sentence after 3 s, try the next common rate. CDC-ACM GPS
+    // (ttyACM*, u-blox) ignores the rate, and the Cardputer UART keeps its setting.
+    static constexpr int kBauds[] = {9600, 38400, 57600, 115200, 4800};
+    const bool hunt_baud = !kDevice.has_cap_power_rails && nmea_tty.find("ttyUSB") != std::string::npos;
+    auto baud_since = std::chrono::steady_clock::now();
+    uint64_t baud_sentences = 0;
+    size_t baud_idx = 0;
+
     while (!stop_) {
         if (fd_ < 0) break;
         fd_set rfds;
@@ -625,17 +668,41 @@ void GpsSession::thread_main(GpsSource source, std::string nmea_tty, int baud, G
         else if (sel < 0 && errno != EINTR) break;
 
         // scrolld may reclaim Grove as I2C; only touch sysfs when needed (see enable_*).
-        if (std::chrono::steady_clock::now() - last_power_touch > std::chrono::seconds(5)) {
+        if (kDevice.has_cap_power_rails &&
+            std::chrono::steady_clock::now() - last_power_touch > std::chrono::seconds(5)) {
             last_power_touch = std::chrono::steady_clock::now();
             std::string perr;
             if (hardware == GpsHardware::UnitGpsV11) (void)enable_grove_uart_power(perr);
             else if (hardware == GpsHardware::CapLoRa) (void)enable_cap_power(CapKindHint::Gps, perr);
         }
 
+        if (hunt_baud && !via_gpsd_session &&
+            std::chrono::steady_clock::now() - baud_since > std::chrono::seconds(3)) {
+            const uint64_t got = state().sentences;
+            if (got == baud_sentences) { // nothing readable at this rate
+                int next = kBauds[baud_idx++ % std::size(kBauds)];
+                if (next == baud) next = kBauds[baud_idx++ % std::size(kBauds)];
+                close_fd();
+                std::string berr;
+                if (open_nmea(nmea_tty, next, berr)) {
+                    baud = next;
+                    std::lock_guard<std::mutex> lock(mu_);
+                    st_.baud = next;
+                    st_.open_result = "nmea ok";
+                } else {
+                    std::lock_guard<std::mutex> lock(mu_);
+                    st_.last_error = berr;
+                    break; // unplugged: the screens' reconnect logic starts a new session
+                }
+            }
+            baud_sentences = state().sentences;
+            baud_since = std::chrono::steady_clock::now();
+        }
+
         if (!tried_nmea_fallback && via_gpsd_session) {
             const auto st = state();
             const auto elapsed = std::chrono::steady_clock::now() - started;
-            if (st.valid || st.sats > 0) {
+            if (st.valid || st.sats > 0 || st.sats_in_view > 0) {
                 tried_nmea_fallback = true; // gpsd is useful; stay
             } else if (elapsed > std::chrono::seconds(4)) {
                 tried_nmea_fallback = true;

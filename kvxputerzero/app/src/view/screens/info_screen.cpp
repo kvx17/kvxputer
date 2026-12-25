@@ -67,13 +67,13 @@ void InfoScreen::build() {
     make_header(content(), title_.c_str());
     const auto tok = tokens();
     font_ = assets().load_standard_font(12);
-    if (!font_) font_ = &lv_font_montserrat_12;
+    if (!font_) font_ = KVX_FONT(12);
 
     pill_ = view::make_status_pill(content(), tr(initial_status_.c_str()), initial_kind_, font_, tok);
-    lv_obj_align(pill_, LV_ALIGN_TOP_LEFT, 4, 20);
+    lv_obj_align(pill_, LV_ALIGN_TOP_LEFT, ui::px(4), ui::px(20));
     status_line_ = nullptr;
 
-    panel_ = view::make_panel(content(), 36, tok);
+    panel_ = view::make_panel(content(), ui::px(36), tok);
     if (!has_worker_ || !initial_fields_.empty()) {
         rebuild_fields(initial_fields_);
     }
@@ -96,13 +96,18 @@ void InfoScreen::rebuild_fields(const Fields& fields) {
         field_rows_.push_back(row);
         return;
     }
-    int label_w = 64; // wide enough for the longest word, so that no label breaks inside a word
+    int label_w = ui::px(64); // wide enough for the longest word, so that no label breaks inside a word
     for (const auto& f : fields) {
-        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, 116);
+        label_w = std::clamp(view::widest_word(view::detail_label(f.label), font_), label_w, ui::px(116));
     }
+    shown_fields_ = fields;
     for (const auto& f : fields) {
-        auto* row = view::make_kv_row(panel_, view::detail_label(f.label),
-                                      view::detail_value(f.label, f.value).c_str(), font_, tok);
+        // Stored secrets (e.g. the saved Wi-Fi password) stay hidden until P (large profile;
+        // drop the ui::kLarge test to mask on every device).
+        const bool secret = ui::kLarge && f.label == "password" && !f.value.empty();
+        const std::string value = secret && !reveal_secrets_ ? std::string(tr("•••••••• (P to show)"))
+                                                             : view::detail_value(f.label, f.value);
+        auto* row = view::make_kv_row(panel_, view::detail_label(f.label), value.c_str(), font_, tok);
         lv_obj_set_width(lv_obj_get_child(row, 0), label_w);
         if (f.label == "PMF" && f.value == "none") {
             if (lv_obj_t* val = lv_obj_get_child(row, 1))
@@ -202,12 +207,17 @@ bool InfoScreen::handle_key(uint32_t key) {
         start_worker();
         return true;
     }
+    if (ui::kLarge && (key == 'p' || key == 'P')) {
+        reveal_secrets_ = !reveal_secrets_;
+        rebuild_fields(shown_fields_);
+        return true;
+    }
     if (key == LV_KEY_DOWN) {
-        if (panel_) lv_obj_scroll_by(panel_, 0, -14, LV_ANIM_OFF);
+        if (panel_) lv_obj_scroll_by(panel_, 0, -ui::px(14), LV_ANIM_OFF);
         return true;
     }
     if (key == LV_KEY_UP) {
-        if (panel_) lv_obj_scroll_by(panel_, 0, 14, LV_ANIM_OFF);
+        if (panel_) lv_obj_scroll_by(panel_, 0, ui::px(14), LV_ANIM_OFF);
         return true;
     }
     return KvxScreen::handle_key(key);
@@ -218,13 +228,13 @@ std::array<view::widgets::ActionSlot, 5> InfoScreen::nav_actions() {
         {view::ICON_ARROW_BACK, [this]() { view_model().go_back(); }},
         {view::ICON_CARET_UP,
          [this]() {
-             if (panel_) lv_obj_scroll_by(panel_, 0, 14, LV_ANIM_OFF);
+             if (panel_) lv_obj_scroll_by(panel_, 0, ui::px(14), LV_ANIM_OFF);
          }},
         {!live_ && has_worker_ ? view::ICON_MENU_RESET : "",
          !live_ && has_worker_ ? std::function<void()>([this]() { start_worker(); }) : std::function<void()>()},
         {view::ICON_CARET_DOWN,
          [this]() {
-             if (panel_) lv_obj_scroll_by(panel_, 0, -14, LV_ANIM_OFF);
+             if (panel_) lv_obj_scroll_by(panel_, 0, -ui::px(14), LV_ANIM_OFF);
          }},
         {view::ICON_HOUSE, [this]() { view_model().go_home(); }},
     }};

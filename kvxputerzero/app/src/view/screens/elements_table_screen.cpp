@@ -11,8 +11,8 @@ namespace screen {
 namespace {
 constexpr int kCols = 18;
 constexpr int kRows = 10;           // ypos 1..10 (row 8 is the gap)
-constexpr int kCellW = 17;
-constexpr int kInfoH = 13;
+constexpr int kCellW = ui::px(17);
+constexpr int kInfoH = ui::px(13);
 const int kRowH = (view::kContentHeight - kInfoH) / kRows;  // 12
 const int kX0 = (view::kScreenWidth - kCellW * kCols) / 2;  // 7
 } // namespace
@@ -29,9 +29,9 @@ void ElementsTableScreen::build() {
     auto* root = content();
     const auto tok = tokens();
     sym_font_ = assets().load_standard_font(10);
-    if (!sym_font_) sym_font_ = &lv_font_montserrat_12;
+    if (!sym_font_) sym_font_ = KVX_FONT(12);
     info_font_ = assets().load_standard_font(10);
-    if (!info_font_) info_font_ = &lv_font_montserrat_12;
+    if (!info_font_) info_font_ = KVX_FONT(12);
 
     cells_.assign(data_.items.size(), nullptr);
     for (size_t i = 0; i < data_.items.size(); ++i) {
@@ -41,12 +41,12 @@ void ElementsTableScreen::build() {
 
         lv_obj_t* box = lv_obj_create(root);
         lv_obj_remove_style_all(box);
-        lv_obj_set_size(box, kCellW - 1, kRowH - 1);
+        lv_obj_set_size(box, kCellW - ui::px(1), kRowH - ui::px(1));
         lv_obj_set_pos(box, kX0 + (e.xpos - 1) * kCellW, (e.ypos - 1) * kRowH);
         lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_style_bg_color(box, lv_color_hex(tools::element_color(e.category)), 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(box, 1, 0);
+        lv_obj_set_style_radius(box, ui::px(1), 0);
 
         lv_obj_t* lbl = lv_label_create(box);
         lv_label_set_text(lbl, e.symbol.c_str());
@@ -61,8 +61,8 @@ void ElementsTableScreen::build() {
     lv_obj_set_style_text_font(info_, info_font_, 0);
     lv_obj_set_style_text_color(info_, tok.ink, 0);
     lv_label_set_long_mode(info_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(info_, view::kScreenWidth - 8);
-    lv_obj_set_pos(info_, 4, view::kContentHeight - kInfoH);
+    lv_obj_set_width(info_, view::kScreenWidth - ui::px(8));
+    lv_obj_set_pos(info_, ui::px(4), view::kContentHeight - kInfoH);
 
     refresh_selection();
 }
@@ -77,7 +77,7 @@ void ElementsTableScreen::refresh_selection() {
     if (cur_ >= 0 && cur_ < static_cast<int>(cells_.size()) && cells_[cur_]) {
         lv_obj_t* box = cells_[cur_];
         lv_obj_set_style_border_color(box, tok.accent, 0);
-        lv_obj_set_style_border_width(box, 2, 0);
+        lv_obj_set_style_border_width(box, ui::px(2), 0);
         lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
         lv_obj_move_foreground(box);
     }
@@ -128,24 +128,24 @@ void ElementsTableScreen::toggle_help() {
     lv_label_set_text(title, tr("Color legend · category"));
     lv_obj_set_style_text_font(title, info_font_, 0);
     lv_obj_set_style_text_color(title, tok.ink, 0);
-    lv_obj_set_pos(title, 6, 2);
+    lv_obj_set_pos(title, ui::px(6), ui::px(2));
 
-    int y = 16;
+    int y = ui::px(16);
     for (const auto& item : tools::category_legend()) {
         lv_obj_t* sw = lv_obj_create(help_);
         lv_obj_remove_style_all(sw);
-        lv_obj_set_size(sw, 12, 9);
-        lv_obj_set_pos(sw, 8, y + 1);
+        lv_obj_set_size(sw, ui::px(12), ui::px(9));
+        lv_obj_set_pos(sw, ui::px(8), y + ui::px(1));
         lv_obj_set_style_bg_color(sw, lv_color_hex(item.second), 0);
         lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(sw, 1, 0);
+        lv_obj_set_style_radius(sw, ui::px(1), 0);
 
         lv_obj_t* name = lv_label_create(help_);
         lv_label_set_text(name, item.first.c_str());
         lv_obj_set_style_text_font(name, info_font_, 0);
         lv_obj_set_style_text_color(name, tok.ink, 0);
-        lv_obj_set_pos(name, 26, y);
-        y += 11;
+        lv_obj_set_pos(name, ui::px(26), y);
+        y += ui::px(11);
     }
     lv_obj_move_foreground(help_);
 }

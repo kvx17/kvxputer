@@ -129,24 +129,24 @@ void ClockFaceScreen::draw_digital() {
 
     auto* border = lv_obj_create(body_);
     lv_obj_remove_style_all(border);
-    lv_obj_set_size(border, view::kScreenWidth - 16, view::kContentHeight - 8);
-    lv_obj_align(border, LV_ALIGN_TOP_MID, 0, 4);
-    lv_obj_set_style_radius(border, 8, 0);
-    lv_obj_set_style_border_width(border, 1, 0);
+    lv_obj_set_size(border, view::kScreenWidth - ui::px(16), view::kContentHeight - ui::px(8));
+    lv_obj_align(border, LV_ALIGN_TOP_MID, 0, ui::px(4));
+    lv_obj_set_style_radius(border, ui::px(8), 0);
+    lv_obj_set_style_border_width(border, ui::px(1), 0);
     lv_obj_set_style_border_color(border, color, 0);
     lv_obj_set_style_bg_opa(border, LV_OPA_TRANSP, 0);
 
     auto* time_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(time_l, font_big ? font_big : &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(time_l, font_big ? font_big : KVX_FONT(28), 0);
     lv_obj_set_style_text_color(time_l, color, 0);
     view::set_label_text(time_l, tools::pda::format_hms(now, clock24).c_str());
-    lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -8);
+    lv_obj_align(time_l, LV_ALIGN_CENTER, 0, -ui::px(8));
 
     auto* date_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(date_l, font14 ? font14 : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(date_l, font14 ? font14 : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(date_l, tok.ink_dim, 0);
     lv_label_set_text(date_l, view::date_text(now).c_str());
-    lv_obj_align(date_l, LV_ALIGN_CENTER, 0, 28);
+    lv_obj_align(date_l, LV_ALIGN_CENTER, 0, ui::px(28));
     // Battery lives in the title bar — do not duplicate it on this face.
 }
 
@@ -181,24 +181,24 @@ void ClockFaceScreen::draw_charge_style() {
     const bool clock24 = view_model().model().clock24hr();
     const auto now = tools::pda::local_now();
 
-    constexpr int kBarH = 8;
-    constexpr int margin = 4;
+    constexpr int kBarH = ui::px(8);
+    constexpr int margin = ui::px(4);
     // Reserve the bottom gauge strip only in dedicated charge mode.
-    const int bar_y = charge_mode_ ? (view::kContentHeight - kBarH - 2) : (view::kContentHeight - 2);
+    const int bar_y = charge_mode_ ? (view::kContentHeight - kBarH - ui::px(2)) : (view::kContentHeight - ui::px(2));
     const int half = view::kScreenWidth / 2;
 
     // Date across the top (no battery — title bar already shows it).
     auto* date_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(date_l, font12 ? font12 : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(date_l, font12 ? font12 : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(date_l, color, 0);
     lv_label_set_text(date_l, view::date_text(now).c_str());
-    lv_obj_set_pos(date_l, margin, 2);
-    const int date_lh = lv_font_get_line_height(font12 ? font12 : &lv_font_montserrat_14);
-    const int row_y = 2 + date_lh + 2;
+    lv_obj_set_pos(date_l, margin, ui::px(2));
+    const int date_lh = lv_font_get_line_height(font12 ? font12 : KVX_FONT(14));
+    const int row_y = ui::px(2) + date_lh + ui::px(2);
 
     // Left half: large clock with seconds.
     auto* time_l = lv_label_create(body_);
-    const lv_font_t* time_font = font_clock ? font_clock : &lv_font_montserrat_28;
+    const lv_font_t* time_font = font_clock ? font_clock : KVX_FONT(28);
     lv_obj_set_style_text_font(time_l, time_font, 0);
     lv_obj_set_style_text_color(time_l, color, 0);
     lv_obj_set_width(time_l, half - margin * 2);
@@ -208,19 +208,19 @@ void ClockFaceScreen::draw_charge_style() {
     lv_obj_set_pos(time_l, margin, row_y);
 
     // Right half: weather at the same height as the clock.
-    const int wx_x = half + 2;
+    const int wx_x = half + ui::px(2);
     const int wx_w = view::kScreenWidth - wx_x - margin;
     int wx_y = row_y;
     if (weather_.valid) {
         auto* icon_l = lv_label_create(body_);
-        lv_obj_set_style_text_font(icon_l, icon_font ? icon_font : &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(icon_l, icon_font ? icon_font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(icon_l, color, 0);
         lv_label_set_text(icon_l, platform::wx_condition_icon(weather_.weather_code, weather_.is_day));
         lv_obj_set_pos(icon_l, wx_x, wx_y);
-        wx_y += 16;
+        wx_y += ui::px(16);
     }
     auto* wx_l = lv_label_create(body_);
-    lv_obj_set_style_text_font(wx_l, font10 ? font10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(wx_l, font10 ? font10 : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(wx_l, color, 0);
     lv_obj_set_width(wx_l, wx_w);
     lv_label_set_long_mode(wx_l, LV_LABEL_LONG_WRAP);
@@ -238,10 +238,10 @@ void ClockFaceScreen::draw_charge_style() {
     const int month = now.tm_mon + 1;
     const int first = tools::pda::day_of_week(year, month, 1);
     const int dim = tools::pda::days_in_month(year, month);
-    const int cal_top = row_y + lv_font_get_line_height(time_font) + 4;
-    const int cal_h = bar_y - cal_top - 2;
+    const int cal_top = row_y + lv_font_get_line_height(time_font) + ui::px(4);
+    const int cal_h = bar_y - cal_top - ui::px(2);
     const int cell_w = (view::kScreenWidth - 2 * margin) / 7;
-    const lv_font_t* day_font = font10 ? font10 : &lv_font_montserrat_12;
+    const lv_font_t* day_font = font10 ? font10 : KVX_FONT(12);
     const int line_h = lv_font_get_line_height(day_font);
     const int header_h = line_h;
     const int min_cell = line_h;
@@ -259,7 +259,7 @@ void ClockFaceScreen::draw_charge_style() {
             lv_label_set_text(hdr, view::weekday_letter(c).c_str());
             lv_obj_set_style_text_font(hdr, day_font, 0);
             lv_obj_set_style_text_color(hdr, color, 0);
-            lv_obj_set_pos(hdr, margin + c * cell_w + std::max(0, cell_w / 2 - 3), cal_top);
+            lv_obj_set_pos(hdr, margin + c * cell_w + std::max(0, cell_w / 2 - ui::px(3)), cal_top);
         }
         for (int d = 1; d <= dim; ++d) {
             const int idx = first + d - 1;
@@ -272,9 +272,9 @@ void ClockFaceScreen::draw_charge_style() {
             if (today) {
                 auto* hi = lv_obj_create(body_);
                 lv_obj_remove_style_all(hi);
-                lv_obj_set_size(hi, std::max(cell_w - 2, 6), std::max(cell_h - 1, min_cell));
-                lv_obj_set_pos(hi, cx + 1, cy);
-                lv_obj_set_style_radius(hi, 2, 0);
+                lv_obj_set_size(hi, std::max(cell_w - ui::px(2), ui::px(6)), std::max(cell_h - ui::px(1), min_cell));
+                lv_obj_set_pos(hi, cx + ui::px(1), cy);
+                lv_obj_set_style_radius(hi, ui::px(2), 0);
                 lv_obj_set_style_bg_color(hi, color, 0);
                 lv_obj_set_style_bg_opa(hi, LV_OPA_COVER, 0);
                 lv_obj_clear_flag(hi, LV_OBJ_FLAG_SCROLLABLE);
@@ -283,11 +283,11 @@ void ClockFaceScreen::draw_charge_style() {
             lv_label_set_text_fmt(lab, "%d", d);
             lv_obj_set_style_text_font(lab, day_font, 0);
             lv_obj_set_style_text_color(lab, today ? tok.bg : color, 0);
-            lv_obj_set_size(lab, cell_w - 2, cell_h);
+            lv_obj_set_size(lab, cell_w - ui::px(2), cell_h);
             lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
             lv_obj_set_style_text_align(lab, LV_TEXT_ALIGN_CENTER, 0);
             const int y_off = std::max(0, (cell_h - line_h) / 2);
-            lv_obj_set_pos(lab, cx + 1, cy + y_off);
+            lv_obj_set_pos(lab, cx + ui::px(1), cy + y_off);
         }
     }
 
@@ -301,10 +301,10 @@ void ClockFaceScreen::draw_charge_style() {
         }
         auto* bar_bg = lv_obj_create(body_);
         lv_obj_remove_style_all(bar_bg);
-        lv_obj_set_size(bar_bg, view::kScreenWidth - 16, kBarH);
-        lv_obj_set_pos(bar_bg, 8, bar_y);
-        lv_obj_set_style_radius(bar_bg, 3, 0);
-        lv_obj_set_style_border_width(bar_bg, 1, 0);
+        lv_obj_set_size(bar_bg, view::kScreenWidth - ui::px(16), kBarH);
+        lv_obj_set_pos(bar_bg, ui::px(8), bar_y);
+        lv_obj_set_style_radius(bar_bg, ui::px(3), 0);
+        lv_obj_set_style_border_width(bar_bg, ui::px(1), 0);
         lv_obj_set_style_border_color(bar_bg, color, 0);
         lv_obj_set_style_bg_color(bar_bg, tok.bg, 0);
         lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
@@ -312,13 +312,13 @@ void ClockFaceScreen::draw_charge_style() {
         if (known) {
             auto* bar_fill = lv_obj_create(bar_bg);
             lv_obj_remove_style_all(bar_fill);
-            const int inner_w = view::kScreenWidth - 20;
+            const int inner_w = view::kScreenWidth - ui::px(20);
             const int fill_w = inner_w * bat / 100;
-            lv_obj_set_size(bar_fill, fill_w > 0 ? fill_w : 1, kBarH - 4);
-            lv_obj_set_pos(bar_fill, 2, 2);
+            lv_obj_set_size(bar_fill, fill_w > 0 ? fill_w : ui::px(1), kBarH - ui::px(4));
+            lv_obj_set_pos(bar_fill, ui::px(2), ui::px(2));
             lv_obj_set_style_bg_color(bar_fill, color, 0);
             lv_obj_set_style_bg_opa(bar_fill, LV_OPA_COVER, 0);
-            lv_obj_set_style_radius(bar_fill, 2, 0);
+            lv_obj_set_style_radius(bar_fill, ui::px(2), 0);
         }
     }
 }
@@ -349,19 +349,19 @@ void ClockFaceScreen::step_brightness(int delta) {
 
 bool ClockFaceScreen::handle_key(uint32_t key) {
     if (charge_mode_) {
-        if (key == LV_KEY_LEFT || key == 'z' || key == 'Z') {
+        if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z')) {
             cycle_color(-1);
             return true;
         }
-        if (key == LV_KEY_RIGHT || key == 'c' || key == 'C') {
+        if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c')) {
             cycle_color(1);
             return true;
         }
-        if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+        if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
             step_brightness(10);
             return true;
         }
-        if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+        if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
             step_brightness(-10);
             return true;
         }
@@ -373,8 +373,7 @@ bool ClockFaceScreen::handle_key(uint32_t key) {
         return KvxScreen::handle_key(key);
     }
 
-    if (key == LV_KEY_LEFT || key == 'z' || key == 'Z' || key == LV_KEY_RIGHT || key == 'c' ||
-        key == 'C' || key == '[' || key == ']') {
+    if (key == LV_KEY_LEFT || ui::cp_arrow(key, 'z') || key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c') || key == '[' || key == ']') {
         toggle_face();
         return true;
     }

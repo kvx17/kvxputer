@@ -44,36 +44,36 @@ void RadioScreen::build() {
 
     header_ = lv_label_create(root);
     auto* font = assets().load_standard_font(11);
-    lv_obj_set_style_text_font(header_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(header_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(header_, tok.ink_dim, 0);
-    lv_obj_set_pos(header_, 4, 22);
-    lv_obj_set_width(header_, 312);
+    lv_obj_set_pos(header_, ui::px(4), ui::px(22));
+    lv_obj_set_width(header_, (ui::kUi.screen_width - ui::px(8)));
 
     body_ = lv_label_create(root);
     auto* bfont = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(body_, bfont ? bfont : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(body_, bfont ? bfont : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(body_, tok.ink, 0);
     lv_obj_set_style_base_dir(body_, LV_BASE_DIR_AUTO, 0); // a message or the list of names
-    lv_obj_set_pos(body_, 4, 38);
-    lv_obj_set_width(body_, 312);
+    lv_obj_set_pos(body_, ui::px(4), ui::px(38));
+    lv_obj_set_width(body_, (ui::kUi.screen_width - ui::px(8)));
     lv_label_set_long_mode(body_, LV_LABEL_LONG_CLIP);
 
     w_ = view::kScreenWidth;
-    h_ = 48;
+    h_ = ui::kLarge ? 300 : 48; // large: a tall RSSI trace under the reading
     draw_ = lv_draw_buf_create(w_, h_, LV_COLOR_FORMAT_RGB565, 0);
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
         lv_canvas_set_draw_buf(canvas_, draw_);
-        lv_obj_set_pos(canvas_, 0, 50);
+        lv_obj_set_pos(canvas_, 0, ui::px(50));
         lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(canvas_, LV_OBJ_FLAG_HIDDEN);
     }
 
     hint_ = lv_label_create(root);
-    lv_obj_set_style_text_font(hint_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(hint_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(hint_, tok.ink_dim, 0);
-    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(4));
     // i18n: max 312 px at 11
     lv_label_set_text(hint_, tr("Up/Down select   Enter watch   Esc back"));
 
@@ -195,11 +195,17 @@ void RadioScreen::render() {
             };
             const uint16_t line = pack565(80, 220, 255);
             int i = 0;
+            int prev_y = -1;
             for (int v : trace_) {
-                put_px(data, stride_, w_, h_, i, y_of(v), line);
-                if (i > 0) {
-                    // simple fill to previous for continuity
+                const int y = y_of(v);
+                put_px(data, stride_, w_, h_, i, y, line);
+                if (ui::kLarge && prev_y >= 0) { // join the dots so the trace reads as a line
+                    for (int yy = std::min(prev_y, y); yy <= std::max(prev_y, y); ++yy) {
+                        put_px(data, stride_, w_, h_, i, yy, line);
+                        put_px(data, stride_, w_, h_, i, yy + 1, line);
+                    }
                 }
+                prev_y = y;
                 ++i;
             }
             if (canvas_) lv_obj_invalidate(canvas_);
@@ -217,7 +223,8 @@ void RadioScreen::render() {
     }
     sel_ = std::clamp(sel_, 0, static_cast<int>(entries.size()) - 1);
 
-    const int rows = 8;
+    const int rows = ui::kLarge ? 16 : 8;
+    constexpr int kNameW = ui::kLarge ? 32 : 18;
     int start = std::max(0, sel_ - rows / 2);
     if (start + rows > static_cast<int>(entries.size())) start = std::max(0, static_cast<int>(entries.size()) - rows);
 
@@ -225,8 +232,8 @@ void RadioScreen::render() {
     for (int i = start; i < start + rows && i < static_cast<int>(entries.size()); ++i) {
         const auto& e = entries[i];
         char line[80];
-        std::string lbl = i18n::clip(e.label, 18);
-        std::snprintf(line, sizeof(line), "%s %-18s %4d\n", i == sel_ ? ">" : " ", lbl.c_str(), e.rssi);
+        std::string lbl = i18n::clip(e.label, kNameW);
+        std::snprintf(line, sizeof(line), "%s %-*s %4d\n", i == sel_ ? ">" : " ", kNameW, lbl.c_str(), e.rssi);
         text += (e.wifi ? "W" : "B"); // i18n-ignore: symbols
         text += line;
     }
@@ -254,12 +261,12 @@ bool RadioScreen::handle_key(uint32_t key) {
         return KvxScreen::handle_key(key);
     }
     if (watching_) return true;
-    if (key == LV_KEY_UP || key == 'f' || key == 'F') {
+    if (key == LV_KEY_UP || ui::cp_arrow(key, 'f')) {
         if (sel_ > 0) --sel_;
         render();
         return true;
     }
-    if (key == LV_KEY_DOWN || key == 'x' || key == 'X') {
+    if (key == LV_KEY_DOWN || ui::cp_arrow(key, 'x')) {
         ++sel_;
         render();
         return true;

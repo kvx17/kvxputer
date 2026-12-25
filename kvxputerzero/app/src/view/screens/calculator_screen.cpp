@@ -32,41 +32,76 @@ void CalculatorScreen::build() {
     make_header(content(), tr("Calculator"));
     const auto tok = tokens();
     const lv_font_t* font = assets().load_standard_font(12);
-    if (!font) font = &lv_font_montserrat_12;
+    if (!font) font = KVX_FONT(12);
     const lv_font_t* font10 = assets().load_standard_font(10);
-    if (!font10) font10 = &lv_font_montserrat_12;
+    if (!font10) font10 = KVX_FONT(12);
 
     example_label_ = lv_label_create(content());
     view::set_label_text(example_label_, sfmt(tr("e.g.  %s"),
                                               i18n::ltr("sin(30)+sqrt(2)   ans*pi").c_str()).c_str()); // i18n-ignore: input
-    lv_obj_set_pos(example_label_, 4, 20);
-    lv_obj_set_width(example_label_, view::kScreenWidth - 8);
+    lv_obj_set_pos(example_label_, ui::px(4), ui::px(20));
+    lv_obj_set_width(example_label_, view::kScreenWidth - ui::px(8));
     lv_label_set_long_mode(example_label_, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(example_label_, font10, 0);
     lv_obj_set_style_text_color(example_label_, tok.ink_dim, 0);
 
     keys_.build(
-        content(), tok, font10, 34, view::kScreenWidth - 8, "./-+*(),",
+        content(), tok, font10, ui::px(34), view::kScreenWidth - ui::px(8), "./-+*(),",
         [this](char ch) { insert_char(ch); }, state_.deg_mode ? "DEG" : "RAD",
         [this]() { toggle_mode(); });
 
-    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - 8);
+    input_ta_ = view::make_line_input(content(), tok, font, view::kScreenWidth - ui::px(8));
     view::set_placeholder(input_ta_, tr("expression"));
     lv_textarea_set_max_length(input_ta_, 96);
     const auto sci = tools::calcpersist::load_scientific();
     // Do not reuse eng-calc work_input (e.g. a MAC) as the expression.
     lv_textarea_set_text(input_ta_, sci.last_expr.c_str());
-    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, 54);
+    lv_obj_align(input_ta_, LV_ALIGN_TOP_MID, 0, ui::px(54));
     lv_obj_set_style_border_color(input_ta_, tok.accent, 0);
-    lv_obj_set_style_border_width(input_ta_, 2, 0);
+    lv_obj_set_style_border_width(input_ta_, ui::px(2), 0);
     lv_obj_set_style_bg_color(input_ta_, tok.surface_sel, 0);
 
     history_label_ = lv_label_create(content());
-    lv_obj_set_pos(history_label_, 4, 76);
-    lv_obj_set_size(history_label_, view::kScreenWidth - 8, view::kContentHeight - 78);
+    lv_obj_set_pos(history_label_, ui::px(4), ui::px(76));
+    lv_obj_set_size(history_label_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(78));
     lv_label_set_long_mode(history_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(history_label_, font10, 0);
     lv_obj_set_style_text_color(history_label_, tok.ink_dim, 0);
+
+    if (ui::kLarge) { // HackberryPi: a touch / mouse keypad in the lower part, history above it
+        static const char* kMap[] = {"7", "8", "9", "/", LV_SYMBOL_BACKSPACE, "\n",
+                                     "4", "5", "6", "*", "(", "\n",
+                                     "1", "2", "3", "-", ")", "\n",
+                                     "0", ".", "^", "+", "=", ""};
+        const int pad_h = ui::px(150);
+        auto* pad = lv_buttonmatrix_create(content());
+        lv_buttonmatrix_set_map(pad, kMap);
+        lv_obj_set_size(pad, view::kScreenWidth - ui::px(8), pad_h);
+        lv_obj_align(pad, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
+        lv_obj_set_style_bg_opa(pad, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(pad, 0, 0);
+        lv_obj_set_style_pad_all(pad, 0, 0);
+        lv_obj_set_style_pad_gap(pad, ui::px(4), 0);
+        lv_obj_set_style_bg_color(pad, tok.surface, LV_PART_ITEMS);
+        lv_obj_set_style_bg_color(pad, tok.surface_sel, LV_PART_ITEMS | LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(pad, tok.ink, LV_PART_ITEMS);
+        lv_obj_set_style_text_font(pad, font, LV_PART_ITEMS);
+        lv_obj_set_style_radius(pad, ui::px(5), LV_PART_ITEMS);
+        lv_obj_set_style_shadow_width(pad, 0, LV_PART_ITEMS);
+        lv_obj_add_event_cb(
+            pad,
+            [](lv_event_t* e) {
+                auto* self = static_cast<CalculatorScreen*>(lv_event_get_user_data(e));
+                auto* m = static_cast<lv_obj_t*>(lv_event_get_target(e));
+                const char* t = lv_buttonmatrix_get_button_text(m, lv_buttonmatrix_get_selected_button(m));
+                if (!t || !self->input_ta_) return;
+                if (std::string(t) == LV_SYMBOL_BACKSPACE) lv_textarea_delete_char(self->input_ta_);
+                else if (t[0] == '=') self->evaluate_now();
+                else self->insert_char(t[0]);
+            },
+            LV_EVENT_VALUE_CHANGED, this);
+        lv_obj_set_height(history_label_, view::kContentHeight - ui::px(78) - pad_h - ui::px(6));
+    }
 
     help_.build(root(), assets(), tok);
     refresh_mode();
@@ -175,7 +210,7 @@ void CalculatorScreen::open_help() {
 
 const char* CalculatorScreen::typing_hint() const {
     // i18n: max 264 px at 11
-    return tr("Enter=run  Up=symbols  Sym=punctuation");
+    return view::device_key_hint(tr("Enter=run  Up=symbols  Sym=punctuation"));
 }
 
 std::array<view::widgets::ActionSlot, 5> CalculatorScreen::nav_actions() {

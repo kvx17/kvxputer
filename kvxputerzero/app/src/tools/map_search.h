@@ -92,6 +92,10 @@ private:
 
 std::string maps_search_index_path();
 
+// Order tiles for indexing under the entry cap: low zooms first (towns of every region), then each
+// zoom spread across the map, so one big region cannot fill the index before a small one starts.
+void maps_search_tile_order(std::vector<MapTileKey>& keys);
+
 // Count installed .mvt tiles at z >= min_z (region detail; world seed is z0–3).
 size_t maps_count_indexable_tiles(const std::string& tiles_dir, const std::string& archive_date,
                                   int min_z = 8, int max_z = 14);

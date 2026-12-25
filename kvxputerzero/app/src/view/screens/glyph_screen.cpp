@@ -13,7 +13,7 @@ namespace {
 
 constexpr int kDrawW = 320;
 // Content minus screen header (18) and caption (~14).
-constexpr int kDrawH = view::kContentHeight - 18 - 14;
+constexpr int kDrawH = view::kContentHeight - ui::px(18) - ui::px(14);
 
 } // namespace
 
@@ -61,7 +61,7 @@ void GlyphScreen::paint() {
         const int size = view_model().qr_size();
         const auto& mods = view_model().qr_modules();
         if (size > 0 && static_cast<int>(mods.size()) >= size * size) {
-            const int margin = 2;
+            const int margin = ui::px(2);
             const int usable = std::min(buf_w_, buf_h_) - margin * 2;
             const int scale = std::max(1, usable / size);
             const int drawn = scale * size;
@@ -93,8 +93,8 @@ void GlyphScreen::paint() {
             const int scale = std::max(1, buf_w_ / n);
             const int drawn = scale * n;
             const int ox = (buf_w_ - drawn) / 2;
-            const int bar_top = 10;
-            const int bar_h = buf_h_ - 28;
+            const int bar_top = ui::px(10);
+            const int bar_h = buf_h_ - ui::px(28);
             for (int i = 0; i < n; ++i) {
                 const bool bar = bits[static_cast<size_t>(i)] == '1';
                 const uint32_t col = bar ? on : off;
@@ -127,13 +127,13 @@ void GlyphScreen::build() {
 
     image_ = lv_image_create(content());
     lv_obj_set_size(image_, kDrawW, kDrawH);
-    lv_obj_align(image_, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_align(image_, LV_ALIGN_TOP_MID, 0, ui::px(18));
 
     caption_ = lv_label_create(content());
     auto* font = assets().load_standard_font(12);
-    lv_obj_set_style_text_font(caption_, font ? font : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(caption_, font ? font : KVX_FONT(12), 0);
     lv_obj_set_style_text_color(caption_, tokens().ink_dim, 0);
-    lv_obj_align(caption_, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_align(caption_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(2));
 
     paint();
 }

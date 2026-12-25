@@ -43,24 +43,24 @@ void WeatherSettingsScreen::build() {
     // Scrollable row list for Menu / AddMenu / Results.
     list_ = lv_obj_create(root);
     lv_obj_remove_style_all(list_);
-    lv_obj_set_pos(list_, 4, 20);
-    lv_obj_set_size(list_, view::kScreenWidth - 8, view::kContentHeight - 22);
+    lv_obj_set_pos(list_, ui::px(4), ui::px(20));
+    lv_obj_set_size(list_, view::kScreenWidth - ui::px(8), view::kContentHeight - ui::px(22));
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 3, 0);
+    lv_obj_set_style_pad_row(list_, ui::px(3), 0);
     lv_obj_set_scroll_dir(list_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
 
     // Search / coords input (hidden until Input mode).
     search_hint_ = lv_label_create(root);
-    lv_obj_set_style_text_font(search_hint_, font_ ? font_ : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(search_hint_, font_ ? font_ : KVX_FONT(14), 0);
     lv_obj_set_style_text_color(search_hint_, tok.ink, 0);
     lv_label_set_long_mode(search_hint_, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(search_hint_, view::kScreenWidth - 16);
-    lv_obj_set_pos(search_hint_, 8, 24);
+    lv_obj_set_width(search_hint_, view::kScreenWidth - ui::px(16));
+    lv_obj_set_pos(search_hint_, ui::px(8), ui::px(24));
     lv_obj_add_flag(search_hint_, LV_OBJ_FLAG_HIDDEN);
 
-    input_ = view::make_line_input(root, tok, font_, view::kScreenWidth - 16);
-    lv_obj_set_pos(input_, 8, 48);
+    input_ = view::make_line_input(root, tok, font_, view::kScreenWidth - ui::px(16));
+    lv_obj_set_pos(input_, ui::px(8), ui::px(48));
     lv_obj_add_flag(input_, LV_OBJ_FLAG_HIDDEN);
 
     poll_ = lv_timer_create(poll_cb, 120, this);
@@ -96,7 +96,7 @@ void WeatherSettingsScreen::rebuild() {
     const auto tok = tokens();
     lv_obj_clean(list_);
     rows_.clear();
-    const lv_font_t* f = font_ ? font_ : &lv_font_montserrat_14;
+    const lv_font_t* f = font_ ? font_ : KVX_FONT(14);
     std::string buf;
 
     if (mode_ == Mode::Menu) {
