@@ -44,7 +44,6 @@ private:
         Gps,
         Settings,
         Goto,
-        Measure,
         Layers,
         Onboarding,
         ConfirmDelete,
@@ -87,6 +86,7 @@ private:
     static void on_canvas_touch(lv_event_t* e); // HackberryPi: drag pans, double tap zooms
     void zoom_by(int delta);
     void recenter_follow();
+    void start_measure();
     void save_last_view();
     void load_settings();
     void save_settings();

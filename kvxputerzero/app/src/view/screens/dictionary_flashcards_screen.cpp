@@ -23,7 +23,7 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = ui::px(18);
+constexpr int kRowH = ui::kLarge ? view::kListRowH : ui::px(18);
 
 const char* pos_name(int f) {
     switch (f) {
@@ -317,6 +317,8 @@ void DictionaryFlashcardsScreen::rebuild_mode_select() {
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
         auto* label = lv_label_create(row);
         view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
@@ -394,7 +396,7 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
     if (!font) font = KVX_FONT(12);
     refresh_stats();
 
-    const int visible = 5;
+    const int visible = ui::kLarge ? 8 : 5;
     int start = 0;
     if (static_cast<int>(rows_.size()) > visible) {
         start = std::max(0, std::min(sel_ - visible + 1, static_cast<int>(rows_.size()) - visible));
@@ -412,6 +414,10 @@ void DictionaryFlashcardsScreen::rebuild_lang_pick() {
         const bool header = r.kind == PickKind::Header;
         lv_obj_set_style_bg_opa(row, on && !header ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (!header) {
+            if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+            view::add_row_pointer(row);
+        }
 
         char line[160];
         if (r.kind == PickKind::Installed) {
@@ -475,6 +481,10 @@ void DictionaryFlashcardsScreen::rebuild_list_pick() {
         lv_obj_set_style_bg_opa(row, on && r.kind != PickKind::Header ? LV_OPA_COVER : LV_OPA_TRANSP,
                                 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (r.kind != PickKind::Header) {
+            if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+            view::add_row_pointer(row);
+        }
         auto* label = lv_label_create(row);
         view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
@@ -507,7 +517,7 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = KVX_FONT(12);
     refresh_stats();
-    const int visible = 5;
+    const int visible = ui::kLarge ? 8 : 5;
     int start = 0;
     if (static_cast<int>(rows_.size()) > visible)
         start = std::max(0, std::min(sel_ - visible + 1, static_cast<int>(rows_.size()) - visible));
@@ -522,6 +532,8 @@ void DictionaryFlashcardsScreen::rebuild_lists_manage() {
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
         auto* label = lv_label_create(row);
         view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
@@ -560,7 +572,7 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
     const lv_font_t* font = assets().load_standard_font(12);
     if (!font) font = KVX_FONT(12);
     refresh_stats();
-    const int visible = 5;
+    const int visible = ui::kLarge ? 8 : 5;
     int start = 0;
     if (static_cast<int>(rows_.size()) > visible)
         start = std::max(0, std::min(sel_ - visible + 1, static_cast<int>(rows_.size()) - visible));
@@ -575,6 +587,8 @@ void DictionaryFlashcardsScreen::rebuild_list_detail() {
         const bool on = i == sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
         auto* label = lv_label_create(row);
         view::set_label_text(label, r.label.c_str());
         lv_obj_set_style_text_font(label, font, 0);
@@ -639,6 +653,8 @@ void DictionaryFlashcardsScreen::rebuild_setup() {
         const bool on = i == setup_sel_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
         auto* label = lv_label_create(row);
         view::set_label_text(label, items[static_cast<size_t>(i)].c_str());
         lv_obj_set_style_text_font(label, font, 0);

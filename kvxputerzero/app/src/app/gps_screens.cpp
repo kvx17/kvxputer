@@ -1994,7 +1994,7 @@ std::unique_ptr<screen::KvxScreen> make_gps_tool_screen(viewmodel::BaseViewModel
     case ToolId::GpsWdConfig: return make_wd_config(vm, assets, st);
     case ToolId::GpsWdMaster:
         return make_info(vm, assets, tr("Wardriving Master"),
-                         tr("Listens for ESP-NOW slaves. Not available on Cardputer Zero."));
+                         view::device_key_hint(tr("Listens for ESP-NOW slaves. Not available on Cardputer Zero.")));
     case ToolId::GpsCaptures: return make_captures(vm, assets, st);
     case ToolId::GpsScanWifi: return make_scan(vm, assets, "wifi");
     case ToolId::GpsScanBle: return make_scan(vm, assets, "ble");

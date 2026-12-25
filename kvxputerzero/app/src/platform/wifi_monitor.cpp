@@ -1392,6 +1392,7 @@ bool run_deauth_ids(const std::string& ifname, std::atomic<bool>& cancel,
 
     std::string buf;
     bool ok_seen = false;
+    std::string last_stats;
     auto finish = [&](bool ok) {
         const char q = 'Q';
         (void)::write(stdin_fd, &q, 1);
@@ -1438,6 +1439,12 @@ bool run_deauth_ids(const std::string& ifname, std::atomic<bool>& cancel,
                 ok_seen = true;
                 if (on_line) on_line("listening for deauth/disassoc…");
                 continue;
+            }
+            if (line.rfind("STATS ", 0) == 0) {
+                // One STATS line per second per hop: only show it when the counts change.
+                const std::string counts = line.substr(0, line.find(" ch="));
+                if (counts == last_stats) continue;
+                last_stats = counts;
             }
             if (on_line && !line.empty()) on_line(line);
         }

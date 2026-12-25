@@ -264,6 +264,16 @@ bool setup(Session& s, std::string& err) {
         return false;
     }
 
+    // A session that just ended may still be restoring this stick to managed (its helper
+    // gets ~1 s before SIGTERM); its late "set type managed" can undo ours. Re-apply briefly.
+    for (int i = 0; i < 10 && !iface_is_monitor(s.capture); ++i) {
+        ::usleep(150000);
+        run_cmd("nmcli device set " + shell_quote(s.requested) + " managed no 2>/dev/null");
+        run_cmd("ip link set " + shell_quote(s.capture) + " down 2>/dev/null");
+        run_cmd("iw dev " + shell_quote(s.capture) + " set type monitor 2>/dev/null");
+        run_cmd("iw dev " + shell_quote(s.capture) + " set monitor otherbss control 2>/dev/null");
+        run_cmd("ip link set " + shell_quote(s.capture) + " up 2>/dev/null");
+    }
     if (!iface_is_monitor(s.capture)) {
         err = "iface not in monitor mode (" + s.capture + ")";
         return false;

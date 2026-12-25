@@ -47,6 +47,7 @@ private:
     void open_ap_list(uint8_t filter_ch);
     void open_detail(int ap_idx);
     void leave_mode();
+    void sync_focus_lock();
     void export_csv();
     void open_analyzer_menu();
     void select_monitor_iface(const std::string& ifname);
@@ -130,6 +131,8 @@ private:
     std::atomic<uint16_t> want_freq_{2412};
     std::atomic<uint16_t> want_dwell_{350};
     std::atomic<uint16_t> want_lock_freq_{0}; // 0 = hop
+    std::atomic<bool> monitor_{false};      // worker runs on a monitor-mode adapter
+    uint16_t user_lock_freq_{0};            // lock set with K, restored when a focus lock ends
 };
 
 } // namespace screen

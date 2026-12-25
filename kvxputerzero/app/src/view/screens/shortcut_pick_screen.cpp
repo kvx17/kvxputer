@@ -13,7 +13,7 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = ui::px(18);
+constexpr int kRowH = ui::kLarge ? view::kListRowH : ui::px(18);
 constexpr int kRowGap = ui::px(2);
 constexpr int kInputY = ui::px(2);
 
@@ -50,7 +50,7 @@ void ShortcutPickScreen::build() {
     const int avail = view::kContentHeight - list_y;
     const int stride = kRowH + kRowGap;
     visible_ = stride > 0 ? avail / stride : 1;
-    if (visible_ > 5) visible_ = 5;
+    if (!ui::kLarge && visible_ > 5) visible_ = 5;
     if (visible_ < 1) visible_ = 1;
 
     list_ = lv_obj_create(content());
@@ -115,6 +115,8 @@ void ShortcutPickScreen::rebuild() {
         const bool on = i == selected_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
 
         view::add_target_icon(row, icon_font, tok, *t);
 
@@ -129,7 +131,7 @@ void ShortcutPickScreen::rebuild() {
             auto* group = lv_label_create(row);
             lv_label_set_text(group, tr(t->group.c_str()));
             lv_obj_set_style_text_font(group, small, 0);
-            lv_obj_set_style_text_color(group, tok.ink_dim, 0);
+            lv_obj_set_style_text_color(group, on && ui::kLarge ? tok.ink : tok.ink_dim, 0);
         }
     }
 }

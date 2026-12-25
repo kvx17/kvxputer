@@ -170,8 +170,8 @@ WifiAnalyzerScreen::~WifiAnalyzerScreen() {
 void WifiAnalyzerScreen::build() {
     auto* root = content();
     const auto tok = tokens();
-    // Adv title is "WiFi Analyz" — keep that chrome.
-    make_header(root, tr("WiFi Analyz"));
+    // Adv title is "WiFi Analyz" — keep that chrome (the large panel has room for the full name).
+    make_header(root, ui::kLarge ? tr("WiFi Analyzer") : tr("WiFi Analyz"));
 
     auto* font = assets().load_standard_font(10);
     const lv_font_t* small = assets().load_standard_font(11);
@@ -261,6 +261,7 @@ void WifiAnalyzerScreen::build() {
     want_freq_ = state_.nav_freq;
     want_dwell_ = state_.dwell_ms;
     want_lock_freq_ = state_.lock_freq;
+    user_lock_freq_ = state_.lock_freq;
     strip_idx_ = kStripCh;
     show_ch_ui();
     sync_strip();
@@ -298,6 +299,7 @@ void WifiAnalyzerScreen::on_timer() {
         update_footer();
     } else if (strip_idx_ == kStripAp) {
         refresh_list_ui();
+        update_footer();  // header tag only; the AP footer is set by refresh_list_ui
     }
 }
 
@@ -361,6 +363,7 @@ void WifiAnalyzerScreen::set_strip(int index) {
         }
     }
     sync_strip();
+    sync_focus_lock();
 }
 
 void WifiAnalyzerScreen::start_worker() {
@@ -391,6 +394,7 @@ void WifiAnalyzerScreen::start_worker() {
         {
             std::lock_guard<std::mutex> lock(data_mu_);
             session_ok_ = true;
+            monitor_ = use_monitor;
             platform::wifi_analyzer_reset(state_);
             if (use_monitor) {
                 std::string bin_err;
@@ -818,6 +822,7 @@ void WifiAnalyzerScreen::draw_band(lv_layer_t* layer, const platform::WifiAnalyz
 
 void WifiAnalyzerScreen::stop_worker() {
     cancel_ = true;
+    monitor_ = false;
     if (worker_.joinable()) worker_.join();
     running_ = false;
 }
@@ -896,7 +901,7 @@ void WifiAnalyzerScreen::draw_bars() {
 }
 
 void WifiAnalyzerScreen::update_footer() {
-    if (!footer_lbl_ || strip_idx_ != kStripCh) return;
+    if (!footer_lbl_) return;
     platform::WifiAnalyzerState st;
     std::string mode;
     {
@@ -904,6 +909,15 @@ void WifiAnalyzerScreen::update_footer() {
         st = state_;
         mode = error_msg_.empty() ? status_msg_ : error_msg_; // i18n-ignore: never shown
     }
+    // The header tag shows on the AP strip too, so keep it current there as well.
+    if (status_lbl_ && !mode.empty()) {
+        const char* tag = trc("state", "scan"); // the stored status_msg_ stays English: it is only searched here // i18n-ignore: never shown
+        if (mode.find("monitor") != std::string::npos) tag = "mon"; // i18n-ignore: mode name
+        else if (mode.find("tune fail") != std::string::npos) tag = "tune!"; // i18n-ignore: error
+        else if (mode.find("fail") != std::string::npos) tag = "scan!"; // i18n-ignore: error
+        view::set_label_text(status_lbl_, tag);
+    }
+    if (strip_idx_ != kStripCh) return;
     int load = 0, peak = 0, rssi = 0;
     const int bi = platform::wifi_analyzer_bin_index(st, st.nav_freq);
     if (bi >= 0) {
@@ -914,13 +928,6 @@ void WifiAnalyzerScreen::update_footer() {
     view::set_label_text(footer_lbl_, sfmt(tr("%s Ch%u %u%% pk%u%% %ddBm Up/Dn=band"), st.view_band == 5 ? "5G" : "2.4", // i18n-ignore: name
                                            static_cast<unsigned>(st.nav_ch), static_cast<unsigned>(load),
                                            static_cast<unsigned>(peak), rssi).c_str());
-    if (status_lbl_ && !mode.empty()) {
-        const char* tag = trc("state", "scan"); // the stored status_msg_ stays English: it is only searched here // i18n-ignore: never shown
-        if (mode.find("monitor") != std::string::npos) tag = "mon"; // i18n-ignore: mode name
-        else if (mode.find("tune fail") != std::string::npos) tag = "tune!"; // i18n-ignore: error
-        else if (mode.find("fail") != std::string::npos) tag = "scan!"; // i18n-ignore: error
-        view::set_label_text(status_lbl_, tag);
-    }
 }
 
 void WifiAnalyzerScreen::refresh_list_ui() {
@@ -1005,6 +1012,8 @@ void WifiAnalyzerScreen::refresh_list_ui() {
             lv_obj_set_width(label, w);
             lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
             lv_obj_set_style_text_font(label, f, 0);
+            // One line: without a height LONG_DOT wraps a long SSID over the next row.
+            if (ui::kLarge && f) lv_obj_set_height(label, lv_font_get_line_height(f));
             lv_label_set_text(label, "");
             return label;
         };
@@ -1157,7 +1166,9 @@ void WifiAnalyzerScreen::refresh_list_ui() {
         }
     }
     if (footer_lbl_) {
-        if (ui::kLarge && list_filter_)
+        if (ui::kLarge && list_filter_ && monitor_)
+            view::set_label_text(footer_lbl_, sfmt(tr("channel %d held  Enter detail  Esc channels"), list_filter_).c_str());
+        else if (ui::kLarge && list_filter_)
             view::set_label_text(footer_lbl_, sfmt(tr("channel %d  Enter detail  Esc channels"), list_filter_).c_str());
         else
             view::set_label_text(footer_lbl_, list_filter_ ? tr("ch filter  Ent=detail Esc=CH")
@@ -1178,14 +1189,36 @@ void WifiAnalyzerScreen::open_detail(int ap_idx) {
     detail_ap_ = ap_idx;
     if (strip_idx_ != kStripAp) set_strip(kStripAp);
     else {
+        sync_focus_lock();
         show_ap_ui();
         refresh_list_ui();
     }
 }
 
+// Monitor mode: while one channel's list or one network is open, keep the radio on that channel
+// so it is heard all the time instead of 0.4 s per ~10 s hop. Leaving goes back to the K lock or hopping.
+void WifiAnalyzerScreen::sync_focus_lock() {
+    if (!monitor_) return;
+    std::lock_guard<std::mutex> lock(data_mu_);
+    uint8_t ch = 0;
+    if (strip_idx_ == kStripAp) {
+        if (mode_ == Mode::Detail && detail_ap_ >= 0 && detail_ap_ < platform::WifiAnalyzerState::kApMax &&
+            state_.aps[detail_ap_].used)
+            ch = state_.aps[detail_ap_].channel;
+        else if (mode_ == Mode::ApList)
+            ch = list_filter_;
+    }
+    const uint16_t f = ch ? platform::wifi_channel_to_freq(ch) : user_lock_freq_;
+    want_lock_freq_ = f;
+    state_.lock_freq = f;
+    state_.lock_ch = f ? platform::wifi_freq_to_channel(f) : 0;
+    data_ready_ = true;
+}
+
 void WifiAnalyzerScreen::leave_mode() {
     if (mode_ == Mode::Detail) {
         mode_ = Mode::ApList;
+        sync_focus_lock();
         refresh_list_ui();
         update_footer();
         return;
@@ -1391,6 +1424,7 @@ bool WifiAnalyzerScreen::handle_key(uint32_t key) {
         std::lock_guard<std::mutex> lock(data_mu_);
         platform::wifi_analyzer_toggle_lock(state_);
         want_lock_freq_ = state_.lock_freq;
+        user_lock_freq_ = state_.lock_freq;
         data_ready_ = true;
         return true;
     }

@@ -127,6 +127,10 @@ void ContextMenu::rebuild(const view::KvxTokens& tokens) {
     if (sel_ >= n) sel_ = n - 1;
     if (sel_ < 0) sel_ = 0;
     paint_rows();
+    if (!rows_.empty()) { // the remembered row can sit below the fold
+        lv_obj_update_layout(list_);
+        lv_obj_scroll_to_view(rows_[static_cast<size_t>(sel_)], LV_ANIM_OFF);
+    }
 }
 
 void ContextMenu::paint_rows() {

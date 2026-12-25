@@ -233,7 +233,7 @@ void PdaWorldClockScreen::draw_city_cards(bool clock24) {
 
         auto* tm = lv_label_create(card);
         lv_obj_set_style_text_font(tm, time_font ? time_font : KVX_FONT(14), 0);
-        lv_obj_set_style_text_color(tm, hi ? tok.accent : tok.ink, 0);
+        lv_obj_set_style_text_color(tm, tok.ink, 0); // the accent border marks the selection
         view::set_label_text(tm, tools::pda::format_hm(t, clock24).c_str());
         lv_obj_align(tm, LV_ALIGN_RIGHT_MID, -10, 0);
     }

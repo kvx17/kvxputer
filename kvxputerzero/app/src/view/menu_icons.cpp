@@ -21,6 +21,7 @@ const char* page_icon(const std::string& id) {
     if (id == "page:barcode") return ICON_MENU_BARCODE;
     if (id == "page:pda") return ICON_MENU_PDA;
     if (id == "page:timer") return ICON_MENU_TIMER;
+    if (id == "page:world_clock") return ICON_PDA_WORLD;
     if (id == "page:matrix") return ICON_CH_SCRIPTS;
     if (id == "page:counter") return ICON_MENU_COMBO;
     if (id == "page:flashlight") return ICON_FLASHLIGHT;

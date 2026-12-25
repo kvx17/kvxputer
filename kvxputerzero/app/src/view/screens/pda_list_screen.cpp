@@ -186,7 +186,7 @@ void PdaListScreen::reload() {
         lv_obj_set_style_text_font(empty_card_, font ? font : KVX_FONT(14), 0);
         lv_obj_set_style_text_color(empty_card_, tok.ink_dim, 0);
         lv_obj_set_style_text_align(empty_card_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_text(empty_card_, tr("Nothing here yet.\nPress Enter or tap the row above to add one."));
+        lv_label_set_text(empty_card_, tr("Nothing here yet.")  /* the row above says how to add */);
         lv_obj_center(empty_card_);
     }
     refresh();

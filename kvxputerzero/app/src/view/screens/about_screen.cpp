@@ -285,14 +285,14 @@ void AboutScreen::build() {
 
     add_text(panel_, "kvxputerzero " KVX_APP_VERSION " " KVX_APP_REVISION, font, tok.accent);
     add_text(panel_,
-             tr("kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
+             view::device_key_hint(tr("kvxputerzero is the kvxputer toolkit as a Cardputer Zero app. It is a Wii-style "
              "channel home with Wi-Fi, NetOps, BLE, radio, infrared, GPS, RFID, NFC, files, and "
              "everyday tools, running on the Zero's Linux image.\n"
              "\n"
              "Use it only on networks and devices you own or have permission to test.\n"
              "\n"
              "This is a one-person project, made in my own time for education. I do not profit "
-             "from it. If you want to contribute, you can buy me a coffee."),
+             "from it. If you want to contribute, you can buy me a coffee.")),
              font, tok.ink);
 
     add_link(tr("Repository"), "github.com/kvx17/kvxputer", tools::links::kRepoUrl, repo_qr_);

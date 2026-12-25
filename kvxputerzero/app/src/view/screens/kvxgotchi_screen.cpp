@@ -220,7 +220,7 @@ void KvxgotchiScreen::start_worker() {
                     dir + "/cap-" + ats + "-" + std::to_string(attempt_no) + ".pcapng";
                 std::string e2;
                 platform::run_root_stream(
-                    {hcx, "-i", cap, "-w", path}, [this]() { return cancel_.load(); },
+                    {hcx, "-i", cap, "-w", path, "--disable_deauthentication", "--disable_association", "--disable_reassociation", "--disable_proberequest", "--disable_beacon"} /* passive: no frames sent */, [this]() { return cancel_.load(); },
                     [this](const std::string& line) {
                         if (line.empty()) return;
                         std::lock_guard<std::mutex> lk(mu_);

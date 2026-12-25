@@ -571,7 +571,9 @@ void MapScreen::open_layers_menu() {
     std::vector<view::widgets::ContextAction> acts;
     auto add_flag = [&](const char* name, bool* flag, bool paint = false) {
         const bool on = *flag;
-        acts.push_back({name, nullptr,
+        // Large panel: say on/off; colour alone made "off" look like a disabled row.
+        const std::string label = ui::kLarge ? sfmt("%s:  %s", name, on ? tr("on") : tr("off")) : std::string(name);
+        acts.push_back({label, nullptr,
                         [this, flag, paint] {
                             *flag = !*flag;
                             if (paint) apply_paint_layers();
@@ -598,7 +600,8 @@ void MapScreen::open_layers_menu() {
             const bool on =
                 discovery_layer_on_.count(layer.id) ? discovery_layer_on_[layer.id] : true;
             const std::string label =
-                (layer.id.rfind("wifi:", 0) == 0 ? "WiFi " : "BLE ") + layer.name; // i18n-ignore: name
+                (layer.id.rfind("wifi:", 0) == 0 ? "WiFi " : "BLE ") + layer.name + // i18n-ignore: name
+                (ui::kLarge ? std::string(":  ") + (on ? tr("on") : tr("off")) : std::string());
             const std::string id = layer.id;
             acts.push_back({label, nullptr,
                             [this, id] {
@@ -844,10 +847,10 @@ bool MapScreen::select_nearest_layer_point(bool pois_only) {
     auto consider = [&](int layer_kind, int point_idx, double lat, double lon) {
         double px = 0, py = 0;
         tools::lonlat_to_pixel(lon, lat, zoom_, px, py);
-        const int sx = static_cast<int>(std::lround(px - origin_x));
-        const int sy = static_cast<int>(std::lround(py - origin_y));
-        const int dx = sx - cx, dy = sy - cy;
-        return dx * dx + dy * dy;
+        // Far points (another country at z16) are millions of px away: squaring them overflowed int.
+        const double dx = px - origin_x - cx, dy = py - origin_y - cy;
+        if (std::abs(dx) > kMagnetPx || std::abs(dy) > kMagnetPx) return INT_MAX;
+        return static_cast<int>(dx * dx + dy * dy);
     };
     int best_l = -1, best_p = -1, best_d2 = kMagnetPx * kMagnetPx;
 
@@ -1562,6 +1565,7 @@ void MapScreen::build() {
     cw_ = view::kScreenWidth;
     ch_ = view::kContentHeight;
     draw_ = lv_draw_buf_create(cw_, ch_, LV_COLOR_FORMAT_RGB565, 0);
+    if (draw_) lv_draw_buf_clear(draw_, nullptr); // new buffers hold old pixels until the first draw
     if (draw_ && draw_->data) {
         stride_ = static_cast<int>(draw_->header.stride);
         canvas_ = lv_canvas_create(root);
@@ -1965,6 +1969,14 @@ void MapScreen::draw_map() {
         const int max_label_w = std::max(40, cw_ - 16);
         struct Box { int x0, y0, x1, y1; };
         std::vector<Box> boxes; // large UI: labels must not overlap as text, not just as points
+        if (ui::kLarge) { // keep names out from under the coordinates box and the attribution
+            for (lv_obj_t* o : {coord_lbl_, attr_lbl_}) {
+                if (!o || lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+                const int ox = lv_obj_get_x(o), oy = lv_obj_get_y(o);
+                boxes.push_back({ox, oy, ox + lv_obj_get_width(o), oy + lv_obj_get_height(o)});
+            }
+            if (!coord_lbl_) boxes.push_back({0, 0, cw_ / 2, ui::px(30)}); // first frame: box not built yet
+        }
         auto draw_label = [&](int x, int y, const std::string& raw, const std::string& kind) {
             if (raw.empty()) return;
             // Large UI: country / region names bigger and tinted like their borders.
@@ -2000,10 +2012,20 @@ void MapScreen::draw_map() {
         std::sort(screen_labels.begin(), screen_labels.end(),
                   [&](const ScreenLabel& a, const ScreenLabel& b) { return rank(a.kind) < rank(b.kind); });
         std::vector<std::pair<int, int>> drawn_xy;
+        std::vector<const ScreenLabel*> drawn_names; // large UI: one "Main Street" per area, not four
         for (const auto& L : screen_labels) {
             if (ui::kLarge) {
-                if (boxes.size() >= 30) break;
+                if (boxes.size() >= 32) break;
+                bool repeat = false;
+                for (const auto* d : drawn_names)
+                    if (d->name == L.name && std::abs(d->x - L.x) < cw_ / 3 && std::abs(d->y - L.y) < ch_ / 3) {
+                        repeat = true;
+                        break;
+                    }
+                if (repeat) continue;
+                const size_t before = boxes.size();
                 draw_label(L.x, L.y, L.name, L.kind);
+                if (boxes.size() > before) drawn_names.push_back(&L);
                 continue;
             }
             if (static_cast<int>(drawn_xy.size()) >= 14) break;
@@ -2279,6 +2301,12 @@ void MapScreen::draw_map() {
             }
             if (!where_text_.empty()) text += "\n" + where_text_;
         }
+        if (measure_have_a_) {
+            const double blat = measure_armed_ ? center_lat_ : measure_blat_;
+            const double blon = measure_armed_ ? center_lon_ : measure_blon_;
+            text += "\n" + sfmt(tr("Distance: %s"),
+                                format_distance(tools::map_haversine_m(measure_alat_, measure_alon_, blat, blon)).c_str());
+        }
         lv_label_set_text(coord_lbl_, text.c_str());
     }
     if (status_lbl_) lv_obj_add_flag(status_lbl_, LV_OBJ_FLAG_HIDDEN);
@@ -2420,7 +2448,8 @@ void MapScreen::pan(int dx, int dy, bool accelerate) {
     else pan_accel_ = 1;
     last_pan_ms_ = lv_tick_get();
     const double mpp = tools::meters_per_pixel(center_lat_, zoom_);
-    const double step = 6.0 * pan_accel_ * mpp;
+    // 6 px was 2% of the 320 px Cardputer map; on the 720 px panel use the same share of the width.
+    const double step = (ui::kLarge ? cw_ / 36.0 : 6.0) * pan_accel_ * mpp;
     // Approximate: x = lon, y = lat inverted
     const double dlon = (dx * step) / (111320.0 * std::cos(center_lat_ * 3.14159265 / 180.0));
     const double dlat = -(dy * step) / 110540.0;
@@ -2439,6 +2468,14 @@ void MapScreen::zoom_by(int delta) {
     zoom_ = next;
     magnet_select(true, /*allow_snap=*/false);
     need_redraw_ = true;
+}
+
+void MapScreen::start_measure() {
+    measure_armed_ = true;
+    measure_have_a_ = false;
+    measure_blat_ = measure_blon_ = 0;
+    need_redraw_ = true;
+    show_toast(tr("Measure: Enter marks point A"));
 }
 
 void MapScreen::recenter_follow() {
@@ -2498,9 +2535,9 @@ std::array<view::widgets::ActionSlot, 5> MapScreen::nav_actions() {
                 Slot{nullptr, nullptr, nullptr}};
     }
     return {Slot{view::ICON_ARROW_BACK, [this] { pop_panel(); }, trc("action bar", "Back")},
-            Slot{view::ICON_MAGNIFYING_GLASS, [this] { zoom_by(-1); }, nullptr},
+            Slot{view::ICON_MAGNIFYING_GLASS, [this] { zoom_by(-1); }, ui::kLarge ? "-" : nullptr}, // i18n-ignore: symbol
             Slot{view::ICON_COMPASS, [this] { recenter_follow(); }, follow_ ? trc("action bar", "Free") : trc("action bar", "Fol")},
-            Slot{view::ICON_MAGNIFYING_GLASS, [this] { zoom_by(1); }, nullptr},
+            Slot{view::ICON_MAGNIFYING_GLASS, [this] { zoom_by(1); }, ui::kLarge ? "+" : nullptr}, // i18n-ignore: symbol
             Slot{view::ICON_OPTION, [this] { open_context(); }, trc("action bar", "Menu")}};
 }
 
@@ -2602,22 +2639,22 @@ void MapScreen::open_context() {
                     }});
     // i18n: max 168 px at 14
     acts.push_back({tr("Measure"), nullptr, [this] {
-                        measure_armed_ = true;
-                        measure_have_a_ = false;
-                        push_panel(Panel::Measure);
+                        start_measure();
                     }});
     // i18n: max 168 px at 14
     acts.push_back({tracking_ ? tr("Stop track") : tr("Start track"), nullptr, [this] {
                         tracking_ = !tracking_;
+                        if (tracking_) track_.clear();
                         if (!tracking_ && track_.size() >= 2) {
                             char name[64];
                             std::snprintf(name, sizeof(name), "%lld_map_track.gpx",
                                           static_cast<long long>(std::time(nullptr)));
                             const auto path = (fs::path(tools::maps_tracks_dir()) / name).string();
-                            tools::map_track_save_gpx(path, track_);
-                            show_toast(tr("Track saved"));
+                            // One toast: a second one replaced "saved", and a failed save was never reported.
+                            show_toast(tools::map_track_save_gpx(path, track_) ? tr("Track saved")
+                                                                               : tr("Track save failed"));
+                            return;
                         }
-                        if (tracking_) track_.clear();
                         show_toast(tracking_ ? tr("Recording track") : tr("Track stopped"));
                     }});
     // i18n: max 168 px at 14
@@ -2641,12 +2678,6 @@ void MapScreen::open_context() {
                         }});
     }
     // i18n: max 168 px at 14
-    acts.push_back({tr("Download maps…"), nullptr, [this] {
-                        typing_buf_.clear();
-                        rebuild_pack_rows();
-                        push_panel(Panel::Packs);
-                    }});
-    // i18n: max 168 px at 14
     acts.push_back({tr("Settings"), nullptr, [this] { push_panel(Panel::Settings); }});
     // i18n: max 168 px at 14
     acts.push_back({tr("Storage"), nullptr, [this] { push_panel(Panel::Storage); }});
@@ -2660,7 +2691,7 @@ void MapScreen::rebuild_panel_ui() {
     auto* small = small_font_ ? small_font_ : font;
     auto add_line = [&](const std::string& t, int y, bool large = false) {
         auto* l = lv_label_create(overlay_);
-        lv_obj_set_style_text_font(l, large ? font : small, 0);
+        lv_obj_set_style_text_font(l, large || ui::kLarge ? font : small, 0); // large panel: readable size
         lv_obj_set_style_text_color(l, lv_color_hex(0xe6e6e6), 0);
         if (i18n::is_rtl()) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
         view::set_label_text(l, t.c_str());
@@ -2672,7 +2703,8 @@ void MapScreen::rebuild_panel_ui() {
 
     if (panel_ == Panel::Onboarding) {
         add_line(tr("Offline Map"), ui::px(8));
-        add_line(tr("D opens continents/countries"), ui::px(28));
+        // D pans (WASD) on the large keyboard: the packs list is in the Tab menu there.
+        add_line(ui::kLarge ? tr("Tab > Map packs: continents/countries") : tr("D opens continents/countries"), ui::px(28));
         add_line(tr("Enter downloads a region"), ui::px(48));
         add_line(tr("Online peeks fill as you pan"), ui::px(66));
         add_line(tr("Esc back"), ui::px(100));
@@ -2703,21 +2735,22 @@ void MapScreen::rebuild_panel_ui() {
             if (start + rows_fit > static_cast<int>(vis.size())) start = static_cast<int>(vis.size()) - rows_fit;
         }
 
-        const int name_w = std::max(80, cw_ - 168);
+        const int name_w = std::max(ui::px(80), cw_ - ui::px(168)); // columns scale with the font
         auto place = [&](const char* text, int x, int y, int w, lv_color_t color, lv_text_align_t align) {
             auto* l = lv_label_create(overlay_);
             lv_obj_set_style_text_font(l, small, 0);
             lv_obj_set_style_text_color(l, color, 0);
             lv_obj_set_style_text_align(l, align, 0);
             lv_obj_set_width(l, w);
+            lv_obj_set_height(l, lv_font_get_line_height(small)); // one line: without it long text wraps over the next row
             lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
             view::set_label_text(l, text);
             lv_obj_set_pos(l, x, y);
         };
         place(tr("Name"), 6, 0, name_w, tk.ink_dim, LV_TEXT_ALIGN_LEFT);
-        place("MB", 6 + name_w, 0, 36, tk.ink_dim, LV_TEXT_ALIGN_RIGHT); // i18n-ignore: name
-        place(tr("Lat"), 6 + name_w + 38, 0, 52, tk.ink_dim, LV_TEXT_ALIGN_RIGHT);
-        place(tr("Lon"), 6 + name_w + 92, 0, 58, tk.ink_dim, LV_TEXT_ALIGN_RIGHT);
+        place("MB", 6 + name_w, 0, ui::px(36), tk.ink_dim, LV_TEXT_ALIGN_RIGHT); // i18n-ignore: name
+        place(tr("Lat"), 6 + name_w + ui::px(38), 0, ui::px(52), tk.ink_dim, LV_TEXT_ALIGN_RIGHT);
+        place(tr("Lon"), 6 + name_w + ui::px(92), 0, ui::px(58), tk.ink_dim, LV_TEXT_ALIGN_RIGHT);
 
         for (int r = 0; r < rows_fit && start + r < static_cast<int>(vis.size()); ++r) {
             const int idx = vis[static_cast<size_t>(start + r)];
@@ -2742,7 +2775,7 @@ void MapScreen::rebuild_panel_ui() {
             const int64_t bytes =
                 row.installed ? row.installed_bytes : row.entry.approx_bytes;
             const double mb = bytes / (1024.0 * 1024.0);
-            const lv_color_t ink = sel ? tk.accent : tk.ink;
+            const lv_color_t ink = sel && !ui::kLarge ? tk.accent : tk.ink; // green on grey is unreadable
             std::string name = (row.installed ? "* " : "") + row.entry.name;
             char mb_s[12], lat_s[12], lon_s[12];
             if (bytes <= 0)
@@ -2754,9 +2787,9 @@ void MapScreen::rebuild_panel_ui() {
             std::snprintf(lat_s, sizeof(lat_s), "%.1f", lat);
             std::snprintf(lon_s, sizeof(lon_s), "%.1f", lon);
             place(name.c_str(), 6, y, name_w, ink, LV_TEXT_ALIGN_LEFT);
-            place(mb_s, 6 + name_w, y, 36, ink, LV_TEXT_ALIGN_RIGHT);
-            place(lat_s, 6 + name_w + 38, y, 52, ink, LV_TEXT_ALIGN_RIGHT);
-            place(lon_s, 6 + name_w + 92, y, 58, ink, LV_TEXT_ALIGN_RIGHT);
+            place(mb_s, 6 + name_w, y, ui::px(36), ink, LV_TEXT_ALIGN_RIGHT);
+            place(lat_s, 6 + name_w + ui::px(38), y, ui::px(52), ink, LV_TEXT_ALIGN_RIGHT);
+            place(lon_s, 6 + name_w + ui::px(92), y, ui::px(58), ink, LV_TEXT_ALIGN_RIGHT);
         }
         if (vis.empty()) add_line(tr("No maps match"), list_top);
         auto* foot = lv_label_create(overlay_);
@@ -2835,8 +2868,10 @@ void MapScreen::rebuild_panel_ui() {
             add_line(tr("Port/baud: GPS > Config"), ui::px(44));
         } else {
             const auto st = gps_->state();
-            add_line(sfmt(tr("Fix %s  sats %d/%d  HDOP %.1f"), tr(fix_mode_str(st.fix_mode)), st.sats,
-                          st.sats_in_view, st.hdop),
+            // HDOP below 0 means "no value yet"; showing -1.0 looked like a reading.
+            const std::string hdop = st.hdop < 0 ? std::string("-") : sfmt("%.1f", st.hdop);
+            add_line(sfmt(tr("Fix %s  sats %d/%d  HDOP %s"), tr(fix_mode_str(st.fix_mode)), st.sats,
+                          st.sats_in_view, hdop.c_str()),
                      ui::px(22));
             if (st.valid) {
                 add_line(format_coords(st.lat, st.lon), ui::px(40));
@@ -2910,6 +2945,7 @@ void MapScreen::rebuild_panel_ui() {
             lv_obj_set_style_text_color(l, color, 0);
             lv_obj_set_style_text_align(l, align, 0);
             lv_obj_set_width(l, w);
+            lv_obj_set_height(l, lv_font_get_line_height(small)); // one line: without it long text wraps over the next row
             lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
             view::set_label_text(l, text);
             lv_obj_set_pos(l, x, y);
@@ -2944,7 +2980,7 @@ void MapScreen::rebuild_panel_ui() {
                     lv_obj_set_style_radius(bar, 0, 0);
                     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
                 }
-                const lv_color_t ink = sel ? tk.accent : tk.ink;
+                const lv_color_t ink = sel && !ui::kLarge ? tk.accent : tk.ink; // green on grey is unreadable
                 // Shorten poi:hospital → hospital for the Kind column.
                 std::string kind = h.kind;
                 if (kind.rfind("poi:", 0) == 0) kind = kind.substr(4);
@@ -2971,17 +3007,6 @@ void MapScreen::rebuild_panel_ui() {
             typing_buf_.empty() ? tr("Type to search  arrows=pick  Enter") : ("> " + typing_buf_);
         view::set_label_text(foot, filter.c_str());
         lv_obj_set_pos(foot, ui::px(4), ch_ - ui::px(14));
-        return;
-    }
-    if (panel_ == Panel::Measure) {
-        add_line(tr("Measure"), ui::px(8));
-        add_line(tr("Enter marks point A/B"), ui::px(28));
-        if (measure_have_a_) {
-            const double blat = measure_blat_ != 0 || measure_blon_ != 0 ? measure_blat_ : center_lat_;
-            const double blon = measure_blat_ != 0 || measure_blon_ != 0 ? measure_blon_ : center_lon_;
-            const double d = tools::map_haversine_m(measure_alat_, measure_alon_, blat, blon);
-            add_line(sfmt(tr("Distance: %s"), format_distance(d).c_str()), ui::px(52));
-        }
         return;
     }
     if (panel_ == Panel::Layers) {
@@ -3104,6 +3129,12 @@ bool MapScreen::handle_key(uint32_t key) {
         if (panel_ == Panel::Map && chrome_hidden_) {
             chrome_hidden_ = false;
             set_chrome_visible(true);
+            return true;
+        }
+        if (panel_ == Panel::Map && (measure_armed_ || measure_have_a_)) {
+            measure_armed_ = measure_have_a_ = false;
+            need_redraw_ = true;
+            show_toast(tr("Measure off"));
             return true;
         }
         pop_panel();
@@ -3326,6 +3357,22 @@ bool MapScreen::handle_key(uint32_t key) {
             // Repeat often starts ~400–500 ms; keep the window past that.
             if (shown_ms_ != 0 && lv_tick_elaps(shown_ms_) < 1200) return true;
             shown_ms_ = 0;
+            if (measure_armed_) { // measuring on the map: Enter marks A, then B
+                if (!measure_have_a_) {
+                    measure_alat_ = center_lat_;
+                    measure_alon_ = center_lon_;
+                    measure_have_a_ = true;
+                    show_toast(tr("Point A: move, Enter marks B"));
+                } else {
+                    measure_blat_ = center_lat_;
+                    measure_blon_ = center_lon_;
+                    measure_armed_ = false;
+                    show_toast(format_distance(
+                        tools::map_haversine_m(measure_alat_, measure_alon_, measure_blat_, measure_blon_)));
+                }
+                need_redraw_ = true;
+                return true;
+            }
             refresh_layers();
             if (discovery_mode_) {
                 // Re-select the Show-on-Map row if nothing is magnetized yet.
@@ -3378,9 +3425,7 @@ bool MapScreen::handle_key(uint32_t key) {
             return true;
         }
         if (key == 'm' || key == 'M') {
-            measure_armed_ = true;
-            measure_have_a_ = false;
-            push_panel(Panel::Measure);
+            start_measure();
             return true;
         }
         if (key == 'n' || key == 'N') {
@@ -3669,33 +3714,6 @@ bool MapScreen::handle_key(uint32_t key) {
         if (key == LV_KEY_RIGHT || ui::cp_arrow(key, 'c') || key == LV_KEY_ENTER || key == '\n') {
             cycle(1);
             return true;
-        }
-        return true;
-    }
-
-    if (panel_ == Panel::Measure) {
-        if (key == LV_KEY_ENTER || key == '\n') {
-            if (!measure_have_a_) {
-                measure_alat_ = center_lat_;
-                measure_alon_ = center_lon_;
-                measure_have_a_ = true;
-                measure_blat_ = measure_blon_ = 0;
-                show_toast(tr("Point A"));
-            } else {
-                measure_blat_ = center_lat_;
-                measure_blon_ = center_lon_;
-                measure_armed_ = false;
-                show_toast(format_distance(
-                    tools::map_haversine_m(measure_alat_, measure_alon_, measure_blat_, measure_blon_)));
-            }
-            rebuild_panel_ui();
-            return true;
-        }
-        // Allow pan while measuring via arrows then Esc back to map — jump to map
-        if (key == LV_KEY_UP || key == LV_KEY_DOWN || key == LV_KEY_LEFT || key == LV_KEY_RIGHT) {
-            stack_.clear();
-            show_panel(Panel::Map);
-            return handle_key(key);
         }
         return true;
     }

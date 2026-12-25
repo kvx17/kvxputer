@@ -105,7 +105,9 @@ void ClockWorldScreen::redraw(bool full) {
     else lv_label_set_text_fmt(search, "/%s", query_.c_str());
     view::align(search, LV_ALIGN_TOP_RIGHT, -ui::px(4), ui::px(2));
 
-    const int max_rows = ui::kLarge ? (view::kContentHeight - ui::px(18) - ui::px(16)) / ui::px(16) : 5;
+    // Large: taller rows, and leave the footer line free (it used to sit on the last row).
+    const int row_h = ui::kLarge ? 44 : ui::px(16);
+    const int max_rows = ui::kLarge ? (view::kContentHeight - ui::px(18) - ui::px(18) - 40) / row_h : 5;
     int start = selected_ - max_rows / 2;
     if (start < 0) start = 0;
     if (start > static_cast<int>(filtered_.size()) - max_rows)
@@ -127,8 +129,8 @@ void ClockWorldScreen::redraw(bool full) {
 
             auto* row = lv_obj_create(body_);
             lv_obj_remove_style_all(row);
-            lv_obj_set_size(row, view::kScreenWidth - ui::px(8), ui::px(16));
-            lv_obj_set_pos(row, ui::px(4), ui::px(18) + i * ui::px(16));
+            lv_obj_set_size(row, view::kScreenWidth - ui::px(8), row_h - (ui::kLarge ? 4 : 0));
+            lv_obj_set_pos(row, ui::px(4), ui::px(18) + i * row_h);
             lv_obj_set_style_radius(row, ui::px(5), 0);
             lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
             const bool hi = (start + i == selected_);

@@ -347,6 +347,17 @@ Screen make_options(VM& vm, AssetManager& assets, const std::string& title, std:
     return std::make_unique<screen::OptionsListScreen>(vm, assets, title, std::move(entries));
 }
 
+// Tools that transmit, poison or reveal secrets start their worker as soon as the screen
+// shows. The sudo prompt used to be the only pause; a root session skips it, so ask first.
+// Reopens the tool with stage "go" (kept through the password prompt).
+Screen confirm_start(VM& vm, ToolId id, AssetManager& assets, const std::string& title, const Stage& st,
+                     const char* start_label = nullptr) {
+    if (st.name == "go" || st.name == "resume") return {};
+    return make_options(vm, assets, title,
+                        {{start_label ? start_label : tr("Start"), [&vm, id]() { vm.open_tool(id, "go"); }},
+                         {tr("Back"), [&vm]() { vm.go_back(); }}});
+}
+
 Screen make_results(VM& vm, AssetManager& assets, const std::string& title, std::vector<std::string> lines,
                     std::function<void()> on_save = nullptr) {
     return std::make_unique<screen::ResultListScreen>(vm, assets, title, std::move(lines), std::move(on_save));
@@ -3655,7 +3666,7 @@ bool copy_pcconnect_tree(const fs::path& src, const fs::path& dst, std::string& 
 
 Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("How to use"),
-                     tr("PC Connect lets THIS Cardputer Zero (the host) drive the radios of a Cardputer "
+                     view::device_key_hint(tr("PC Connect lets THIS Cardputer Zero (the host) drive the radios of a Cardputer "
                      "ADV plugged in over USB. The ADV is used as the antenna / radio peripheral.\n"
                      "\n"
                      "# Roles\n"
@@ -3677,12 +3688,12 @@ Screen make_pcconnect_howto(VM& vm, AssetManager& assets) {
                      "# Notes\n"
                      "- Optional: `--port /dev/ttyACM0`\n"
                      "- The script runs on the HOST (this Zero, or a PC) - not inside the ADV firmware. "
-                     "The Zero ships and exports the scripts."));
+                     "The Zero ships and exports the scripts.")));
 }
 
 Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
     return make_info(vm, assets, tr("What you need"),
-                     sfmt(tr("# Hardware\n"
+                     sfmt(view::device_key_hint(tr("# Hardware\n"
                          "- Antenna: Cardputer ADV with kvxputer (full build), PC Connect app\n"
                          "- Host: this Cardputer Zero (or a Linux/macOS PC)\n"
                          "- Data-capable USB cable (ADV -> host)\n"
@@ -3699,7 +3710,7 @@ Screen make_pcconnect_needs(VM& vm, AssetManager& assets) {
                          "# Optional modules\n"
                          "- IR RX, CC1101 / RF433R, RFID2/RC522, PN532 — same Config as on-device apps.\n"
                          "\n"
-                         "# Export path\n%s"),
+                         "# Export path\n%s")),
                          pcconnect_export_dir().c_str()));
 }
 
@@ -5964,7 +5975,7 @@ Worker deauth_ids_worker() {
     return [](Cancel& cancel, const Log& log, const Status& status) {
         const std::string saved = platform::load_monitor_iface();
         if (platform::monitor_iface_is_onboard(saved)) {
-            log("pick a USB monitor adapter under WiFi → Monitor adapter");
+            log("pick a USB monitor adapter under WiFi -> Monitor adapter");
             return;
         }
         status(sfmt(tr("Deauth IDS on %s"), saved.c_str()));
@@ -6797,6 +6808,7 @@ Screen make_install_tools(VM& vm, AssetManager& assets, const Stage& st) {
 // mDNS-poison family (they are the same tool's roles).
 Screen make_responder(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetResponder;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Responder"), st); ask) return ask;
     if (Screen miss = offer_if_missing(vm, assets, tr("Responder"), {"responder"})) return miss;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("responder");
@@ -6834,6 +6846,7 @@ Screen make_reverse_shell(VM& vm, AssetManager& assets, const Stage& st) {
 // (wraps tcpdump). Read-only; no transmit.
 Screen make_eap_sniff(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetEapSniff;
+    if (Screen ask = confirm_start(vm, id, assets, tr("EAP Sniff"), st); ask) return ask;
     if (Screen miss = offer_if_missing(vm, assets, tr("EAP Sniff"), {"tcpdump"})) return miss;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("tcpdump");
@@ -6851,6 +6864,7 @@ Screen make_eap_sniff(VM& vm, AssetManager& assets, const Stage& st) {
 // to a fake service page (credential capture). Wraps evil-ssdp.
 Screen make_ssdp_poison(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::NetSsdpPoison;
+    if (Screen ask = confirm_start(vm, id, assets, tr("SSDP Poisoner"), st); ask) return ask;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     const std::string bin = which_bin("evil-ssdp");
     if (bin.empty())
@@ -7258,6 +7272,7 @@ Screen make_wifi_sniffer(VM& vm, AssetManager& assets, const Stage& st) {
 // Monitor-adapter-gated. Captures land in /tmp/kvxputerzero-captures.
 Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiHandshake;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Handshake / PMKID"), st); ask) return ask;
     if (!monitor_adapter_selected())
         return make_info(vm, assets, tr("Handshake / PMKID"),
                          "Select a USB monitor adapter first (WiFi -> Monitor adapter). 802.11 "
@@ -7273,7 +7288,9 @@ Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     // longer sets it itself) and runs the given command on the held capture iface.
     return make_run(vm, assets, tr("Handshake / PMKID"),
                     monitor_tcpdump_worker("capture -> " + file, mon,
-                                           {which_bin("hcxdumptool"), "-i", mon, "-w", file}),
+                                           // listen only: hcxdumptool otherwise sends deauth/assoc/beacon frames
+                                           {which_bin("hcxdumptool"), "-i", mon, "-w", file,
+                                            "--disable_deauthentication", "--disable_association", "--disable_reassociation", "--disable_proberequest", "--disable_beacon"}),
                     tool_help(id));
 }
 
@@ -7424,6 +7441,7 @@ Screen make_evil_portal(VM& vm, AssetManager& assets, const Stage& st) {
 // (NetworkManager). Reads local stored secrets; needs root.
 Screen make_pass_recovery(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiPassRecovery;
+    if (Screen ask = confirm_start(vm, id, assets, tr("Pass Recovery"), st, tr("Show saved Wi-Fi passwords")); ask) return ask;
     if (Screen need = require_root_session(vm, assets, id, st.name); need) return need;
     std::string cmd;
     if (!which_bin("nmcli").empty()) {
@@ -7462,6 +7480,7 @@ Screen make_wifi_probes(VM& vm, AssetManager& assets, const Stage& st) {
 
 Screen make_kvxgotchi(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiKvxgotchi;
+    if (Screen ask = confirm_start(vm, id, assets, "Kvxgotchi", st); ask) return ask;
     if (!monitor_adapter_selected())
         return make_info(vm, assets, "Kvxgotchi",
                          tr("Select a USB monitor adapter first (WiFi > Monitor adapter). Passive WPA "

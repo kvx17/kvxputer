@@ -5,7 +5,6 @@
 #include "calculator_screen.h"
 #include "dictionary_entry_screen.h"
 #include "dictionary_flashcards_screen.h"
-#include "dictionary_languages_screen.h"
 #include "dictionary_lookup_screen.h"
 #include "dictionary_manage_screen.h"
 #include "camera_screen.h"

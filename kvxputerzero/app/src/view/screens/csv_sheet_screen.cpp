@@ -396,7 +396,7 @@ void CsvSheetScreen::paint() {
             lv_obj_set_width(label, kColW - ui::px(4));
         }
         lv_obj_set_style_text_font(label, font_, 0);
-        lv_color_t ink = header ? tok.accent : (selected ? tok.ink : tok.ink_dim);
+        lv_color_t ink = header && !(selected && ui::kLarge) ? tok.accent : (selected ? tok.ink : tok.ink_dim);
         if (!header && col >= 0 && col < static_cast<int>(header_.size()) &&
             header_[static_cast<size_t>(col)] == "PMF" && text == "none") {
             ink = lv_color_hex(0xFF1744);

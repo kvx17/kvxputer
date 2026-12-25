@@ -17,7 +17,7 @@
 namespace screen {
 namespace {
 
-constexpr int kRowH = ui::px(18);
+constexpr int kRowH = ui::kLarge ? view::kListRowH : ui::px(18);
 constexpr int kRowGap = ui::px(2);
 constexpr int kInputY = ui::px(2);
 
@@ -91,7 +91,7 @@ void DictionaryLookupScreen::build() {
     const int avail = view::kContentHeight - list_y;
     const int stride = kRowH + kRowGap;
     visible_ = stride > 0 ? avail / stride : 1;
-    if (visible_ > 5) visible_ = 5;
+    if (!ui::kLarge && visible_ > 5) visible_ = 5;
     if (visible_ < 1) visible_ = 1;
 
     list_ = lv_obj_create(content());
@@ -206,6 +206,8 @@ void DictionaryLookupScreen::rebuild() {
         const bool on = i == selected_;
         lv_obj_set_style_bg_opa(row, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(row, on ? tok.surface_sel : tok.bg, 0);
+        if (on) lv_obj_add_state(row, LV_STATE_CHECKED);
+        view::add_row_pointer(row);
 
         auto* label = lv_label_create(row);
         view::set_label_text(label, lemma.c_str());
@@ -219,7 +221,7 @@ void DictionaryLookupScreen::rebuild() {
             auto* pos = lv_label_create(row);
             lv_label_set_text(pos, pos_label(entry.senses.front().pos));
             lv_obj_set_style_text_font(pos, font, 0);
-            lv_obj_set_style_text_color(pos, tok.accent, 0);
+            lv_obj_set_style_text_color(pos, on && ui::kLarge ? tok.ink : tok.accent, 0);
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "kvx_style.h"
 
+#include "device_traits.h"
 #include "i18n.h"
 
 #include "linux_input.h"
@@ -40,6 +41,7 @@ constexpr uintptr_t kRoleIcon   = 1;
 constexpr uintptr_t kRoleSwatch = 2;
 constexpr uintptr_t kRoleLabel  = 3;
 constexpr uintptr_t kRoleLabelStatic = 4;  // label apply_row_state must not recolor
+constexpr uintptr_t kRoleLabelAccent = 6;  // accent name; large UI turns it ink while selected (green on grey is unreadable)
 constexpr uintptr_t kRoleSubtitle = 5;     // add_row_subtitle line
 
 } // namespace
@@ -118,6 +120,11 @@ const char* device_key_hint(const char* text) {
     replace_all("Fn + key types", "Type on the keyboard");
     replace_all("Fn+", "Alt+");
     replace_all("Sym+S", ":");
+    // Help text written for the Zero names the device; say which one this is.
+    replace_all("Cardputer Zero", platform::kDevice.name);
+    for (const char* w : {"this ", "the ", "This ", "The "})
+        replace_all(std::string(w) + "Zero", w + std::string(platform::kDevice.short_name));
+    replace_all("Zero's", std::string(platform::kDevice.short_name) + "'s");
     // Drop "Sym=…" parts; these hints separate their parts with two spaces.
     std::string out;
     for (size_t p = 0; p <= s.size();) {
@@ -264,6 +271,14 @@ namespace {
 // HackberryPi touch / mouse on shared list rows: pointing at a row moves the screen's
 // selection there (as arrow keys), clicking the selected row sends Enter. Rows whose
 // screen registered its own click handler are left to that handler.
+void on_list_row_pointer(lv_event_t* e);
+
+bool has_row_pointer(lv_obj_t* obj) {
+    for (uint32_t i = 0; i < lv_obj_get_event_count(obj); ++i)
+        if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i)) == on_list_row_pointer) return true;
+    return false;
+}
+
 void on_list_row_pointer(lv_event_t* e) {
     auto* row = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
     const bool click = lv_event_get_code(e) == LV_EVENT_CLICKED;
@@ -271,12 +286,18 @@ void on_list_row_pointer(lv_event_t* e) {
         for (uint32_t i = 0; i < lv_obj_get_event_count(row); ++i)
             if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(row, i)) != on_list_row_pointer) return;
     }
+    // Count only pointer rows: header labels between them are skipped by the screen's keys too.
     auto* list = lv_obj_get_parent(row);
-    int selected = -1;
-    for (uint32_t i = 0; i < lv_obj_get_child_count(list); ++i)
-        if (lv_obj_has_state(lv_obj_get_child(list, static_cast<int32_t>(i)), LV_STATE_CHECKED)) selected = static_cast<int>(i);
-    if (selected < 0) return; // this screen does not track selection on the rows
-    const int delta = static_cast<int>(lv_obj_get_index(row)) - selected;
+    int selected = -1, index = -1, n = 0;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(list); ++i) {
+        auto* child = lv_obj_get_child(list, static_cast<int32_t>(i));
+        if (!has_row_pointer(child)) continue;
+        if (lv_obj_has_state(child, LV_STATE_CHECKED)) selected = n;
+        if (child == row) index = n;
+        ++n;
+    }
+    if (selected < 0 || index < 0) return; // this screen does not track selection on the rows
+    const int delta = index - selected;
     if (delta == 0 && !click) return;
     // Screens often rebuild their rows on a key: send the keys after this event, not inside it.
     const intptr_t packed = delta * 2 + (click && delta == 0 ? 1 : 0);
@@ -290,6 +311,13 @@ void on_list_row_pointer(lv_event_t* e) {
         reinterpret_cast<void*>(packed));
 }
 } // namespace
+
+void add_row_pointer(lv_obj_t* row) {
+    if (!ui::kLarge || !row) return;
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_HOVER_OVER, nullptr);
+    lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_CLICKED, nullptr);
+}
 
 lv_obj_t* make_list_row(lv_obj_t* list,
                         const char* text,
@@ -311,11 +339,7 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, ui::px(6), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-    if (ui::kLarge) {
-        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_HOVER_OVER, nullptr);
-        lv_obj_add_event_cb(row, on_list_row_pointer, LV_EVENT_CLICKED, nullptr);
-    }
+    add_row_pointer(row);
 
     if (icon && icon[0] != '\0') {
         auto* icon_label = lv_label_create(row);
@@ -342,7 +366,7 @@ lv_obj_t* make_list_row(lv_obj_t* list,
     set_label_text(label, text ? text : "");
     // With a detail suffix, the main text is the accent-coloured name and must
     // survive selection recolouring, so tag it static.
-    lv_obj_set_user_data(label, reinterpret_cast<void*>(has_detail ? kRoleLabelStatic : kRoleLabel));
+    lv_obj_set_user_data(label, reinterpret_cast<void*>(has_detail ? kRoleLabelAccent : kRoleLabel));
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT); // apply_row_state scrolls the selected row
     lv_obj_set_flex_grow(label, 1);
     lv_obj_set_height(label, lv_font_get_line_height(font ? font : KVX_FONT(14)));
@@ -406,6 +430,8 @@ void apply_row_state(lv_obj_t* row, bool selected, const KvxTokens& tokens) {
                 lv_obj_set_style_text_color(child, selected ? tokens.icon_sel : tokens.icon_idle, 0);
             } else if (role == kRoleSubtitle) {
                 lv_obj_set_style_text_color(child, selected ? tokens.ink : tokens.ink_dim, 0);
+            } else if (role == kRoleLabelAccent && ui::kLarge) {
+                lv_obj_set_style_text_color(child, selected ? tokens.ink : tokens.accent, 0);
             }
         }
     }

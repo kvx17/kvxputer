@@ -84,6 +84,7 @@ std::vector<LaunchTarget> build_targets() {
     add_page(out, "page:qr", N_("QRCodes"), tools, AppPage::QrMenu);
     add_page(out, "page:barcode", N_("Barcode"), tools, AppPage::BarcodeMenu);
     add_page(out, "page:pda", N_("PDA"), tools, AppPage::PdaHub);
+    add_page(out, "page:world_clock", N_("World Clock"), clock >= 0 ? clock : tools, AppPage::ClockWorld);
     add_page(out, "page:timer", N_("Timer"), clock >= 0 ? clock : tools, AppPage::Timer);
     add_page(out, "page:chronometer", N_("Chronometer"), clock >= 0 ? clock : tools, AppPage::Chronometer);
     add_page(out, "page:matrix", N_("Matrix"), tools, AppPage::Matrix);
