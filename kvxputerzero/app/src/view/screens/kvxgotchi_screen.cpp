@@ -8,6 +8,7 @@
 #include "kvx_style.h"
 #include "theme.h"
 #include "ui_const.h"
+#include "user_paths.h"
 #include "wifi_monitor.h"
 
 #include <array>
@@ -187,7 +188,7 @@ void KvxgotchiScreen::start_worker() {
         const std::time_t t = std::time(nullptr);
         char ts[32];
         std::strftime(ts, sizeof(ts), "%Y%m%d-%H%M%S", std::localtime(&t));
-        session_dir_ = std::string("/tmp/kvxputerzero-captures/gotchi-") + ts;
+        session_dir_ = tools::data_dir("wifi") + "/captures/gotchi-" + ts;
         g_session.dir = session_dir_;
         g_session.start = start_;
         g_session.active = true;

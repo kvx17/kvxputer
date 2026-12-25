@@ -987,6 +987,7 @@ target_include_directories(${PROJECT_NAME}_core
 
 target_compile_definitions(${PROJECT_NAME}_core
     PUBLIC
+        KVX_APP_VERSION="${PROJECT_VERSION}"
         APP_NAME="${APP_NAME}"
         APP_CONFIG_FILE="${APP_CONFIG_FILE}"
         APP_CMAKE_ASSETS_ROOT="${APP_ASSETS_ROOT}"
@@ -1312,6 +1313,16 @@ if(USE_DESKTOP)
     target_link_libraries(wifi_pmf_test PRIVATE i18n)
     target_include_directories(wifi_pmf_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+    )
+
+    add_executable(capture_csv_test
+        src/helpers/capture_csv_test.cpp
+        src/platform/wifi_scan.cpp
+    )
+    target_link_libraries(capture_csv_test PRIVATE ${PROJECT_NAME}_tools i18n)
+    target_include_directories(capture_csv_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/tools"
     )
 
     add_executable(cap_networks_test

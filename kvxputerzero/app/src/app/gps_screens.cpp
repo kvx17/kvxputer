@@ -1,5 +1,8 @@
 #include "gps_screens.h"
 
+#include "capture_fmt.h"
+#include "capture_pcap.h"
+#include "capture_store.h"
 #include "map_screen.h"
 
 #include "audio.h"
@@ -23,6 +26,7 @@
 #include "user_paths.h"
 #include "ui_const.h"
 #include "wardrive_screen.h"
+#include "wifi_monitor.h"
 #include "wifi_scan.h"
 
 #include <algorithm>
@@ -287,6 +291,16 @@ std::string pmf_text(platform::WifiPmf p) {
     return (s && *s) ? std::string(s) : std::string("—");
 }
 
+std::string app_version() {
+#ifdef KVX_APP_VERSION
+    return KVX_APP_VERSION;
+#else
+    return "kvxputerzero";
+#endif
+}
+
+bool wifi_bss_stale(const platform::WifiAp& ap) { return ap.last_seen_ms > 8000; }
+
 struct LogFix {
     bool can_log{false};
     double lat{0};
@@ -307,7 +321,7 @@ LogFix resolve_log_fix(const platform::GpsSessionState& st, const platform::WdCo
     out.accuracy_m = st.hdop > 0 ? static_cast<float>(st.hdop * 2.5) : 999.f;
     out.accuracy_ok = out.accuracy_m <= cfg.accuracy_threshold_m && st.sats >= cfg.min_sats;
     out.has_fix = st.valid && st.age_ms < 15000;
-    const std::string now = st.time_utc.empty() ? std::string("—") : st.time_utc;
+    const std::string now = tools::wigle_first_seen(st.date_utc, st.time_utc);
 
     if (!st.open && st.bytes == 0) {
         out.status_note = "no GPS"; // i18n-ignore: the list screen translates it
@@ -758,6 +772,9 @@ Screen make_wd_config(VM& vm, AssetManager& assets, const Stage& st) {
         else if (st.arg == "beep_blocked") cfg.beep_on_blocked = !cfg.beep_on_blocked;
         else if (st.arg == "beep_geo") cfg.beep_on_geofence = !cfg.beep_on_geofence;
         else if (st.arg == "stats") cfg.stats_enabled = !cfg.stats_enabled;
+        else if (st.arg == "pcap") cfg.pcap_enabled = !cfg.pcap_enabled;
+        else if (st.arg == "probes") cfg.log_probes = !cfg.log_probes;
+        else if (st.arg == "clients") cfg.log_clients = !cfg.log_clients;
         else if (st.arg == "auto_up") cfg.auto_upload_on_launch = !cfg.auto_upload_on_launch;
         else if (st.arg == "gzip") cfg.compress = !cfg.compress;
         else if (st.arg == "del_after") cfg.delete_after_upload = !cfg.delete_after_upload;
@@ -816,10 +833,11 @@ Screen make_wd_config(VM& vm, AssetManager& assets, const Stage& st) {
     e.push_back({sfmt(tr("GPS mode: %s"), cfg.gps_log_mode.c_str()), [&vm]() { nav(vm, ToolId::GpsWdConfig, "modes"); }});
     e.push_back(num(N_("Min sats: %d"), "min_sats", cfg.min_sats));
     e.push_back(num(N_("Acc m: %d"), "accuracy_m", static_cast<int>(cfg.accuracy_threshold_m)));
-    e.push_back(num(N_("GMT offset: %d"), "gmt", cfg.gmt_offset_hours));
-    e.push_back({sfmt(tr("Scan: %s"), cfg.scan_mode.c_str()), [&vm]() { nav(vm, ToolId::GpsWdConfig, "scans"); }});
-    e.push_back(num(N_("Active dwell: %d"), "active_dwell", cfg.active_dwell_ms));
-    e.push_back(num(N_("Passive dwell: %d"), "passive_dwell", cfg.passive_dwell_ms));
+    e.push_back(num(N_("GMT offset (not applied): %d"), "gmt", cfg.gmt_offset_hours));
+    e.push_back({sfmt(tr("Scan (not applied): %s"), cfg.scan_mode.c_str()),
+                 [&vm]() { nav(vm, ToolId::GpsWdConfig, "scans"); }});
+    e.push_back(num(N_("Active dwell (not applied): %d"), "active_dwell", cfg.active_dwell_ms));
+    e.push_back(num(N_("Passive dwell (not applied): %d"), "passive_dwell", cfg.passive_dwell_ms));
     e.push_back(num(N_("Scan delay: %d"), "scan_delay", cfg.scan_delay_ms));
     e.push_back(str(N_("Country (not applied): %s"), "country", cfg.wifi_country_code));
     e.push_back(num(N_("TX power (not applied): %d"), "tx_power", cfg.wifi_tx_power));
@@ -831,6 +849,9 @@ Screen make_wd_config(VM& vm, AssetManager& assets, const Stage& st) {
     e.push_back(num(N_("Low bat %%: %d"), "low_bat", cfg.low_battery_pct));
     e.push_back(tog(N_("Stats CSV: %s"), "stats", cfg.stats_enabled));
     e.push_back(num(N_("Stats interval s: %d"), "stats_iv", cfg.stats_interval_s));
+    e.push_back(tog(N_("USB PCAPNG: %s"), "pcap", cfg.pcap_enabled));
+    e.push_back(tog(N_("Log probe requests: %s"), "probes", cfg.log_probes));
+    e.push_back(tog(N_("Log client MACs: %s"), "clients", cfg.log_clients));
     e.push_back(tog(N_("Auto upload: %s"), "auto_up", cfg.auto_upload_on_launch));
     e.push_back(str(N_("Upload SSID: %s"), "upload_ssid", cfg.upload_ssid));
     e.push_back(str(N_("Upload pass: %s"), "upload_pass", cfg.upload_password.empty() ? "" : "********"));
@@ -1116,7 +1137,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 status("Cannot write capture");  // i18n-ignore: error
                 return;
             }
-            out << "WigleWifi-1.6,appRelease=kvxputerzero,model=kvxputerzero,release=kvxputerzero,"
+            out << "WigleWifi-1.6,appRelease=" << app_version()
+                << ",model=kvxputerzero,release=kvxputerzero,"
                    "device=CardputerZero,display=SPI TFT,board=Linux,brand=kvxputer,star=Sol,body=4,subBody=1\n"; // i18n-ignore: file text
             out << "MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,"
                    "AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type,PMF\n"; // i18n-ignore: file text
@@ -1155,6 +1177,26 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 platform::beep(e);
             };
 
+            CaptureStore store;
+            std::string dberr;
+            std::string session_id;
+            if (store.open(dberr)) {
+                session_id = store.begin_session("wardrive", app_version(), load_wifi_iface(), load_hardware_raw(),
+                                                 read_text_file(gps_file("wardriverconfig.txt")),
+                                                 tools::wigle_first_seen({}, {}));
+            }
+            CapturePcap pcap;
+            if (cfg.pcap_enabled) {
+                const std::string mon = platform::load_monitor_iface();
+                std::string perr;
+                const std::string ppath =
+                    (fs::path(wifi_captures_dir()) / (fname.substr(0, fname.size() - 4) + ".pcapng")).string();
+                if (!pcap.start(mon, ppath, cfg.log_probes, cfg.log_clients, perr)) {
+                    status(perr.empty() ? "PCAPNG needs a USB monitor adapter" : perr);
+                }
+            }
+            auto last_track = std::chrono::steady_clock::now() - std::chrono::seconds(2);
+
             auto write_row = [&](const std::string& mac, const std::string& ssid, const std::string& auth,
                                  const std::string& when, int ch, int freq, int rssi, const LogFix& fix,
                                  const std::string& mfg, const std::string& type, const std::string& pmf) {
@@ -1167,9 +1209,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                     beep_if(cfg.beep_on_blocked || cfg.beep_on_geofence);
                     return;
                 }
-                out << mac << ",\"" << tools::csv_escape(ssid) << "\",[" << auth << "],\"" << when << "\"," << ch << ','
-                    << freq << ',' << rssi << ',' << fix.lat << ',' << fix.lon << ',' << fix.alt << ','
-                    << fix.accuracy_m << ",," << mfg << ',' << type << ',' << pmf << '\n';
+                out << tools::wigle_csv_row(mac, ssid, auth, when, ch, freq, rssi, fix.lat, fix.lon, fix.alt,
+                                            fix.accuracy_m, mfg, type, pmf);
                 if (!out) write_errs++;
                 if (type == "WIFI") wifi_logged++;
                 else if (type == "BLE") ble_logged++;
@@ -1204,12 +1245,27 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                     if (start_gps_session(session, err)) status(N_("GPS reconnecting…"));
                     else status(err.empty() ? "GPS reconnect failed" : err);  // i18n-ignore: error
                 }
-                const auto st = session.state();
+                auto st = session.state();
                 {
                     std::lock_guard<std::mutex> lock(gps_snap->mu);
                     gps_snap->st = st;
                 }
                 LogFix fix = resolve_log_fix(st, cfg, ever_fix, last_lat, last_lon);
+                auto refresh_fix = [&]() {
+                    st = session.state();
+                    {
+                        std::lock_guard<std::mutex> lock(gps_snap->mu);
+                        gps_snap->st = st;
+                    }
+                    fix = resolve_log_fix(st, cfg, ever_fix, last_lat, last_lon);
+                    if (pcap.running()) pcap.set_gps(st, fix.datetime);
+                    if (!session_id.empty() &&
+                        std::chrono::steady_clock::now() - last_track >= std::chrono::seconds(1)) {
+                        store.add_gps(session_id, fix.datetime, st);
+                        last_track = std::chrono::steady_clock::now();
+                    }
+                };
+                refresh_fix();
                 if (fix.has_fix && fix.can_log && (fix.lat != 0 || fix.lon != 0)) {
                     if (have_prev) distance_m += haversine_m(prev_lat, prev_lon, fix.lat, fix.lon);
                     prev_lat = fix.lat;
@@ -1232,6 +1288,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                 if ((mode == "wifi" || mode == "both") && !ctrls->wifi_stopped) {
                     std::string err;
                     const auto aps = platform::wifi_scan(err, cancel_ptr(cancel), load_wifi_iface());
+                    refresh_fix();
                     for (const auto& ap : aps) {
                         const std::string id = ap.bssid.empty() ? ap.ssid : ap.bssid;
                         if (id.empty()) continue;
@@ -1267,9 +1324,12 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                             {N_("Channel"), row.channel},
                             {"GHz", row.band.empty() ? "—" : row.band},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
-                            {N_("Security"), auth},
+                            {N_("Security"), ap.auth_detail.empty() ? auth : ap.auth_detail},
                             {"PMF", pmf_text(ap.pmf)},
                             {N_("Sec mark"), sec_mark(ap)},
+                            {"WPS", ap.wps.empty() ? "—" : ap.wps},
+                            {"BSS Load", ap.bss_load.empty() ? "—" : ap.bss_load},
+                            {"Gen", ap.generation.empty() ? "—" : ap.generation},
                             {N_("Seen"), std::to_string(s.hits)},
                             {N_("Latitude"), s.located ? sfmt("%.5f", s.lat) : "0"},
                             {N_("Longitude"), s.located ? sfmt("%.5f", s.lon) : "0"},
@@ -1277,8 +1337,12 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                         };
                         s.row = std::move(row);
                         const std::string pmf = pmf_text(ap.pmf);
-                        write_row(ap.bssid.empty() ? id : ap.bssid, ap.ssid, auth, fix.datetime, ap.channel, freq,
-                                  ap.rssi, fix, "", "WIFI", pmf == "—" ? std::string() : pmf);
+                        if (!wifi_bss_stale(ap)) {
+                            write_row(ap.bssid.empty() ? id : ap.bssid, ap.ssid, auth, fix.datetime, ap.channel, freq,
+                                      ap.rssi, fix, "", "WIFI", pmf == "—" ? std::string() : pmf);
+                            if (!session_id.empty())
+                                store.add_wifi(session_id, fix.datetime, ap, auth, st, fix.lat, fix.lon);
+                        }
                         if (is_new) beep_if(cfg.beep_on_new);
                     }
                 }
@@ -1287,6 +1351,7 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                     std::vector<platform::BleDevice> devices;
                     std::string err;
                     if (platform::ble_scan_once(devices, err, 3, cancel_ptr(cancel)) || !devices.empty()) {
+                        refresh_fix();
                         for (const auto& d : devices) {
                             if (d.address.empty()) continue;
                             const std::string key = "b:" + d.address;
@@ -1315,13 +1380,19 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
                                 {"RSSI", sfmt("%d dBm", d.rssi)},
                                 {N_("Mfg"), shown(d.mfg_hex)},
                                 {N_("Seen"), std::to_string(s.hits)},
+                                {"Addr", d.addr_type.empty() ? "—" : d.addr_type},
+                                {"Adv", d.adv_type.empty() ? "—" : d.adv_type},
+                                {"TX", d.tx_power.empty() ? "—" : d.tx_power},
                                 {"GPS", fix.status_note},
                             };
                             s.row = std::move(row);
                             // The WiGLE CSV has no services column; keep the drone verdict in AuthMode.
                             const auto tag = platform::classify_ble(d);
                             const std::string auth = platform::is_drone(tag) ? "BLE " + tag.tag : "BLE"; // i18n-ignore: CSV value
-                            write_row(d.address, d.name, auth, fix.datetime, 0, 2402, d.rssi, fix, d.mfg_hex, "BLE", "");
+                            const std::string mfgr = tools::ble_company_id(d.mfg_hex);
+                            write_row(d.address, d.name, auth, fix.datetime, 0, 2402, d.rssi, fix, mfgr, "BLE", "");
+                            if (!session_id.empty())
+                                store.add_ble(session_id, fix.datetime, d, st, fix.lat, fix.lon);
                             if (is_new) beep_if(cfg.beep_on_new);
                         }
                     }
@@ -1350,6 +1421,8 @@ Screen make_live(VM& vm, AssetManager& assets, const std::string& mode) {
             }
 
             out.flush();
+            pcap.stop();
+            if (!session_id.empty()) store.end_session(session_id, tools::wigle_first_seen({}, {}));
             std::error_code fec;
             const auto bytes = fs::file_size(out_path, fec);
             if (stats) {
@@ -1513,6 +1586,33 @@ Screen make_recon(VM& vm, AssetManager& assets) {
             std::string gerr;
             const bool gps_ok = start_gps_session(session, gerr);
 
+            const std::string recon_dir = tools::data_dir("recon") + "/scans";
+            std::error_code rec;
+            fs::create_directories(recon_dir, rec);
+            const std::time_t rt = std::time(nullptr);
+            std::tm rtm{};
+            localtime_r(&rt, &rtm);
+            char rstamp[32];
+            std::snprintf(rstamp, sizeof(rstamp), "%04d%02d%02d_%02d%02d%02d", rtm.tm_year + 1900, rtm.tm_mon + 1,
+                          rtm.tm_mday, rtm.tm_hour, rtm.tm_min, rtm.tm_sec);
+            const std::string recon_path = recon_dir + "/recon_" + rstamp + ".csv";
+            std::ofstream recon_out(recon_path, std::ios::binary | std::ios::trunc);
+            if (recon_out) {
+                recon_out << "Radio,Type,Device,MAC,Vendor,SSID,BSSID,Channel,RSSI,Security,PMF,Hidden,"
+                             "Name,Address,Services,Mfg,Latitude,Longitude,FirstSeen,CVE,Confidence,Seen\n";
+                recon_out.flush();
+            }
+
+            CaptureStore store;
+            std::string dberr;
+            std::string session_id;
+            if (store.open(dberr)) {
+                session_id = store.begin_session("recon", app_version(), load_wifi_iface(), load_hardware_raw(),
+                                                 read_text_file(gps_file("wardriverconfig.txt")),
+                                                 tools::wigle_first_seen({}, {}));
+            }
+            auto last_track = std::chrono::steady_clock::now() - std::chrono::seconds(2);
+
             struct Seen {
                 int rssi{-127};
                 int best{-127};
@@ -1532,24 +1632,46 @@ Screen make_recon(VM& vm, AssetManager& assets) {
             // a generic access point / BLE blob.
             auto is_ident = [](const std::string& tag) { return tag != "BLE" && tag != "AP"; }; // i18n-ignore: badge ids
 
+            auto write_recon = [&](const std::vector<std::string>& cols) {
+                if (!recon_out) return;
+                for (size_t i = 0; i < cols.size(); ++i) {
+                    if (i) recon_out << ',';
+                    recon_out << tools::csv_quote_field(cols[i]);
+                }
+                recon_out << '\n';
+            };
+
             while (!cancel) {
                 std::string clat, clon, gnote = "no GPS", shown_note = gnote; // i18n-ignore: gnote goes into the CSV
-                if (gps_ok) {
-                    const auto st = session.state();
+                platform::GpsSessionState st{};
+                std::string when = tools::wigle_first_seen({}, {});
+                auto refresh_gps = [&]() {
+                    if (!gps_ok) return;
+                    st = session.state();
+                    when = tools::wigle_first_seen(st.date_utc, st.time_utc);
                     if (st.valid && st.age_ms < 15000) {
-                        clat = sfmt("%.5f", st.lat);
-                        clon = sfmt("%.5f", st.lon);
+                        clat = tools::fmt_coord(st.lat);
+                        clon = tools::fmt_coord(st.lon);
                         gnote = sfmt(N_("fix %d sats"), st.sats);
                         shown_note = "fix " + sfmt(tr("%d sats"), st.sats); // i18n-ignore: the list screen translates the first word
                     } else {
+                        clat.clear();
+                        clon.clear();
                         gnote = sfmt(N_("no fix (%d sats)"), st.sats_in_view);
                         shown_note = "no fix (" + sfmt(tr("%d sats"), st.sats_in_view) + ")"; // i18n-ignore: the list screen translates the first word
                     }
-                }
+                    if (!session_id.empty() &&
+                        std::chrono::steady_clock::now() - last_track >= std::chrono::seconds(1)) {
+                        store.add_gps(session_id, when, st);
+                        last_track = std::chrono::steady_clock::now();
+                    }
+                };
+                refresh_gps();
 
                 {
                     std::string err;
-                    const auto aps = platform::wifi_scan(err, cancel_ptr(cancel));
+                    const auto aps = platform::wifi_scan(err, cancel_ptr(cancel), load_wifi_iface());
+                    refresh_gps();
                     // First pass: learn any names nmcli returned this sweep.
                     for (const auto& ap : aps) {
                         if (ap.bssid.empty() || ap.ssid.empty()) continue;
@@ -1585,6 +1707,9 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                         apply_wifi_row_meta(row, ap);
                         const char* hidden_state =
                             !s.ever_hidden ? N_("no") : (s.revealed_ssid.empty() ? N_("yes") : N_("revealed"));
+                        const std::string sec = ap.auth_detail.empty()
+                                                    ? (ap.security_raw.empty() ? ap.security : ap.security_raw)
+                                                    : ap.auth_detail;
                         row.details = {
                             {N_("Type"), tag.label},
                             {N_("Device"), row.mark},
@@ -1598,9 +1723,10 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                             {"BSSID", shown(ap.bssid)},
                             {N_("Channel"), row.channel},
                             {"RSSI", sfmt("%d dBm", ap.rssi)},
-                            {N_("Security"), ap.security_raw.empty() ? ap.security : ap.security_raw},
+                            {N_("Security"), sec},
                             {"PMF", pmf_text(ap.pmf)},
                             {N_("Seen"), std::to_string(s.hits)},
+                            {"FirstSeen", when},
                             {"GPS", gnote},
                         };
                         if (!clat.empty()) {
@@ -1608,6 +1734,15 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                             row.details.push_back({N_("Longitude"), clon});
                         }
                         s.row = std::move(row);
+                        if (!wifi_bss_stale(ap)) {
+                            write_recon({"Wi-Fi", tag.label, row.mark, ap.bssid, tag.vendor, row.name, ap.bssid,
+                                         row.channel, std::to_string(ap.rssi), sec, pmf_text(ap.pmf), hidden_state, "",
+                                         "", "", "", clat, clon, when, cve_for(tag.vendor),
+                                         std::to_string(tag.confidence) + "%", std::to_string(s.hits)});
+                            if (!session_id.empty())
+                                store.add_wifi(session_id, when, ap, sec, st, clat.empty() ? 0 : st.lat,
+                                               clon.empty() ? 0 : st.lon);
+                        }
                         if (is_new) ++wifi_n;
                     }
                 }
@@ -1617,6 +1752,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                     std::vector<platform::BleDevice> devices;
                     std::string err;
                     if (platform::ble_scan_once(devices, err, 3, cancel_ptr(cancel)) || !devices.empty()) {
+                        refresh_gps();
                         for (const auto& d : devices) {
                             if (d.address.empty()) continue;
                             const std::string key = "b:" + d.address;
@@ -1647,6 +1783,7 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                                 {N_("Services"), shown(d.services)},
                                 {N_("Mfg"), shown(d.mfg_hex)},
                                 {N_("Seen"), std::to_string(s.hits)},
+                                {"FirstSeen", when},
                                 {"GPS", gnote},
                             };
                             if (!clat.empty()) {
@@ -1654,11 +1791,19 @@ Screen make_recon(VM& vm, AssetManager& assets) {
                                 row.details.push_back({N_("Longitude"), clon});
                             }
                             s.row = std::move(row);
+                            write_recon({"BLE", tag.label, row.mark, d.address, tag.vendor, "", "", "-",
+                                         std::to_string(d.rssi), "", "", "", d.name, d.address, d.services, d.mfg_hex,
+                                         clat, clon, when, cve_for(tag.vendor), std::to_string(tag.confidence) + "%",
+                                         std::to_string(s.hits)});
+                            if (!session_id.empty())
+                                store.add_ble(session_id, when, d, st, clat.empty() ? 0 : st.lat,
+                                              clon.empty() ? 0 : st.lon);
                             if (is_new) ++ble_n;
                         }
                     }
                 }
                 ++sweeps;
+                if (recon_out) recon_out.flush();
 
                 std::vector<const Seen*> order;
                 uint32_t ident = 0;
@@ -1682,6 +1827,8 @@ Screen make_recon(VM& vm, AssetManager& assets) {
 
                 if (!sleep_cancel(cancel, 400)) break;
             }
+            if (recon_out) recon_out.flush();
+            if (!session_id.empty()) store.end_session(session_id, tools::wigle_first_seen({}, {}));
             session.stop();
         });
     auto* raw = screen.get();
@@ -1704,7 +1851,6 @@ Screen make_recon(VM& vm, AssetManager& assets) {
         }
         return acts;
     });
-    screen->set_save_slug("recon");
     screen->set_column_headers(N_("CH"), "dBm", N_("Device"));
     return screen;
 }
@@ -1887,8 +2033,9 @@ Screen make_tracker(VM& vm, AssetManager& assets) {
                         }
                     }
                     if (gpx) {
-                        gpx << sfmt("      <trkpt lat=\"%.6f\" lon=\"%.6f\">\n", st.lat, st.lon);
+                        gpx << sfmt("      <trkpt lat=\"%.7f\" lon=\"%.7f\">\n", st.lat, st.lon);
                         gpx << sfmt("        <ele>%.1f</ele>\n", st.alt_m);
+                        gpx << "        <time>" << tools::gpx_time_utc(st.date_utc, st.time_utc) << "</time>\n";
                         if (st.hdop > 0) gpx << sfmt("        <hdop>%.1f</hdop>\n", st.hdop);
                         gpx << sfmt("        <sat>%d</sat>\n", st.sats);
                         gpx << "      </trkpt>\n";

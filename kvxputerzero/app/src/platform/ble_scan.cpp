@@ -285,6 +285,30 @@ void parse_payload_into(BleDevice& d) {
         } else if (type == 0x16 && vlen >= 2) {
             // Service data: Drone Remote ID (FFFA) is only ever advertised here.
             add_uuid16(v);
+            const std::string entry = bytes_to_hex(v, vlen);
+            if (d.service_data.find(entry) == std::string::npos) {
+                if (!d.service_data.empty()) d.service_data.push_back(';');
+                d.service_data += entry;
+            }
+        } else if ((type == 0x06 || type == 0x07) && vlen >= 16) {
+            for (uint8_t j = 0; j + 16 <= vlen; j = static_cast<uint8_t>(j + 16)) {
+                // 128-bit UUID is little-endian on air; print canonical 8-4-4-4-12.
+                char u[40];
+                std::snprintf(u, sizeof(u),
+                              "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", v[j + 15],
+                              v[j + 14], v[j + 13], v[j + 12], v[j + 11], v[j + 10], v[j + 9], v[j + 8], v[j + 7],
+                              v[j + 6], v[j + 5], v[j + 4], v[j + 3], v[j + 2], v[j + 1], v[j + 0]);
+                if (!contains_ci(d.services, u)) {
+                    if (!d.services.empty()) d.services.push_back(' ');
+                    d.services += u;
+                }
+            }
+        } else if (type == 0x21 && vlen >= 16) {
+            const std::string entry = bytes_to_hex(v, vlen);
+            if (d.service_data.find(entry) == std::string::npos) {
+                if (!d.service_data.empty()) d.service_data.push_back(';');
+                d.service_data += entry;
+            }
         } else if (type == 0x0A && vlen >= 1) {
             d.tx_power = std::to_string(static_cast<int>(static_cast<int8_t>(v[0]))) + " dBm";
         } else if (type == 0x19 && vlen >= 2) {
@@ -360,6 +384,19 @@ void merge_device(std::map<std::string, BleDevice>& by_addr, BleDevice&& d) {
     if (!d.addr_type.empty()) dst.addr_type = d.addr_type;
     if (!d.tx_power.empty()) dst.tx_power = d.tx_power;
     if (!d.appearance.empty()) dst.appearance = d.appearance;
+    if (!d.adv_type.empty()) dst.adv_type = d.adv_type;
+    if (!d.service_data.empty()) {
+        std::istringstream iss(d.service_data);
+        std::string tok;
+        while (std::getline(iss, tok, ';')) {
+            if (tok.empty()) continue;
+            if (dst.service_data.find(tok) == std::string::npos) {
+                if (!dst.service_data.empty()) dst.service_data.push_back(';');
+                dst.service_data += tok;
+            }
+        }
+    }
+    if (!d.scan_rsp.empty()) dst.scan_rsp = d.scan_rsp;
     if (!d.services.empty()) {
         std::istringstream iss(d.services);
         std::string tok;
@@ -381,9 +418,11 @@ void merge_device(std::map<std::string, BleDevice>& by_addr, BleDevice&& d) {
             }
         }
     }
-    if (!d.adv_payload.empty()) {
-        // Keep the richest payload we have seen.
-        if (d.adv_payload.size() >= dst.adv_payload.size()) dst.adv_payload = std::move(d.adv_payload);
+    if (d.adv_type == "SCAN_RSP") {
+        if (dst.scan_rsp.empty()) dst.scan_rsp = d.adv_payload;
+        if (dst.adv_payload.empty()) dst.adv_payload = std::move(d.adv_payload);
+    } else if (!d.adv_payload.empty()) {
+        dst.adv_payload = std::move(d.adv_payload);
     }
 }
 
@@ -446,6 +485,17 @@ void hci_sniff_loop(std::map<std::string, BleDevice>& by_addr, std::mutex& mu, s
             d.rssi = static_cast<int>(static_cast<int8_t>(info->data[info->length]));
             d.addr_type = (info->bdaddr_type == 0x00) ? "public" : "random";
             d.adv_payload.assign(info->data, info->data + info->length);
+            switch (info->evt_type) {
+            case 0x00: d.adv_type = "ADV_IND"; break;
+            case 0x01: d.adv_type = "ADV_DIRECT_IND"; break;
+            case 0x02: d.adv_type = "ADV_SCAN_IND"; break;
+            case 0x03: d.adv_type = "ADV_NONCONN_IND"; break;
+            case 0x04:
+                d.adv_type = "SCAN_RSP";
+                d.scan_rsp = d.adv_payload;
+                break;
+            default: d.adv_type = std::to_string(info->evt_type); break;
+            }
             parse_payload_into(d);
             {
                 std::lock_guard<std::mutex> lock(mu);
@@ -683,17 +733,45 @@ bool ble_scan_via_helper(std::vector<BleDevice>& devices, std::string& error, in
         std::string line = trim_copy(buf);
         if (line.rfind("ADV ", 0) == 0) {
             std::istringstream iss(line.substr(4));
-            std::string mac, payload_hex;
+            std::string mac, tok, payload_hex;
             int rssi = -127;
             unsigned addr_type = 1;
-            if (!(iss >> mac >> rssi >> addr_type >> payload_hex)) continue;
+            if (!(iss >> mac >> rssi >> addr_type >> tok)) continue;
+            unsigned evt = 0;
+            bool have_evt = false;
+            if (tok.size() <= 2) {
+                bool digits = !tok.empty();
+                for (unsigned char c : tok) {
+                    if (c < '0' || c > '9') digits = false;
+                }
+                if (digits && (iss >> payload_hex)) {
+                    evt = static_cast<unsigned>(std::strtoul(tok.c_str(), nullptr, 10));
+                    have_evt = true;
+                }
+            }
+            if (!have_evt) payload_hex = tok;
             if (mac.size() < 17) continue;
             BleDevice d;
             d.address = mac;
             d.name = "(unknown)";
             d.rssi = rssi;
             d.addr_type = (addr_type == 0) ? "public" : "random";
-            if (!parse_hex_payload(payload_hex, d.adv_payload)) continue;
+            std::vector<uint8_t> payload;
+            if (!parse_hex_payload(payload_hex, payload)) continue;
+            if (have_evt) {
+                switch (evt) {
+                case 0: d.adv_type = "ADV_IND"; break;
+                case 1: d.adv_type = "ADV_DIRECT_IND"; break;
+                case 2: d.adv_type = "ADV_SCAN_IND"; break;
+                case 3: d.adv_type = "ADV_NONCONN_IND"; break;
+                case 4:
+                    d.adv_type = "SCAN_RSP";
+                    d.scan_rsp = payload;
+                    break;
+                default: d.adv_type = std::to_string(evt); break;
+                }
+            }
+            d.adv_payload = std::move(payload);
             parse_payload_into(d);
             merge_device(by_addr, std::move(d));
         } else if (line.rfind("OK ", 0) == 0) {

@@ -49,7 +49,7 @@ struct WifiApEntry {
 struct WifiChannelBin {
     uint16_t freq_mhz{0};
     uint8_t channel{0};
-    uint8_t band{2}; // 2 = 2.4 GHz, 5 = 5 GHz
+    uint8_t band{2}; // 2 = 2.4 GHz, 5 = 5 GHz, 6 = 6 GHz
     uint8_t load{0};
     uint8_t peak{0};
     int8_t rssi{-128};

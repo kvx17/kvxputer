@@ -6288,8 +6288,8 @@ Screen make_loot_console(VM& vm, AssetManager& assets, const Stage& st) {
 }
 
 // Captured-network review. Parses every capture file (the Handshake and Kvxgotchi
-// tools write .pcapng into /tmp/kvxputerzero-captures, incl. per-session gotchi-*
-// subdirs) and lists one row per AP: SSID, BSSID, channel, and whether a handshake
+// tools write .pcapng into ~/kvxputer/wifi/captures, and still scan the old /tmp
+// folder) and lists one row per AP: SSID, BSSID, channel, and whether a handshake
 // (EAPOL) was captured. Reuses the wardrive table so the rows expand to details.
 Screen make_check_handshakes(VM& vm, AssetManager& assets, const Stage&) {
     // Read-only review of captured APs. The filter (Both / Handshakes / Networks)
@@ -6314,9 +6314,9 @@ Screen make_check_handshakes(VM& vm, AssetManager& assets, const Stage&) {
     auto worker = [sh, keep](Cancel& cancel, const screen::WardriveScreen::RowsFn& set_rows,
                              const screen::WardriveScreen::StatusFn& status) {
         status("scanning captures...");
-        std::vector<std::string> roots = {"/tmp/kvxputerzero-captures"};
+        std::vector<std::string> roots = {tools::data_dir("wifi") + "/captures", "/tmp/kvxputerzero-captures"};
         const std::string cfg = captures_dir();
-        if (cfg != roots[0]) roots.push_back(cfg);
+        if (cfg != roots[0] && cfg != roots[1]) roots.push_back(cfg);
 
         std::map<std::string, kvx::redteam::CapNetwork> nets;
         int files = 0;
@@ -6671,7 +6671,7 @@ std::string tool_help(ToolId id) {
                "A USB monitor adapter for 802.11.";
     case ToolId::WifiHandshake:
         return "Handshake / PMKID\n\nCaptures WPA handshakes and PMKIDs (hashcat 22000) with "
-               "hcxdumptool. No deauth.\n\nSaved to /tmp/kvxputerzero-captures.\n\nControls: Esc stops.\n"
+               "hcxdumptool. No deauth.\n\nSaved to ~/kvxputer/wifi/captures.\n\nControls: Esc stops.\n"
                "Needs: root + hcxdumptool + a USB monitor adapter (required).";
     case ToolId::WifiEvilPortal:
         return "Evil Portal\n\nRogue open AP + captive page served to clients; posted form fields are "
@@ -6689,7 +6689,7 @@ std::string tool_help(ToolId id) {
                "(required).";
     case ToolId::WifiKvxgotchi:
         return "Kvxgotchi\n\nPwnagotchi-style passive WPA harvester. The face and count update as "
-               "handshakes/PMKIDs land.\n\nSaved to /tmp/kvxputerzero-captures.\n\nControls: Esc stops.\n"
+               "handshakes/PMKIDs land.\n\nSaved to ~/kvxputer/wifi/captures.\n\nControls: Esc stops.\n"
                "Needs: root + hcxdumptool + a USB monitor adapter (required).";
     case ToolId::BleIBeacon:
         return "iBeacon\n\nAdvertises an Apple iBeacon frame (sample UUID) from the controller.\n\n"
@@ -7245,7 +7245,7 @@ Screen make_wifi_sniffer(VM& vm, AssetManager& assets, const Stage& st) {
 }
 
 // Handshake / PMKID capture: hcxdumptool on the monitor adapter -> hashcat 22000.
-// Monitor-adapter-gated. Captures land in /tmp/kvxputerzero-captures.
+// Monitor-adapter-gated. Captures land in ~/kvxputer/wifi/captures.
 Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     const ToolId id = ToolId::WifiHandshake;
     if (!monitor_adapter_selected())
@@ -7257,8 +7257,9 @@ Screen make_wifi_handshake(VM& vm, AssetManager& assets, const Stage& st) {
     if (!platform::net_helpers_ready()) return ask_net_caps(vm, assets, id, st.name);
     const std::string mon = platform::load_monitor_iface();
     std::error_code ec;
-    fs::create_directories("/tmp/kvxputerzero-captures", ec);
-    const std::string file = "/tmp/kvxputerzero-captures/wpa-" + timestamp_name() + ".pcapng";
+    const std::string capdir = tools::data_dir("wifi") + "/captures";
+    fs::create_directories(capdir, ec);
+    const std::string file = capdir + "/wpa-" + timestamp_name() + ".pcapng";
     // monitor_tcpdump_worker holds the adapter in monitor mode (modern hcxdumptool no
     // longer sets it itself) and runs the given command on the held capture iface.
     return make_run(vm, assets, tr("Handshake / PMKID"),

@@ -55,7 +55,9 @@ int main() {
         "\t\t * Capabilities: (0x000c)\n"
         "BSS aa:bb:cc:dd:ee:04(on wlan0)\n"
         "\tRSN:\t * Version: 1\n"
-        "\t\t * Capabilities: MFP-capable (0x008c)\n";
+        "\t\t * Capabilities: MFP-capable (0x008c)\n"
+        "\tlast seen: 120 ms ago\n"
+        "\tsignal: -62.00 dBm\n";
 
     std::vector<WifiAp> aps(5);
     aps[0].bssid = "AA:BB:CC:DD:EE:01";
@@ -69,6 +71,8 @@ int main() {
     if (aps[2].pmf != WifiPmf::Required) return fail("wpa override");
     if (aps[3].pmf != WifiPmf::Optional) return fail("optional dump");
     if (aps[4].pmf != WifiPmf::Unknown) return fail("missing bss");
+    if (aps[3].rssi != -62) return fail("signal dbm");
+    if (aps[3].last_seen_ms != 120) return fail("last seen");
 
     std::printf("wifi_pmf_test ok\n");
     return 0;

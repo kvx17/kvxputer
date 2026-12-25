@@ -36,7 +36,10 @@ struct Hit {
     std::string mac;
     int rssi{-127};
     uint8_t addr_type{1};
+    uint8_t evt_type{0};
     std::vector<uint8_t> payload;
+    uint8_t rsp_evt{4};
+    std::vector<uint8_t> scan_rsp;
 };
 
 std::string mac_str(const bdaddr_t& a) {
@@ -51,13 +54,23 @@ void ingest_report(std::map<std::string, Hit>& by_mac, const le_advertising_info
     h.mac = mac_str(info->bdaddr);
     h.rssi = static_cast<int>(static_cast<int8_t>(info->data[info->length]));
     h.addr_type = info->bdaddr_type;
+    h.evt_type = info->evt_type;
     h.payload.assign(info->data, info->data + info->length);
     auto it = by_mac.find(h.mac);
     if (it == by_mac.end()) {
+        if (h.evt_type == 0x04) {
+            h.scan_rsp = h.payload;
+            h.payload.clear();
+        }
         by_mac.emplace(h.mac, std::move(h));
         return;
     }
     it->second.rssi = h.rssi;
+    if (h.evt_type == 0x04) {
+        if (h.payload.size() >= it->second.scan_rsp.size()) it->second.scan_rsp = std::move(h.payload);
+        return;
+    }
+    it->second.evt_type = h.evt_type;
     if (h.payload.size() >= it->second.payload.size()) it->second.payload = std::move(h.payload);
 }
 
@@ -178,9 +191,15 @@ bool scan_via_hci_active(std::map<std::string, Hit>& by_mac, int seconds) {
 void print_hits(const std::map<std::string, Hit>& by_mac) {
     for (const auto& kv : by_mac) {
         const Hit& h = kv.second;
-        std::printf("ADV %s %d %u ", h.mac.c_str(), h.rssi, static_cast<unsigned>(h.addr_type));
-        for (uint8_t b : h.payload) std::printf("%02x", b);
-        std::printf("\n");
+        auto emit = [&](uint8_t evt, const std::vector<uint8_t>& payload) {
+            if (payload.empty()) return;
+            std::printf("ADV %s %d %u %u ", h.mac.c_str(), h.rssi, static_cast<unsigned>(h.addr_type),
+                        static_cast<unsigned>(evt));
+            for (uint8_t b : payload) std::printf("%02x", b);
+            std::printf("\n");
+        };
+        emit(h.evt_type, h.payload);
+        if (!h.scan_rsp.empty()) emit(h.rsp_evt, h.scan_rsp);
     }
     std::printf("OK %zu\n", by_mac.size());
 }

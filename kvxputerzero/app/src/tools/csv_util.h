@@ -5,9 +5,8 @@
 
 namespace tools {
 
-// Wardrive writer. Newlines become spaces. A field that contains a comma or a
-// quote is returned already wrapped in quotes. Callers that always add their
-// own quotes (the WiGLE row) rely on the unquoted path for plain SSIDs.
+// Newlines become spaces. A field that contains a comma or a quote is returned
+// already wrapped in quotes. Do not wrap the result in extra quotes.
 std::string csv_escape(std::string s);
 
 // One physical line. Quotes and doubled quotes. Does not treat a newline as a

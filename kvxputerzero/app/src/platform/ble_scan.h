@@ -17,9 +17,12 @@ struct BleDevice {
     std::string mfg_hex;
     std::string tx_power;
     std::string appearance;
+    std::string adv_type;     // ADV_IND / SCAN_RSP / … when the HCI report is seen
+    std::string service_data; // AD 0x16 / 0x21 payloads as hex, ';'-separated
     // Raw AD structures from the advert (NimBLE getPayload() equivalent). Used to
     // match Flipper UUID16 lists the same way wall_of_flipper.cpp does.
     std::vector<uint8_t> adv_payload;
+    std::vector<uint8_t> scan_rsp; // SCAN_RSP payload when it differs from adv
 };
 
 // LE scan via BlueZ discovery + HCI advert sniff (raw AD). Desktop without BlueZ

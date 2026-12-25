@@ -160,6 +160,7 @@ int mhz_to_channel(int mhz) {
     if (mhz == 2484) return 14;
     if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
     if (mhz >= 5160 && mhz <= 5885) return (mhz - 5000) / 5;
+    if (mhz >= 5955 && mhz <= 7115) return (mhz - 5950) / 5;
     return 0;
 }
 
@@ -174,7 +175,7 @@ struct Session {
 };
 
 bool set_freq(Session& s, int mhz) {
-    if (mhz < 2412 || mhz > 5885) return false;
+    if (mhz < 2412 || mhz > 7115) return false;
     // Prefer plain MHz; some USB drivers reject HT20. Fall back to channel number.
     const std::string by_freq =
         "iw dev " + shell_quote(s.capture) + " set freq " + std::to_string(mhz) + " 2>/dev/null";

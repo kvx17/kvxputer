@@ -221,6 +221,9 @@ bool wd_config_load(const std::string& path, WdConfig& c) {
         if (grab_number(session, "low_battery_pct", v)) c.low_battery_pct = static_cast<int>(v);
         grab_bool(session, "stats_enabled", c.stats_enabled);
         if (grab_number(session, "stats_interval_s", v)) c.stats_interval_s = static_cast<int>(v);
+        grab_bool(session, "pcap_enabled", c.pcap_enabled);
+        grab_bool(session, "log_probes", c.log_probes);
+        grab_bool(session, "log_clients", c.log_clients);
     }
     if (extract_section(text, "upload", upload)) {
         double v = 0;
@@ -289,7 +292,10 @@ bool wd_config_save(const std::string& path, const WdConfig& c) {
     o << "    \"beep_on_geofence\": " << (c.beep_on_geofence ? "true" : "false") << ",\n";
     o << "    \"low_battery_pct\": " << c.low_battery_pct << ",\n";
     o << "    \"stats_enabled\": " << (c.stats_enabled ? "true" : "false") << ",\n";
-    o << "    \"stats_interval_s\": " << c.stats_interval_s << "\n";
+    o << "    \"stats_interval_s\": " << c.stats_interval_s << ",\n";
+    o << "    \"pcap_enabled\": " << (c.pcap_enabled ? "true" : "false") << ",\n";
+    o << "    \"log_probes\": " << (c.log_probes ? "true" : "false") << ",\n";
+    o << "    \"log_clients\": " << (c.log_clients ? "true" : "false") << "\n";
     o << "  },\n";
     o << "  \"upload\": {\n";
     o << "    \"auto_upload_on_launch\": " << (c.auto_upload_on_launch ? "true" : "false") << ",\n";

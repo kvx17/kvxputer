@@ -1,5 +1,6 @@
 #include "network_library.h"
 
+#include "capture_fmt.h"
 #include "csv_util.h"
 #include "db.h"
 #include "i18n.h"
@@ -152,19 +153,8 @@ bool seen_usable(const std::string& s) {
 }
 
 std::int64_t order_from_seen(const std::string& seen, std::int64_t mtime_ns) {
-    // Prefer chronological strings that sort lexicographically (ISO-ish). Fall back to mtime.
-    if (seen_usable(seen)) {
-        // Stable-ish numeric key from string: use first digits / hash-like packing of chars.
-        // Enough for newest-last Sources and 500 trim when mixed with mtime.
-        std::int64_t key = 0;
-        for (unsigned char c : seen) {
-            if (c >= '0' && c <= '9') key = key * 10 + (c - '0');
-            if (key > 1000000000000000LL) break;
-        }
-        if (key > 0) return key * 1000000000LL; // lift above raw mtime seconds scale roughly
-        return mtime_ns;
-    }
-    return mtime_ns;
+    if (!seen_usable(seen)) return mtime_ns;
+    return tools::order_from_seen(seen, mtime_ns);
 }
 
 void push_sighting(std::vector<Sighting>& out, Sighting s, const fs::path& path, std::int64_t mtime_ns) {
@@ -262,7 +252,16 @@ void parse_recon_file(const fs::path& path, std::int64_t mtime, std::vector<Sigh
         s.hidden = col(row, idx, "Hidden");
         s.latitude = col(row, idx, "Latitude");
         s.longitude = col(row, idx, "Longitude");
-        // Seen in recon is a hit counter, not a timestamp — use mtime.
+        s.seen = col(row, idx, "FirstSeen");
+        // Old recon CSVs used Seen as a hit counter, not a timestamp.
+        if (s.seen.empty()) {
+            const std::string hits = col(row, idx, "Seen");
+            bool digits = !hits.empty();
+            for (unsigned char c : hits) {
+                if (c < '0' || c > '9') digits = false;
+            }
+            if (!digits) s.seen = hits;
+        }
         push_sighting(out, std::move(s), path, mtime);
     }
 }
@@ -954,6 +953,7 @@ void parse_wigle_ble_file(const fs::path& path, std::int64_t mtime, std::vector<
         s.seen = col(row, idx, "FirstSeen");
         s.rssi = col(row, idx, "RSSI");
         s.mfg = col(row, idx, "MfgrId");
+        // New captures store the company id; old ones stored the whole hex blob.
         s.latitude = col(row, idx, "CurrentLatitude");
         s.longitude = col(row, idx, "CurrentLongitude");
         s.vendor = vendor_for({}, s.address);
@@ -981,6 +981,7 @@ void parse_recon_ble_file(const fs::path& path, std::int64_t mtime, std::vector<
         s.confidence = col(row, idx, "Confidence");
         s.latitude = col(row, idx, "Latitude");
         s.longitude = col(row, idx, "Longitude");
+        s.seen = col(row, idx, "FirstSeen");
         push_device(out, std::move(s), path, mtime);
     }
 }

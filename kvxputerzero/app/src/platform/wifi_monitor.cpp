@@ -255,7 +255,7 @@ void push_bin(WifiAnalyzerState& st, uint16_t mhz, bool dfs, bool hop) {
     b = {};
     b.freq_mhz = mhz;
     b.channel = wifi_freq_to_channel(mhz);
-    b.band = (mhz >= 5000) ? 5 : 2;
+    b.band = (mhz >= 5925) ? 6 : (mhz >= 5000) ? 5 : 2;
     b.dfs = dfs;
     b.hop = hop && !dfs;
     b.rssi = -128;
@@ -292,6 +292,7 @@ uint8_t wifi_freq_to_channel(uint16_t mhz) {
     if (mhz == 2484) return 14;
     if (mhz >= 2412 && mhz <= 2472) return static_cast<uint8_t>((mhz - 2407) / 5);
     if (mhz >= 5160 && mhz <= 5885) return static_cast<uint8_t>((mhz - 5000) / 5);
+    if (mhz >= 5955 && mhz <= 7115) return static_cast<uint8_t>((mhz - 5950) / 5);
     return 0;
 }
 

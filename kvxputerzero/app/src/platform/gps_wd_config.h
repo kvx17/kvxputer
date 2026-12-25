@@ -37,6 +37,9 @@ struct WdConfig {
     int low_battery_pct{5};
     bool stats_enabled{false};
     int stats_interval_s{300};
+    bool pcap_enabled{false};
+    bool log_probes{false};
+    bool log_clients{false};
 
     bool auto_upload_on_launch{false};
     std::string upload_ssid;

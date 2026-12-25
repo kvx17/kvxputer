@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <unordered_map>
 
@@ -36,13 +37,14 @@ int freq_to_channel(int mhz) {
     if (mhz == 2484) return 14;
     if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
     if (mhz >= 5160 && mhz <= 5885) return (mhz - 5000) / 5;
+    if (mhz >= 5955 && mhz <= 7115) return (mhz - 5950) / 5;
     return -1;
 }
 
 int channel_from_fields(const std::string& chan, const std::string& freq) {
     try {
         const int ch = std::stoi(chan);
-        if (ch >= 1 && ch <= 196) return ch;
+        if (ch >= 1 && ch <= 233) return ch;
     } catch (...) {
     }
     try {
@@ -183,16 +185,57 @@ WifiPmf wifi_pmf_from_rsn(const uint8_t* body, size_t len) {
     return wifi_pmf_from_caps(u16(off));
 }
 
+int parse_last_seen_ms(const std::string& trimmed) {
+    const auto p = trimmed.find("last seen:");
+    if (p == std::string::npos) return -1;
+    const char* s = trimmed.c_str() + p + 10;
+    while (*s == ' ' || *s == '\t') ++s;
+    char* end = nullptr;
+    const double v = std::strtod(s, &end);
+    if (!end || end == s) return -1;
+    while (*end == ' ') ++end;
+    if (std::strncmp(end, "ms ago", 6) == 0) return static_cast<int>(v);
+    if (std::strncmp(end, "s ago", 5) == 0) return static_cast<int>(v * 1000.0);
+    return -1; // boottime stamps are not an age
+}
+
+void append_tok(std::string& dst, const std::string& tok) {
+    if (tok.empty()) return;
+    if (!dst.empty()) dst.push_back(' ');
+    dst += tok;
+}
+
 void wifi_pmf_apply_iw_dump(std::vector<WifiAp>& aps, const std::string& dump) {
-    std::unordered_map<std::string, WifiPmf> found;
+    struct Bss {
+        WifiPmf pmf{WifiPmf::Unknown};
+        bool saw_rsn{false};
+        bool saw_caps{false};
+        bool have_rssi{false};
+        int rssi{-127};
+        int last_seen_ms{-1};
+        std::string auth_detail;
+        std::string wps;
+        std::string bss_load;
+        std::string tsf;
+        int beacon_interval{-1};
+        std::string width;
+        std::string generation;
+        std::string country;
+        std::string rates;
+        std::string roam;
+        std::string stanza;
+        bool in_rsn{false};
+        bool in_wpa{false};
+        bool in_wps{false};
+        bool in_load{false};
+    };
+    std::unordered_map<std::string, Bss> found;
     std::string cur;
-    bool in_rsn = false;
-    bool saw_rsn = false;
-    bool saw_caps = false;
 
     auto close_bss = [&]() {
-        if (cur.empty() || saw_caps) return;
-        found[cur] = saw_rsn ? WifiPmf::Unknown : WifiPmf::None;
+        if (cur.empty()) return;
+        Bss& b = found[cur];
+        if (!b.saw_caps) b.pmf = b.saw_rsn ? WifiPmf::Unknown : WifiPmf::None;
     };
 
     std::istringstream iss(dump);
@@ -203,32 +246,126 @@ void wifi_pmf_apply_iw_dump(std::vector<WifiAp>& aps, const std::string& dump) {
         if (trimmed.rfind("BSS ", 0) == 0 && mac_at(trimmed, 4)) {
             close_bss();
             cur = norm_mac(trimmed.substr(4, 17));
-            in_rsn = false;
-            saw_rsn = false;
-            saw_caps = false;
+            found[cur] = Bss{};
+            found[cur].stanza = line;
+            found[cur].stanza.push_back('\n');
             continue;
         }
         if (cur.empty()) continue;
-        if (in_rsn && trimmed.rfind("*", 0) != 0 && trimmed.rfind("RSN:", 0) != 0) in_rsn = false;
-        if (!in_rsn && trimmed.rfind("RSN:", 0) == 0) {
-            in_rsn = true;
-            saw_rsn = true;
+        Bss& b = found[cur];
+        b.stanza += line;
+        b.stanza.push_back('\n');
+
+        const int age = parse_last_seen_ms(trimmed);
+        if (age >= 0) b.last_seen_ms = age;
+
+        if (trimmed.rfind("signal:", 0) == 0) {
+            char* end = nullptr;
+            const double dbm = std::strtod(trimmed.c_str() + 7, &end);
+            if (end && end != trimmed.c_str() + 7) {
+                b.rssi = static_cast<int>(dbm);
+                b.have_rssi = true;
+            }
         }
-        if (!in_rsn) continue;
-        const auto cap = trimmed.find("Capabilities:");
-        const auto hex = trimmed.find("(0x");
-        if (cap == std::string::npos || hex == std::string::npos || hex < cap) continue;
-        char* end = nullptr;
-        const unsigned long v = std::strtoul(trimmed.c_str() + hex + 3, &end, 16);
-        if (!end || *end != ')') continue;
-        found[cur] = wifi_pmf_from_caps(static_cast<uint16_t>(v & 0xffff));
-        saw_caps = true;
+        if (trimmed.rfind("TSF:", 0) == 0) b.tsf = trimmed.substr(4);
+        if (trimmed.rfind("beacon interval:", 0) == 0) {
+            try {
+                b.beacon_interval = std::stoi(ltrim_copy(trimmed.substr(16)));
+            } catch (...) {
+            }
+        }
+        if (trimmed.rfind("Supported rates:", 0) == 0) b.rates = ltrim_copy(trimmed.substr(16));
+        if (trimmed.rfind("Country:", 0) == 0) {
+            b.country = ltrim_copy(trimmed.substr(8));
+            const auto tab = b.country.find('\t');
+            if (tab != std::string::npos) b.country.resize(tab);
+        }
+        if (trimmed.find("HT capabilities") != std::string::npos) append_tok(b.generation, "n");
+        if (trimmed.find("VHT capabilities") != std::string::npos) append_tok(b.generation, "ac");
+        if (trimmed.find("HE capabilities") != std::string::npos) append_tok(b.generation, "ax");
+        if (trimmed.find("STA channel width:") != std::string::npos ||
+            trimmed.find("* channel width:") != std::string::npos) {
+            b.width = trimmed;
+        }
+        if (trimmed.find("RM enabled capabilities") != std::string::npos) append_tok(b.roam, "k");
+        if (trimmed.find("Mobility Domain") != std::string::npos) append_tok(b.roam, "r");
+        if (trimmed.find("BSS Transition") != std::string::npos) append_tok(b.roam, "v");
+
+        if (trimmed.rfind("WPS:", 0) == 0) {
+            b.in_wps = true;
+            b.in_rsn = false;
+            b.in_wpa = false;
+            b.in_load = false;
+        } else if (trimmed.rfind("BSS Load:", 0) == 0) {
+            b.in_load = true;
+            b.in_wps = false;
+            b.in_rsn = false;
+            b.in_wpa = false;
+        } else if (trimmed.rfind("RSN:", 0) == 0) {
+            b.in_rsn = true;
+            b.saw_rsn = true;
+            b.in_wpa = false;
+            b.in_wps = false;
+            b.in_load = false;
+        } else if (trimmed.rfind("WPA:", 0) == 0) {
+            b.in_wpa = true;
+            b.in_rsn = false;
+            b.in_wps = false;
+            b.in_load = false;
+        } else if (!trimmed.empty() && trimmed[0] != '*' && trimmed.rfind("RSN:", 0) != 0 &&
+                   trimmed.rfind("WPA:", 0) != 0) {
+            if (b.in_rsn || b.in_wpa || b.in_wps || b.in_load) {
+                if (trimmed.find(':') != std::string::npos && trimmed[0] != '*') {
+                    b.in_rsn = b.in_wpa = b.in_wps = b.in_load = false;
+                }
+            }
+        }
+
+        auto after_star = [&]() -> std::string {
+            auto p = trimmed.find('*');
+            if (p == std::string::npos) return {};
+            return ltrim_copy(trimmed.substr(p + 1));
+        };
+        if ((b.in_rsn || b.in_wpa) && trimmed.find('*') != std::string::npos) {
+            const std::string body = after_star();
+            if (body.rfind("Group cipher:", 0) == 0 || body.rfind("Pairwise ciphers:", 0) == 0 ||
+                body.rfind("Authentication suites:", 0) == 0) {
+                append_tok(b.auth_detail, body);
+            }
+            const auto cap = trimmed.find("Capabilities:");
+            const auto hex = trimmed.find("(0x");
+            if (b.in_rsn && cap != std::string::npos && hex != std::string::npos && hex > cap) {
+                char* end = nullptr;
+                const unsigned long v = std::strtoul(trimmed.c_str() + hex + 3, &end, 16);
+                if (end && *end == ')') {
+                    b.pmf = wifi_pmf_from_caps(static_cast<uint16_t>(v & 0xffff));
+                    b.saw_caps = true;
+                }
+            }
+        }
+        if (b.in_wps && trimmed.find('*') != std::string::npos) append_tok(b.wps, after_star());
+        if (b.in_load && trimmed.find('*') != std::string::npos) append_tok(b.bss_load, after_star());
     }
     close_bss();
 
     for (auto& ap : aps) {
         const auto it = found.find(norm_mac(ap.bssid));
-        if (it != found.end()) ap.pmf = it->second;
+        if (it == found.end()) continue;
+        const Bss& b = it->second;
+        ap.pmf = b.pmf;
+        if (b.have_rssi) ap.rssi = b.rssi;
+        ap.last_seen_ms = b.last_seen_ms;
+        ap.auth_detail = b.auth_detail;
+        ap.wps = b.wps;
+        ap.bss_load = b.bss_load;
+        ap.tsf = b.tsf;
+        ap.beacon_interval = b.beacon_interval;
+        ap.width = b.width;
+        ap.generation = b.generation;
+        ap.country = b.country;
+        ap.rates = b.rates;
+        ap.roam = b.roam;
+        ap.iw_stanza = b.stanza;
     }
 }
 

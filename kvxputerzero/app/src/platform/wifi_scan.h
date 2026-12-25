@@ -20,6 +20,18 @@ struct WifiAp {
     std::string security;     // open | other
     std::string security_raw; // nmcli text, e.g. WPA2
     WifiPmf pmf{WifiPmf::Unknown};
+    int last_seen_ms{-1}; // age from iw dump; -1 unknown
+    std::string auth_detail; // ciphers + AKMs from iw
+    std::string wps;
+    std::string bss_load;
+    std::string tsf;
+    int beacon_interval{-1};
+    std::string width;
+    std::string generation; // n / ac / ax
+    std::string country;
+    std::string rates;
+    std::string roam; // 802.11k/r/v flags
+    std::string iw_stanza; // BSS text from iw scan dump
 };
 
 // "none" / "optional" / "required", or "" when Unknown.
